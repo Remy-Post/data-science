@@ -1,0 +1,12 @@
+# COMP-4112 course stack (Python How-To Guide), pinned. Python 3.13.
+# The collectors (collectors/) use only the standard library; these are for the analysis.
+numpy==2.5.4
+pandas==3.0.6
+matplotlib==3.11.2
+seaborn==0.13.2
+scipy==1.18.1
+scikit-learn==1.9.1
+pytest==9.2.0
+# run the notebooks top to bottom
+nbconvert==7.17.2
+ipykernel==7.4.0

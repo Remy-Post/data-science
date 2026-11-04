@@ -1,0 +1,2 @@
+retrieved_at_utc,dataset,source,rows,path,notes
+2026-11-04T16:53:24Z,universe,Nasdaq lists + SEC EDGAR submissions API,110,config/universe.csv,2026 Nasdaq-100 union; membership as listed in collectors/universe.py

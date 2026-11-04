@@ -1,0 +1,53 @@
+# Records Cboe's delayed option chains twice per weekday and commits them to the repo.
+# Cron times are UTC. ET is EST (UTC-5) for the whole live window (Nov 1, 2026 -> Mar 14, 2027),
+# so these runs are at 2:37 pm and 4:23 pm ET. The 4:23 pm run holds the 4:00 pm closing
+# quotes (Cboe delays quotes ~15 min), which predate after-close earnings releases.
+# GitHub can start scheduled runs late; each run records its own collection time.
+name: options-snapshot
+
+on:
+  schedule:
+    - cron: "37 19 * * 1-5"
+    - cron: "23 21 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: options-snapshot
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      # The collectors use only the standard library, so nothing needs installing.
+      - name: Snapshot option chains
+        run: python -m collectors.options_snapshot
+
+      - name: Commit data/live
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/live
+          if git diff --cached --quiet; then
+            echo "Nothing new to commit."
+            exit 0
+          fi
+          git commit -m "options snapshot $(date -u +%Y-%m-%dT%H:%M:%SZ) (${GITHUB_EVENT_NAME})"
+          for attempt in 1 2 3 4 5; do
+            if git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              exit 0
+            fi
+            sleep $((attempt * 15))
+          done
+          echo "Push failed after 5 attempts" >&2
+          exit 1

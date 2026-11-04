@@ -1,0 +1,21 @@
+# secrets
+.env
+
+# big, re-downloadable caches (SEC JSON, XBRL company facts, raw API responses)
+data/cache/
+
+# python / jupyter
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+
+# personal planning files (kept locally, not part of the project)
+COMP-4112 Project Plan.pdf
+COMP-4112 Project Calendar.ics
