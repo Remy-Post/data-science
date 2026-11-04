@@ -44,6 +44,7 @@ class RateLimited(RuntimeError):
 
 
 def api_key() -> str:
+    """The API key from the environment (.env); exits with a message if it is missing."""
     key = os.environ.get("ALPHAVANTAGE_API_KEY", "")
     if not key:
         sys.exit("ALPHAVANTAGE_API_KEY is not set (add it to .env)")
@@ -76,6 +77,9 @@ def ordered_tickers() -> list[str]:
 def fetch_calendar(limiter: RateLimiter) -> Path:
     """Save the 3-month EARNINGS_CALENDAR CSV (upcoming report dates) for today."""
     body = query("function=EARNINGS_CALENDAR&horizon=3month", limiter)
+    if not body.lstrip().startswith(b"symbol,"):
+        # Anything else (an error page, plain-text notice) must not become the "newest calendar".
+        raise ValueError("EARNINGS_CALENDAR did not return a CSV: " + redact(body[:80].decode("utf-8", "replace")))
     path = OUT_DIR / f"calendar_{date.today().isoformat()}.csv"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(body)
@@ -89,6 +93,8 @@ def fetch_earnings(ticker: str, limiter: RateLimiter) -> int:
     """Save one ticker's EARNINGS history as raw JSON; returns the number of quarters."""
     body = query(f"function=EARNINGS&symbol={ticker}", limiter)
     data = json.loads(body)
+    if not isinstance(data, dict):
+        raise ValueError(f"EARNINGS for {ticker} is not a JSON object")
     quarters = data.get("quarterlyEarnings") or []
     path = OUT_DIR / f"{ticker}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -100,6 +106,7 @@ def fetch_earnings(ticker: str, limiter: RateLimiter) -> int:
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Fetch earnings histories (and with --calendar the upcoming calendar) within the daily request budget."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--calendar", action="store_true", help="also fetch EARNINGS_CALENDAR")
     parser.add_argument("--tickers", nargs="*")

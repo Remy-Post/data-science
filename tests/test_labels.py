@@ -14,6 +14,7 @@ import pytest
 from src import labels
 from src.config import PRICES_DIR, PROCESSED, SEED
 from src.labels import LABEL_COLUMNS, MIN_BETA_OBS, label_event, ols_beta, trailing_sd
+from src.tradingcal import TradingCalendar
 
 N_SESSIONS = 400                     # enough history for sigma60 and a 250-day beta window
 START = date(2025, 1, 2)
@@ -401,3 +402,227 @@ def test_existing_labels_match_independent_recomputation():
             assert r["pre_close_raw"] == pytest.approx(px["close"].iloc[k])
             checked += 1
     assert checked > 0
+
+
+# ================================================================== suspect price bars (C.16)
+def realistic(p, spread=0.01):
+    """Add the columns a Tiingo file has: an intraday range around the close and splitFactor = 1."""
+    q = p.copy()
+    q["open"], q["high"] = q["close"] * (1 - spread / 2), q["close"] * (1 + spread)
+    q["low"], q["splitFactor"] = q["close"] * (1 - spread), 1.0
+    return q
+
+
+def make_flat(p, day):
+    """Turn one bar into a placeholder: open = high = low = close (the previous close), volume kept."""
+    price = p.at[pd.Timestamp(day), "close"]
+    p.loc[pd.Timestamp(day), ["open", "high", "low", "close"]] = price
+
+
+def cboe_like(p, factor=1.0):
+    """A Cboe frame whose close is Tiingo's close times `factor` (1.0: the two sources agree)."""
+    return pd.DataFrame({"close": p["close"] * factor}, index=p.index)
+
+
+def status(cal, p, market, rd, check=None):
+    return label_event(event_at(cal, rd), p, market, cal, check)["label_status"]
+
+
+def test_flat_reaction_day_bar_drops_the_event(cal, market):
+    """The ADSK 2014-08-15 pattern: a placeholder carrying the previous close, with real volume."""
+    p = realistic(stock_like(cal, market))
+    rd = cal.sessions[cal.index(START) + 330]
+    assert status(cal, p, market, rd) == "ok"
+    make_flat(p, rd)
+    assert status(cal, p, market, rd) == "dropped: suspect price bar (reaction-day flat bar)"
+
+
+def test_flat_pre_close_bar_drops_the_event(cal, market):
+    p = realistic(stock_like(cal, market))
+    rd = cal.sessions[cal.index(START) + 330]
+    make_flat(p, cal.prev_session(rd))
+    assert status(cal, p, market, rd) == "dropped: suspect price bar (pre-close flat bar)"
+
+
+def test_flat_bar_elsewhere_in_the_history_does_not_matter(cal, market):
+    p = realistic(stock_like(cal, market))
+    rd = cal.sessions[cal.index(START) + 330]
+    make_flat(p, cal.offset(rd, -5))
+    assert status(cal, p, market, rd) == "ok"
+
+
+def test_a_bar_with_no_trades_is_flagged_by_volume_not_called_a_placeholder(cal, market):
+    p = realistic(stock_like(cal, market))
+    rd = cal.sessions[cal.index(START) + 330]
+    make_flat(p, rd)
+    p.loc[pd.Timestamp(rd), "volume"] = 0
+    out = label_event(event_at(cal, rd), p, market, cal)
+    assert out["label_status"] == "ok" and out["zero_volume"] == 1
+
+
+def test_a_bar_that_is_only_partly_flat_is_a_real_bar(cal, market):
+    p = realistic(stock_like(cal, market))
+    rd = cal.sessions[cal.index(START) + 330]
+    day = pd.Timestamp(rd)
+    p.loc[day, ["open", "high", "low"]] = p.at[day, "close"]
+    p.loc[day, "close"] = p.at[day, "close"] + 0.01                      # one cent off: it traded
+    assert status(cal, p, market, rd) == "ok"
+
+
+def test_frames_without_an_intraday_range_are_not_flat_checked(cal, market):
+    """Only the columns present are used: a file lacking open/high/low cannot be tested for flatness."""
+    p = stock_like(cal, market)
+    assert {"open", "high", "low"}.isdisjoint(p.columns)
+    assert status(cal, p, market, cal.sessions[cal.index(START) + 330]) == "ok"
+
+
+def test_missing_price_takes_precedence_over_a_suspect_bar(cal, market):
+    p = realistic(stock_like(cal, market))
+    rd = cal.sessions[cal.index(START) + 330]
+    make_flat(p, cal.prev_session(rd))
+    assert status(cal, p.drop(pd.Timestamp(rd)), market, rd) == "dropped: missing reaction-day price"
+    assert status(cal, p.drop(pd.Timestamp(cal.prev_session(rd))), market, rd) == "dropped: missing pre-close price"
+
+
+# ---- the Cboe cross-check
+def test_cboe_check_aligns_splits_before_comparing():
+    """Tiingo's raw close before a 2-for-1 split is twice Cboe's (which restates history); after it they match."""
+    idx = pd.DatetimeIndex(pd.to_datetime(["2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08"]), name="date")
+    tiingo = pd.DataFrame({"close": [200.0, 202.0, 101.0, 102.0], "splitFactor": [1.0, 1.0, 2.0, 1.0]}, index=idx)
+    cboe = pd.DataFrame({"close": [100.0, 101.0, 101.0, 102.0]}, index=idx)
+    check = labels.cboe_check(tiingo, cboe)
+    assert list(check["ratio"]) == pytest.approx([1.0, 1.0, 1.0, 1.0])            # raw / cboe would give [2, 2, 1, 1]
+    assert list(check["tol"]) == pytest.approx([0.02 + 0.01 / c for c in cboe["close"]])
+
+
+def test_cboe_check_without_cboe_data_or_with_unusable_closes():
+    idx = pd.bdate_range("2026-01-05", periods=3, name="date")
+    tiingo = pd.DataFrame({"close": [10.0, 0.0, 10.0], "splitFactor": 1.0}, index=idx)
+    assert labels.cboe_check(tiingo, None) is None
+    cboe = pd.DataFrame({"close": [10.0, 10.0, np.nan]}, index=idx)
+    assert list(labels.cboe_check(tiingo, cboe).index) == [idx[0]]               # zero close and NaN close are not compared
+
+
+def test_isolated_gap_to_cboe_drops_the_event(cal, market):
+    p = realistic(stock_like(cal, market))
+    rd = cal.sessions[cal.index(START) + 330]
+    cboe = cboe_like(p)
+    check = labels.cboe_check(p, cboe)
+    assert status(cal, p, market, rd, check) == "ok"
+    cboe.loc[pd.Timestamp(rd), "close"] *= 1.07                                  # Cboe's real close is 7% higher
+    assert status(cal, p, market, rd, labels.cboe_check(p, cboe)) == "dropped: suspect price bar (reaction-day Cboe mismatch)"
+    cboe = cboe_like(p)
+    cboe.loc[pd.Timestamp(cal.prev_session(rd)), "close"] *= 0.93
+    assert status(cal, p, market, rd, labels.cboe_check(p, cboe)) == "dropped: suspect price bar (pre-close Cboe mismatch)"
+
+
+def test_two_percent_boundary_and_a_deviation_just_inside_it(cal, market):
+    p = realistic(stock_like(cal, market))
+    rd = cal.sessions[cal.index(START) + 330]
+    results = {}
+    for bump in (1.015, 1.03):
+        cboe = cboe_like(p)
+        cboe.loc[pd.Timestamp(rd), "close"] *= bump
+        results[bump] = status(cal, p, market, rd, labels.cboe_check(p, cboe))
+    assert results[1.015] == "ok" and results[1.03].startswith("dropped: suspect price bar")
+
+
+def test_a_constant_vendor_offset_is_not_a_bad_bar(cal, market):
+    """COST sits ~5% off Cboe for years (dividend-adjusted vintage); INTU 2006 is off by exactly 2x: not Tiingo's fault."""
+    p = realistic(stock_like(cal, market))
+    rd = cal.sessions[cal.index(START) + 330]
+    for factor in (0.95, 1.05, 0.5, 2.0):
+        assert status(cal, p, market, rd, labels.cboe_check(p, cboe_like(p, factor))) == "ok", factor
+
+
+def test_the_offset_is_measured_from_the_neighbouring_bars_not_assumed_to_be_one(cal, market):
+    """With a steady 5% offset, a further 7% gap on one bar still stands out."""
+    p = realistic(stock_like(cal, market))
+    rd = cal.sessions[cal.index(START) + 330]
+    cboe = cboe_like(p, 0.95)
+    cboe.loc[pd.Timestamp(rd), "close"] *= 1.07
+    assert status(cal, p, market, rd, labels.cboe_check(p, cboe)).endswith("Cboe mismatch)")
+
+
+def test_cboe_cent_rounding_on_sub_dollar_prices_is_tolerated(cal, market):
+    """NVDA's split-adjusted 2005-2010 prices are ~$0.30: one cent is already 3%, which is rounding, not a bad bar."""
+    p = realistic(stock_like(cal, market).assign(close=0.35, adjClose=0.35))
+    p["ret"] = p["adjClose"].pct_change()
+    rd = cal.sessions[cal.index(START) + 330]
+    cboe = cboe_like(p)
+    cboe.loc[pd.Timestamp(rd), "close"] = 0.34
+    assert status(cal, p, market, rd, labels.cboe_check(p, cboe)) == "ok"
+    cboe.loc[pd.Timestamp(rd), "close"] = 0.28                                    # 20% is not rounding
+    assert status(cal, p, market, rd, labels.cboe_check(p, cboe)).endswith("Cboe mismatch)")
+
+
+def test_no_cboe_close_for_the_day_means_no_cboe_test(cal, market):
+    p = realistic(stock_like(cal, market))
+    rd = cal.sessions[cal.index(START) + 330]
+    cboe = cboe_like(p).drop(pd.Timestamp(rd))
+    assert status(cal, p, market, rd, labels.cboe_check(p, cboe)) == "ok"
+
+
+def test_with_too_few_neighbours_the_plain_level_difference_is_used(cal, market):
+    p = realistic(stock_like(cal, market)).iloc[:3]                               # three bars: two neighbours at most
+    rd = p.index[2].date()
+    check = labels.cboe_check(p, cboe_like(p, 1.10))                              # a 10% offset cannot be told from a bad bar
+    assert label_event(event_at(cal, rd), p, market, cal, check)["label_status"].startswith("dropped: suspect")
+
+
+def test_the_reaction_day_must_not_be_judged_by_bars_after_it_only(cal, market):
+    """Neighbours are taken on both sides, but a bad bar must still be found at the very end of the file."""
+    p = realistic(stock_like(cal, market))
+    rd = p.index[-1].date()
+    cboe = cboe_like(p)
+    cboe.loc[p.index[-1], "close"] *= 1.08
+    assert status(cal, p, market, rd, labels.cboe_check(p, cboe)).endswith("Cboe mismatch)")
+
+
+# ---- build_labels reads the Cboe folder
+def test_build_labels_applies_the_cboe_check_per_ticker(cal, market, rng, tmp_path, monkeypatch):
+    tiingo, cboe_dir = tmp_path / "tiingo", tmp_path / "cboe"
+    tiingo.mkdir(), cboe_dir.mkdir()
+    monkeypatch.setattr(labels, "PRICES_DIR", tiingo)
+    monkeypatch.setattr(labels, "CBOE_DIR", cboe_dir)
+    write_prices(tiingo, "QQQ", market)
+    i = cal.index(START)
+    rd_bad, rd_ok = cal.sessions[i + 330], cal.sessions[i + 350]
+    for ticker in ("AAA", "BBB", "NOC"):
+        stock = realistic(stock_like(cal, market, beta=1.2, noise=0.01, rng=np.random.default_rng(SEED)))
+        if ticker == "BBB":
+            make_flat(stock, rd_bad)
+        write_prices(tiingo, ticker, stock)
+        if ticker != "NOC":                                                        # NOC has no Cboe file at all
+            cboe = cboe_like(stock)
+            if ticker == "AAA":
+                cboe.loc[pd.Timestamp(rd_bad), "close"] *= 1.10
+            out = cboe.reset_index()
+            out["date"] = out["date"].dt.strftime("%Y-%m-%d")
+            out.to_csv(cboe_dir / f"{ticker}.csv.gz", index=False)
+    events = pd.DataFrame({
+        "event_id": ["AAA_1", "AAA_2", "BBB_1", "NOC_1"], "ticker": ["AAA", "AAA", "BBB", "NOC"],
+        "pre_close_day": [cal.prev_session(rd_bad).isoformat(), cal.prev_session(rd_ok).isoformat(),
+                          cal.prev_session(rd_bad).isoformat(), cal.prev_session(rd_bad).isoformat()],
+        "reaction_day": [rd_bad.isoformat(), rd_ok.isoformat(), rd_bad.isoformat(), rd_bad.isoformat()]})
+    got = labels.build_labels(events, cal).set_index("event_id")["label_status"].to_dict()
+    assert got == {"AAA_1": "dropped: suspect price bar (reaction-day Cboe mismatch)", "AAA_2": "ok",
+                   "BBB_1": "dropped: suspect price bar (reaction-day flat bar)", "NOC_1": "ok"}
+
+
+# ---- the known real case
+def test_adsk_2014_08_15_placeholder_bar_is_dropped_on_the_real_files():
+    """Tiingo posted the previous close (56.28, 14.3 M shares) for 2014-08-15; Cboe's real close was 52.66."""
+    tiingo_path, cboe_path = PRICES_DIR / "ADSK.csv.gz", labels.CBOE_DIR / "ADSK.csv.gz"
+    if not (tiingo_path.exists() and cboe_path.exists()):
+        pytest.skip("ADSK prices not downloaded")
+    p = labels.load_prices("ADSK")
+    cboe = pd.read_csv(cboe_path, parse_dates=["date"]).set_index("date")
+    check = labels.cboe_check(p, cboe)
+    assert labels.bar_problem(p, check, pd.Timestamp("2014-08-15")) == "flat bar"
+    assert labels.bar_problem(p, check, pd.Timestamp("2014-08-14")) is None       # the pre-close bar is a normal one
+    assert labels.bar_problem(p, check, pd.Timestamp("2014-08-18")) is None
+    mkt = labels.load_prices("QQQ")
+    ev = pd.Series({"event_id": "ADSK_20140814", "pre_close_day": "2014-08-14", "reaction_day": "2014-08-15"})
+    cal = TradingCalendar.from_prices()
+    assert label_event(ev, p, mkt, cal, check)["label_status"] == "dropped: suspect price bar (reaction-day flat bar)"

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import csv
 import gzip
+import http.client
 import json
 import os
 import random
@@ -57,6 +58,7 @@ HTTP_USER_AGENT = (os.environ.get("HTTP_USER_AGENT")
 
 # -------------------------------------------------------------------------- time
 def now_utc() -> datetime:
+    """The current time as an aware UTC datetime (one place to patch in tests)."""
     return datetime.now(UTC)
 
 
@@ -74,14 +76,17 @@ class RateLimiter:
         self._last = 0.0
 
     def wait(self) -> None:
+        """Sleep until `min_interval` seconds have passed since the previous call."""
         delay = self._last + self.min_interval - time.monotonic()
         if delay > 0:
             time.sleep(delay)
         self._last = time.monotonic()
 
 
-_SECRET_PARAMS = re.compile(r"(?i)\b(apikey|api_key|token)=[^&\s]+")
-_AUTH_HEADER = re.compile(r"(?i)(authorization:?\s*\w+\s+)[^\s,;'\"]+")
+# Any query key that names a secret (apikey, api_key, access_token, client_secret, password, ...).
+_SECRET_PARAMS = re.compile(r"(?i)\b([\w-]*(?:api[_-]?key|token|secret|passw(?:or)?d)[\w-]*)=[^&\s]+")
+# 'Authorization: Token KEY', also inside a dict repr: {'Authorization': 'Bearer KEY'}.
+_AUTH_HEADER = re.compile(r"(?i)(authorization['\"]?\s*[:=]?\s*['\"]?\w+\s+)[^\s,;'\"}]+")
 _SECRET_ENV_NAME = re.compile(r"(?i)(api_?key|token|secret|password)$")
 
 
@@ -89,7 +94,8 @@ def redact(text: str) -> str:
     """Hide secrets in text that may reach a log, an exception message or the provenance file.
 
     Three layers, so a key cannot leak just because its format is unexpected:
-    query parameters (Alpha Vantage's ...&apikey=KEY), Authorization header values
+    query parameters whose name contains apikey/token/secret/password (Alpha Vantage's
+    ...&apikey=KEY), Authorization header values
     (Tiingo's 'Token KEY'), and the literal value of any environment variable whose
     name ends in API_KEY, TOKEN, SECRET or PASSWORD (EDGE_CASES G.42).
     """
@@ -102,6 +108,11 @@ def redact(text: str) -> str:
 
 
 class HttpError(RuntimeError):
+    """A non-retryable (or retries-exhausted) HTTP error; `.status` is the status code.
+
+    The message is redacted, so a URL carrying an API key can be logged safely.
+    """
+
     def __init__(self, status: int, url: str, body: str = "") -> None:
         super().__init__(redact(f"HTTP {status} for {url} {body[:200]}"))
         self.status = status
@@ -111,15 +122,22 @@ class _KeepKeysAtHome(urllib.request.HTTPRedirectHandler):
     """Follow redirects, but never send the Authorization header to a different host.
 
     urllib forwards every request header on a redirect, so a redirect to another
-    host would hand it the API key (Tiingo sends its key in this header).
+    host would hand it the API key (Tiingo sends its key in this header). A downgrade
+    from https to http on the same host would send it in clear text, so the scheme counts too.
     """
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        """Build the redirected request, minus the Authorization header if the origin changes."""
         new = super().redirect_request(req, fp, code, msg, headers, newurl)
-        if new is not None and (urllib.parse.urlsplit(newurl).netloc
-                                != urllib.parse.urlsplit(req.full_url).netloc):
+        if new is not None and _origin(newurl) != _origin(req.full_url):
             new.remove_header("Authorization")
         return new
+
+
+def _origin(url: str) -> tuple[str, str]:
+    """(scheme, host[:port]) of a URL, lower-cased: what must match for a key to be re-sent."""
+    parts = urllib.parse.urlsplit(url)
+    return parts.scheme.lower(), parts.netloc.lower()
 
 
 _opener = urllib.request.build_opener(_KeepKeysAtHome)
@@ -165,9 +183,14 @@ def http_get(
                     body = gzip.decompress(body)
                 return body
         except urllib.error.HTTPError as err:
-            if err.code not in (429, 500, 502, 503, 504) or attempt == retries:
-                raise HttpError(err.code, url, _error_text(err)) from None
-        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            try:
+                if err.code not in (429, 500, 502, 503, 504) or attempt == retries:
+                    raise HttpError(err.code, url, _error_text(err)) from None
+            finally:
+                err.close()             # an error response holds its socket until closed
+        except (OSError, http.client.HTTPException):
+            # URLError, timeouts, resets and TLS errors are OSErrors; HTTPException covers a
+            # response cut off mid-body (IncompleteRead) or a garbled status line.
             if attempt == retries:
                 raise
         time.sleep(min(60, 2 ** attempt + random.random()))
@@ -175,6 +198,7 @@ def http_get(
 
 
 def get_json(url: str, **kwargs) -> object:
+    """GET a URL (same arguments as `http_get`) and parse the body as JSON."""
     return json.loads(http_get(url, **kwargs))
 
 
@@ -220,6 +244,7 @@ def append_csv(path: Path, rows: Iterable[Mapping], fieldnames: Sequence[str]) -
 
 
 def read_csv(path: Path) -> list[dict]:
+    """Read a (gzip-compressed if .gz) CSV into a list of dicts of strings."""
     opener = gzip.open if path.suffix == ".gz" else open
     with opener(path, "rt", newline="", encoding="utf-8") as fh:
         return list(csv.DictReader(fh))
@@ -243,8 +268,8 @@ def log_provenance(dataset: str, source: str, rows: int, path: Path, notes: str 
         PROVENANCE,
         [{
             "retrieved_at_utc": utc_stamp(),
-            "dataset": dataset,
-            "source": source,
+            "dataset": redact(dataset),
+            "source": redact(source),
             "rows": rows,
             "path": shown,
             "notes": redact(notes),

@@ -10,7 +10,11 @@ Strategy
     reaction day is on or before the pre-close day, so the current and later events never do.
   * Check that the event's own surprise never reaches its features.
   * Check that assert_no_leakage rejects rows that did look ahead, including around DST, early
-    closes and exact-close timestamps.
+    closes and exact-close timestamps, and rows whose pre-close / reaction days do not match the
+    release time. (Each rule in the module was also weakened one at a time in a scratch copy, 72
+    variants, and a test failed every time.)
+  * sigma20 / sigma60 / beta250 are copied from labels.csv: re-price later days and check
+    src.labels.label_event does not see them.
 The synthetic world is 400 weekday sessions with random-walk prices (seed 42).
 """
 from __future__ import annotations
@@ -204,9 +208,10 @@ def test_previous_event_must_have_reacted_by_the_pre_close_day():
             <= pd.to_datetime(pre_close[has_prev])).all()
 
 
-def test_prior_event_features_ignore_the_current_and_later_events():
+@pytest.mark.parametrize("moves", [np.arange(1, 11) / 100.0, np.arange(10, 0, -1) / 100.0],
+                         ids=["rising", "falling"])
+def test_prior_event_features_ignore_the_current_and_later_events(moves):
     rows = [event("AAA", 100 + 25 * k) for k in range(10)]
-    moves = np.arange(1, 11) / 100.0
     base = F.prior_event_features(history_frame(rows, moves))
     for k in range(10):
         altered = moves.copy()
@@ -215,7 +220,9 @@ def test_prior_event_features_ignore_the_current_and_later_events():
         cols = [c for c in base.columns if c != "prev_event_reaction_day"]
         pd.testing.assert_frame_equal(base.loc[:k, cols], res.loc[:k, cols])
     assert base.loc[9, "hist_mean4"] == pytest.approx(moves[5:9].mean())     # events 5..8, never 9
+    assert base.loc[9, "hist_mean8"] == pytest.approx(moves[1:9].mean())
     assert base.loc[9, "hist_max8"] == pytest.approx(moves[1:9].max())
+    assert base.loc[9, "hist_max4"] == pytest.approx(moves[5:9].max())
     assert base.loc[9, "n_prior_events"] == 9
 
 
@@ -258,6 +265,35 @@ def test_previous_release_text_only():
     table = build(events, prices, vix, ndx, press=press)
     assert table["prev_ai_rate_per_1k"].tolist()[1:] == [1.0, 2.0, 3.0, 4.0]   # shifted by one event
     assert np.isnan(table["prev_ai_rate_per_1k"].iloc[0])
+
+
+def test_text_of_a_previous_event_without_a_price_label_is_still_used():
+    """The previous release was public whether or not its price label could be built."""
+    prices, vix, ndx = make_world()
+    events = pd.DataFrame([event("AAA", 100 + 25 * k) for k in range(5)])
+    labels = labels_for(events, prices)
+    labels.loc[2, "label_status"] = "dropped: missing reaction-day price"
+    press = pd.DataFrame({"accession": events["accession"], "n_words": 1000, "ai_rate_per_1k": [1.0, 2.0, 3.0, 4.0, 5.0],
+                          "status": "ok"})
+    table = build(events, prices, vix, ndx, labels=labels, press=press).set_index("event_id")
+    assert events["event_id"].iloc[2] not in table.index
+    assert table.loc[events["event_id"].iloc[3], "prev_ai_rate_per_1k"] == 3.0     # the dropped event's release
+    assert table.loc[events["event_id"].iloc[3], "n_prior_events"] == 2           # but its move is not history
+
+
+def test_poisoning_an_events_own_press_row_changes_only_the_next_events_text():
+    """The text join is by the previous event's accession: poisoning the event's own row changes nothing."""
+    prices, vix, ndx = make_world()
+    events = pd.DataFrame([event("AAA", 100 + 25 * k) for k in range(5)])
+    press = pd.DataFrame({"accession": events["accession"], "n_words": 1000, "ai_rate_per_1k": [1.0, 2.0, 3.0, 4.0, 5.0],
+                          "status": "ok"})
+    base = build(events, prices, vix, ndx, press=press).set_index("event_id")
+    poisoned = press.copy()
+    poisoned.loc[3, ["ai_rate_per_1k", "n_words"]] = [999.0, 99999]
+    hit = build(events, prices, vix, ndx, press=poisoned).set_index("event_id")
+    e3, e4 = events["event_id"].iloc[3], events["event_id"].iloc[4]
+    assert hit.loc[e3, "prev_ai_rate_per_1k"] == base.loc[e3, "prev_ai_rate_per_1k"] == 3.0   # own row unused
+    assert hit.loc[e4, "prev_ai_rate_per_1k"] == 999.0                                        # the next event may use it
 
 
 # ------------------------------------------------------------- assert_no_leakage
@@ -353,3 +389,112 @@ def test_assert_no_leakage_close_time_boundaries(release, last, leaks):
             F.assert_no_leakage(row)
     else:
         F.assert_no_leakage(row)
+
+
+def test_assert_no_leakage_accepts_a_previous_event_reacting_exactly_on_the_pre_close_day():
+    t = clean_table()
+    t.loc[4, "prev_event_reaction_day"] = t.loc[4, "pre_close_day"]        # reacted on the last closed session
+    F.assert_no_leakage(t)
+    t.loc[4, "prev_event_reaction_day"] = t.loc[4, "reaction_day"]         # one session later: not public yet
+    with pytest.raises(F.LeakageError, match="previous-event"):
+        F.assert_no_leakage(t)
+
+
+def row(release: str, pre_close: str, reaction: str, last: str | None = None) -> pd.DataFrame:
+    """One table row with explicit release / pre-close / reaction / latest-feature dates."""
+    return pd.DataFrame([{"event_id": "X_1", "release_ts_et": release, "release_date_et": release[:10],
+                          "pre_close_day": pre_close, "reaction_day": reaction,
+                          "max_feature_date": pre_close if last is None else last}])
+
+
+def test_assert_no_leakage_checks_the_session_definitions_against_the_release_time():
+    F.assert_no_leakage(row("2023-05-04T09:00:00-04:00", "2023-05-03", "2023-05-04"), CAL)      # pre-market
+    F.assert_no_leakage(row("2023-05-04T16:05:00-04:00", "2023-05-04", "2023-05-05"), CAL)      # after the close
+    # pre_close_day is the release day itself although the release came before that day's close
+    with pytest.raises(F.LeakageError, match="pre_close_day closes after the release"):
+        F.assert_no_leakage(row("2023-05-04T09:00:00-04:00", "2023-05-04", "2023-05-05", last="2023-05-03"), CAL)
+    # reaction_day closed before the release (an after-close release placed on its own day)
+    with pytest.raises(F.LeakageError, match="reaction_day closes before the release"):
+        F.assert_no_leakage(row("2023-05-04T16:05:00-04:00", "2023-05-03", "2023-05-04"), CAL)
+    # windows end two sessions before the reaction day: no look-ahead, but not the documented pre_close_day
+    with pytest.raises(F.LeakageError, match="not the session before reaction_day"):
+        F.assert_no_leakage(row("2023-05-03T16:05:00-04:00", "2023-05-02", "2023-05-04"), CAL)
+
+
+def test_assert_no_leakage_checks_max_feature_date_against_pre_close_day_and_the_release_date():
+    # the latest data date is after pre_close_day although its close precedes the release
+    with pytest.raises(F.LeakageError, match="max_feature_date is after pre_close_day"):
+        F.assert_no_leakage(row("2023-05-04T09:00:00-04:00", "2023-05-02", "2023-05-04", last="2023-05-03"))
+    # release_date_et must be the New York date of the timestamp (a UTC date would be one day off)
+    r = row("2023-05-03T20:30:00-04:00", "2023-05-03", "2023-05-04")
+    F.assert_no_leakage(r)
+    r["release_date_et"] = "2023-05-04"                                    # the UTC calendar date of 00:30Z
+    with pytest.raises(F.LeakageError, match="New York date"):
+        F.assert_no_leakage(r)
+    r = row("2023-05-03T20:30:00-04:00", "2023-05-03", "2023-05-04")
+    r["release_ts_et"] = np.nan
+    with pytest.raises(F.LeakageError, match="release_ts_et missing"):
+        F.assert_no_leakage(r)
+
+
+def test_assert_no_leakage_accepts_real_style_rows_on_both_sides_of_a_dst_change():
+    for release, pc, rd in [("2023-03-10T16:05:00-05:00", "2023-03-10", "2023-03-13"),     # Friday EST -> Monday EDT
+                            ("2023-03-13T08:00:00-04:00", "2023-03-10", "2023-03-13"),
+                            ("2023-11-03T16:05:00-04:00", "2023-11-03", "2023-11-06"),     # Friday EDT -> Monday EST
+                            ("2023-11-06T08:00:00-05:00", "2023-11-03", "2023-11-06")]:
+        F.assert_no_leakage(row(release, pc, rd), CAL)
+
+
+# ------------------------------------------- features that are copied from labels.csv (sigma, beta)
+def test_label_sourced_features_end_at_pre_close_and_two_sessions_before_the_reaction_day():
+    """sigma20, sigma60 and beta250 are features but are computed by src.labels, outside this module's windows.
+
+    Re-price the days from a chosen session onward and see which label columns move: a shock starting on the
+    reaction day must change the move only; one on pre_close_day changes sigma but not beta (the beta window
+    ends two sessions before the reaction day); one a session earlier changes beta.
+    """
+    from src.labels import label_event
+    rng = np.random.default_rng(42)
+
+    def bars(adj: np.ndarray) -> pd.DataFrame:
+        df = pd.DataFrame({"open": adj * 0.999, "high": adj * 1.01, "low": adj * 0.99, "close": adj,
+                           "volume": 1e6, "adjClose": adj}, index=SESSIONS)
+        df["ret"] = df["adjClose"].pct_change()
+        return df
+
+    stock = 100 * np.cumprod(1 + rng.normal(0.0005, 0.02, N))
+    index = 50 * np.cumprod(1 + rng.normal(0.0004, 0.01, N))
+    ev = pd.Series(event("AAA", 300))                                   # after close: pre-close 300, reaction 301
+    pc, rd = pd.Timestamp(ev["pre_close_day"]), pd.Timestamp(ev["reaction_day"])
+    assert SESSIONS.get_loc(rd) == SESSIONS.get_loc(pc) + 1
+    base = label_event(ev, bars(stock), bars(index), CAL)
+    assert base["label_status"] == "ok" and base["beta_n"] == 250
+
+    def shocked(first_day: pd.Timestamp) -> dict:
+        """Labels after multiplying both price paths by random noise from `first_day` onward."""
+        noise = lambda: np.cumprod(np.where(SESSIONS >= first_day, 1 + rng.normal(0, 0.3, N), 1.0))
+        return label_event(ev, bars(stock * noise()), bars(index * noise()), CAL)
+
+    after = shocked(rd)
+    assert after["move"] != pytest.approx(base["move"])                 # the shock is real ...
+    for col in ("sigma20", "sigma60", "beta250"):
+        assert after[col] == pytest.approx(base[col]), col              # ... but invisible to the feature columns
+    at_pc = shocked(pc)
+    assert at_pc["sigma20"] != pytest.approx(base["sigma20"]) and at_pc["sigma60"] != pytest.approx(base["sigma60"])
+    assert at_pc["beta250"] == pytest.approx(base["beta250"])
+    before_pc = shocked(SESSIONS[SESSIONS.get_loc(pc) - 1])
+    assert before_pc["beta250"] != pytest.approx(base["beta250"])
+
+
+def test_assert_no_leakage_rejects_a_target_registered_as_a_feature(monkeypatch):
+    table = clean_table()
+    monkeypatch.setattr(F, "FEATURE_COLUMNS", F.FEATURE_COLUMNS + ["abs_move"])
+    with pytest.raises(F.LeakageError, match="targets listed as features"):
+        F.assert_no_leakage(table)
+
+
+def test_missing_reaction_or_pre_close_day_is_an_error_not_a_look_ahead():
+    ev = history_frame([event("AAA", 100 + 25 * k) for k in range(6)], [0.1] * 6)
+    ev.loc[3, "pre_close_day"] = None             # a NaT would sort after every date and so see all later events
+    with pytest.raises(ValueError, match="missing"):
+        F.prior_event_features(ev)

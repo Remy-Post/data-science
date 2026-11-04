@@ -7,14 +7,21 @@ cache, and the resumable batch logic (ok rows kept, other rows retried, partial 
 The SEC is replaced by `FakeSEC`, an in-memory URL -> bytes map built from fixtures.
 The review pass added: typographic hyphens, SEC block pages served with HTTP 200, real
 EDGAR header markup, EX-99.10 vs EX-99.1, plain-text exhibits end to end, the wall-clock
-time budget (with a hand-driven fake clock) and the docstring convention.
+time budget (with a hand-driven fake clock) and the docstring convention. The second
+review added the too_short status (cover pages must not become a silent AI rate of 0),
+the stamp of cached pages, off-site `?doc=` links, and checks of the committed output CSV.
+Only the standard library, pytest and `collectors` are imported: the CI job for the next
+CPython runs this file with --noconftest, without pandas.
 """
 from __future__ import annotations
 
 import ast
 import csv
 import gzip
+import os
+import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -67,8 +74,8 @@ def modern_pages() -> dict[str, bytes]:
 
 
 def synthetic(i: int, ai_mentions: int | None = None) -> tuple[dict, dict[str, bytes]]:
-    """A tiny filing #i (cik 1) with an index page and an EX-99.1 holding `ai_mentions`
-    uses of "AI" (default i) among 20 filler words."""
+    """A small filing #i (cik 1) with an index page and an EX-99.1 holding `ai_mentions`
+    uses of "AI" (default i) among 120 filler words (a release must have >= MIN_WORDS)."""
     acc = f"0000000001-26-{i:06d}"
     base = f"{SEC}/1/{acc.replace('-', '')}"
     index = (f'<table summary="Document Format Files"><tr><th>Seq</th><th>Description</th>'
@@ -77,7 +84,7 @@ def synthetic(i: int, ai_mentions: int | None = None) -> tuple[dict, dict[str, b
              f'<td>8-K</td><td>1</td></tr>'
              f'<tr><td>2</td><td>PR</td><td><a href="{base[len("https://www.sec.gov"):]}/pr.htm">pr.htm</a></td>'
              f'<td>EX-99.1</td><td>1</td></tr></table>')
-    body = "<p>" + "AI " * (i if ai_mentions is None else ai_mentions) + "filler " * 20 + "</p>"
+    body = "<p>" + "AI " * (i if ai_mentions is None else ai_mentions) + "filler " * 120 + "</p>"
     filing = {"cik": "1", "accession": acc, "form": "8-K",
               "acceptance_utc": f"2026-01-{i:02d}T21:00:00Z", "primary_doc": "k.htm",
               "primary_doc_description": "8-K"}
@@ -122,6 +129,20 @@ def test_collector_uses_only_the_standard_library():
             assert module.split(".")[0] in sys.stdlib_module_names, module
 
 
+def test_this_file_imports_only_the_standard_library_pytest_and_collectors():
+    """CI runs this file with --noconftest on a CPython that has no pandas or numpy
+    wheels yet; one stray third-party import would make that job fail at collection."""
+    tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
+    imported = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            assert node.level == 0, "relative import in a test file"
+            imported.add((node.module or "").split(".")[0])
+    assert imported <= set(sys.stdlib_module_names) | {"pytest", "collectors", "__future__"}, imported
+
+
 # ------------------------------------------------------------- term counting
 @pytest.mark.parametrize("text, expected", [
     ("AI", 1),
@@ -136,6 +157,9 @@ def test_collector_uses_only_the_standard_library():
     ("AI\nAI", 2),
     ("GenAI products", 1),                 # documented: GenAI counts as an AI mention
     ("genAI products", 1),
+    ("GENAI roadmap", 1),                  # all-caps headline spelling
+    ("Gen AI", 1),                         # two words: the standalone "AI" counts once
+    ("genai", 0),                          # lower case is not the term
     ("Aid to partners", 0),                # "Aid" is not "AI"
     ("said", 0),
     ("SAID ALL AIDS", 0),
@@ -238,6 +262,12 @@ def test_non_breaking_hyphen_entity_in_html_is_matched():
     assert counts["term_machine_learning"] == 1 and counts["term_ai"] == 1
 
 
+def test_normalise_text_drops_invisible_characters_and_collapses_whitespace():
+    messy = "\ufeff data\u00a0\u00a0center\u200b\n\n\t machine\u2011learning\u00ad \r\n"
+    assert pt.normalise_text(messy) == "data center machine-learning"
+    assert pt.normalise_text("") == "" and pt.normalise_text(" \n\t ") == ""
+
+
 # ------------------------------------------------------------ html -> text
 def test_html_to_text_removes_scripts_styles_comments_and_decodes_entities():
     markup = ("<html><head><style>.AI{color:red}</style><script>var x='AI GPU';</script></head>"
@@ -335,6 +365,16 @@ def test_parse_index_ignores_links_that_leave_sec_gov_and_rows_without_links():
               '</table>')
     docs = pt.parse_index(markup, pt.index_url(1, "0000000001-26-000001"))
     assert [d.url for d in docs] == [f"{SEC}/1/2/pr.htm"]
+
+
+def test_parse_index_drops_viewer_links_whose_doc_parameter_leaves_sec_gov():
+    markup = ('<table><tr><th>Seq</th><th>Description</th><th>Document</th><th>Type</th><th>Size</th></tr>'
+              '<tr><td>1</td><td>x</td><td><a href="/ix?doc=https://evil.example.com/pr.htm">pr.htm</a></td>'
+              '<td>EX-99.1</td><td>1</td></tr>'
+              '<tr><td>2</td><td>y</td><td><a href="/ix?doc=/Archives/edgar/data/1/2/pr.htm&amp;xbrl=true">pr.htm</a></td>'
+              '<td>EX-99.2</td><td>1</td></tr></table>')
+    docs = pt.parse_index(markup, pt.index_url(1, "0000000001-26-000001"))
+    assert [(d.url, d.type) for d in docs] == [(f"{SEC}/1/2/pr.htm", "EX-99.2")]
 
 
 def test_parse_index_tolerates_missing_end_tags_and_header_less_tables():
@@ -500,7 +540,8 @@ def test_process_filing_uses_primary_document_when_it_is_the_press_release(tmp_p
               "primary_doc_description": "8-K"}
     base = f"{SEC}/1111111/000111111112000077"
     sec = FakeSEC({f"{base}/0001111111-12-000077-index.htm": fixture("press_index_primary_release.htm"),
-                   f"{base}/d8k.htm": b"<html><body><p>Quarterly results. Data center sales and AI rose.</p></body></html>"})
+                   f"{base}/d8k.htm": b"<html><body><p>Quarterly results. Data center sales and AI rose. "
+                                      + b"Filler " * 120 + b"</p></body></html>"})
     row, _ = pt.process_filing(filing, sec, tmp_path)
     assert (row["status"], row["doc_name"], row["doc_type"]) == ("ok", "d8k.htm", "8-K")
     assert row["term_ai"] == 1 and row["term_data_center"] == 1
@@ -560,9 +601,9 @@ def test_process_filing_plain_text_exhibit_of_a_2006_filing_end_to_end(tmp_path)
     assert note == ""
     assert (row["status"], row["doc_name"], row["doc_type"]) == ("ok", "dex992.txt", "EX-99.2")
     assert row["doc_url"] == f"{base}/dex992.txt"
-    assert row["n_words"] == 69                          # checked independently with awk
+    assert row["n_words"] == 142                         # checked independently with awk
     assert (row["term_data_center"], row["term_artificial_intelligence"], row["term_ai"]) == (1, 1, 0)
-    assert row["ai_rate_per_1k"] == pytest.approx(2 / 69 * 1000, rel=1e-6)
+    assert row["ai_rate_per_1k"] == pytest.approx(2 / 142 * 1000, rel=1e-6)
     assert [u.rsplit("/", 1)[-1] for u in sec.calls] == ["0007654321-06-004455-index.htm", "dex992.txt"]
 
 
@@ -615,17 +656,111 @@ def test_an_empty_exhibit_is_not_cached_so_the_retry_can_succeed(tmp_path):
     assert second["status"] == "ok" and second["n_words"] == 195
 
 
+def wrapper_pages(words: int) -> dict[str, bytes]:
+    """The modern filing whose EX-99.1 holds only `words` words (a cover page)."""
+    pages = modern_pages()
+    body = "<html><body><p>" + "wrapper " * words + "</p></body></html>"
+    pages[f"{SEC}/1234567/000123456726000123/exco-q2pr.htm"] = body.encode()
+    return pages
+
+
+def test_process_filing_cover_page_is_too_short_not_an_ai_rate_of_zero(tmp_path):
+    sec = FakeSEC(wrapper_pages(30))
+    row, note = pt.process_filing(modern_filing(), sec, tmp_path)
+    assert row["status"] == "too_short"
+    assert "30 words" in note
+    assert (row["doc_name"], row["doc_type"]) == ("exco-q2pr.htm", "EX-99.1")   # which file was read stays visible
+    assert row["n_words"] == "" and row["ai_terms_total"] == "" and row["ai_rate_per_1k"] == ""
+    assert all(row[col] == "" for col in pt.TERM_COLUMNS)
+    assert not (tmp_path / "doc").exists()                   # only validated releases are cached
+
+
+def test_too_short_boundary_is_exactly_min_words(tmp_path):
+    just_enough, _ = pt.process_filing(modern_filing(), FakeSEC(wrapper_pages(pt.MIN_WORDS)), tmp_path / "a")
+    one_less, _ = pt.process_filing(modern_filing(), FakeSEC(wrapper_pages(pt.MIN_WORDS - 1)), tmp_path / "b")
+    assert (just_enough["status"], just_enough["n_words"]) == ("ok", pt.MIN_WORDS)
+    assert one_less["status"] == "too_short"
+
+
+def test_a_lone_too_short_row_is_retried_and_never_cached_as_the_release(tmp_path):
+    filings, sec = batch(2)
+    out, cache = tmp_path / "out.csv", tmp_path / "c"
+    short_url = f"{SEC}/1/{filings[1]['accession'].replace('-', '')}/pr.htm"
+    sec.pages[short_url] = b"<p>Please enable JavaScript.</p>"      # e.g. an interstitial served with HTTP 200
+    first = pt.run(filings, out_path=out, cache_dir=cache, fetch=sec)
+    assert first["statuses"] == {"ok": 1, "too_short": 1} and first["stopped_early"] is False
+    assert not (cache / "doc" / f"{filings[1]['accession']}__pr.htm.gz").exists()
+    sec.pages[short_url] = b"<p>" + b"Real release text. " * 60 + b"</p>"   # the block has lifted
+    sec.calls.clear()
+    again = pt.run(filings, out_path=out, cache_dir=cache, fetch=sec)
+    assert [u.rsplit("/", 1)[-1] for u in sec.calls] == ["pr.htm"]     # index page came from the cache
+    assert again["attempted"] == 1 and again["kept_ok"] == 1 and again["statuses"] == {"ok": 1}
+    assert {r["status"] for r in read_out(out)} == {"ok"}
+
+
+def test_ok_rows_written_before_the_length_rule_are_rechecked(tmp_path):
+    filings, sec = batch(1)
+    sec.pages[f"{SEC}/1/{filings[0]['accession'].replace('-', '')}/pr.htm"] = b"<p>Cover page only.</p>"
+    out = tmp_path / "out.csv"
+    stale = {col: "" for col in pt.FIELDS}
+    stale.update(cik="1", accession=filings[0]["accession"], status="ok", n_words="3",
+                 term_ai="0", ai_terms_total="0", ai_rate_per_1k="0.0")
+    with open(out, "w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=pt.FIELDS)
+        writer.writeheader()
+        writer.writerow(stale)
+    stats = pt.run(filings, out_path=out, cache_dir=tmp_path / "c", fetch=sec)
+    assert stats["kept_ok"] == 0 and stats["statuses"] == {"too_short": 1}
+    assert read_out(out)[0]["status"] == "too_short" and read_out(out)[0]["ai_rate_per_1k"] == ""
+
+
+def test_run_a_streak_of_too_short_pages_looks_like_a_block_page_and_stops(tmp_path):
+    """An interstitial served with HTTP 200 reads as a few words, again and again."""
+    filings, sec = batch(8)
+    for f in filings:
+        sec.pages[f"{SEC}/1/{f['accession'].replace('-', '')}/pr.htm"] = b"<p>Please enable JavaScript.</p>"
+    stats = pt.run(filings, out_path=tmp_path / "out.csv", cache_dir=tmp_path / "c", fetch=sec,
+                   max_consecutive_failures=3)
+    assert stats["stop_reason"] == "repeated failures" and stats["statuses"] == {"too_short": 3}
+
+
+def test_run_a_streak_of_unparsable_index_pages_stops_the_run(tmp_path):
+    filings, _ = batch(6)
+    junk = FakeSEC({pt.index_url(1, f["accession"]): b"<html><body>Service unavailable</body></html>"
+                    for f in filings})
+    stats = pt.run(filings, out_path=tmp_path / "out.csv", cache_dir=tmp_path / "c", fetch=junk,
+                   max_consecutive_failures=3)
+    assert stats["stopped_early"] is True and stats["statuses"] == {"error": 3}
+    assert len(junk.calls) == 3
+
+
+def test_fetched_at_of_a_cached_exhibit_is_the_time_it_was_downloaded(tmp_path):
+    sec = FakeSEC(modern_pages())
+    pt.process_filing(modern_filing(), sec, tmp_path)
+    when = datetime(2020, 1, 2, 3, 4, 5, tzinfo=timezone.utc).timestamp()
+    cached = tmp_path / "doc" / "0001234567-26-000123__exco-q2pr.htm.gz"
+    os.utime(cached, (when, when))
+    row, _ = pt.process_filing(modern_filing(), sec, tmp_path)
+    assert row["fetched_at_utc"] == "2020-01-02T03:04:05Z"
+    assert len(sec.calls) == 2                               # nothing was downloaded again
+
+
 # ------------------------------------------------------ resumability (no network)
-def test_needs_fetch_only_ok_rows_are_final():
+def test_needs_fetch_only_ok_rows_of_plausible_length_are_final():
     assert pt.needs_fetch(None)
-    assert not pt.needs_fetch({"status": "ok"})
-    for status in ("no_exhibit", "http_404", "http_503", "error", ""):
-        assert pt.needs_fetch({"status": status})
+    assert not pt.needs_fetch({"status": "ok", "n_words": "500"})
+    assert not pt.needs_fetch({"status": "ok", "n_words": str(pt.MIN_WORDS)})
+    for status in ("no_exhibit", "too_short", "http_404", "http_503", "error", ""):
+        assert pt.needs_fetch({"status": status, "n_words": "500"})
+    # an ok row from before the too_short rule existed, or one with no word count at all
+    assert pt.needs_fetch({"status": "ok", "n_words": str(pt.MIN_WORDS - 1)})
+    assert pt.needs_fetch({"status": "ok", "n_words": ""})
+    assert pt.needs_fetch({"status": "ok"})
 
 
 def test_pending_filings_skips_ok_retries_the_rest_newest_first():
     filings, _ = batch(5)
-    existing = {filings[0]["accession"]: {"status": "ok"},
+    existing = {filings[0]["accession"]: {"status": "ok", "n_words": "500"},
                 filings[1]["accession"]: {"status": "http_503"},
                 filings[2]["accession"]: {"status": "no_exhibit"}}
     todo = pt.pending_filings(filings, existing)
@@ -655,7 +790,7 @@ def test_run_writes_schema_sorted_rows_and_counts(tmp_path):
     assert [r["accession"] for r in rows] == [f["accession"] for f in filings]   # sorted by cik, time
     assert [r["term_ai"] for r in rows] == ["1", "2", "3"]
     assert all(r["status"] == "ok" for r in rows)
-    assert float(rows[0]["ai_rate_per_1k"]) == pytest.approx(1 / 21 * 1000, rel=1e-4)
+    assert float(rows[0]["ai_rate_per_1k"]) == pytest.approx(1 / 121 * 1000, rel=1e-4)
     assert stats == {"total_rows": 3, "attempted": 3, "kept_ok": 0, "stopped_early": False,
                      "stop_reason": "", "statuses": {"ok": 3}}
 
@@ -930,6 +1065,38 @@ def test_main_records_an_early_stop_in_the_provenance_notes_and_still_returns(tm
     assert "STOPPED EARLY (repeated failures)" in logged[0][4]
     assert "http_403=2" in logged[0][4]
     assert len(read_out(tmp_path / "press_text_features.csv")) == 2
+
+
+# ------------------------------------------------- the committed output file
+STATUS_FORMAT = re.compile(r"ok|no_exhibit|too_short|error|http_\d{3}")
+
+
+def test_committed_output_keeps_the_schema_and_is_internally_consistent():
+    """data/processed/press_text_features.csv is written by Actions and read by
+    src/features.py; whatever run produced it, these must hold. (Skipped on a checkout
+    without the file. Row-length rules are not asserted: rows from before the too_short
+    rule may legitimately be short.)"""
+    if not pt.OUT.exists():
+        pytest.skip("no committed press_text_features.csv")
+    with open(pt.OUT, newline="", encoding="utf-8") as fh:
+        reader = csv.DictReader(fh)
+        assert reader.fieldnames == pt.FIELDS
+        rows = list(reader)
+    assert len({r["accession"] for r in rows}) == len(rows)                   # one row per filing
+    for r in rows:
+        assert STATUS_FORMAT.fullmatch(r["status"]), r["status"]
+        assert r["fetched_at_utc"].endswith("Z") and r["acceptance_utc"].endswith("Z")
+        if r["doc_url"]:
+            assert r["doc_url"].startswith("https://www.sec.gov/Archives/edgar/data/")
+            assert r["accession"].replace("-", "") in r["doc_url"]
+            assert r["doc_type"].upper().startswith(("EX-99", "8-K"))
+        if r["status"] != "ok":
+            assert all(r[col] == "" for col in ["n_words", *pt.TERM_COLUMNS, "ai_terms_total", "ai_rate_per_1k"])
+            continue
+        counts = [int(r[col]) for col in pt.TERM_COLUMNS]
+        assert min(counts) >= 0 and int(r["n_words"]) > 0
+        assert int(r["ai_terms_total"]) == sum(counts)
+        assert float(r["ai_rate_per_1k"]) == pytest.approx(sum(counts) / int(r["n_words"]) * 1000, abs=1e-6)
 
 
 # ------------------------------------------------------- course conventions

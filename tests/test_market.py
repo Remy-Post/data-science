@@ -5,6 +5,7 @@ is ever written to the project's real data/ folder (provenance logging is replac
 list). The formats mirror what the real hosts returned on 2026-11-04.
 """
 import gzip
+import json
 import os
 import time
 
@@ -60,6 +61,22 @@ def test_parse_vix_tolerates_bom_blank_lines_and_header_case():
 def test_parse_vix_rejects_bad_rows_instead_of_dropping_them(bad_line):
     with pytest.raises(ValueError):
         market.parse_vix("DATE,OPEN,HIGH,LOW,CLOSE\n" + bad_line + "\n")
+
+
+@pytest.mark.parametrize("bad_value", ["inf", "-inf", "nan", "NaN"])
+def test_parse_rejects_non_finite_levels(bad_value):
+    with pytest.raises(ValueError):
+        market.parse_vix(f"DATE,OPEN,HIGH,LOW,CLOSE\n11/03/2026,1,1,1,{bad_value}\n")
+    if bad_value.lower() != "nan":              # FRED treats NaN/nan as a missing observation
+        with pytest.raises(ValueError):
+            market.parse_fred(f"observation_date,NASDAQ100\n2026-11-03,{bad_value}\n")
+
+
+def test_parse_vix_rejects_a_row_with_missing_fields_and_ignores_extra_columns():
+    with pytest.raises(ValueError):             # short row: HIGH, LOW, CLOSE empty
+        market.parse_vix("DATE,OPEN,HIGH,LOW,CLOSE\n11/03/2026,21.6\n")
+    rows = market.parse_vix("DATE,OPEN,HIGH,LOW,CLOSE,NOTE\n11/03/2026,1,2,0.5,1.5,x\n")
+    assert rows == [{"date": "2026-11-03", "open": 1.0, "high": 2.0, "low": 0.5, "close": 1.5}]
 
 
 def test_parse_vix_rejects_unknown_header_and_duplicate_dates():
@@ -148,6 +165,59 @@ def test_main_keeps_the_good_series_and_exits_nonzero_when_one_fails(tmp_path, m
     assert exit_info.value.code == 1
     assert (tmp_path / "vix.csv").exists()
     assert not (tmp_path / "nasdaq100.csv").exists()
+
+
+def history_text(first_year, last_year):
+    """VIX text with one row per year, so series of different length are easy to build."""
+    return "DATE,OPEN,HIGH,LOW,CLOSE\n" + "".join(
+        f"01/04/{y},10,12,9,11\n" for y in range(first_year, last_year + 1))
+
+
+def test_a_shorter_download_never_replaces_a_stored_series(tmp_path, monkeypatch):
+    body = {"text": history_text(1990, 2026)}
+    monkeypatch.setattr(market, "http_get", lambda url, **kw: body["text"].encode())
+    assert market.collect_vix(tmp_path, FakeLimiter()) == 37
+    before = read_csv(tmp_path / "vix.csv")
+
+    for truncated in (history_text(2017, 2026),       # later first date (a "last ten years" feed)
+                      history_text(1990, 2020),       # ends earlier
+                      history_text(1990, 2026).replace("01/04/2000,10,12,9,11\n", "")
+                                              .replace("01/04/2001,10,12,9,11\n", "")):  # 2 rows lost
+        body["text"] = truncated
+        with pytest.raises(ValueError, match="shorter"):
+            market.collect_vix(tmp_path, FakeLimiter())
+        assert read_csv(tmp_path / "vix.csv") == before          # the good file is untouched
+
+    body["text"] = history_text(1989, 2027)                      # longer: a normal refresh
+    assert market.collect_vix(tmp_path, FakeLimiter()) == 39
+
+
+def test_a_tiny_loss_of_rows_is_tolerated_and_the_nasdaq100_file_is_guarded_too(
+        tmp_path, monkeypatch):
+    days = [f"2020-{m:02d}-{d:02d}" for m in range(1, 11) for d in range(1, 29)]   # 280 rows
+    text = lambda rows: "observation_date,NASDAQ100\n" + "".join(  # noqa: E731
+        f"{day},{100 + i}\n" for i, day in enumerate(rows))
+    body = {"text": text(days)}
+    monkeypatch.setattr(market, "http_get", lambda url, **kw: body["text"].encode())
+    assert market.collect_nasdaq100(tmp_path, FakeLimiter()) == 280
+    body["text"] = text(days[:100] + days[102:])                 # 2 of 280 rows missing: < 1 %
+    assert market.collect_nasdaq100(tmp_path, FakeLimiter()) == 278
+    body["text"] = text(days[:100] + days[110:])                 # 12 rows missing: truncated
+    with pytest.raises(ValueError, match="shorter"):
+        market.collect_nasdaq100(tmp_path, FakeLimiter())
+    assert len(read_csv(tmp_path / "nasdaq100.csv")) == 278
+
+
+def test_main_writes_both_series_and_returns_normally(tmp_path, monkeypatch, capsys):
+    def fake_get(url, **kw):
+        return (b"observation_date,NASDAQ100\n2026-11-03,28180.26\n" if "fredgraph" in url
+                else VIX_TEXT.encode())
+
+    monkeypatch.setattr(market, "http_get", fake_get)
+    market.main(["--out", str(tmp_path)])                        # no SystemExit
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["nasdaq100.csv", "vix.csv"]
+    out = capsys.readouterr().out
+    assert "vix: 3 rows" in out and "nasdaq100: 1 rows" in out
 
 
 # ----------------------------------------------------------------------- Cboe history
@@ -273,3 +343,52 @@ def test_failed_refresh_does_not_clobber_an_existing_file(tmp_path, monkeypatch)
     monkeypatch.setattr(prices_cboe, "fetch_one", boom)
     prices_cboe.run(["QCOM"], tmp_path, 0)
     assert read_csv(tmp_path / "QCOM.csv.gz") == before
+
+
+def test_parse_history_rejects_non_finite_closes_and_malformed_bars():
+    payload = {"data": [
+        {"date": "2024-01-02", "close": float("inf")},
+        {"date": "2024-01-03", "close": float("nan")},
+        {"date": "2024-01-04", "close": "12.5"},               # numeric text is fine
+        {"date": "2024-01-05", "close": "n/a"},
+        "not a bar", None, 7,
+        {"date": "2024-13-45", "close": 5.0},                  # impossible date
+    ]}
+    rows = prices_cboe.parse_history(payload)
+    assert [(r["date"], r["close"]) for r in rows] == [("2024-01-04", 12.5)]
+
+
+def test_run_logs_how_many_bars_were_dropped(tmp_path, monkeypatch, no_real_provenance):
+    monkeypatch.setattr(prices_cboe, "fetch_one", lambda ticker, limiter: PAYLOAD)
+    prices_cboe.run(["QCOM"], tmp_path, 12)
+    note = next(c["notes"] for c in no_real_provenance if c["path"].endswith("QCOM.csv.gz"))
+    # PAYLOAD has 7 bars: 2 usable dates remain (2 unusable closes, 2 malformed, 1 duplicate date)
+    assert "2004-01-02..2004-01-06" in note and "5 unusable bars dropped" in note
+
+
+def test_write_atomic_replaces_the_file_and_leaves_no_temporary_one(tmp_path):
+    path = tmp_path / "QCOM.csv.gz"
+    prices_cboe.write_atomic(path, [{"date": "2024-01-02", "open": 1, "high": 1, "low": 1,
+                                     "close": 1, "volume": 1}])
+    first = read_csv(path)
+    n = prices_cboe.write_atomic(path, prices_cboe.parse_history(PAYLOAD))
+    assert n == 2 and read_csv(path) != first
+    assert [p.name for p in tmp_path.iterdir()] == ["QCOM.csv.gz"]
+
+
+def test_main_passes_tickers_and_max_age_to_run_and_prints_json(tmp_path, monkeypatch, capsys):
+    seen = {}
+
+    def fake_run(tickers, out_dir, max_age_hours):
+        seen.update(tickers=tickers, out_dir=out_dir, max_age=max_age_hours)
+        return {"fetched": 0, "failures": {}}
+
+    monkeypatch.setattr(prices_cboe, "run", fake_run)
+    monkeypatch.setattr(prices_cboe, "universe_tickers", lambda: ["AAA", "BBB", "QQQ", "SPY"])
+    prices_cboe.main(["--tickers", "QCOM", "NVDA", "--out", str(tmp_path),
+                      "--max-age-hours", "0"])
+    assert seen == {"tickers": ["QCOM", "NVDA"], "out_dir": tmp_path, "max_age": 0.0}
+    assert json.loads(capsys.readouterr().out.strip().splitlines()[-1])["fetched"] == 0
+
+    prices_cboe.main(["--out", str(tmp_path)])                    # default: the whole universe
+    assert seen["tickers"] == ["AAA", "BBB", "QQQ", "SPY"] and seen["max_age"] == 12.0

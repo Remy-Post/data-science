@@ -21,6 +21,11 @@ project) and only facts that came from a 10-Q, 10-K, 10-Q/A, 10-K/A or 10-KT. Ev
 version of a value is kept (the same quarter appears again as a comparative in later filings and
 may have been restated); choosing the right version is the job of src/fundamentals.py.
 
+Tag gaps: a company that tags an item with a name outside the lists below gets NaN in the matching
+column of src/fundamentals.py. After every run coverage_gaps() prints "GAP <ticker>: no recent
+revenue / net income / shares fact" for active companies in that position (the first pull listed
+XEL for revenue and MNST, BKNG, EXC for net income), so the missing tag name can be added here.
+
 Output: data/raw/xbrl/facts_long.csv.gz, one row per fact version:
   cik, taxonomy, tag, unit, start, end, val, accn, fy, fp, form, filed, frame
 `start` is empty for point-in-time (instant) facts such as share counts; `frame` is empty unless
@@ -34,6 +39,7 @@ import argparse
 import json
 import sys
 import time
+from datetime import date, timedelta
 
 from .common import (CACHE, RAW, RateLimiter, SEC_USER_AGENT, http_get, log_provenance,
                      read_csv, write_csv)
@@ -48,16 +54,28 @@ FORMS = {"10-Q", "10-K", "10-Q/A", "10-K/A", "10-KT"}
 
 # Tags, each list in priority order (src/fundamentals.py takes the first tag that has a value
 # for a period: companies switched tags when ASC 606 replaced SalesRevenueNet in 2018).
+#
+# Goods-only / services-only revenue: a company that tags one of them next to a total is
+# reporting a component, so src/fundamentals.py trusts them only when nothing else exists.
+REVENUE_PART_TAGS = ["SalesRevenueGoodsNet", "SalesRevenueServicesNet"]
 REVENUE_TAGS = [
     "RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues", "SalesRevenueNet",
-    "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueGoodsNet",
-    "SalesRevenueServicesNet", "RevenuesNetOfInterestExpense",
-]
-COST_TAGS = ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold"]
+    "RevenueFromContractWithCustomerIncludingAssessedTax", "RevenuesNetOfInterestExpense",
+] + REVENUE_PART_TAGS
+COST_TAGS = ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold",
+             "CostOfGoodsAndServiceExcludingDepreciationDepletionAndAmortization"]
 GROSS_PROFIT_TAGS = ["GrossProfit"]
+# Adobe and other software companies tag R&D with the Software variant (no R&D rows at all in the
+# first real pull for ADBE); it is the last fallback.
 RND_TAGS = ["ResearchAndDevelopmentExpense",
-            "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost"]
-NET_INCOME_TAGS = ["NetIncomeLoss"]
+            "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost",
+            "ResearchAndDevelopmentExpenseSoftwareExcludingAcquiredInProcessCost"]
+# In the first real pull NetIncomeLoss was missing for whole years of BKNG, MNST, AVGO, AEP and
+# EXC (loss_maker was empty for them). ProfitLoss (net income incl. non-controlling interests)
+# and the to-common-shareholders line are the usual alternatives; only the sign is used
+# (loss_maker), so the fallbacks are safe. coverage_gaps() reports who is still empty.
+NET_INCOME_TAGS = ["NetIncomeLoss", "ProfitLoss",
+                   "NetIncomeLossAvailableToCommonStockholdersBasic"]
 OPERATING_INCOME_TAGS = ["OperatingIncomeLoss"]
 # Share counts: (taxonomy, tag) in fallback order. The cover-page count (dei) is the newest
 # and most direct; the other two only matter when it is missing.
@@ -119,9 +137,10 @@ def extract_rows(cik: int, companyfacts: dict) -> list[dict]:
                         continue
                     rows.append({
                         "cik": cik, "taxonomy": taxonomy, "tag": tag, "unit": unit,
-                        "start": f.get("start", ""), "end": f["end"], "val": f["val"],
-                        "accn": f.get("accn", ""), "fy": f.get("fy", ""), "fp": f.get("fp", ""),
-                        "form": f["form"], "filed": f["filed"], "frame": f.get("frame", ""),
+                        "start": f.get("start") or "", "end": f["end"], "val": f["val"],
+                        "accn": f.get("accn") or "", "fy": f.get("fy") or "",
+                        "fp": f.get("fp") or "", "form": f["form"], "filed": f["filed"],
+                        "frame": f.get("frame") or "",
                     })
     return rows
 
@@ -144,7 +163,31 @@ def merge_with_previous(previous: list[dict], new: list[dict], refreshed: set[in
     return sorted(kept + new, key=sort_key)
 
 
+def coverage_gaps(rows: list[dict], years: int = 2) -> dict[int, list[str]]:
+    """Active companies whose recent facts lack revenue, net income or a share count.
+
+    A company that filed facts during the last `years` years (counted back from the newest filing
+    in `rows`) but has none for one of these items uses a tag that is not in the lists above, and
+    the matching columns of src/fundamentals.py are empty for it. The run prints them, so a
+    missing tag shows up as a name to fix here instead of as silent NaN. Returns {cik: items}.
+    """
+    if not rows:
+        return {}
+    cutoff = (date.fromisoformat(max(r["filed"] for r in rows)) - timedelta(days=365 * years)
+              ).isoformat()
+    wanted = {"revenue": set(REVENUE_TAGS), "net income": set(NET_INCOME_TAGS),
+              "shares": {tag for _, tag in SHARE_TAGS}}
+    seen: dict[int, set[str]] = {}
+    for r in rows:
+        if r["filed"] >= cutoff:
+            seen.setdefault(int(r["cik"]), set()).add(r["tag"])
+    return {cik: [item for item, tags in wanted.items() if not tags & present]
+            for cik, present in sorted(seen.items())
+            if any(not tags & present for tags in wanted.values())}
+
+
 def main(argv: list[str] | None = None) -> None:
+    """Download (or reuse cached) companyfacts for the universe and rewrite facts_long.csv.gz."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--max-age-hours", type=float, default=24.0,
                         help="reuse cached companyfacts JSON younger than this")
@@ -188,9 +231,14 @@ def main(argv: list[str] | None = None) -> None:
     tmp = OUT.with_name("facts_long.tmp.csv.gz")   # keeps .gz so write_csv compresses it
     n = write_csv(tmp, rows, FIELDS)
     tmp.replace(OUT)
+    gaps = coverage_gaps(rows)
+    for cik, items in gaps.items():
+        print(f"GAP {universe.get(cik, cik)}: no recent {', '.join(items)} fact; "
+              "check which tag the company uses")
     notes = (f"{len(refreshed)}/{len(ciks)} CIKs refreshed ({cached} from cache), "
              f"{len(new_rows)} new fact rows, {len(rows)} total"
-             + (f"; FAILED {len(failed)}: {'; '.join(failed)}" if failed else ""))
+             + (f"; FAILED {len(failed)}: {'; '.join(failed)}" if failed else "")
+             + (f"; tag gaps: {', '.join(str(universe.get(c, c)) for c in gaps)}" if gaps else ""))
     log_provenance("sec_xbrl_facts", "SEC EDGAR XBRL companyfacts API", n, OUT, notes)
     print(f"wrote {n} fact rows -> {OUT}\n{notes}")
 

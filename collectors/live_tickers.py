@@ -26,12 +26,21 @@ def live_tickers(today: date, back: int, ahead: int) -> list[str]:
     lo, hi = today - timedelta(days=back), today + timedelta(days=ahead)
     hits = sorted({
         row["symbol"] for row in read_csv(calendars[-1])
-        if row["symbol"] in universe and lo <= date.fromisoformat(row["reportDate"]) <= hi
+        if row["symbol"] in universe and (d := _report_date(row)) is not None and lo <= d <= hi
     })
     return hits + MARKET
 
 
+def _report_date(row: dict) -> date | None:
+    """The row's reportDate, or None if it is blank or malformed (one bad row must not stop the job)."""
+    try:
+        return date.fromisoformat(row["reportDate"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def main(argv: list[str] | None = None) -> None:
+    """Print the space-separated tickers that need fresh prices in the live window."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--back", type=int, default=7)
     parser.add_argument("--ahead", type=int, default=3)

@@ -2,12 +2,16 @@
 
 Everything runs on a tiny synthetic calendar (400 weekday sessions, no holidays) with prices
 that have closed-form answers (adjClose = 100 * 1.01**i, volume = i + 1), so each expected
-value below is computed independently of the code under test. The leakage tests live in
-tests/test_leakage.py.
+value below is computed independently of the code under test. Where a constant move would hide
+a wrong window length (move history), random-walk prices or hand-written moves are used instead.
+The second half covers the data-quality rules found on the real inputs: VIX rows on holidays,
+FRED's NASDAQ-100 before 2006, stale or mis-scaled XBRL share counts, duplicate keys, and the
+whole build() / main() path on files. The leakage tests live in tests/test_leakage.py.
 """
 from __future__ import annotations
 
-from datetime import datetime, time
+import json
+from datetime import datetime, time, timedelta
 
 import numpy as np
 import pandas as pd
@@ -138,12 +142,14 @@ def test_index_volatility_needs_a_complete_window():
 
 # ------------------------------------------------------------------- market cap
 @pytest.mark.parametrize("shares_end,shares_filed,factor", [
-    (90, 95, 2.0),        # count taken before the 2-for-1 split (session 101): shares doubled
-    (120, 125, 1.0),      # count taken after the split: already post-split
-    (None, 95, 2.0),      # no period date: the filing date is used instead
+    (90, 95, 2.0),        # filed before the 2-for-1 split (session 101): shares doubled
+    (120, 125, 1.0),      # filed after the split: already post-split
+    (90, 110, 1.0),       # dated before the split but filed after it: restated, as Alphabet's 2022-06-30 count
+    (None, 95, 2.0),      # no count date: the filing date is used
+    (95, None, 2.0),      # no filing date: the count date is used
     (None, None, None),   # no date at all: market cap cannot be adjusted -> NaN
 ])
-def test_log_mcap_adjusts_shares_for_splits_between_count_and_pre_close(shares_end, shares_filed, factor):
+def test_log_mcap_adjusts_shares_for_splits_between_filing_and_pre_close(shares_end, shares_filed, factor):
     i = np.arange(len(SESSIONS))
     raw = np.where(i < 101, 100.0, 50.0)                              # 2-for-1 split at session 101
     split = np.where(i == 101, 2.0, 1.0)
@@ -151,13 +157,13 @@ def test_log_mcap_adjusts_shares_for_splits_between_count_and_pre_close(shares_e
     ev = event("AAA", I0)
     date = lambda k: None if k is None else SESSIONS[k].date().isoformat()
     fund = pd.DataFrame([{"event_id": ev["event_id"], "fund_asof_filed": date(80),
-                          "shares_outstanding": 1000.0, "shares_end": date(shares_end),
+                          "shares_outstanding": 1e8, "shares_end": date(shares_end),
                           "shares_filed": date(shares_filed)}])
     row = build([ev], prices, fundamentals=fund).iloc[0]
     if factor is None:
         assert np.isnan(row["log_mcap"])
     else:
-        assert row["log_mcap"] == pytest.approx(np.log(50.0 * 1000.0 * factor))
+        assert row["log_mcap"] == pytest.approx(np.log(50.0 * 1e8 * factor))
 
 
 def test_fundamentals_are_joined_by_event_and_keep_their_filed_dates():
@@ -363,3 +369,306 @@ def test_summarize_reports_split_counts_and_non_null_share():
     share = s["non_null_share"]["non_null_share"]
     assert share["sigma20"] == 1.0 and share["log_mcap"] == 0.0
     assert set(share.index) == set(F.FEATURE_COLUMNS + F.FLAG_COLUMNS)
+
+
+# ============================================================ review additions (2026-11-04)
+def random_prices(seed: int = 42) -> dict:
+    """Random-walk prices, so event moves differ and a wrong window length changes the answer."""
+    rng = np.random.default_rng(seed)
+    n = len(SESSIONS)
+    return {"AAA": frame(100 * np.cumprod(1 + rng.normal(0, 0.02, n)), volume=rng.integers(1, 9, n) * 1e5),
+            "QQQ": frame(50 * np.cumprod(1 + rng.normal(0, 0.01, n)))}
+
+
+def history_input(moves, abnormal=None, surprises=None, cik: int = 1) -> pd.DataFrame:
+    """events.csv-style rows (one every 20 sessions, after the close) with chosen moves, for prior_event_features."""
+    ev = pd.DataFrame([event("AAA", 60 + 20 * k, cik=cik) for k in range(len(moves))])
+    ev["label_status"] = "ok"
+    ev["abs_move"] = moves
+    ev["abs_abnormal_move"] = np.asarray(moves, dtype=float) / 2 if abnormal is None else abnormal
+    if surprises is not None:
+        ev["surprise_pct"] = surprises
+    return ev
+
+
+# ------------------------------------------------------------- history windows (exact values)
+def test_history_windows_cover_exactly_the_previous_four_and_eight_events():
+    # the oldest of the eight (0.50) is the maximum, so a window of 7 or 9 events gives a different answer
+    moves = [0.50, 0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09]
+    res = F.prior_event_features(history_input(moves))
+    assert res.loc[8, "hist_mean8"] == pytest.approx(np.mean(moves[0:8]))
+    assert res.loc[8, "hist_max8"] == 0.50
+    assert res.loc[9, "hist_max8"] == 0.08 and res.loc[9, "hist_mean8"] == pytest.approx(np.mean(moves[1:9]))
+    assert res.loc[8, "hist_mean4"] == pytest.approx(np.mean(moves[4:8])) and res.loc[8, "hist_max4"] == 0.07
+    assert res["hist_mean8"].iloc[:8].isna().all() and res["hist_mean4"].iloc[:4].isna().all()
+    assert res["n_prior_events"].tolist() == list(range(10))
+
+
+def test_history_features_on_random_prices_match_the_labelled_moves():
+    prices = random_prices()
+    events = [event("AAA", 70 + 20 * k) for k in range(12)]
+    table = build(events, prices).set_index("event_id")
+    lab = labels_for(pd.DataFrame(events), prices).set_index("event_id")
+    mv, ab = lab["abs_move"].to_numpy(), lab["abs_abnormal_move"].to_numpy()
+    assert len(set(mv.round(8))) == 12                                  # moves differ
+    for k, e in enumerate(events):
+        row = table.loc[e["event_id"]]
+        assert row["n_prior_events"] == k
+        if k >= 8:
+            assert row["hist_mean8"] == pytest.approx(mv[k - 8:k].mean())
+            assert row["hist_max8"] == pytest.approx(mv[k - 8:k].max())
+            assert row["hist_mean_abn8"] == pytest.approx(ab[k - 8:k].mean())
+        if k >= 4:
+            assert row["hist_mean4"] == pytest.approx(mv[k - 4:k].mean())
+
+
+def test_abnormal_history_needs_four_finite_values_in_the_window():
+    nan = np.nan
+    four = F.prior_event_features(history_input([0.1] * 9, abnormal=[nan, nan, nan, nan, .2, .2, .2, .2, .2]))
+    three = F.prior_event_features(history_input([0.1] * 9, abnormal=[nan, nan, nan, nan, nan, .2, .2, .2, .2]))
+    assert four.loc[8, "hist_mean_abn8"] == pytest.approx(0.2)           # 4 finite values: mean of those
+    assert np.isnan(three.loc[8, "hist_mean_abn8"])                      # 3 finite values: unknown, not a mean
+
+
+def test_days_since_previous_event_counts_release_dates_not_reaction_days():
+    fri = next(i for i in range(100, 200) if SESSIONS[i].weekday() == 4)
+    a = event("AAA", fri, (16, 5))                                       # Friday after the close, reacts on Monday
+    b = event("AAA", fri + 5, (8, 0))                                    # next Friday... pre-market
+    c = event("AAA", fri + 7, (8, 0))                                    # Tuesday after that, pre-market
+    ev = pd.DataFrame([a, b, c])
+    ev["label_status"], ev["abs_move"], ev["abs_abnormal_move"] = "ok", 0.1, 0.1
+    res = F.prior_event_features(ev)
+    assert res.loc[1, "days_since_prev_event"] == 7                      # Friday -> Friday, not Monday -> Friday (4)
+    assert res.loc[2, "days_since_prev_event"] == 4                      # Friday -> Tuesday
+
+
+def test_surprise_history_needs_two_values_and_ignores_missing_ones():
+    nan = np.nan
+    res = F.prior_event_features(history_input([0.1] * 6, surprises=[nan, nan, nan, 4.0, -8.0, 5.0]))
+    assert np.isnan(res.loc[4, "hist_abs_surprise4"])                    # one finite value in the window
+    assert res.loc[5, "hist_abs_surprise4"] == pytest.approx(6.0)        # |4| and |-8|: two values are enough
+
+
+# ------------------------------------------------------------------ VIX and index volatility
+def test_vix_comes_from_sessions_only_never_from_a_holiday_or_weekend_row():
+    prices = closed_form_prices()
+    monday = next(i for i in range(120, 200) if SESSIONS[i].weekday() == 0)
+    vix = pd.Series({SESSIONS[monday - 1]: 20.0, SESSIONS[monday] - timedelta(days=1): 999.0})   # Fri, then a Sunday row
+    row = build([event("AAA", monday)], prices, vix=vix).iloc[0]
+    assert row["pre_close_day"] == SESSIONS[monday].date().isoformat()
+    assert row["vix_close"] == 20.0                                      # Friday's close, not Sunday's 999
+    assert row["max_feature_date"] == row["pre_close_day"]
+
+
+def test_asof_lookup_takes_the_last_observation_on_or_before_and_drops_old_ones():
+    s = pd.Series([10.0, 11.0, 12.0], index=pd.to_datetime(["2023-03-01", "2023-03-02", "2023-03-10"]))
+    dates = pd.to_datetime(["2023-02-28", "2023-03-02", "2023-03-09", "2023-03-10", "2023-03-17", "2023-03-18"])
+    values, seen = F.asof_lookup(s, dates)
+    assert np.isnan(values[0]) and pd.isna(seen[0])                      # before the first observation
+    assert values[1] == 11.0 and values[2] == 11.0 and values[3] == 12.0
+    assert seen[2] == pd.Timestamp("2023-03-02")
+    assert values[4] == 12.0                                             # 7 days old: still allowed
+    assert np.isnan(values[5]) and pd.isna(seen[5])                      # 8 days old: missing
+    empty_values, empty_seen = F.asof_lookup(pd.Series(dtype=float), dates)
+    assert np.isnan(empty_values).all() and empty_seen.isna().all()
+
+
+def test_ndx_volatility_uses_qqq_before_2006_and_the_fred_index_afterwards():
+    sessions = pd.bdate_range("2005-06-01", "2006-09-29")
+    grid = pd.DatetimeIndex(sessions).astype("datetime64[ns]")
+    rng = np.random.default_rng(42)
+    qqq = pd.DataFrame({"adjClose": 100 * np.cumprod(1 + rng.normal(0, 0.01, len(grid)))}, index=grid)
+    noise = np.where(grid < pd.Timestamp("2006-01-01"), 0.03, 0.01)      # FRED far too noisy before 2006
+    ndx = pd.Series(1000 * np.cumprod(1 + rng.normal(0, 1, len(grid)) * noise), index=grid)
+    pcs = pd.Series(pd.to_datetime(["2005-12-15", "2006-06-15"]))
+    out = F.market_features(pcs, {"QQQ": qqq}, None, ndx, grid)
+    qqq_ret, ndx_ret = qqq["adjClose"].pct_change(), ndx.pct_change()
+    assert out["ndx_vol20"].iloc[0] == pytest.approx(qqq_ret.loc[:"2005-12-15"].iloc[-20:].std(ddof=1))
+    assert out["ndx_vol20"].iloc[1] == pytest.approx(ndx_ret.loc[:"2006-06-15"].iloc[-20:].std(ddof=1))
+    assert out["ndx_vol20"].iloc[0] < ndx_ret.loc[:"2005-12-15"].iloc[-20:].std(ddof=1) / 2
+    no_qqq = F.market_features(pcs, {}, None, ndx, grid)                 # without QQQ the untrusted years are missing
+    assert np.isnan(no_qqq["ndx_vol20"].iloc[0]) and no_qqq["ndx_vol20"].iloc[1] == out["ndx_vol20"].iloc[1]
+
+
+# ------------------------------------------------- fundamentals and share counts: unusable values
+def days_before(ev: dict, n: int) -> str:
+    """ISO date n calendar days before the event's pre_close_day."""
+    return (pd.Timestamp(ev["pre_close_day"]) - pd.Timedelta(days=n)).date().isoformat()
+
+
+def fund_row(ev: dict, **kw) -> pd.DataFrame:
+    """One fundamentals_pit-style row for `ev`, filed 3 days before pre_close_day; keywords override."""
+    filed = days_before(ev, 3)
+    row = {"event_id": ev["event_id"], "fund_asof_filed": filed, "revenue_yoy_growth": 0.1,
+           "rnd_to_revenue": 0.2, "gross_margin": 0.6, "loss_maker": 0.0, "shares_outstanding": 1e9,
+           "shares_end": filed, "shares_filed": filed}
+    return pd.DataFrame([{**row, **kw}])
+
+
+@pytest.mark.parametrize("shares,age,usable", [
+    (1e9, 3, True), (1e9, 200, True), (1e9, 201, False),               # a count more than 200 days old is stale
+    (1e6, 50, True), (5e10, 50, True),                                 # the ends of the plausible range
+    (9.9e5, 50, False), (5.1e10, 50, False),
+    (0.0, 50, False), (1.0, 50, False), (1.68e12, 50, False), (4.8e14, 50, False),   # unit errors seen in XBRL
+])
+def test_stale_or_implausible_share_counts_give_no_market_cap(shares, age, usable):
+    ev = event("AAA", 300)
+    day = days_before(ev, age)
+    row = build([ev], closed_form_prices(),
+                fundamentals=fund_row(ev, shares_outstanding=shares, shares_end=day, shares_filed=day)).iloc[0]
+    if usable:
+        assert np.isfinite(row["log_mcap"]) and row["shares_filed"] == day
+    else:
+        assert np.isnan(row["log_mcap"]) and pd.isna(row["shares_filed"])   # and the audit date is cleared too
+
+
+@pytest.mark.parametrize("age,usable", [(4, True), (200, True), (201, False), (525, False)])
+def test_fundamentals_older_than_two_quarters_are_unknown_not_stale_values(age, usable):
+    ev = event("AAA", 300)
+    day = days_before(ev, age)
+    row = build([ev], closed_form_prices(), fundamentals=fund_row(ev, fund_asof_filed=day)).iloc[0]
+    cols = ["revenue_yoy_growth", "rnd_to_revenue", "gross_margin", "loss_maker"]
+    if usable:
+        assert row[cols].tolist() == [0.1, 0.2, 0.6, 0.0] and row["fund_asof_filed"] == day
+    else:
+        assert row[cols].isna().all() and pd.isna(row["fund_asof_filed"])
+        assert np.isfinite(row["log_mcap"])                              # the share count has its own date
+
+
+def test_impossible_gross_margin_is_unknown_and_a_negative_one_is_kept():
+    ev = event("AAA", 300)
+    assert np.isnan(build([ev], closed_form_prices(), fundamentals=fund_row(ev, gross_margin=7.1)).iloc[0]["gross_margin"])
+    assert np.isnan(build([ev], closed_form_prices(), fundamentals=fund_row(ev, gross_margin=1.5)).iloc[0]["gross_margin"])
+    assert build([ev], closed_form_prices(), fundamentals=fund_row(ev, gross_margin=-2.3)).iloc[0]["gross_margin"] == -2.3
+    assert build([ev], closed_form_prices(), fundamentals=fund_row(ev, gross_margin=1.0)).iloc[0]["gross_margin"] == 1.0
+
+
+def test_share_count_dated_after_pre_close_day_is_not_split_adjusted_backwards():
+    i = np.arange(len(SESSIONS))
+    split = np.where(i == I0 + 10, 2.0, 1.0)                           # a 2-for-1 split 10 sessions after pc
+    prices = {"AAA": frame(50.0 + 0 * i, split=split), "QQQ": frame(50 * 1.002 ** i)}
+    ev = event("AAA", I0)
+    late = SESSIONS[I0 + 20].date().isoformat()                        # count dated after the split and after pc
+    row = build([ev], prices, fundamentals=fund_row(ev, shares_end=late, shares_filed=None)).iloc[0]
+    assert row["log_mcap"] == pytest.approx(np.log(50.0 * 1e9))        # the count is used as of pc: no 1/2 factor
+
+
+def test_loss_maker_text_and_booleans_become_flags_and_missing_stays_missing():
+    prices = closed_form_prices()
+    events = [event("AAA", 200 + 20 * k) for k in range(4)]
+    fund = pd.concat([fund_row(e, loss_maker=v) for e, v in zip(events, [True, "False", None, "True"])])
+    table = build(events, prices, fundamentals=fund)
+    assert table["loss_maker"].tolist()[:2] == [1.0, 0.0] and np.isnan(table["loss_maker"].iloc[2])
+    assert table["loss_maker"].iloc[3] == 1.0
+
+
+def test_duplicate_events_labels_or_fundamentals_are_rejected_not_deduplicated():
+    prices = closed_form_prices()
+    ev = event("AAA", I0)
+    frame_ev, lab = pd.DataFrame([ev]), labels_for(pd.DataFrame([ev]), prices)
+    with pytest.raises(ValueError, match="event_id is not unique"):
+        F.build_model_table(pd.concat([frame_ev, frame_ev]), lab, prices, CAL)
+    with pytest.raises(ValueError, match="many-to-one"):                # pandas MergeError (a ValueError)
+        F.build_model_table(frame_ev, pd.concat([lab, lab]), prices, CAL)
+    with pytest.raises(ValueError, match="one-to-one"):
+        F.build_model_table(frame_ev, lab, prices, CAL,
+                            fundamentals=pd.concat([fund_row(ev), fund_row(ev, shares_outstanding=2e9)]))
+
+
+def test_events_without_a_label_row_are_not_in_the_table():
+    prices = closed_form_prices()
+    events = pd.DataFrame([event("AAA", 100), event("AAA", 140)])
+    labels = labels_for(events, prices).iloc[:1]                        # the second event has no label row at all
+    table = F.build_model_table(events, labels, prices, CAL)
+    assert table["event_id"].tolist() == [events["event_id"].iloc[0]]
+
+
+# ------------------------------------------------------------------ split, summary, files
+def test_split_rejects_a_missing_release_date_instead_of_calling_it_test():
+    with pytest.raises(ValueError, match="missing"):
+        F.assign_split(["2022-01-01", None])
+
+
+def test_summarize_gives_non_null_shares_per_split():
+    prices = closed_form_prices()
+    events = [event("AAA", 100), event("AAA", 300)]                    # one val and one test event
+    fund = fund_row(events[1])                                          # fundamentals only for the test event
+    s = F.summarize(build(events, prices, fundamentals=fund))["non_null_share"]
+    assert list(s.columns) == ["non_null_share", "train", "val", "test"]
+    assert s.loc["revenue_yoy_growth", ["val", "test", "non_null_share"]].tolist() == [0.0, 1.0, 0.5]
+    assert s.loc["sigma20", ["val", "test"]].tolist() == [1.0, 1.0] and s["train"].isna().all()
+
+
+def test_load_close_series_keeps_the_last_of_duplicate_dates(tmp_path):
+    path = tmp_path / "vix.csv"
+    path.write_text("date,open,high,low,close\n2023-01-03,1,1,1,20.0\n2023-01-03,1,1,1,21.0\n2023-01-04,1,1,1,22.0\n")
+    s = F.load_close_series(path)
+    assert s.tolist() == [21.0, 22.0] and s.index.is_unique
+
+
+def test_load_fye_months_reads_alpha_vantage_annual_dates(tmp_path, monkeypatch):
+    monkeypatch.setattr(F, "AV_DIR", tmp_path)
+    (tmp_path / "NVDA.json").write_text(json.dumps({"annualEarnings": [
+        {"fiscalDateEnding": "2026-10-31"}, {"fiscalDateEnding": "2026-01-25"},
+        {"fiscalDateEnding": "2025-01-26"}, {"fiscalDateEnding": None}]}))
+    (tmp_path / "EMPTY.json").write_text(json.dumps({"quarterlyEarnings": []}))
+    assert F.load_fye_months(["NVDA", "EMPTY", "NOFILE"]) == {"NVDA": 1}
+
+
+def test_an_all_pending_input_gives_an_empty_table_with_the_full_schema():
+    prices = closed_form_prices()
+    ev = pd.DataFrame([event("AAA", 100)])
+    table = build([ev.iloc[0].to_dict()], prices, status={ev["event_id"].iloc[0]: "pending"})
+    assert table.empty and list(table.columns) == F.TABLE_COLUMNS
+
+
+# ------------------------------------------------- the whole pipeline on files (build + main)
+def test_build_and_main_write_a_table_that_passes_the_leakage_check_from_disk(tmp_path, monkeypatch, capsys):
+    from src import labels as L, tradingcal as TC
+    prices = random_prices()
+    prices["SPY"] = prices["QQQ"]
+    price_dir = tmp_path / "prices"
+    price_dir.mkdir()
+    for ticker, p in prices.items():
+        p.rename_axis("date").to_csv(price_dir / f"{ticker}.csv.gz")
+    events = pd.DataFrame([event("AAA", 100 + 25 * k, fiscal_period_end=None) for k in range(8)])
+    labels = labels_for(events, prices)
+    fund = pd.concat([fund_row(e) for e in events.to_dict("records")])
+    fund["loss_maker"] = fund["loss_maker"].astype(float)
+    press = pd.DataFrame({"accession": events["accession"], "n_words": 1000, "ai_rate_per_1k": range(8),
+                          "status": "ok"})
+    vix = pd.DataFrame({"date": SESSIONS.strftime("%Y-%m-%d"), "close": 20.0})
+    ndx = pd.DataFrame({"date": SESSIONS.strftime("%Y-%m-%d"), "close": 1000.0 * 1.001 ** np.arange(len(SESSIONS))})
+    (tmp_path / "av").mkdir()
+    (tmp_path / "av" / "AAA.json").write_text(json.dumps({"annualEarnings": [{"fiscalDateEnding": "2022-12-31"}]}))
+    for name, df in {"events": events, "labels": labels, "fundamentals_pit": fund, "press_text_features": press}.items():
+        df.to_csv(tmp_path / f"{name}.csv", index=False)
+    vix.to_csv(tmp_path / "vix.csv", index=False)
+    ndx.to_csv(tmp_path / "nasdaq100.csv", index=False)
+    for module, name, value in [(TC, "PRICES_DIR", price_dir), (L, "PRICES_DIR", price_dir), (F, "PROCESSED", tmp_path),
+                                (F, "TABLE_PATH", tmp_path / "model_table.csv"),
+                                (F, "FUNDAMENTALS_PATH", tmp_path / "fundamentals_pit.csv"),
+                                (F, "PRESS_PATH", tmp_path / "press_text_features.csv"),
+                                (F, "VIX_PATH", tmp_path / "vix.csv"), (F, "NDX_PATH", tmp_path / "nasdaq100.csv"),
+                                (F, "AV_DIR", tmp_path / "av")]:
+        monkeypatch.setattr(module, name, value)
+
+    F.main()
+    out = pd.read_csv(tmp_path / "model_table.csv")
+    assert list(out.columns) == F.TABLE_COLUMNS and len(out) == 8
+    assert out["prev_ai_rate_per_1k"].tolist()[1:] == list(range(7)) and np.isnan(out["prev_ai_rate_per_1k"].iloc[0])
+    assert out["fiscal_q"].notna().all() and out["vix_close"].eq(20.0).all() and out["revenue_yoy_growth"].eq(0.1).all()
+    F.assert_no_leakage(out, TC.TradingCalendar.from_prices())
+    assert "model_table.csv: 8 rows, 1 tickers" in capsys.readouterr().out
+
+    bad = fund.drop(columns="shares_outstanding")                       # a renamed column must not silently become NaN
+    bad.to_csv(tmp_path / "fundamentals_pit.csv", index=False)
+    with pytest.raises(ValueError, match="shares_outstanding"):
+        F.build(write=False)
+
+
+def test_an_unsorted_price_file_gives_the_same_table():
+    prices = closed_form_prices()
+    events = [event("AAA", I0)]
+    shuffled = {k: v.iloc[::-1] for k, v in prices.items()}              # newest row first
+    pd.testing.assert_frame_equal(build(events, prices), build(events, shuffled))

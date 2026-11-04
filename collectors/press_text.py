@@ -27,13 +27,17 @@ Where the text comes from (stdlib only, so it runs in GitHub Actions without ins
      whitespace.
      Raw index pages and exhibits are cached gzipped under data/cache/press/ (git-ignored,
      restored between Actions runs), so a re-run never downloads the same page twice.
+     An exhibit is cached only after it has passed the checks (not empty, not an SEC
+     block page, at least MIN_WORDS words), so an interstitial served with HTTP 200 can
+     never be kept as if it were the release; a genuine cover page is simply downloaded
+     again on each run, which is cheap because there are few.
 
 How terms are counted (count_terms; every regex is whole-word)
   * artificial intelligence : case-insensitive; a space or hyphen between the words.
   * ai       : the standalone UPPERCASE token "AI", case-sensitive. A word boundary on
                both sides means "AI-powered", "AI's", "(AI)", "AI/ML" count while
-               "Aid", "said", "mail", "Ai" (a name) and "AIM" do not. "GenAI"/"genAI"
-               also count because that spelling has no other meaning.
+               "Aid", "said", "mail", "Ai" (a name) and "AIM" do not. "GenAI", "genAI"
+               and "GENAI" also count because that spelling has no other meaning.
   * generative : case-insensitive "generative".
   * gpu      : "GPU" and "GPUs", case-sensitive ("vGPU" is not counted).
   * data center : case-insensitive; "data center(s)", "data-center", "datacenter(s)" and
@@ -50,15 +54,22 @@ Output: data/processed/press_text_features.csv (committed to git), one row per f
   cik, accession, form, acceptance_utc, doc_name, doc_type, doc_url, n_words,
   term_artificial_intelligence, term_ai, term_generative, term_gpu, term_data_center,
   term_machine_learning, ai_terms_total, ai_rate_per_1k, status, fetched_at_utc
-`status` is ok | no_exhibit | http_<code> | error. Rows that are not ok have blank
-count columns. `fetched_at_utc` is when the exhibit was downloaded (the cache file's
-time when it was served from the cache), or the attempt time for failed rows.
+`status` is ok | no_exhibit | too_short | http_<code> | error. Rows that are not ok have
+blank count columns. `too_short` means the chosen document has fewer than MIN_WORDS (100)
+words: a cover page or a "see the attached PDF" wrapper, not the release. Counting it
+would turn "we read the wrong file" into a silent AI rate of 0 (or an inflated one), so
+it stays out of the features (src/features.py only uses status ok rows). The shortest
+real release in the first 25-filing trial had 1,532 words. `fetched_at_utc` is when the
+exhibit was downloaded (the cache file's time when it was served from the cache), or the
+attempt time for failed rows.
 
-Resumable: rows with status ok are kept and never refetched; every other filing is
-retried. Progress is written every 200 filings (atomic replace), so Ctrl-C or a crash
-keeps partial work. One failing filing never stops the run; only a long streak of
-consecutive hard failures (blocked or rate-limited by the SEC) stops it early, so we
-do not hammer the server, and the progress made so far is saved. The run also stops by
+Resumable: rows with status ok (and at least MIN_WORDS words) are kept and never
+refetched; every other filing is retried (its index page comes from the cache). Progress
+is written every 200 filings (atomic replace), so Ctrl-C or a crash keeps partial work.
+One failing filing never stops the run; only a long streak of
+consecutive hard failures (blocked or rate-limited by the SEC; a streak of too_short
+pages counts too, since a block page served with HTTP 200 looks like that) stops it
+early, so we do not hammer the server, and the progress made so far is saved. The run also stops by
 itself after --max-minutes (default 150): a GitHub Actions job killed by its 180-minute
 timeout skips the commit and cache-save steps and would lose everything, whereas a
 self-stopped run exits normally and the next dispatch continues. To recompute the counts
@@ -69,7 +80,8 @@ and depends on the SEC's latency. Declared SEC_USER_AGENT. Pending filings are p
 newest first.
 
 Run:  python -m collectors.press_text [--limit N] [--ciks 1045810 ...] [--since 2019]
-                                      [--max-minutes 150]
+                                      [--max-minutes 150] [--save-every 200]
+                                      [--max-consecutive-failures 30]
 """
 from __future__ import annotations
 
@@ -98,7 +110,7 @@ ARCHIVES = "https://www.sec.gov/Archives/edgar/data"
 # term column -> whole-word regex (see the module docstring for the reasoning)
 TERM_PATTERNS: dict[str, re.Pattern[str]] = {
     "term_artificial_intelligence": re.compile(r"\bartificial[\s-]+intelligence\b", re.I),
-    "term_ai": re.compile(r"\b(?:[Gg]en)?AI\b"),
+    "term_ai": re.compile(r"\b(?:[Gg]en|GEN)?AI\b"),
     "term_generative": re.compile(r"\bgenerative\b", re.I),
     "term_gpu": re.compile(r"\bGPUs?\b"),
     "term_data_center": re.compile(r"\bdata[\s-]*cent(?:er|re)s?\b", re.I),
@@ -109,6 +121,7 @@ FIELDS = (["cik", "accession", "form", "acceptance_utc", "doc_name", "doc_type",
            "n_words"] + TERM_COLUMNS
           + ["ai_terms_total", "ai_rate_per_1k", "status", "fetched_at_utc"])
 
+MIN_WORDS = 100                 # a real earnings release is far longer; fewer words = wrapper page
 _limiter = RateLimiter(0.15)    # ~6-7 requests/s, under the SEC's 10/s ceiling
 
 
@@ -380,6 +393,8 @@ def _read_cache(path: Path) -> tuple[bytes, str] | None:
 
 
 def _write_cache(path: Path, body: bytes) -> None:
+    """Store a downloaded page gzipped; written under a temporary name and moved into
+    place, so a killed job never leaves a half-written file that looks like a page."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_bytes(gzip.compress(body, compresslevel=6))
@@ -409,12 +424,19 @@ _BLOCK_PAGE = re.compile(rb"Request Rate Threshold Exceeded|Undeclared Automated
 _BLOCK_PAGE_MAX_BYTES = 20_000
 
 
+def exhibit_cache_path(filing: dict, doc: Doc, cache_dir: Path) -> Path:
+    """Where the raw bytes of one exhibit are cached."""
+    return cache_dir / "doc" / f"{filing['accession']}__{_safe(doc.name)}.gz"
+
+
 def get_exhibit(filing: dict, doc: Doc, fetch: Callable[[str], bytes],
                 cache_dir: Path) -> tuple[bytes, str]:
     """(raw exhibit bytes, UTC time it was downloaded), from the cache or the SEC.
-    An empty document or an SEC block page is an error and is never cached."""
-    path = cache_dir / "doc" / f"{filing['accession']}__{_safe(doc.name)}.gz"
-    cached = _read_cache(path)
+    An empty document or an SEC block page is an error. Nothing is written to the cache
+    here: process_filing stores the page only once it has passed the length check, so an
+    unrecognised interstitial served with HTTP 200 can never be cached and then reused
+    for ever as if it were the press release."""
+    cached = _read_cache(exhibit_cache_path(filing, doc, cache_dir))
     if cached:
         return cached
     body = fetch(doc.url)
@@ -422,7 +444,6 @@ def get_exhibit(filing: dict, doc: Doc, fetch: Callable[[str], bytes],
         raise ValueError("empty document")
     if len(body) < _BLOCK_PAGE_MAX_BYTES and _BLOCK_PAGE.search(body):
         raise ValueError("SEC rate-limit page instead of the document")
-    _write_cache(path, body)
     return body, utc_stamp()
 
 
@@ -450,8 +471,13 @@ def process_filing(filing: dict, fetch: Callable[[str], bytes] = sec_fetch,
         body, fetched_at = get_exhibit(filing, doc, fetch, cache_dir)
         counts = count_terms(document_text(body, doc.name))
         if counts["n_words"] == 0:
-            return row, f"{doc.name}: no readable words"
-        counts["ai_rate_per_1k"] = "" if counts["ai_rate_per_1k"] is None else counts["ai_rate_per_1k"]
+            return row, f"{doc.name}: no readable words"          # status stays "error"
+        if counts["n_words"] < MIN_WORDS:
+            row["status"] = "too_short"
+            return row, f"{doc.name}: only {counts['n_words']} words, a cover page and not the release"
+        path = exhibit_cache_path(filing, doc, cache_dir)
+        if not path.exists():                       # a validated release, safe to keep
+            _write_cache(path, body)
         row.update(counts, status="ok", fetched_at_utc=fetched_at)
     except HttpError as err:
         row["status"] = f"http_{err.status}"
@@ -471,8 +497,13 @@ def load_existing(path: Path) -> dict[str, dict]:
 
 
 def needs_fetch(existing_row: dict | None) -> bool:
-    """Resume rule: only rows with status ok are final; everything else is retried."""
-    return existing_row is None or existing_row.get("status") != "ok"
+    """Resume rule: a row is final only if its status is ok and it has at least
+    MIN_WORDS words; everything else is retried. The length test also re-checks ok rows
+    written before the too_short rule existed (their pages are usually still in the cache,
+    so this costs little)."""
+    if existing_row is None or existing_row.get("status") != "ok":
+        return True
+    return int(existing_row.get("n_words") or 0) < MIN_WORDS
 
 
 def pending_filings(filings: Iterable[dict], existing: dict[str, dict], *,
@@ -507,6 +538,8 @@ def save_rows(path: Path, rows: dict[str, dict]) -> int:
     return write_csv(path, ordered, FIELDS)
 
 
+# Outcomes that say nothing about the SEC's health. too_short is deliberately NOT here: one
+# cover page is normal data, but 30 in a row means pages are being replaced by a block page.
 _NOT_HARD_FAILURES = ("ok", "no_exhibit", "http_404")
 
 

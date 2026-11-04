@@ -13,8 +13,14 @@ Leakage rules implemented here (EDGE_CASES D)
   D.20  Every price / volume / market window ends at `pre_close_day`, the last session that
         closed before the release (the session before the reaction day). Nothing from the
         reaction day or later enters a window. `max_feature_date` is the latest date any
-        feature of the row used, and `assert_no_leakage` verifies that the close of that
-        date (16:00 ET, or 13:00 on early-close days) is not after `release_ts_et`.
+        feature of the row used, and `assert_no_leakage` verifies that it is not after
+        `pre_close_day` and that its close (16:00 ET, or 13:00 on early-close days) is not
+        after `release_ts_et`; it also checks that `pre_close_day` and `reaction_day` really
+        are the sessions just before and just after the release.
+        sigma20, sigma60 and beta250 are copied from labels.csv, where they are computed over the 20 / 60
+        sessions ending pre_close_day and the 250 sessions ending two sessions before the reaction day;
+        tests/test_leakage.py re-prices later days to prove that. Move-history, cadence, surprise and
+        text features only use events whose reaction day is on or before pre_close_day (D.22, D.23).
   D.21  Fundamentals are joined by FILED date (`fund_asof_filed`, `shares_filed`), which must
         be strictly before the release date; period-end dates are never used for timing.
   D.22  Move-history features use only earlier events: an event is "earlier" when its
@@ -77,14 +83,19 @@ Feature dictionary (every column of model_table.csv, in file order)
     runup20           adjClose(pre_close_day) / adjClose(20 sessions earlier) - 1
     mom60             adjClose(pre_close_day) / adjClose(60 sessions earlier) - 1
     vol_ratio_5_60    mean adjVolume of the last 5 sessions / mean of the last 60 (ending pre_close_day)
-    log_mcap          ln(raw close x shares outstanding), shares split-adjusted from the date of the
-                      count to pre_close_day with Tiingo's splitFactor (USD)
+    log_mcap          ln(raw close x shares outstanding), shares split-adjusted from the filing date of
+                      the count to pre_close_day with Tiingo's splitFactor (USD). NaN when the count is
+                      missing, older than 200 days (multi-class filers: Charter, Comcast, Meta ...) or
+                      outside 1e6-5e10 shares (unit errors in some early XBRL filings)
   Market features
-    vix_close         last VIX close on or before pre_close_day (NaN if older than 7 days). Cboe strikes the
-                      VIX close at 16:15 ET, so a release between 16:00 and 16:15 on pre_close_day can
-                      precede the final print by minutes; the VIX is market-wide, so this is negligible.
+    vix_close         last VIX close on an NYSE session on or before pre_close_day (NaN if older than 7
+                      days; the 34 holiday rows of Cboe's file are ignored). Cboe strikes the VIX close at
+                      16:15 ET, so a release between 16:00 and 16:15 on pre_close_day can precede the final
+                      print by minutes; the VIX is market-wide, so this is negligible.
     qqq_ret20         QQQ 20-session return ending pre_close_day
     ndx_vol20         SD (ddof=1) of NASDAQ-100 daily returns over the 20 sessions ending pre_close_day
+                      (FRED NASDAQ100 from 2006-01-01; QQQ returns before that, because FRED's series
+                      does not track QQQ in 2003-2005: daily correlation 0.86-0.94 and SD 30-40% too high)
   Calendar features (the scheduled release timing is known in advance)
     sess_pre_market, sess_intraday, sess_after_close   one-hot of `session`
     weekday           weekday of the reaction day (Monday = 0 ... Friday = 4); categorical code
@@ -92,10 +103,16 @@ Feature dictionary (every column of model_table.csv, in file order)
                       month from Alpha Vantage annualEarnings; NaN if unknown); categorical code
     month             calendar month of the release date; categorical code
   Fundamentals (latest 10-Q/10-K filed before the release; data/processed/fundamentals_pit.csv)
-    revenue_yoy_growth, rnd_to_revenue, gross_margin, loss_maker
+    revenue_yoy_growth  revenue of the latest visible quarter / revenue a year earlier - 1
+    rnd_to_revenue      R&D expense / revenue of that quarter (NaN for companies without R&D)
+    gross_margin        gross profit / revenue of that quarter (NaN if above 1: mismatched XBRL line)
+    loss_maker          1 if that quarter's net income is negative, else 0
+                        All four are NaN before about 2010 (XBRL phase-in) and when the newest filing
+                        used is more than 200 days before pre_close_day. Heavy-tailed (revenue growth
+                        reaches 24,000% for Moderna 2021): winsorize inside the training Pipeline.
   Surprise history
-    hist_abs_surprise4  mean |surprise_pct| of the previous 4 events (>= 2 non-null). Heavy-tailed:
-                        surprise_pct blows up when the EPS estimate is near zero.
+    hist_abs_surprise4  mean |surprise_pct| of the previous 4 events (>= 2 non-null), in percent. Heavy-tailed:
+                        surprise_pct blows up when the EPS estimate is near zero (maximum about 2,000).
   Text features (previous event's press release; data/processed/press_text_features.csv)
     prev_ai_rate_per_1k  AI-term occurrences per 1,000 words in the previous release
     prev_n_words         length of the previous release in words
@@ -137,6 +154,14 @@ SHORT_WINDOW, LONG_WINDOW = 4, 8       # events in the short / long move-history
 MIN_ABN_OBS = 4                        # non-null abnormal moves needed inside the 8-event window
 SURPRISE_WINDOW, MIN_SURPRISE_OBS = 4, 2
 MAX_MARKET_AGE_DAYS = 7                # a VIX close older than this is treated as missing
+# FRED's NASDAQ100 does not follow QQQ before 2006 (daily correlation 0.86-0.94, SD 30-40% too
+# high in 2003-2005, against 0.99+ and ratio 1.0 afterwards), so earlier returns come from QQQ.
+NDX_TRUSTED_FROM = pd.Timestamp("2006-01-01")
+# SEC XBRL data problems seen in the first full build: cover-page share counts that are not
+# updated for years (multi-class filers), counts in the wrong unit (0, 1, 1e12, 5e14) and
+# fundamentals whose latest visible quarter is more than two quarters old. They become NaN.
+MAX_FUNDAMENTALS_AGE_DAYS = 200        # calendar days from filing (or share-count date) to pre_close_day
+SHARES_RANGE = (1e6, 5e10)             # plausible raw share count of a Nasdaq-100 company
 
 # --------------------------------------------------------------------------- columns
 ID_COLUMNS = ["event_id", "ticker", "cik", "release_ts_et", "release_date_et", "reaction_day",
@@ -198,6 +223,8 @@ def assign_split(release_date_et) -> pd.Series:
     2022-01-01 is val. Never shuffle across these groups.
     """
     d = pd.to_datetime(pd.Series(release_date_et))
+    if d.isna().any():                    # NaT <= date is False, so it would silently become "test"
+        raise ValueError(f"assign_split: {int(d.isna().sum())} release date(s) missing")
     out = pd.Series("test", index=d.index, dtype="object")
     out[d <= pd.Timestamp(VAL_END)] = "val"
     out[d <= pd.Timestamp(TRAIN_END)] = "train"
@@ -301,6 +328,8 @@ def prior_event_features(ev: pd.DataFrame) -> pd.DataFrame:
     """
     n = len(ev)
     rd, pc = _day(ev["reaction_day"]), _day(ev["pre_close_day"])
+    if np.isnat(rd).any() or np.isnat(pc).any():   # searchsorted puts NaT last: the event would see all later ones
+        raise ValueError("prior_event_features: reaction_day / pre_close_day missing")
     rel_day = _day(ev["release_date_et"])
     rel_utc = pd.to_datetime(ev["release_ts_et"], utc=True).dt.tz_convert(None).to_numpy()
     abs_move = ev["abs_move"].to_numpy(float)
@@ -356,10 +385,13 @@ def price_features(t: pd.DataFrame, prices: Mapping[str, pd.DataFrame],
     means 20 NYSE sessions and a missing price day shows up as NaN rather than shifting the
     window. All windows end at pre_close_day inclusive; nothing after it is read.
     `t` needs: ticker, pc (Timestamp of pre_close_day), shares_outstanding, shares_end,
-    shares_filed. log_mcap = ln(raw close x split-adjusted shares): the share count is dated
-    `shares_end` (or `shares_filed` if that is missing, and never later than pre_close_day) and
-    is multiplied by the product of Tiingo splitFactor over the sessions after that date up to
-    pre_close_day, so a split between the count and the close does not distort market cap.
+    shares_filed. log_mcap = ln(raw close x split-adjusted shares): the share count is dated by
+    its filing date `shares_filed` (or `shares_end` if that is missing, and never later than
+    pre_close_day) and is multiplied by the product of Tiingo splitFactor over the sessions after
+    that date up to pre_close_day, so a split between the filing and the close does not distort
+    market cap. The filing date, not the date of the count, because a statement is restated for
+    splits effective before it is issued: Alphabet's 10-Q filed 2022-07-27 gives its 2022-06-30
+    count already after the 20-for-1 split of 2022-07-18.
     """
     cols = ["runup20", "mom60", "vol_ratio_5_60", "log_mcap", "has_price_row"]
     out = pd.DataFrame(np.nan, index=t.index, columns=cols)
@@ -379,9 +411,9 @@ def price_features(t: pd.DataFrame, prices: Mapping[str, pd.DataFrame],
             "has_price_row": adj.notna().astype(float),
         }).reindex(pcs)
 
-        # Market cap: shares dated `count_date` x raw close, with splits in between applied.
-        count_date = pd.to_datetime(t.loc[idx, "shares_end"]).fillna(
-            pd.to_datetime(t.loc[idx, "shares_filed"]))
+        # Market cap: shares as filed x raw close, with the splits since the filing applied.
+        count_date = pd.to_datetime(t.loc[idx, "shares_filed"]).fillna(
+            pd.to_datetime(t.loc[idx, "shares_end"]))
         count_date = _ns(count_date.where(count_date.isna() | (count_date <= t.loc[idx, "pc"]),
                                           t.loc[idx, "pc"]))      # never later than pre_close_day
         splits = (p["splitFactor"].fillna(1.0) if "splitFactor" in p
@@ -406,26 +438,60 @@ def market_features(pcs: pd.Series, prices: Mapping[str, pd.DataFrame], vix: pd.
                     ndx: pd.Series | None, grid: pd.DatetimeIndex) -> pd.DataFrame:
     """vix_close, qqq_ret20 and ndx_vol20 at each pre_close_day, plus the dates they used.
 
+    Both index series are laid on the session grid first, so a date that is not an NYSE session
+    is dropped (Cboe's VIX file has rows on 34 holidays since 2022, FRED lists Good Friday 2019)
+    and a session missing from the file stays missing instead of being bridged.
     vix_close is the last VIX close on or before pre_close_day. qqq_ret20 is QQQ's 20-session
-    return and ndx_vol20 the sample SD (ddof=1) of the NASDAQ-100's 20 daily returns, both
-    ending at pre_close_day. The index series is laid on the session grid first: a date that
-    is not an NYSE session (FRED lists Good Friday 2019, for example) is dropped and a session
-    missing from the file leaves NaN returns instead of a two-day return.
+    return. ndx_vol20 is the sample SD (ddof=1) of 20 daily NASDAQ-100 returns ending at
+    pre_close_day; returns dated before NDX_TRUSTED_FROM come from QQQ instead of FRED (NaN if
+    QQQ is not available either), and the SD is NaN unless all 20 returns exist.
     """
     idx = pd.DatetimeIndex(_ns(pcs))
     nan, nat = np.full(len(idx), np.nan), pd.DatetimeIndex([pd.NaT] * len(idx))
-    vix_close, vix_date = asof_lookup(vix, idx) if vix is not None else (nan, nat)
-    qqq_ret20, ndx_vol20, ndx_date = nan, nan, nat
+    vix_close, vix_date = nan, nat
+    if vix is not None:
+        vix_close, vix_date = asof_lookup(vix.set_axis(_ns(pd.DatetimeIndex(vix.index))).reindex(grid), idx)
+    qqq_ret20, qqq_daily = nan, np.nan
     if MARKET_TICKER in prices:
         adj = prices[MARKET_TICKER]["adjClose"].reindex(grid)
         qqq_ret20 = (adj / adj.shift(20) - 1).reindex(idx).to_numpy()
+        qqq_daily = adj / adj.shift(1) - 1
+    ndx_vol20, ndx_date = nan, nat
     if ndx is not None:
         level = ndx.set_axis(_ns(pd.DatetimeIndex(ndx.index))).reindex(grid)
-        vol = (level / level.shift(1) - 1).rolling(20, min_periods=20).std(ddof=1)
-        ndx_vol20 = vol.reindex(idx).to_numpy()
+        daily = (level / level.shift(1) - 1).where(grid >= NDX_TRUSTED_FROM, qqq_daily)
+        ndx_vol20 = daily.rolling(20, min_periods=20).std(ddof=1).reindex(idx).to_numpy()
         ndx_date = idx.where(~np.isnan(ndx_vol20))
     return pd.DataFrame({"vix_close": vix_close, "vix_date": vix_date, "qqq_ret20": qqq_ret20,
                          "ndx_vol20": ndx_vol20, "ndx_date": ndx_date}, index=pcs.index)
+
+
+def drop_unusable_fundamentals(t: pd.DataFrame) -> pd.DataFrame:
+    """Set fundamentals and share counts that cannot be trusted at pre_close_day to NaN.
+
+    `t` needs: pc (Timestamp of pre_close_day), the FUND_INPUT_COLUMNS. A value is unknown (NaN,
+    never a guess) when
+      * the fundamentals' newest filing is more than MAX_FUNDAMENTALS_AGE_DAYS before pc: the
+        company's recent filings were not parsed, so the "latest quarter" is not the latest;
+      * gross_margin is above 1 (cost of revenue cannot be negative: a mismatched XBRL line);
+      * the share count is outside SHARES_RANGE (0, 1 and 1e12+ are unit errors in the filing)
+        or was dated more than MAX_FUNDAMENTALS_AGE_DAYS before pc (multi-class filers, e.g.
+        Charter, Comcast and Meta, report class counts the SEC API does not return, so the last
+        count it has can be years old).
+    The audit dates of a discarded value are cleared too, since the row no longer used it.
+    """
+    t = t.copy()
+    age = lambda col: (t["pc"] - pd.to_datetime(t[col])).dt.days
+    stale = age("fund_asof_filed") > MAX_FUNDAMENTALS_AGE_DAYS            # NaT -> False
+    for col in ("fund_asof_filed", "revenue_yoy_growth", "rnd_to_revenue", "gross_margin", "loss_maker"):
+        t[col] = t[col].mask(stale)
+    t["gross_margin"] = t["gross_margin"].where(~(t["gross_margin"] > 1))
+    count_date = pd.to_datetime(t["shares_end"]).fillna(pd.to_datetime(t["shares_filed"]))
+    shares = pd.to_numeric(t["shares_outstanding"], errors="coerce")
+    unusable = ~shares.between(*SHARES_RANGE) | ((t["pc"] - count_date).dt.days > MAX_FUNDAMENTALS_AGE_DAYS)
+    for col in ("shares_outstanding", "shares_end", "shares_filed"):
+        t[col] = t[col].mask(unusable)
+    return t
 
 
 # ------------------------------------------------------------------------- the table
@@ -451,8 +517,10 @@ def build_model_table(events: pd.DataFrame, labels: pd.DataFrame,
     in the table. Columns are documented in the module docstring (TABLE_COLUMNS).
     """
     fye_months = fye_months or {}
-    prices = {k: v.set_axis(_ns(pd.DatetimeIndex(v.index))) for k, v in prices.items()}
-    ev = events.merge(labels[LABEL_COLUMNS], on="event_id", how="left")
+    prices = {k: v.set_axis(_ns(pd.DatetimeIndex(v.index))).sort_index() for k, v in prices.items()}
+    if events["event_id"].duplicated().any():
+        raise ValueError("events: event_id is not unique")
+    ev = events.merge(labels[LABEL_COLUMNS], on="event_id", how="left", validate="many_to_one")
     ev = pd.concat([ev, prior_event_features(ev)], axis=1)
     t = ev[ev["label_status"] == "ok"].reset_index(drop=True)
     t["pc"] = _ns(pd.to_datetime(t["pre_close_day"]))
@@ -460,10 +528,11 @@ def build_model_table(events: pd.DataFrame, labels: pd.DataFrame,
     # Fundamentals, joined by event (the builder already restricted them to filings before the release).
     fund = pd.DataFrame(columns=FUND_INPUT_COLUMNS)
     if fundamentals is not None:
-        fund = (fundamentals.reindex(columns=FUND_INPUT_COLUMNS)
-                .drop_duplicates("event_id", keep="last"))
-    fund["loss_maker"] = pd.to_numeric(fund["loss_maker"], errors="coerce")
-    t = t.merge(fund, on="event_id", how="left")
+        fund = fundamentals.reindex(columns=FUND_INPUT_COLUMNS)
+    fund["loss_maker"] = pd.to_numeric(fund["loss_maker"].replace({"True": 1, "False": 0, True: 1, False: 0}),
+                                       errors="coerce")
+    t = t.merge(fund, on="event_id", how="left", validate="one_to_one")   # a duplicate would pick a filing silently
+    t = drop_unusable_fundamentals(t)
 
     grid = pd.DatetimeIndex(cal.sessions).astype("datetime64[ns]")
     grid = grid[grid <= (t["pc"].max() if len(t) else grid.max())]
@@ -512,17 +581,30 @@ def build_model_table(events: pd.DataFrame, labels: pd.DataFrame,
     return table
 
 
+def _close_utc(days: pd.Series, cal: TradingCalendar) -> pd.Series:
+    """Regular-session close (16:00 ET, 13:00 on early-close days) of each date, in UTC (NaT where missing)."""
+    days = pd.to_datetime(days)
+    out = pd.Series(pd.NaT, index=days.index, dtype="datetime64[ns, UTC]")
+    for i, d in days.dropna().items():
+        d = d.date()
+        out[i] = pd.Timestamp(datetime.combine(d, cal.close_time(d), tzinfo=ET)).tz_convert("UTC")
+    return out
+
+
 def assert_no_leakage(df: pd.DataFrame, cal: TradingCalendar | None = None) -> None:
     """Raise LeakageError unless every row of the table could have been built before its release.
 
     Checks, per row (EDGE_CASES D.20-D.23):
-      1. pre_close_day is before reaction_day (so no window can reach the reaction day);
-      2. the close of max_feature_date (16:00 ET, or 13:00 on early-close days, as given by
-         TradingCalendar.close_time) is not after release_ts_et;
-      3. fund_asof_filed and shares_filed, when present, are strictly before release_date_et;
-      4. prev_event_reaction_day, when present, is on or before pre_close_day, i.e. the previous
+      1. the release timestamp is present and release_date_et is its New York calendar date;
+      2. pre_close_day is a session that closed (16:00 ET, or 13:00 on early-close days, as given
+         by TradingCalendar.close_time) no later than release_ts_et, reaction_day is one that
+         closes after it, and, when the calendar has sessions, they are consecutive sessions;
+      3. max_feature_date, the latest date any feature used, is not after pre_close_day and its
+         close is not after release_ts_et;
+      4. fund_asof_filed and shares_filed, when present, are strictly before release_date_et;
+      5. prev_event_reaction_day, when present, is on or before pre_close_day, i.e. the previous
          event's reaction (and so its move) was already public;
-      5. no own-quarter surprise column is in the table and no target column is listed as a
+      6. no own-quarter surprise column is in the table and no target column is listed as a
          feature.
     max_feature_date must be present: a row whose latest data date cannot be established
     cannot be verified and is treated as a failure.
@@ -531,6 +613,7 @@ def assert_no_leakage(df: pd.DataFrame, cal: TradingCalendar | None = None) -> N
     problems: list[str] = []
 
     def flag(mask, message: str) -> None:
+        """Record `message` with the offending event ids when any row of `mask` is True."""
         mask = np.asarray(mask, dtype=bool)
         if mask.any():
             ids = df.loc[mask, "event_id"].head(3).tolist() if "event_id" in df else []
@@ -545,25 +628,31 @@ def assert_no_leakage(df: pd.DataFrame, cal: TradingCalendar | None = None) -> N
 
     release = pd.to_datetime(df["release_ts_et"], utc=True)
     release_date = pd.to_datetime(df["release_date_et"])
-    flag(pd.to_datetime(df["pre_close_day"]) >= pd.to_datetime(df["reaction_day"]),
-         "pre_close_day is not before reaction_day")
+    flag(release.isna(), "release_ts_et missing")
+    flag(release.dt.tz_convert(ET).dt.tz_localize(None).dt.normalize() != release_date,
+         "release_date_et is not the New York date of release_ts_et")
+    pre_close, reaction = pd.to_datetime(df["pre_close_day"]), pd.to_datetime(df["reaction_day"])
+    flag(pre_close >= reaction, "pre_close_day is not before reaction_day")
+    flag((_close_utc(pre_close, cal) > release).fillna(False),
+         "pre_close_day closes after the release (the window would include trading after it)")
+    flag((_close_utc(reaction, cal) <= release).fillna(False), "reaction_day closes before the release")
+    if cal.sessions:
+        next_session = pd.Series(cal.sessions[1:], index=pd.to_datetime(cal.sessions[:-1]))
+        flag(pd.to_datetime(pre_close.map(next_session)) != reaction,
+             "pre_close_day is not the session before reaction_day")
 
     last = pd.to_datetime(df["max_feature_date"])
     flag(last.isna(), "max_feature_date missing (cannot verify)")
-    close = pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns, UTC]")
-    for i, d in last.dropna().items():
-        d = d.date()
-        close[i] = pd.Timestamp(datetime.combine(d, cal.close_time(d), tzinfo=ET)).tz_convert("UTC")
-    flag((close > release).fillna(False), "feature data dated after the release (close of "
-         "max_feature_date is later than release_ts_et)")
+    flag((last > pre_close).fillna(False), "max_feature_date is after pre_close_day")
+    flag((_close_utc(last, cal) > release).fillna(False), "feature data dated after the release "
+         "(close of max_feature_date is later than release_ts_et)")
 
     for col in ("fund_asof_filed", "shares_filed"):
         if col in df:
             flag((pd.to_datetime(df[col]) >= release_date).fillna(False),
                  f"{col} is not strictly before release_date_et")
     if "prev_event_reaction_day" in df:
-        flag((pd.to_datetime(df["prev_event_reaction_day"])
-              > pd.to_datetime(df["pre_close_day"])).fillna(False),
+        flag((pd.to_datetime(df["prev_event_reaction_day"]) > pre_close).fillna(False),
              "previous-event features use an event whose reaction_day is after pre_close_day")
     if problems:
         raise LeakageError("; ".join(problems))
@@ -577,18 +666,25 @@ def load_close_series(path) -> pd.Series | None:
     d = pd.read_csv(path)
     d.columns = [c.lower() for c in d.columns]
     close = pd.to_numeric(d["close"], errors="coerce")
-    return pd.Series(close.to_numpy(), index=pd.to_datetime(d["date"])).dropna().sort_index()
+    s = pd.Series(close.to_numpy(), index=pd.to_datetime(d["date"])).dropna().sort_index()
+    return s[~s.index.duplicated(keep="last")]
 
 
 def summarize(table: pd.DataFrame) -> dict[str, pd.DataFrame]:
-    """Row counts by split (and tech flag) and the share of non-null values per model column."""
+    """Row counts by split (and tech flag) and the share of non-null values per model column.
+
+    `non_null_share` has one row per feature / flag, the share over the whole table in column
+    `non_null_share` and the share inside each chronological split in `train`, `val`, `test`.
+    """
     counts = table.groupby(["split", "tech"]).size().unstack(fill_value=0)
     counts.columns = [f"tech={c}" for c in counts.columns]
     counts["rows"] = counts.sum(axis=1)
     counts = counts.reindex(["train", "val", "test"]).fillna(0).astype(int)
     cols = FEATURE_COLUMNS + FLAG_COLUMNS
     nonnull = table[cols].notna().mean().round(3).rename("non_null_share").to_frame()
-    return {"split_counts": counts, "non_null_share": nonnull}
+    by_split = table[cols].notna().groupby(table["split"]).mean().round(3).T
+    return {"split_counts": counts,
+            "non_null_share": nonnull.join(by_split.reindex(columns=["train", "val", "test"]))}
 
 
 def build(write: bool = True) -> pd.DataFrame:
@@ -600,6 +696,9 @@ def build(write: bool = True) -> pd.DataFrame:
     tickers = sorted(set(events.loc[events["event_id"].isin(ok_ids), "ticker"]) | {MARKET_TICKER})
     prices = {t: p for t in tickers if (p := load_prices(t)) is not None}
     fundamentals = pd.read_csv(FUNDAMENTALS_PATH) if FUNDAMENTALS_PATH.exists() else None
+    if fundamentals is not None and set(FUND_INPUT_COLUMNS) - set(fundamentals.columns):
+        raise ValueError(f"{FUNDAMENTALS_PATH.name} lacks columns "         # reindex would turn them into NaN
+                         f"{sorted(set(FUND_INPUT_COLUMNS) - set(fundamentals.columns))}")
     press = pd.read_csv(PRESS_PATH) if PRESS_PATH.exists() else None
     table = build_model_table(
         events, labels, prices, cal, vix=load_close_series(VIX_PATH),
@@ -612,6 +711,7 @@ def build(write: bool = True) -> pd.DataFrame:
 
 
 def main() -> None:
+    """Build and write the model table, then print row counts by split and the non-null shares."""
     table = build()
     s = summarize(table)
     print(f"model_table.csv: {len(table)} rows, {table['ticker'].nunique()} tickers, "

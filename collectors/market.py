@@ -26,15 +26,19 @@ Quirks found in the first pull (2026-11-04), which matter when the series are jo
     latest VIX row forward across the calendar.
   * FRED's NASDAQ100 lists 362 dates without a value (holidays; skipped) but does carry a
     value for Good Friday 2019-04-19 (7689.715, about the previous close).
-  * FRED's early index values look unreliable: its daily returns correlate only 0.86-0.94
-    with QQQ in 2004-2005 (0.99+ from 2006, 0.999 from 2011), while Tiingo's and Cboe's
-    QQQ agree with each other (0.9985+) even then. For market features before 2006 prefer
-    QQQ prices; treat this file as a cross-check there.
+  * FRED's early index values look unreliable: the correlation of its daily log returns
+    with Tiingo's QQQ is 0.88 in 2003, 0.86 in 2004 and 0.94 in 2005 (0.996 in 2006, 0.998+
+    from 2010), while Tiingo's and Cboe's QQQ agree with each other (0.998+) even then.
+    It is noise, not a shifted calendar (the correlation with a one-day lag is about 0).
+    For market features before 2006 prefer QQQ prices; treat this file as a cross-check there.
 
 Both files are complete rewrites (they are small, ~0.5 MB), so a rerun simply
-refreshes them. A parse problem (unknown header, a non-numeric or non-positive
+refreshes them. A parse problem (unknown header, a non-numeric, non-finite or non-positive
 value, an unparseable date) raises instead of silently dropping data, because a
-silently shortened series would shift every market feature built from it.
+silently shortened series would shift every market feature built from it. For the same
+reason a download that would REPLACE a stored file with a shorter series (later first
+date, earlier last date, or >1 % fewer rows; e.g. a vendor starting to serve only the
+last ten years) is refused; delete the old file to accept a deliberate change.
 
 Run:  python -m collectors.market [--out DIR]
 """
@@ -43,11 +47,12 @@ from __future__ import annotations
 import argparse
 import csv
 import io
+import math
 import sys
 from datetime import datetime
 from pathlib import Path
 
-from .common import RAW, RateLimiter, http_get, log_provenance, write_csv
+from .common import RAW, RateLimiter, http_get, log_provenance, read_csv, write_csv
 
 VIX_URL = "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
 FRED_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={series}"
@@ -57,6 +62,8 @@ VIX_FIELDS = ["date", "open", "high", "low", "close"]
 NDX_FIELDS = ["date", "close"]
 FRED_MISSING = {"", ".", "NA", "NaN", "nan"}   # FRED's marker for "no observation"
 REQUEST_SPACING_S = 2.0                         # be polite to two small hosts
+SHRINK_TOLERANCE = 0.01                         # a refresh may not lose more than 1 % of the rows
+BOM = "\ufeff"                                  # some CSV exports start with a byte-order mark
 
 
 def _iso(day: str, fmt: str) -> str:
@@ -65,9 +72,9 @@ def _iso(day: str, fmt: str) -> str:
 
 
 def _positive(text: str, what: str) -> float:
-    """Parse a price/level; raise if it is not a positive number (bad data must not pass)."""
+    """Parse a price/level; raise if it is not a finite positive number (bad data must not pass)."""
     value = float(text)
-    if not value > 0:
+    if not (math.isfinite(value) and value > 0):
         raise ValueError(f"{what}: non-positive value {text!r}")
     return value
 
@@ -87,7 +94,7 @@ def parse_vix(text: str) -> list[dict]:
     Cboe writes dates as MM/DD/YYYY. Rows are kept exactly as published (VIX is an
     index level, so there is nothing to adjust); only the date format changes.
     """
-    reader = csv.DictReader(io.StringIO(text.lstrip("﻿")))
+    reader = csv.DictReader(io.StringIO(text.lstrip(BOM)))
     wanted = {"DATE", "OPEN", "HIGH", "LOW", "CLOSE"}
     if not reader.fieldnames or not wanted <= {f.strip().upper() for f in reader.fieldnames}:
         raise ValueError(f"VIX: unexpected header {reader.fieldnames}")
@@ -110,7 +117,7 @@ def parse_fred(text: str, series: str = FRED_SERIES) -> tuple[list[dict], int]:
     empty field) are skipped, not filled: a holiday has no index level, and the
     trading calendar, not this file, decides which sessions exist.
     """
-    reader = csv.DictReader(io.StringIO(text.lstrip("﻿")))
+    reader = csv.DictReader(io.StringIO(text.lstrip(BOM)))
     names = [f.strip() for f in (reader.fieldnames or [])]
     date_col = next((n for n in names if n.lower() in ("observation_date", "date")), None)
     if date_col is None or series not in names:
@@ -133,12 +140,32 @@ def _span(rows: list[dict]) -> str:
     return f"{rows[0]['date']}..{rows[-1]['date']}" if rows else "empty"
 
 
+def _refuse_shorter(path: Path, rows: list[dict]) -> None:
+    """Raise if replacing the stored file at `path` with `rows` would shrink the series.
+
+    Why: the files are complete rewrites, so a truncated download (a vendor serving only
+    recent years, a half-sent response that still parses) would otherwise silently cut
+    the history that every market feature is built from. No stored file means no check.
+    """
+    if not path.exists():
+        return
+    old = [r["date"] for r in read_csv(path)]
+    if not old:
+        return
+    if (rows[0]["date"] > min(old) or rows[-1]["date"] < max(old)
+            or len(rows) < len(old) * (1 - SHRINK_TOLERANCE)):
+        raise ValueError(
+            f"{path.name}: the download ({_span(rows)}, {len(rows)} rows) is shorter than the "
+            f"stored file ({min(old)}..{max(old)}, {len(old)} rows); not replacing it")
+
+
 def collect_vix(out_dir: Path, limiter: RateLimiter) -> int:
     """Download VIX history, write vix.csv and log provenance. Returns the row count."""
     rows = parse_vix(http_get(VIX_URL, limiter=limiter).decode("utf-8"))
     if not rows:
         raise ValueError("VIX: the download parsed to zero rows")
     path = out_dir / "vix.csv"
+    _refuse_shorter(path, rows)
     n = write_csv(path, rows, VIX_FIELDS)
     log_provenance("market_vix", "Cboe VIX_History.csv (cdn.cboe.com)", n, path, _span(rows))
     return n
@@ -151,6 +178,7 @@ def collect_nasdaq100(out_dir: Path, limiter: RateLimiter) -> int:
     if not rows:
         raise ValueError("FRED NASDAQ100: the download parsed to zero rows")
     path = out_dir / "nasdaq100.csv"
+    _refuse_shorter(path, rows)
     n = write_csv(path, rows, NDX_FIELDS)
     log_provenance("market_nasdaq100", "FRED NASDAQ100 (fred.stlouisfed.org)", n, path,
                    f"{_span(rows)}; {missing} days without a value skipped")

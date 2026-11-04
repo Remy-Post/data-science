@@ -128,6 +128,7 @@ def load_filings(cal: TradingCalendar) -> tuple[pd.DataFrame, pd.DataFrame]:
 def match_to_av(fil: pd.DataFrame, av: pd.DataFrame, cal: TradingCalendar) -> pd.Series:
     """Index into `av` of the report date within +-1 session of each filing (or -1)."""
     def sidx(d: date) -> int:
+        """Position of the session on or after d (so weekend dates compare by sessions)."""
         return cal.index(cal.session_on_or_after(d))
     av_idx = np.array([sidx(d) for d in av["reportedDate"]])
     out = []
@@ -135,7 +136,7 @@ def match_to_av(fil: pd.DataFrame, av: pd.DataFrame, cal: TradingCalendar) -> pd
         dist = np.abs(av_idx - sidx(d))
         j = int(np.argmin(dist))
         out.append(j if dist[j] <= MATCH_WINDOW else -1)
-    return pd.Series(out, index=fil.index)
+    return pd.Series(out, index=fil.index, dtype="int64")      # int dtype even when `fil` is empty
 
 
 def gap_rule(fil: pd.DataFrame, already_kept: tuple[date, ...] = (),
@@ -248,7 +249,8 @@ def build_events(cal: TradingCalendar | None = None) -> tuple[pd.DataFrame, pd.D
     ev["event_id"] += n_same.map(lambda k: "" if k == 0 else chr(ord("a") + k))
     drop_df = fil.loc[[i for i, _ in dropped], ["cik", "accession", "form", "items",
                                                  "acceptance_utc", "release_ts_et"]].copy()
-    drop_df["reason"] = [r for _, r in dropped]
+    # explicit text dtype: an empty list would become float64 and break the .str summary below
+    drop_df["reason"] = pd.Series([r for _, r in dropped], index=drop_df.index, dtype="object")
     if len(untimed):
         no_time = untimed[["cik", "accession", "form", "items", "acceptance_utc"]].copy()
         no_time["release_ts_et"], no_time["reason"] = None, "no acceptance timestamp"
@@ -281,16 +283,9 @@ def make_event(row: pd.Series, q: pd.Series | None, ticker: str, meta: pd.Series
     av_session = q["av_session"] if q is not None and isinstance(q["av_session"], str) else None
     av_rd = cal.reaction_day_from_session(q["reportedDate"], av_session) if av_session else None
     agree = None if av_rd is None else int(av_rd == sec_rd)
-    use_av = False   # SEC acceptance time is authoritative; Alpha Vantage is a cross-check
-    reaction = av_rd if use_av else sec_rd
-    if use_av:
-        session = av_session
-        release_et = datetime.combine(q["reportedDate"], AV_RELEASE_TIME[av_session], tzinfo=ET)
-        non_trading = 0
-    else:
-        session = row["sec_session"]
-        release_et = row["release_ts_et"]
-        non_trading = int(row["non_trading_day"])
+    # SEC acceptance time is authoritative; Alpha Vantage only feeds the cross-check columns.
+    session, release_et, reaction = row["sec_session"], row["release_ts_et"], sec_rd
+    non_trading = int(row["non_trading_day"])
     return {
         "event_id": f"{ticker}_{release_et:%Y%m%d}",
         "ticker": ticker, "cik": int(row["cik"]), "company": row["company"],
@@ -309,7 +304,7 @@ def make_event(row: pd.Series, q: pd.Series | None, ticker: str, meta: pd.Series
         "eps_reported": q.get("reportedEPS") if q is not None else None,
         "eps_estimated": q.get("estimatedEPS") if q is not None else None,
         "surprise_pct": q.get("surprisePercentage") if q is not None else None,
-        "timing_source": "av" if use_av else "sec",
+        "timing_source": "sec",
         "timing_agree": agree, "timing_conflict": int(agree == 0),
         "dedupe_method": method, "n_filings_in_quarter": int(row["n_in_q"]),
         "amended_only": int(row["amended_only"]),
@@ -333,8 +328,6 @@ def build_av_events(tickers: list[str], cal: TradingCalendar | None = None) -> p
             continue
         for _, q in av.iterrows():
             s = q["av_session"] if isinstance(q["av_session"], str) else "after_close"
-            if q["reportedDate"] > cal.sessions[-1]:
-                continue
             rd = cal.reaction_day_from_session(q["reportedDate"], s)
             rel = datetime.combine(q["reportedDate"], AV_RELEASE_TIME[s], tzinfo=ET)
             rows.append({
@@ -357,6 +350,7 @@ def build_av_events(tickers: list[str], cal: TradingCalendar | None = None) -> p
 
 
 def main() -> None:
+    """Build events.csv, events_dropped.csv and events_summary.json from the raw SEC and AV files."""
     cal = TradingCalendar.from_prices()
     ev, dropped, summary = build_events(cal)
     PROCESSED.mkdir(parents=True, exist_ok=True)

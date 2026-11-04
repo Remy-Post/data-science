@@ -27,6 +27,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import re
 import time
 from collections import defaultdict
 from pathlib import Path
@@ -41,6 +43,7 @@ FIELDS = ["cik", "tickers", "company", "accession", "form", "filing_date", "repo
           "acceptance_utc", "items", "primary_doc", "primary_doc_description", "size"]
 FORMS = {"8-K", "8-K/A"}
 
+_UTC_STAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d")
 _limiter = RateLimiter(0.15)   # ~6-7 requests/s, under the SEC's 10/s ceiling
 
 
@@ -48,11 +51,17 @@ def cached_json(name: str, max_age_hours: float) -> dict:
     """Fetch data.sec.gov/submissions/{name}, reusing the cached copy if it is fresh."""
     path = CACHE_DIR / name
     if path.exists() and (time.time() - path.stat().st_mtime) < max_age_hours * 3600:
-        return json.loads(path.read_text(encoding="utf-8"))
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:
+            pass                    # a truncated cache file is fetched again, not trusted
     body = http_get(SUBMISSIONS.format(name=name), user_agent=SEC_USER_AGENT, limiter=_limiter)
+    data = json.loads(body)         # an error page must not reach the cache
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(body)
-    return json.loads(body)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_bytes(body)
+    os.replace(tmp, path)           # atomic: a crash never leaves a half-written cache file
+    return data
 
 
 def columns_to_rows(block: dict) -> list[dict]:
@@ -62,12 +71,14 @@ def columns_to_rows(block: dict) -> list[dict]:
     return [{k: block[k][i] for k in keys} for i in range(n)]
 
 
-def acceptance_to_utc(value: str) -> str:
-    """'2026-08-26T20:21:19.000Z' -> '2026-08-26T20:21:19Z' (the value is already UTC)."""
-    value = value.strip()
-    if not value:
-        return ""
-    return value[:19] + "Z"
+def acceptance_to_utc(value: str | None) -> str:
+    """'2026-08-26T20:21:19.000Z' -> '2026-08-26T20:21:19Z' (the value is already UTC).
+
+    A missing or malformed stamp gives "": src.events logs such a filing as untimed instead
+    of placing it on a made-up date.
+    """
+    value = (value or "").strip()
+    return value[:19] + "Z" if _UTC_STAMP.match(value) else ""
 
 
 def item202_rows(cik: int, tickers: str, max_age_hours: float) -> tuple[list[dict], str]:
@@ -77,11 +88,12 @@ def item202_rows(cik: int, tickers: str, max_age_hours: float) -> tuple[list[dic
     for extra in sub["filings"].get("files", []):
         # Older pages never change, so they can be cached for much longer.
         filings += columns_to_rows(cached_json(extra["name"], max_age_hours=24 * 365))
-    out = []
+    out, seen = [], set()
     for f in filings:
         items = f.get("items") or ""
-        if f.get("form") not in FORMS or "2.02" not in items:
+        if f.get("form") not in FORMS or "2.02" not in items or f["accessionNumber"] in seen:
             continue
+        seen.add(f["accessionNumber"])      # the same filing must not appear twice (two pages)
         out.append({
             "cik": cik, "tickers": tickers, "company": sub.get("name", ""),
             "accession": f["accessionNumber"], "form": f["form"],
@@ -115,6 +127,7 @@ def previous_rows_by_cik() -> dict[int, list[dict]]:
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Collect the Item 2.02 filings of every universe CIK and rewrite the output CSV."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--max-age-hours", type=float, default=12.0,
                         help="reuse cached submissions JSON younger than this")

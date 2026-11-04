@@ -35,7 +35,7 @@ import pandas as pd
 
 from .config import AV_DIR, CONFIG, ET, LIVE, PROCESSED
 from .events import build_av_events
-from .labels import build_labels
+from .labels import build_labels, load_prices
 from .tradingcal import OPEN, TradingCalendar, to_et
 
 LIVE_START = date(2026, 11, 4)    # first report date in the live window (after close only)
@@ -246,7 +246,12 @@ def evaluation_implied_move(ticker: str, report_date: date | str, session: str,
                     "reaction_day": reaction_day.isoformat(), "implied_move": None,
                     "flags": [], "rejected": [], "note": ""}
     if release_ts_et is not None:
-        release_ts_et = to_et(release_ts_et) if isinstance(release_ts_et, str) else release_ts_et
+        if isinstance(release_ts_et, str):          # SEC-style stamp: UTC unless it carries an offset
+            release_ts_et = to_et(release_ts_et)
+        elif release_ts_et.tzinfo is None:          # a naive datetime is New York wall-clock time
+            release_ts_et = release_ts_et.replace(tzinfo=ET)
+        else:                                       # aware: compare in New York time
+            release_ts_et = release_ts_et.astimezone(ET)
         result["release_ts_et"] = release_ts_et.isoformat()
 
     snaps = list_snapshots(options_dir)
@@ -316,8 +321,15 @@ def historical_session(ticker: str, events: pd.DataFrame) -> str | None:
 
 
 def live_calendar(cal: TradingCalendar, events: pd.DataFrame, av_events: pd.DataFrame) -> pd.DataFrame:
-    """Universe reports in the live window, from the newest Alpha Vantage calendar file."""
-    path = sorted(AV_DIR.glob("calendar_*.csv"))[-1]
+    """Universe reports in the live window, from the newest Alpha Vantage calendar file.
+
+    One row per (ticker, report_date), also when the window holds no report at all (empty
+    frame with the usual columns).
+    """
+    files = sorted(AV_DIR.glob("calendar_*.csv"))
+    if not files:
+        raise FileNotFoundError(f"no Alpha Vantage calendar in {AV_DIR}: run collectors.av_earnings --calendar")
+    path = files[-1]
     uni = pd.read_csv(CONFIG / "universe.csv")
     c = pd.read_csv(path)
     c = c[c["symbol"].isin(uni["ticker"])].copy()
@@ -338,7 +350,10 @@ def live_calendar(cal: TradingCalendar, events: pd.DataFrame, av_events: pd.Data
                      "expected_session": session, "session_source": source,
                      "expected_reaction_day": cal.reaction_day_from_session(r["report_date"], session),
                      "fiscal_period_end": r["fiscalDateEnding"], "calendar_file": path.name})
-    return pd.DataFrame(rows).sort_values(["report_date", "ticker"]).reset_index(drop=True)
+    out = pd.DataFrame(rows, columns=["ticker", "report_date", "expected_session", "session_source",
+                                      "expected_reaction_day", "fiscal_period_end", "calendar_file"])
+    return (out.drop_duplicates(["ticker", "report_date"])
+            .sort_values(["report_date", "ticker"]).reset_index(drop=True))
 
 
 # -------------------------------------------------------------------- baseline
@@ -353,14 +368,21 @@ def b0_prediction(ticker: str, before: date, history: pd.DataFrame) -> dict:
             "history_source": h["event_source"].iloc[-1] if "event_source" in h else "sec"}
 
 
-def sigma20_asof(ticker: str, asof: date) -> float:
-    """Sample SD (ddof=1) of the 20 daily returns ending at the close of `asof` (NaN if short)."""
-    from .labels import load_prices
+def sigma20_asof(ticker: str, asof: date) -> tuple[float, date | None]:
+    """(sample SD with ddof=1 of the 20 daily returns ending at the last close on or before `asof`,
+    that close's date).
+
+    The date is returned because the price file can lag `asof` (a missed daily update): the
+    prediction row then records the close that was really used, not the one it hoped for.
+    (NaN, None) if the ticker has no prices; NaN with a date if fewer than 20 returns exist.
+    """
     p = load_prices(ticker)
-    if p is None:
-        return np.nan
-    r = p.loc[:pd.Timestamp(asof), "ret"].iloc[-20:]
-    return float(r.std(ddof=1)) if len(r) == 20 else np.nan
+    if p is None or p.loc[:pd.Timestamp(asof)].empty:
+        return np.nan, None
+    r = p.loc[:pd.Timestamp(asof), "ret"]
+    used = r.index[-1].date()
+    r = r.iloc[-20:]
+    return (float(r.std(ddof=1)) if len(r) == 20 and r.notna().all() else np.nan), used
 
 
 def history_table(cal: TradingCalendar) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -407,7 +429,7 @@ def predict(model: str = "B0", version: str = "b0-2026-11-04", dry_run: bool = F
     history, av_events = history_table(cal)
     events = pd.read_csv(PROCESSED / "events.csv")
     upcoming = live_calendar(cal, events, av_events)
-    today = now_utc.astimezone(cal_tz()).date()
+    today = now_utc.astimezone(ET).date()
     window_end = cal.offset(cal.session_on_or_after(today), horizon_days)
     upcoming = upcoming[(upcoming["report_date"] >= today) & (upcoming["report_date"] <= window_end)]
     done = set()
@@ -426,9 +448,9 @@ def predict(model: str = "B0", version: str = "b0-2026-11-04", dry_run: bool = F
         if now_utc >= release_deadline(u["report_date"], u["expected_session"], cal):
             too_late.append(f"{u['ticker']} {u['report_date']} {u['expected_session']}")
             continue
-        asof = cal.prev_session(today) if now_utc.astimezone(cal_tz()).hour < 17 else today
+        asof = cal.prev_session(today) if now_utc.astimezone(ET).hour < 17 else today
         b0 = b0_prediction(u["ticker"], u["report_date"], history)
-        s20 = sigma20_asof(u["ticker"], asof)
+        s20, used = sigma20_asof(u["ticker"], asof)   # `used`: the close really in the price file
         imp: dict = {}
         if chains is not None and u["ticker"] in snaplog.index:
             ch = chains[chains["ticker"] == u["ticker"]]
@@ -445,7 +467,7 @@ def predict(model: str = "B0", version: str = "b0-2026-11-04", dry_run: bool = F
             "report_date": u["report_date"].isoformat(), "expected_session": u["expected_session"],
             "session_source": u["session_source"],
             "expected_reaction_day": u["expected_reaction_day"].isoformat(),
-            "asof_close_date": asof.isoformat(),
+            "asof_close_date": (used or asof).isoformat(),
             "predicted_abs_move": round(pred, 6) if np.isfinite(pred) else "",
             "predicted_big_move": int(pred > 2 * s20) if np.isfinite(pred) and np.isfinite(s20) else "",
             "sigma20_asof": round(s20, 6) if np.isfinite(s20) else "",
@@ -466,12 +488,8 @@ def predict(model: str = "B0", version: str = "b0-2026-11-04", dry_run: bool = F
     return out
 
 
-def cal_tz():
-    """The exchange time zone (America/New_York)."""
-    return ET
-
-
 def main(argv: list[str] | None = None) -> None:
+    """Command line: `predict` appends pre-registered predictions, `calendar` lists upcoming reports."""
     parser = argparse.ArgumentParser(description="live test helpers")
     parser.add_argument("command", choices=["predict", "calendar"])
     parser.add_argument("--model", default="B0")

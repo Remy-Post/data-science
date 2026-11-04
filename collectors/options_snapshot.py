@@ -84,7 +84,10 @@ def parse_occ(symbol: str) -> tuple[str, date, str, float]:
     The format is root + YYMMDD + C/P + strike x 1000 (8 digits), parsed from the
     right so adjusted roots such as 'NVDA1' also work:
     'NVDA261104C00120000' -> ('NVDA', date(2026, 11, 4), 'C', 120.0).
+    Anything that is not such a symbol (None, too short, bad date) raises ValueError.
     """
+    if not isinstance(symbol, str) or len(symbol) < 16:     # 1-character root + 15 fixed characters
+        raise ValueError(f"not an OCC option symbol: {symbol!r}")
     root, yymmdd, cp, strike = symbol[:-15], symbol[-15:-9], symbol[-9], symbol[-8:]
     if not root or cp not in ("C", "P") or not (yymmdd.isdigit() and strike.isdigit()):
         raise ValueError(f"not an OCC option symbol: {symbol!r}")
@@ -121,7 +124,7 @@ def trim_chain(payload: dict, ticker: str, collected_at: datetime) -> tuple[list
 
     rows, expiries, latest_trade = [], set(), ""
     for opt in options:
-        trade_time = opt.get("last_trade_time") or ""
+        trade_time = str(opt.get("last_trade_time") or "")
         latest_trade = max(latest_trade, trade_time)
         try:
             root, expiry, cp, strike = parse_occ(opt["option"])
@@ -129,7 +132,7 @@ def trim_chain(payload: dict, ticker: str, collected_at: datetime) -> tuple[list
             continue
         if expiry < snap_day or expiry > last_expiry:
             continue
-        if spot and abs(strike / spot - 1) > STRIKE_BAND:
+        if spot and round(abs(strike / spot - 1), 9) > STRIKE_BAND:    # rounding: 130/100-1 is 0.30000000000000004
             continue
         expiries.add(expiry)
         rows.append({
@@ -230,6 +233,7 @@ def snapshot(tickers: list[str], out_root: Path = LIVE / "options", dry_run: boo
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Take one snapshot of every ticker's option chain and print the totals as JSON."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--tickers", nargs="*", help="default: universe + QQQ, SPY")
     parser.add_argument("--out", type=Path, default=LIVE / "options")

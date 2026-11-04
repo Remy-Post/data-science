@@ -85,6 +85,15 @@ def test_read_prices_sorts_and_keeps_the_last_duplicate(tmp_path):
     assert quality.read_prices(tmp_path / "missing.csv.gz") is None
 
 
+def test_read_prices_last_duplicate_wins_even_in_a_long_unsorted_file(tmp_path):
+    # an unstable sort could reorder equal dates; the contract is "the later row in the file wins"
+    rows = [{"date": f"2024-01-{day:02d}", "close": float(day)} for day in range(28, 0, -1)]
+    rows += [{"date": f"2024-01-{day:02d}", "close": 100.0 + day} for day in range(1, 29)]
+    write_prices(tmp_path, "AAA", rows)
+    prices = quality.read_prices(tmp_path / "AAA.csv.gz")
+    assert len(prices) == 28 and prices["close"].tolist() == [100.0 + d for d in range(1, 29)]
+
+
 # ------------------------------------------------------------ Tiingo vs Cboe history
 @pytest.fixture
 def price_dirs(tmp_path):
@@ -149,6 +158,20 @@ def test_history_explicit_tickers_report_missing_data_as_zero_days(price_dirs):
     assert rows.loc["ALL", "n_days"] == 5                        # only AAA contributes
 
 
+def test_history_start_and_detail_work_for_tickers_without_files(price_dirs):
+    # regression: an empty frame without a date index made `start` raise a TypeError
+    tiingo, cboe = price_dirs
+    out = quality.tiingo_vs_cboe_history(["NOPE", "ONLYT"], start="2024-01-04",
+                                         tiingo_dir=tiingo, cboe_dir=cboe)
+    assert out["ticker"].tolist() == ["NOPE", "ONLYT", "ALL"] and (out["n_days"] == 0).all()
+    d = quality.tiingo_vs_cboe_history(["NOPE", "AAA"], start="2024-01-04", detail=True,
+                                       tiingo_dir=tiingo, cboe_dir=cboe)
+    assert d["ticker"].unique().tolist() == ["AAA"] and len(d) == 3
+    only_missing = quality.tiingo_vs_cboe_history(["NOPE"], detail=True, tiingo_dir=tiingo,
+                                                  cboe_dir=cboe)
+    assert only_missing.empty and list(only_missing.columns) == quality.HISTORY_DETAIL
+
+
 def test_history_with_no_files_returns_a_pooled_row_with_nan(tmp_path):
     out = quality.tiingo_vs_cboe_history(tiingo_dir=tmp_path / "a", cboe_dir=tmp_path / "b")
     assert out["ticker"].tolist() == ["ALL"] and out.iloc[0]["n_days"] == 0
@@ -196,6 +219,162 @@ def test_cboe_adjustment_check_identifies_split_adjusted_not_dividend_adjusted(t
     assert out["n_splits"].iloc[0] == 1 and out["n_dividends"].iloc[0] == 1
 
 
+def test_cboe_adjustment_check_start_limits_the_dates_but_keeps_the_split_restatement(tmp_path):
+    tiingo, cboe = tmp_path / "t", tmp_path / "c"
+    write_prices(tiingo, "AAA", tiingo_rows(DATES, [100, 100, 50, 50, 50],
+                                            splits={"2024-01-04": 2.0}))
+    write_prices(cboe, "AAA", cboe_rows(DATES, [50, 50, 50, 50, 50]))
+    out = quality.cboe_adjustment_check(start="2024-01-03", tiingo_dir=tiingo,
+                                        cboe_dir=cboe).set_index("convention")
+    assert out["n_days"].tolist() == [4, 4, 4] and out["n_splits"].iloc[0] == 1
+    assert out.loc["split_adjusted", "median_abs_pct_diff"] == 0       # still restated
+    assert out.loc["raw", "share_within_0.1pct"] == pytest.approx(0.75)   # only 01-03 misses
+    late = quality.cboe_adjustment_check(start="2024-01-05", tiingo_dir=tiingo, cboe_dir=cboe)
+    assert late["n_splits"].tolist() == [0, 0, 0]                      # the split is before start
+
+
+# ------------------------------------------------------------------- bad Tiingo bars
+SESSIONS = [d.strftime("%Y-%m-%d") for d in pd.bdate_range("2024-01-02", periods=40)]
+BASE = [100 + 0.1 * i for i in range(40)]            # a quiet, smoothly rising stock
+
+
+def bad_bars(tmp_path, tiingo_series, cboe_series=None, **kwargs):
+    """Write one ticker 'AAA' (Tiingo rows from `tiingo_series`, Cboe from `cboe_series`)."""
+    tiingo, cboe = tmp_path / "t", tmp_path / "c"
+    write_prices(tiingo, "AAA", tiingo_series)
+    if cboe_series is not None:
+        write_prices(cboe, "AAA", cboe_series)
+    return quality.bad_price_bars(tiingo_dir=tiingo, cboe_dir=cboe, **kwargs)
+
+
+def test_bad_price_bars_clean_data_gives_an_empty_frame_with_the_columns(tmp_path):
+    out = bad_bars(tmp_path, tiingo_rows(SESSIONS, BASE), cboe_rows(SESSIONS, BASE))
+    assert out.empty and list(out.columns) == quality.BAD_BAR_COLUMNS
+    assert quality.bad_price_bars(tiingo_dir=tmp_path / "none", cboe_dir=tmp_path / "none").empty
+
+
+def test_bad_price_bars_flat_bar_needs_volume_and_is_listed_without_a_cboe_file(tmp_path):
+    flat_day, no_volume_day = SESSIONS[10], SESSIONS[20]
+    rows = tiingo_rows(SESSIONS, BASE, flat={flat_day, no_volume_day})
+    for row in rows:
+        if row["date"] == no_volume_day:
+            row["volume"] = 0                              # a no-trade day, not a placeholder
+    out = bad_bars(tmp_path, rows)                          # no Cboe file at all
+    assert out["kind"].tolist() == ["flat_bar"]
+    assert out.iloc[0]["date"] == pd.Timestamp(flat_day) and out.iloc[0]["ticker"] == "AAA"
+    assert out.iloc[0]["tiingo_close"] == pytest.approx(BASE[10])
+    assert np.isnan(out.iloc[0]["cboe_close"])
+
+
+def test_bad_price_bars_non_positive_or_missing_prices(tmp_path):
+    rows = tiingo_rows(SESSIONS, BASE)
+    rows[3]["close"] = 0.0
+    rows[4]["adjClose"] = -1.0
+    rows[5]["open"] = np.nan
+    out = bad_bars(tmp_path, rows)
+    assert out["kind"].unique().tolist() == ["non_positive_price"]
+    assert out["date"].tolist() == [pd.Timestamp(SESSIONS[i]) for i in (3, 4, 5)]
+
+
+def test_bad_price_bars_isolated_disagreement_with_cboe_is_listed(tmp_path):
+    bad = 15
+    closes = list(BASE)
+    closes[bad] = BASE[bad] * 1.064                         # ADSK-like: Tiingo 6.4 % off Cboe
+    out = bad_bars(tmp_path, tiingo_rows(SESSIONS, closes), cboe_rows(SESSIONS, BASE))
+    assert list(out.columns) == quality.BAD_BAR_COLUMNS
+    assert out["kind"].tolist() == ["cboe_mismatch"]
+    row = out.iloc[0]
+    assert row["date"] == pd.Timestamp(SESSIONS[bad]) and isinstance(row["date"], pd.Timestamp)
+    assert row["tiingo_close"] == pytest.approx(BASE[bad] * 1.064)
+    assert row["cboe_close"] == pytest.approx(BASE[bad])
+
+
+def test_bad_price_bars_cboe_comparison_starts_in_2010_but_flat_bars_do_not(tmp_path):
+    dates = [d.strftime("%Y-%m-%d") for d in pd.bdate_range("2005-03-01", periods=40)]
+    closes = list(BASE)
+    closes[15] = BASE[15] * 1.08                           # would be listed after 2010
+    out = bad_bars(tmp_path, tiingo_rows(dates, closes, flat={dates[3]}), cboe_rows(dates, BASE))
+    assert out["kind"].tolist() == ["flat_bar"] and out.iloc[0]["date"] == pd.Timestamp(dates[3])
+
+
+def test_bad_price_bars_a_short_run_of_bad_bars_is_still_caught(tmp_path):
+    # four bad days in a row (a data outage) are fewer than half of the 11-session window,
+    # so they are not mistaken for a persistent Cboe offset
+    closes = [c * 1.06 if 15 <= i <= 18 else c for i, c in enumerate(BASE)]
+    out = bad_bars(tmp_path, tiingo_rows(SESSIONS, closes), cboe_rows(SESSIONS, BASE))
+    assert out["kind"].unique().tolist() == ["cboe_mismatch"]
+    assert out["date"].tolist() == [pd.Timestamp(SESSIONS[i]) for i in range(15, 19)]
+
+
+def test_bad_price_bars_reports_the_split_adjusted_close_next_to_cboe(tmp_path):
+    # flat placeholder on day 5, before a 2-for-1 split on day 20: the listed close is the
+    # one comparable with Cboe's (raw 200 -> 100 in post-split terms), not the raw 200
+    raw = [c * 2 if i < 20 else c for i, c in enumerate(BASE)]
+    out = bad_bars(tmp_path, tiingo_rows(SESSIONS, raw, splits={SESSIONS[20]: 2.0},
+                                         flat={SESSIONS[5]}), cboe_rows(SESSIONS, BASE))
+    assert out["kind"].tolist() == ["flat_bar"]
+    assert out.iloc[0]["tiingo_close"] == pytest.approx(BASE[5])
+    assert out.iloc[0]["cboe_close"] == pytest.approx(BASE[5])
+
+
+def test_bad_price_bars_a_bar_can_have_two_kinds_and_rows_are_sorted(tmp_path):
+    closes = list(BASE)
+    closes[8] = BASE[8] * 1.05
+    rows = tiingo_rows(SESSIONS, closes, flat={SESSIONS[8], SESSIONS[2]})
+    out = bad_bars(tmp_path, rows, cboe_rows(SESSIONS, BASE))
+    assert list(zip(out["date"].dt.strftime("%Y-%m-%d"), out["kind"])) == [
+        (SESSIONS[2], "flat_bar"), (SESSIONS[8], "cboe_mismatch"), (SESSIONS[8], "flat_bar")]
+
+
+def test_bad_price_bars_tolerates_splits_and_vendors_that_differ_by_a_constant(
+        tmp_path, monkeypatch):
+    # the share gate would also empty these results; switch it off so the test really checks
+    # the split restatement and the local median
+    monkeypatch.setattr(quality, "BAD_BAR_MAX_SHARE", 1.0)
+    # Tiingo's raw close halves at a 2-for-1 split (day 20); Cboe is split-adjusted throughout
+    split_day = SESSIONS[20]
+    raw = [c * 2 if i < 20 else c for i, c in enumerate(BASE)]
+    out = bad_bars(tmp_path, tiingo_rows(SESSIONS, raw, splits={split_day: 2.0}),
+                   cboe_rows(SESSIONS, BASE))
+    assert out.empty
+    # Cboe's old history can be exactly half for a long stretch (split seam): not Tiingo's fault
+    seam = [c / 2 if i < 25 else c for i, c in enumerate(BASE)]
+    assert bad_bars(tmp_path / "seam", tiingo_rows(SESSIONS, BASE), cboe_rows(SESSIONS, seam)).empty
+
+
+def test_bad_price_bars_ignores_cent_rounding_on_sub_dollar_prices(tmp_path):
+    cheap = [0.40 + 0.002 * i for i in range(40)]           # NVDA-like split-adjusted price
+    rounded = [round(c, 2) + (0.01 if i % 7 == 3 else 0.0) for i, c in enumerate(cheap)]
+    out = bad_bars(tmp_path, tiingo_rows(SESSIONS, cheap), cboe_rows(SESSIONS, rounded))
+    assert out.empty                                        # up to a cent is rounding, not an error
+
+
+def test_bad_price_bars_skips_cboe_comparison_when_the_ratio_is_not_constant(tmp_path):
+    # EXC-like: Cboe = Tiingo minus a constant, so the ratio moves with the price on volatile
+    # days; more than BAD_BAR_MAX_SHARE of the days disagree, so no day is called a bar error
+    swing = [100 + (12 if i % 2 else -12) for i in range(40)]
+    out = bad_bars(tmp_path, tiingo_rows(SESSIONS, swing, flat={SESSIONS[5]}),
+                   cboe_rows(SESSIONS, [c - 40 for c in swing]))
+    assert out["kind"].tolist() == ["flat_bar"]             # the other kinds still apply
+
+
+def test_bad_price_bars_explicit_tickers_and_missing_tiingo_file(tmp_path):
+    tiingo, cboe = tmp_path / "t", tmp_path / "c"
+    write_prices(tiingo, "AAA", tiingo_rows(SESSIONS, BASE, flat={SESSIONS[1]}))
+    write_prices(tiingo, "BBB", tiingo_rows(SESSIONS, BASE, flat={SESSIONS[2]}))
+    both = quality.bad_price_bars(tiingo_dir=tiingo, cboe_dir=cboe)
+    assert both["ticker"].tolist() == ["AAA", "BBB"]
+    only = quality.bad_price_bars(["BBB", "NOPE"], tiingo_dir=tiingo, cboe_dir=cboe)
+    assert only["ticker"].tolist() == ["BBB"]
+
+
+def test_bad_price_bars_keys_work_for_excluding_events(tmp_path):
+    out = bad_bars(tmp_path, tiingo_rows(SESSIONS, BASE, flat={SESSIONS[7]}))
+    keys = set(zip(out["ticker"], out["date"]))
+    assert ("AAA", pd.Timestamp(SESSIONS[7])) in keys
+    assert ("AAA", pd.Timestamp(SESSIONS[8])) not in keys
+
+
 # -------------------------------------------------------- snapshot logs and helpers
 def write_log(root, day, stem, rows):
     """Write one options-snapshot log file shaped like data/live/options/DAY/STEM_log.csv."""
@@ -207,9 +386,12 @@ def write_log(root, day, stem, rows):
     frame.to_csv(folder / f"{stem}_log.csv", index=False)
 
 
-def snap(utc, ticker, close=None, status="ok", lag=5.0):
-    return {"collected_at_utc": utc, "ticker": ticker, "status": status, "close": close,
-            "cboe_lag_min": lag}
+def snap(utc, ticker, close=None, status="ok", lag=5.0, cboe_utc=None):
+    row = {"collected_at_utc": utc, "ticker": ticker, "status": status, "close": close,
+           "cboe_lag_min": lag}
+    if cboe_utc is not None:
+        row["cboe_timestamp_utc"] = cboe_utc
+    return row
 
 
 def test_snapshot_close_is_empty_without_logs_or_matching_prices(tmp_path):
@@ -276,6 +458,60 @@ def test_snapshot_date_is_the_new_york_date_not_the_utc_date(tmp_path):
     write_prices(tiingo, "AAA", tiingo_rows(["2026-11-04", "2026-11-05"], [10.0, 99.0]))
     detail = quality.tiingo_vs_snapshot_close(detail=True, snapshot_dir=snaps, tiingo_dir=tiingo)
     assert detail["date_et"].tolist() == ["2026-11-04"] and detail["abs_diff_usd"].iloc[0] == 0
+
+
+def test_snapshot_close_ignores_chains_that_cboe_stamped_before_the_bell(tmp_path):
+    # the 21:23 UTC (16:23 EST) request can still hold a chain Cboe generated at 12:38 ET;
+    # its `close` is an intraday price, so comparing it with the official close would be unfair
+    snaps, tiingo = tmp_path / "snaps", tmp_path / "t"
+    write_log(snaps, "2026-11-04", "212305Z", [
+        snap("2026-11-04T21:23:05Z", "AAA", 100.0, cboe_utc="2026-11-04T21:22:50Z"),   # fresh
+        snap("2026-11-04T21:23:06Z", "BBB", 50.0, cboe_utc="2026-11-04T17:38:31Z"),    # stale
+        snap("2026-11-04T21:23:07Z", "CCC", 10.0, cboe_utc="2026-11-04T20:59:59Z")])   # 15:59:59
+    for ticker, close in (("AAA", 100.0), ("BBB", 55.0), ("CCC", 10.0)):
+        write_prices(tiingo, ticker, tiingo_rows(["2026-11-04"], [close]))
+    detail = quality.tiingo_vs_snapshot_close(detail=True, snapshot_dir=snaps, tiingo_dir=tiingo)
+    assert detail["ticker"].tolist() == ["AAA"]
+    summary = quality.tiingo_vs_snapshot_close(snapshot_dir=snaps, tiingo_dir=tiingo)
+    assert summary.iloc[0]["n"] == 1 and summary.iloc[0]["max_abs_pct_diff"] == 0
+
+
+def test_snapshot_close_counts_a_chain_once_when_several_runs_re_read_it(tmp_path):
+    # a once-a-day chain (stamped after Monday's bell) is still the latest chain in Tuesday's runs
+    snaps, tiingo = tmp_path / "snaps", tmp_path / "t"
+    stamp = "2026-11-03T21:30:00Z"
+    write_log(snaps, "2026-11-03", "213500Z",
+              [snap("2026-11-03T21:35:00Z", "AAA", 10.0, cboe_utc=stamp)])
+    write_log(snaps, "2026-11-04", "174000Z", [
+        snap("2026-11-04T17:40:00Z", "AAA", 10.0, cboe_utc=stamp),
+        snap("2026-11-04T17:40:01Z", "BBB", 20.0, cboe_utc="2026-11-04T17:39:00Z")])  # pre-bell
+    write_log(snaps, "2026-11-04", "200700Z",
+              [snap("2026-11-04T20:07:00Z", "AAA", 10.0, cboe_utc=stamp)])
+    write_prices(tiingo, "AAA", tiingo_rows(["2026-11-03"], [10.0]))
+    write_prices(tiingo, "BBB", tiingo_rows(["2026-11-04"], [20.0]))
+    out = quality.tiingo_vs_snapshot_close(snapshot_dir=snaps, tiingo_dir=tiingo)
+    assert out["run_id"].tolist() == ["2026-11-03T213500Z", "ALL"] and out["n"].tolist() == [1, 1]
+
+
+def test_snapshot_close_dates_a_row_by_the_chain_timestamp_in_new_york(tmp_path):
+    # requested 02:00 UTC Nov 5 (21:00 EST Nov 4) from a chain stamped 01:59 UTC: Nov 4's close
+    snaps, tiingo = tmp_path / "snaps", tmp_path / "t"
+    write_log(snaps, "2026-11-05", "020000Z", [
+        snap("2026-11-05T02:00:00Z", "AAA", 10.0, cboe_utc="2026-11-05T01:59:00Z")])
+    write_prices(tiingo, "AAA", tiingo_rows(["2026-11-04", "2026-11-05"], [10.0, 99.0]))
+    detail = quality.tiingo_vs_snapshot_close(detail=True, snapshot_dir=snaps, tiingo_dir=tiingo)
+    assert detail["date_et"].tolist() == ["2026-11-04"] and detail["abs_diff_usd"].iloc[0] == 0
+
+
+def test_load_snapshot_logs_skips_empty_and_header_only_files(tmp_path):
+    snaps = tmp_path / "snaps"
+    write_log(snaps, "2026-11-04", "193700Z", [snap("2026-11-04T19:37:00Z", "AAA", lag=1.0)])
+    (snaps / "2026-11-04" / "200000Z_log.csv").write_text("")                  # 0 bytes
+    (snaps / "2026-11-04" / "210000Z_log.csv").write_text("run_id,ticker,status\n")   # header only
+    log = quality.load_snapshot_logs(snaps)
+    assert log["ticker"].tolist() == ["AAA"]
+    assert {"collected_et", "cboe_et", "cboe_timestamp_utc"} <= set(log.columns)
+    assert len(quality.snapshot_health(snaps)) == 1
 
 
 # -------------------------------------------------------------------- snapshot health
@@ -369,6 +605,15 @@ def test_a_conflict_in_either_direction_is_a_disagreement():
     overall = quality.timing_agreement(ev).query("level == 'overall'").iloc[0]
     assert (overall["n_compared"], overall["n_agree"], overall["n_disagree"]) == (1, 0, 1)
     assert quality.timing_conflicts(ev).iloc[0]["days_apart"] == -1
+
+
+def test_timing_agreement_year_rows_survive_a_missing_release_date():
+    ev = make_events()
+    ev.loc[0, "release_date_et"] = None                   # one event without a date
+    out = quality.timing_agreement(ev)
+    years = out[out["level"] == "year"]["key"].tolist()
+    assert years == ["2020", "2021", "2022"]              # not "2020.0" and no "nan" row
+    assert out[out["level"] == "overall"].iloc[0]["n_events"] == 5
 
 
 def test_timing_agreement_accepts_timestamps_as_well_as_strings():

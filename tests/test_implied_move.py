@@ -532,3 +532,346 @@ def test_evaluation_reads_the_real_snapshots_without_error():
 
 def test_live_module_has_the_documented_constants():
     assert live.MAX_SPREAD == 0.5 and live.MAX_CHAIN_AGE_MIN == 30
+
+
+# ================================================================== release_deadline and the pre-registration guard
+from datetime import time as dtime            # noqa: E402  (kept next to the tests that use it)
+from types import SimpleNamespace             # noqa: E402
+
+
+def et_dt(y, mo, d, h, mi=0, s=0):
+    return datetime(y, mo, d, h, mi, s, tzinfo=ET)
+
+
+@pytest.mark.parametrize("report, session, deadline", [
+    (date(2026, 11, 17), "after_close", et_dt(2026, 11, 17, 16)),
+    (date(2026, 11, 27), "after_close", et_dt(2026, 11, 27, 13)),       # day after Thanksgiving closes at 1 pm
+    (date(2026, 12, 24), "after_close", et_dt(2026, 12, 24, 13)),       # Christmas Eve too
+    (date(2026, 11, 28), "after_close", et_dt(2026, 11, 28, 16)),       # not a session: the usual 4 pm
+    (date(2026, 11, 18), "pre_market", et_dt(2026, 11, 18, 6)),
+    (date(2026, 11, 18), "intraday", et_dt(2026, 11, 18, 9, 30)),
+])
+def test_release_deadline_per_session(cal, report, session, deadline):
+    assert live.release_deadline(report, session, cal) == deadline
+
+
+def test_release_deadline_is_new_york_time_in_both_seasons(cal):
+    """4 pm is 21:00Z in winter and 20:00Z in summer: the offset must come from zoneinfo."""
+    winter = live.release_deadline(date(2026, 11, 17), "after_close", cal)
+    summer = live.release_deadline(date(2026, 7, 15), "after_close", cal)
+    assert winter.astimezone(timezone.utc).hour == 21 and summer.astimezone(timezone.utc).hour == 20
+    assert winter.tzinfo.key == "America/New_York" == summer.tzinfo.key
+
+
+@pytest.fixture
+def sandbox(tmp_path, monkeypatch, cal):
+    """Everything predict() reads or writes redirected to a temp folder (never data/live/)."""
+    live_dir, processed = tmp_path / "live", tmp_path / "processed"
+    live_dir.mkdir(), processed.mkdir()
+    (processed / "events.csv").write_text("ticker,session,release_ts_et\nAAA,after_close,2025-01-10T16:05:00-05:00\n")
+    history = pd.DataFrame([
+        {"ticker": t, "label_status": "ok", "reaction_day": (date(2025, 1, 10) + timedelta(days=90 * i)).isoformat(),
+         "abs_move": 0.01 * (i + 1), "event_source": "sec"} for t in ("AAA", "BBB", "CCC") for i in range(8)])
+    state = SimpleNamespace(upcoming=pd.DataFrame(), predictions=live_dir / "predictions.csv", live_dir=live_dir)
+    monkeypatch.setattr(live, "LIVE", live_dir)
+    monkeypatch.setattr(live, "PREDICTIONS", state.predictions)
+    monkeypatch.setattr(live, "PROCESSED", processed)
+    monkeypatch.setattr(live.TradingCalendar, "from_prices", classmethod(lambda c, *a, **k: cal))
+    monkeypatch.setattr(live, "history_table", lambda c: (history, pd.DataFrame()))
+    monkeypatch.setattr(live, "sigma20_asof", lambda t, a: (0.02, a))
+    monkeypatch.setattr(live, "live_calendar", lambda c, e, a: state.upcoming)
+    return state
+
+
+def schedule(cal, *reports):
+    """The live calendar frame for (ticker, report_date, session) triples."""
+    return pd.DataFrame([{"ticker": t, "report_date": d, "expected_session": s, "session_source": "av_calendar",
+                          "expected_reaction_day": cal.reaction_day_from_session(d, s),
+                          "fiscal_period_end": "2026-09-30", "calendar_file": "calendar_x.csv"}
+                         for t, d, s in reports])
+
+
+def written(state) -> pd.DataFrame:
+    return pd.read_csv(state.predictions) if state.predictions.exists() else pd.DataFrame()
+
+
+def at(y, mo, d, h, mi=0, s=0):
+    return datetime(y, mo, d, h, mi, s, tzinfo=timezone.utc)
+
+
+@pytest.mark.parametrize("now, predicted", [
+    (at(2026, 11, 17, 19, 37), True),          # the 14:37 ET run: before the close
+    (at(2026, 11, 17, 20, 59, 59), True),      # 15:59:59 ET
+    (at(2026, 11, 17, 21, 0, 0), False),       # 16:00:00 ET: the release may be out
+    (at(2026, 11, 17, 21, 23), False),         # the 16:23 ET run must not "predict" a report from the same evening
+])
+def test_after_close_prediction_is_refused_from_the_close_on(sandbox, cal, capsys, now, predicted):
+    sandbox.upcoming = schedule(cal, ("AAA", date(2026, 11, 17), "after_close"))
+    out = live.predict(now_utc=now)
+    assert (len(out) == 1) == predicted and len(written(sandbox)) == int(predicted)
+    err = capsys.readouterr().err
+    assert ("not predicted" in err and "AAA 2026-11-17 after_close" in err) == (not predicted)
+
+
+@pytest.mark.parametrize("now, predicted", [
+    (at(2026, 11, 17, 21, 23), True),          # the evening before
+    (at(2026, 11, 18, 10, 59, 59), True),      # 05:59:59 ET on the day
+    (at(2026, 11, 18, 11, 0, 0), False),       # 06:00 ET: earliest pre-market releases
+    (at(2026, 11, 18, 14, 0), False),          # 09:00 ET
+])
+def test_pre_market_prediction_is_refused_from_six_am_on(sandbox, cal, now, predicted):
+    sandbox.upcoming = schedule(cal, ("BBB", date(2026, 11, 18), "pre_market"))
+    assert (len(live.predict(now_utc=now)) == 1) == predicted
+
+
+@pytest.mark.parametrize("now, predicted", [(at(2026, 11, 18, 14, 29, 59), True), (at(2026, 11, 18, 14, 30), False)])
+def test_intraday_prediction_is_refused_from_the_open_on(sandbox, cal, now, predicted):
+    sandbox.upcoming = schedule(cal, ("CCC", date(2026, 11, 18), "intraday"))
+    assert (len(live.predict(now_utc=now)) == 1) == predicted
+
+
+def test_early_close_day_deadline_is_one_pm(sandbox, cal):
+    sandbox.upcoming = schedule(cal, ("AAA", date(2026, 11, 27), "after_close"))
+    assert len(live.predict(now_utc=at(2026, 11, 27, 17, 59, 59))) == 1          # 12:59:59 ET
+    sandbox.predictions.unlink()
+    assert len(live.predict(now_utc=at(2026, 11, 27, 18, 0, 0))) == 0            # 13:00 ET
+
+
+def test_guard_filters_each_event_on_its_own_session(sandbox, cal, capsys):
+    """At 14:37 ET on Nov 18: today's after-close reporter is fine, today's pre-market reporter is not."""
+    sandbox.upcoming = schedule(cal, ("AAA", date(2026, 11, 18), "after_close"), ("BBB", date(2026, 11, 18), "pre_market"),
+                                ("CCC", date(2026, 11, 19), "pre_market"))
+    out = live.predict(now_utc=at(2026, 11, 18, 19, 37))
+    assert list(out["ticker"]) == ["AAA", "CCC"] and "BBB 2026-11-18 pre_market" in capsys.readouterr().err
+
+
+def test_horizon_is_counted_in_sessions(sandbox, cal):
+    """Friday's run with horizon 1 reaches Monday (the next session) but not Tuesday."""
+    sandbox.upcoming = schedule(cal, ("AAA", date(2026, 11, 20), "after_close"), ("BBB", date(2026, 11, 23), "pre_market"),
+                                ("CCC", date(2026, 11, 24), "pre_market"))
+    out = live.predict(now_utc=at(2026, 11, 20, 19, 37))
+    assert list(out["ticker"]) == ["AAA", "BBB"]
+    sandbox.predictions.unlink()
+    assert list(live.predict(horizon_days=2, now_utc=at(2026, 11, 20, 19, 37))["ticker"]) == ["AAA", "BBB", "CCC"]
+
+
+def test_past_reports_are_never_predicted(sandbox, cal):
+    sandbox.upcoming = schedule(cal, ("AAA", date(2026, 11, 16), "after_close"))
+    assert live.predict(now_utc=at(2026, 11, 17, 15, 0)).empty and not sandbox.predictions.exists()
+
+
+def test_existing_predictions_are_never_rewritten_or_duplicated(sandbox, cal):
+    sandbox.upcoming = schedule(cal, ("AAA", date(2026, 11, 17), "after_close"), ("BBB", date(2026, 11, 18), "pre_market"))
+    first = live.predict(now_utc=at(2026, 11, 17, 18, 0))
+    assert len(first) == 2
+    text = sandbox.predictions.read_text()
+    # a later run (even a different time) adds nothing for the same (ticker, report date, model, version)
+    assert live.predict(now_utc=at(2026, 11, 17, 19, 0)).empty and sandbox.predictions.read_text() == text
+    # a new model version is a new pre-registration and is appended after the old rows
+    third = live.predict(version="v1", now_utc=at(2026, 11, 17, 19, 0))
+    assert len(third) == 2
+    assert sandbox.predictions.read_text().startswith(text)
+    frame = written(sandbox)
+    assert len(frame) == 4 and frame["prediction_id"].is_unique
+
+
+def test_rows_pre_seeded_in_the_file_are_left_byte_for_byte(sandbox, cal):
+    old_row = ",".join(["OLD_20261104_B0_x", "2026-11-04T18:04:34Z", "B0", "b0-2026-11-04", "OLD", "2026-11-04", "after_close"]
+                       + [""] * (len(live.PRED_FIELDS) - 7))
+    sandbox.predictions.write_text(",".join(live.PRED_FIELDS) + "\n" + old_row + "\n")
+    before = sandbox.predictions.read_text()
+    sandbox.upcoming = schedule(cal, ("AAA", date(2026, 11, 17), "after_close"))
+    live.predict(now_utc=at(2026, 11, 17, 18, 0))
+    after = sandbox.predictions.read_text()
+    assert after.startswith(before) and after.count("\n") == before.count("\n") + 1
+    assert after.splitlines().count(",".join(live.PRED_FIELDS)) == 1            # no second header
+
+
+def test_dry_run_writes_nothing(sandbox, cal):
+    sandbox.upcoming = schedule(cal, ("AAA", date(2026, 11, 17), "after_close"))
+    assert len(live.predict(dry_run=True, now_utc=at(2026, 11, 17, 18, 0))) == 1
+    assert not sandbox.predictions.exists()
+
+
+def test_prediction_row_content(sandbox, cal):
+    """B0 of the 8 stored moves is their mean (0.045); big_move compares it with 2 x sigma20 (0.04)."""
+    sandbox.upcoming = schedule(cal, ("AAA", date(2026, 11, 17), "after_close"))
+    live.predict(now_utc=at(2026, 11, 17, 18, 0))
+    row = written(sandbox).iloc[0]
+    assert list(written(sandbox).columns) == live.PRED_FIELDS
+    assert row["prediction_id"] == "AAA_20261117_B0_b0-2026-11-04" and row["created_at_utc"] == "2026-11-17T18:00:00Z"
+    assert row["predicted_abs_move"] == pytest.approx(0.045) and row["predicted_big_move"] == 1
+    assert row["sigma20_asof"] == pytest.approx(0.02) and row["n_history_events"] == 8
+    assert row["expected_reaction_day"] == "2026-11-18" and row["asof_close_date"] == "2026-11-16"   # 13:00 ET: last close = Monday's
+    assert row["history_source"] == "sec" and pd.isna(row["implied_move_at_prediction"])
+
+
+def test_asof_close_is_today_only_after_five_pm_new_york(sandbox, cal):
+    sandbox.upcoming = schedule(cal, ("BBB", date(2026, 11, 18), "pre_market"))
+    live.predict(now_utc=at(2026, 11, 17, 21, 23))                             # 16:23 ET: today's bar is not loaded yet
+    assert written(sandbox).iloc[0]["asof_close_date"] == "2026-11-16"
+    sandbox.predictions.unlink()
+    live.predict(now_utc=at(2026, 11, 17, 22, 30))                             # 17:30 ET
+    assert written(sandbox).iloc[0]["asof_close_date"] == "2026-11-17"
+
+
+def test_prediction_records_the_snapshot_and_implied_move_it_used(sandbox, cal):
+    run = utc(2026, 11, 17, "193730")
+    write_snapshot(sandbox.live_dir / "options", run, [good_row(run, ticker="AAA")], make_chain("AAA", expiries=("2026-11-18",)))
+    sandbox.upcoming = schedule(cal, ("AAA", date(2026, 11, 17), "after_close"))
+    live.predict(now_utc=at(2026, 11, 17, 20, 30))
+    row = written(sandbox).iloc[0]
+    assert row["implied_snapshot"] == "2026-11-17/193730Z_chains.csv.gz" and row["implied_move_at_prediction"] == pytest.approx(0.06)
+    assert row["implied_expiry"] == "2026-11-18" and row["implied_strike"] == 100.0
+
+
+def test_short_history_gives_a_blank_prediction_not_a_zero(sandbox, cal):
+    sandbox.upcoming = schedule(cal, ("NEW", date(2026, 11, 17), "after_close"))
+    live.predict(now_utc=at(2026, 11, 17, 18, 0))
+    row = written(sandbox).iloc[0]
+    assert pd.isna(row["predicted_abs_move"]) and pd.isna(row["predicted_big_move"]) and row["n_history_events"] == 0
+
+
+# ------------------------------------------------------------------ the baseline B0
+def history_rows(ticker, moves, start=date(2025, 1, 10), status="ok"):
+    return pd.DataFrame([{"ticker": ticker, "label_status": status, "abs_move": m, "event_source": "sec",
+                          "reaction_day": (start + timedelta(days=90 * i)).isoformat()} for i, m in enumerate(moves)])
+
+
+def test_b0_is_the_mean_of_the_last_eight_labelled_moves():
+    moves = [0.50, 0.40] + [0.01 * k for k in range(1, 9)]                    # ten events; only the last eight count
+    out = live.b0_prediction("AAA", date(2035, 1, 1), history_rows("AAA", moves))
+    assert out["predicted_abs_move"] == pytest.approx(sum(0.01 * k for k in range(1, 9)) / 8) and out["n_history_events"] == 8
+
+
+@pytest.mark.parametrize("n, ok", [(3, False), (4, True), (7, True)])
+def test_b0_needs_at_least_four_events_and_falls_back_to_what_exists(n, ok):
+    out = live.b0_prediction("AAA", date(2027, 1, 1), history_rows("AAA", [0.02] * n))
+    assert out["n_history_events"] == n and np.isfinite(out["predicted_abs_move"]) == ok
+
+
+def test_b0_uses_only_events_whose_reaction_day_precedes_the_report_date():
+    """No look-ahead: an event reacting on or after the report date (this one, or later) is excluded."""
+    h = history_rows("AAA", [0.01, 0.02, 0.03, 0.04, 0.99])                  # the fifth reacts 2025-01-10 + 360 days
+    day5 = date.fromisoformat(h["reaction_day"].iloc[4])
+    assert live.b0_prediction("AAA", day5, h)["predicted_abs_move"] == pytest.approx(0.025)        # same day: excluded
+    assert live.b0_prediction("AAA", day5 + timedelta(days=1), h)["n_history_events"] == 5
+
+
+def test_b0_ignores_other_tickers_unlabelled_events_and_file_order():
+    h = pd.concat([history_rows("AAA", [0.01, 0.02, 0.03, 0.04]), history_rows("BBB", [0.9] * 8),
+                   history_rows("AAA", [0.5], start=date(2024, 1, 1), status="dropped: missing reaction-day price")])
+    out = live.b0_prediction("AAA", date(2027, 1, 1), h.sample(frac=1.0, random_state=42))
+    assert out["predicted_abs_move"] == pytest.approx(0.025) and out["n_history_events"] == 4
+
+
+# ------------------------------------------------------------------ sigma20 as of the last close in the file
+def returns_frame(last_day: date, n=30, sd=0.01):
+    idx = pd.bdate_range(end=last_day, periods=n)
+    r = np.random.default_rng(42).normal(0, sd, n)
+    return pd.DataFrame({"ret": r}, index=idx.rename("date"))
+
+
+def test_sigma20_asof_uses_the_last_close_on_or_before_asof_and_says_which(monkeypatch):
+    frame = returns_frame(date(2026, 11, 13))
+    monkeypatch.setattr(live, "load_prices", lambda t: frame)
+    sigma, used = live.sigma20_asof("AAA", date(2026, 11, 13))
+    assert used == date(2026, 11, 13) and sigma == pytest.approx(float(frame["ret"].iloc[-20:].std(ddof=1)))
+    sigma_late, used_late = live.sigma20_asof("AAA", date(2026, 11, 17))      # file ends Friday: stale by two sessions
+    assert used_late == date(2026, 11, 13) and sigma_late == sigma
+    _, used_earlier = live.sigma20_asof("AAA", date(2026, 11, 6))
+    assert used_earlier == date(2026, 11, 6)
+
+
+def test_sigma20_asof_short_or_missing_history(monkeypatch):
+    monkeypatch.setattr(live, "load_prices", lambda t: returns_frame(date(2026, 11, 13), n=15))
+    sigma, used = live.sigma20_asof("AAA", date(2026, 11, 13))
+    assert np.isnan(sigma) and used == date(2026, 11, 13)
+    monkeypatch.setattr(live, "load_prices", lambda t: None)
+    assert live.sigma20_asof("AAA", date(2026, 11, 13)) == (pytest.approx(np.nan, nan_ok=True), None)
+    monkeypatch.setattr(live, "load_prices", lambda t: returns_frame(date(2026, 11, 13)))
+    sigma, used = live.sigma20_asof("AAA", date(2020, 1, 1))                  # asof before the file starts
+    assert np.isnan(sigma) and used is None
+
+
+def test_prediction_records_the_close_actually_used_when_prices_are_stale(sandbox, cal, monkeypatch):
+    monkeypatch.setattr(live, "sigma20_asof", lambda t, a: (0.02, date(2026, 11, 12)))
+    sandbox.upcoming = schedule(cal, ("AAA", date(2026, 11, 17), "after_close"))
+    live.predict(now_utc=at(2026, 11, 17, 18, 0))
+    assert written(sandbox).iloc[0]["asof_close_date"] == "2026-11-12"
+
+
+# ------------------------------------------------------------------ the live calendar
+@pytest.fixture
+def av_world(tmp_path, monkeypatch):
+    av_dir, config = tmp_path / "av", tmp_path / "config"
+    av_dir.mkdir(), config.mkdir()
+    (config / "universe.csv").write_text("ticker,cik\nAAA,1\nBBB,2\nCCC,3\n")
+    monkeypatch.setattr(live, "AV_DIR", av_dir)
+    monkeypatch.setattr(live, "CONFIG", config)
+
+    def write(rows, name="calendar_2026-11-04.csv"):
+        head = "symbol,name,reportDate,fiscalDateEnding,estimate,currency,timeOfTheDay\n"
+        (av_dir / name).write_text(head + "".join(f"{s},{s},{d},2026-09-30,1.0,USD,{t}\n" for s, d, t in rows))
+    return write
+
+
+def history_events():
+    return pd.DataFrame({"ticker": ["BBB"] * 3 + ["CCC"], "session": ["pre_market", "after_close", "pre_market", "after_close"],
+                         "release_ts_et": ["2026-01-01", "2026-04-01", "2026-07-01", "2026-07-01"]})
+
+
+def test_live_calendar_sessions_from_av_then_from_history(cal, av_world):
+    av_world([("AAA", "2026-11-17", "post-market"), ("BBB", "2026-11-18", ""), ("CCC", "2026-11-19", "pre-market"),
+              ("ZZZ", "2026-11-17", "post-market")])                          # ZZZ is not in the universe
+    out = live.live_calendar(cal, history_events(), pd.DataFrame())
+    assert list(out["ticker"]) == ["AAA", "BBB", "CCC"]
+    assert list(out["expected_session"]) == ["after_close", "pre_market", "pre_market"]      # BBB: the mode of its history
+    assert list(out["session_source"]) == ["av_calendar", "history", "av_calendar"]
+    assert list(out["expected_reaction_day"]) == [date(2026, 11, 18), date(2026, 11, 18), date(2026, 11, 19)]
+
+
+def test_live_calendar_drops_duplicates_unknown_sessions_and_out_of_window_rows(cal, av_world):
+    av_world([("AAA", "2026-11-17", "post-market"), ("AAA", "2026-11-17", "post-market"),     # repeated row
+              ("CCC", "2026-11-05", ""), ("BBB", "2026-12-14", "post-market"), ("BBB", "2026-11-03", "post-market"),
+              ("AAA", "2026-11-04", "pre-market"), ("BBB", "2026-11-04", "post-market")])      # Nov 4 pre-market already happened
+    out = live.live_calendar(cal, history_events().iloc[:0], pd.DataFrame())
+    assert list(zip(out["ticker"], out["report_date"].astype(str))) == [("BBB", "2026-11-04"), ("AAA", "2026-11-17")]
+
+
+def test_live_calendar_with_nothing_in_the_window_is_an_empty_frame_not_a_crash(cal, av_world):
+    av_world([("AAA", "2027-02-01", "post-market")])
+    out = live.live_calendar(cal, history_events(), pd.DataFrame())
+    assert out.empty and {"ticker", "report_date", "expected_session", "expected_reaction_day"} <= set(out.columns)
+
+
+def test_live_calendar_without_a_calendar_file_says_what_to_run(cal, av_world):
+    with pytest.raises(FileNotFoundError, match="av_earnings"):
+        live.live_calendar(cal, history_events(), pd.DataFrame())
+
+
+def test_historical_session_is_the_mode_of_the_last_eight():
+    ev = pd.DataFrame({"ticker": ["AAA"] * 10, "session": ["pre_market"] * 5 + ["after_close"] * 5,
+                       "release_ts_et": [f"2025-{m:02d}-01" for m in range(1, 11)]})
+    assert live.historical_session("AAA", ev) == "after_close"               # last 8: 3 pre-market, 5 after close
+    assert live.historical_session("ZZZ", ev) is None
+
+
+# ------------------------------------------------------------------ naive release times and junk folders
+def test_naive_release_time_is_new_york_wall_clock_and_aware_ones_are_converted(opts, cal):
+    write_snapshot(opts, RUN_MIDDAY, [good_row(RUN_MIDDAY)], chain_for())
+    write_snapshot(opts, RUN_CLOSE, [good_row(RUN_CLOSE, option_trade="2026-11-17T16:03:00")], chain_for())
+    naive = evaluate(opts, cal, release=datetime(2026, 11, 17, 16, 21, 19))             # 16:21 New York, no tzinfo
+    aware = evaluate(opts, cal, release=datetime(2026, 11, 17, 21, 21, 19, tzinfo=timezone.utc))
+    text = evaluate(opts, cal, release="2026-11-17T21:21:19Z")
+    for out in (naive, aware, text):
+        assert out["release_ts_et"].startswith("2026-11-17T16:21:19-05:00") and out["snapshot_role"] == "post_close"
+
+
+def test_list_snapshots_skips_folders_and_files_that_do_not_belong(opts):
+    run = utc(2026, 11, 17, "193730")
+    write_snapshot(opts, run, [good_row(run)], make_chain())
+    (opts / "not-a-date").mkdir()
+    (opts / "not-a-date" / "193730Z_log.csv").write_text("x\n")
+    (opts / "2026-11-17" / "junk_log.csv").write_text("x\n")
+    assert [s.start_utc for s in list_snapshots(opts)] == [run]
