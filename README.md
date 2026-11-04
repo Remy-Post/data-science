@@ -11,12 +11,22 @@ Plan and design: [PLAN.md](PLAN.md), [docs/PLAN_DETAILS.md](docs/PLAN_DETAILS.md
 chains to `data/live/options/YYYY-MM-DD/`. The commit history is the timestamp record for
 the pre-registered live test.
 
+Each snapshot run then calls `python -m src.live predict --horizon 1`, which appends to
+`data/live/predictions.csv` a prediction of every live model (`LIVE_MODELS` in `src/live.py`:
+the baseline B0, then each frozen model in `models/`) for every report up to the next
+session. Rules: one prediction per (report, model, version), made by the first run that sees
+the report and never rewritten; nothing is predicted once the release may be out (after-close
+reports from the 4 pm close, pre-market reports from 6 am ET); a frozen model's inputs come
+from `src.live.live_features`, which reuses the model table's feature functions with the
+last close in the price files (`asof_close_date`) as the end of every window.
+`daily-data.yml` (23:45 UTC) repeats the prediction step as a backup after refreshing prices.
+
 ## Setup
 ```bash
 uv venv .venv                     # picks Python 3.15 from .python-version
 uv pip install --only-binary :all: -r requirements.txt
 cp .env.example .env              # then add the Tiingo and Alpha Vantage keys
-.venv/bin/python -m pytest -q     # 755+ tests
+.venv/bin/python -m pytest -q     # 1,200+ tests
 ```
 Without uv: create a Python 3.13+ virtual environment and run
 `python -m pip install -r requirements.txt`.

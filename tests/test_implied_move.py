@@ -214,15 +214,19 @@ def hms_utc(day: date, hms: str) -> datetime:
 
 
 def log_row(ticker, run_dt, *, cboe="", status="ok", spot=100.0, underlying_trade="", option_trade="",
-            collected=None):
-    """One *_log.csv row; times as the collector writes them (UTC with Z, ET without)."""
+            collected=None, close=""):
+    """One *_log.csv row; times as the collector writes them (UTC with Z, ET without).
+
+    `close` is Cboe's regular-session close of the underlying (blank by default, as when Cboe
+    sends none); `spot` is its `current_price`, which includes after-hours trades.
+    """
     stamp = lambda dt: dt.strftime("%Y-%m-%dT%H:%M:%SZ")
     collected = collected or run_dt + timedelta(seconds=30)
     cboe_dt = datetime.fromisoformat(cboe.replace("Z", "+00:00")) if cboe else None
     lag = round((collected - cboe_dt).total_seconds() / 60, 1) if cboe_dt else ""
     return {"run_id": run_dt.strftime("%Y-%m-%dT%H%M%SZ"), "trigger": "test", "collected_at_utc": stamp(collected),
             "cboe_timestamp_utc": cboe, "ticker": ticker, "status": status, "current_price": spot,
-            "underlying_last_trade_et": underlying_trade, "latest_option_trade_et": option_trade,
+            "close": close, "underlying_last_trade_et": underlying_trade, "latest_option_trade_et": option_trade,
             "cboe_lag_min": lag, "error": ""}
 
 
@@ -277,6 +281,65 @@ def test_after_close_uses_the_same_day_post_close_snapshot_when_it_holds_closing
     assert out["reaction_day"] == "2026-11-18" and out["expiry"] == date(2026, 11, 18)
     assert out["implied_move"] == pytest.approx(0.06) and out["rejected"] == []
     assert out["cboe_timestamp_utc"] == "2026-11-17T21:17:00Z" and out["snapshot_utc"] == "2026-11-17T21:23:30Z"
+
+
+# ------------------------------------------------------------------ which underlying price centres the ATM search (F.34)
+def spot_row(cboe, current=95.0, close=100.0):
+    return pd.Series({"cboe_timestamp_utc": cboe, "collected_at_utc": cboe, "current_price": current, "close": close})
+
+
+@pytest.mark.parametrize("cboe, expected", [
+    ("2026-11-17T21:17:00Z", (100.0, "close")),            # 16:17 ET: after the close -> regular close
+    ("2026-11-17T21:00:00Z", (100.0, "close")),            # 16:00:00 ET exactly: the close
+    ("2026-11-17T20:59:59Z", (95.0, "current_price")),     # 15:59:59 ET: still in the session
+    ("2026-11-17T17:03:29Z", (95.0, "current_price")),     # midday chain collected late: its own price
+    ("2026-11-27T18:10:00Z", (100.0, "close")),            # 13:10 ET on the early-close day after Thanksgiving
+    ("2026-11-27T17:59:00Z", (95.0, "current_price")),     # 12:59 ET that day
+])
+def test_snapshot_spot_is_the_regular_close_for_chains_generated_after_the_close(cal, cboe, expected):
+    assert live.snapshot_spot(spot_row(cboe), cal) == expected
+
+
+@pytest.mark.parametrize("close", ["", np.nan, 0.0, -1.0])
+def test_snapshot_spot_without_a_usable_close_keeps_the_current_price(cal, close):
+    assert live.snapshot_spot(spot_row("2026-11-17T21:17:00Z", close=close), cal) == (95.0, "current_price")
+
+
+def test_snapshot_spot_uses_the_collection_time_when_cboe_sent_no_timestamp(cal):
+    row = spot_row("", close=100.0)
+    row["collected_at_utc"] = "2026-11-17T21:23:30Z"
+    assert live.snapshot_spot(row, cal) == (100.0, "close")
+
+
+def test_post_close_snapshot_centres_on_the_close_not_the_after_hours_price(opts, cal):
+    """The MELI case of 2026-11-04: after-hours trades at 90 after the release, closing quotes centred on 100.
+
+    Centring on 90 would pick the 90 strike, whose straddle carries 10 of intrinsic value
+    (16 / 100 = 0.16 instead of 6 / 100 = 0.06).
+    """
+    row = good_row(RUN_CLOSE, cboe="2026-11-17T21:17:00Z", spot=90.0, close=100.0)
+    write_snapshot(opts, RUN_CLOSE, [row], chain_for(spot=100.0))
+    out = evaluate(opts, cal)
+    assert out["snapshot_role"] == "post_close" and out["spot_source"] == "close"
+    assert out["strike"] == 100.0 and out["spot"] == 100.0 and out["implied_move"] == pytest.approx(0.06)
+    assert "forward_far_from_spot" not in out["flags"]
+
+
+def test_midday_snapshot_still_centres_on_the_current_price(opts, cal):
+    write_snapshot(opts, RUN_MIDDAY, [good_row(RUN_MIDDAY, spot=100.0, close=100.0)], chain_for(spot=100.0))
+    out = evaluate(opts, cal)
+    assert out["snapshot_role"] == "pre_close_fallback" and out["spot_source"] == "current_price"
+
+
+def test_prediction_from_a_post_close_snapshot_uses_the_close(sandbox, cal):
+    run = utc(2026, 11, 17, "212330")
+    row = good_row(run, ticker="BBB", cboe="2026-11-17T21:17:00Z", spot=90.0, close=100.0)
+    write_snapshot(sandbox.live_dir / "options", run, [row], make_chain("BBB", expiries=("2026-11-18",)))
+    sandbox.upcoming = schedule(cal, ("BBB", date(2026, 11, 18), "pre_market"))
+    live.predict(now_utc=at(2026, 11, 17, 21, 40))
+    got = written(sandbox).iloc[0]
+    assert got["snapshot_spot"] == 100.0 and got["implied_strike"] == 100.0
+    assert got["implied_move_at_prediction"] == pytest.approx(0.06)
 
 
 def test_after_close_falls_back_to_the_midday_run_when_the_underlying_traded_after_the_close(opts, cal):

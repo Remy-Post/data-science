@@ -3,7 +3,9 @@
 Before each release in the live window (reports from the Nov 4, 2026 close to Dec 11,
 2026) a prediction is appended to data/live/predictions.csv and committed, so the git
 history proves it was made before the news. Models are staged: B0 (mean |move| of the
-last 8 events) first, a frozen v0 around Nov 13, the final model around Nov 22.
+last 8 events) from Nov 4, the frozen v0 (linear regression on history, volatility and session
+features, `LIVE_MODELS`) as soon as it is frozen, the final model around Nov 22. Frozen models
+get their inputs from `live_features`, which reuses the model table's feature functions.
 
 implied_move = (call_mid + put_mid) / forward at the ATM strike of the first expiry on
 or after the reaction day (EDGE_CASES F.30-F.34):
@@ -12,14 +14,16 @@ or after the reaction day (EDGE_CASES F.30-F.34):
     leftovers of splits and spin-offs with odd deliverables);
   * ATM = the strike closest to the underlying whose call and put both have bid > 0, ask
     >= bid and a spread <= 50% of mid; otherwise the next-closest strike (the choice is
-    logged). NaN quotes fail these tests;
+    logged). NaN quotes fail these tests. For a chain generated after the close the
+    underlying is the regular-session close, because Cboe's current price then includes
+    after-hours trades that can already reflect the release (`snapshot_spot`, F.34);
   * the denominator is the put-call-parity forward K + C - P at that strike (quotes are
     simultaneous and it ignores after-hours trades); the snapshot's spot is kept too.
 
 evaluation_implied_move() picks the snapshot for the final evaluation (F.32-F.33) and
 refuses stale chains; implied_move() only does the arithmetic on one chain.
 
-Run:  python -m src.live predict [--model B0] [--dry-run]
+Run:  python -m src.live predict [--model all|B0|v0] [--horizon 1] [--dry-run]
       python -m src.live calendar
 """
 from __future__ import annotations
@@ -33,7 +37,7 @@ from typing import NamedTuple
 import numpy as np
 import pandas as pd
 
-from .config import AV_DIR, CONFIG, ET, LIVE, PROCESSED
+from .config import AV_DIR, CONFIG, ET, LIVE, MARKET_TICKER, PROCESSED
 from .events import build_av_events
 from .labels import build_labels, load_prices
 from .tradingcal import OPEN, TradingCalendar, to_et
@@ -109,6 +113,30 @@ def implied_move(chain: pd.DataFrame, reaction_day: date, spot: float,
                 "forward": forward, "strike_rank": rank, "spot": spot, "root": root,
                 "note": "" if rank == 0 else f"closest strike failed quality checks; used #{rank + 1}"}
     return {"expiry": expiry, "note": "no strike with two-sided quotes within spread limit"}
+
+
+def snapshot_spot(row: pd.Series, cal: TradingCalendar) -> tuple[float, str]:
+    """(underlying price to centre the ATM search on, its source) for one ticker's log row.
+
+    EDGE_CASES F.34 ("use the regular-session close ... not an after-hours last trade"), checked on
+    the first post-close runs (2026-11-04, F.32): after the close Cboe's
+    `current_price` includes after-hours trades, while the option quotes are still the closing
+    quotes (equity options stop trading at the close). For an after-close reporter the
+    after-hours price already reflects the release: MELI showed 1,650.00 after hours against a
+    1,739.88 close and a parity forward of 1,741.55, and centring on 1,650 picked the 1,670
+    strike and gave 7.79% instead of 7.06%. So when the chain was generated after its session's
+    close, the regular-session `close` is used (source "close"); otherwise `current_price`
+    ("current_price"), which during the session equals Cboe's running close.
+    """
+    current = pd.to_numeric(row.get("current_price"), errors="coerce")
+    close = pd.to_numeric(row.get("close"), errors="coerce")
+    stamp = _utc_or_none(row.get("cboe_timestamp_utc")) or _utc_or_none(row.get("collected_at_utc"))
+    if stamp is not None and np.isfinite(close) and close > 0:
+        local = stamp.astimezone(ET)
+        day = local.date()
+        if cal.is_session(day) and local >= datetime.combine(day, cal.close_time(day), tzinfo=ET):
+            return float(close), "close"
+    return (float(current) if np.isfinite(current) else np.nan), "current_price"
 
 
 class Snapshot(NamedTuple):
@@ -234,8 +262,9 @@ def evaluation_implied_move(ticker: str, report_date: date | str, session: str,
     `release_ts_et` (aware datetime or ISO string, optional) refines the contamination test;
     without it the release is taken as the close (after_close) or the open (otherwise).
     Returns a dict: implied_move (None if no usable snapshot), expiry, strike, call_mid,
-    put_mid, forward, spot, snapshot, snapshot_role, snapshot_utc, cboe_timestamp_utc,
-    cboe_lag_min, flags, rejected, note.
+    put_mid, forward, spot, spot_source ("close" after the close, else "current_price"),
+    snapshot, snapshot_role, snapshot_utc, cboe_timestamp_utc, cboe_lag_min, flags,
+    rejected, note.
     """
     if session not in ("pre_market", "intraday", "after_close"):
         raise ValueError(f"unknown session {session!r}")
@@ -286,8 +315,9 @@ def evaluation_implied_move(ticker: str, report_date: date | str, session: str,
         imp: dict = {}
         if not problems:
             chains = pd.read_csv(snap.chains)
-            imp = implied_move(chains[chains["ticker"] == ticker], reaction_day,
-                               float(row["current_price"]), ticker)
+            spot, spot_source = snapshot_spot(row, cal)
+            imp = implied_move(chains[chains["ticker"] == ticker], reaction_day, spot, ticker)
+            imp["spot_source"] = spot_source
             if "implied_move" not in imp:
                 problems.append(imp["note"] or "no implied move")
         if problems:
@@ -305,7 +335,7 @@ def evaluation_implied_move(ticker: str, report_date: date | str, session: str,
         if _et_or_none(row["latest_option_trade_et"]) is None:
             flags.append("no_option_trade_time")
         return {**result, **{k: imp[k] for k in ("implied_move", "expiry", "strike", "call_mid",
-                                                  "put_mid", "forward", "spot", "root")},
+                                                  "put_mid", "forward", "spot", "spot_source", "root")},
                 "snapshot": snap.label, "snapshot_role": role,
                 "snapshot_utc": snap.start_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "cboe_timestamp_utc": row["cboe_timestamp_utc"],
@@ -397,6 +427,174 @@ def history_table(cal: TradingCalendar) -> tuple[pd.DataFrame, pd.DataFrame]:
     return pd.concat([sec, av], ignore_index=True), av_ev
 
 
+# ------------------------------------------------------------ frozen models (v0, final)
+# Pre-registered models, predicted in this order by `python -m src.live predict`. A frozen
+# model (anything but B0) is predicted once its models/{version}.joblib exists.
+LIVE_MODELS = (("B0", "b0-2026-11-04"), ("v0", "v0-2026-11-04"))
+# Features that need a point-in-time fundamentals row (src.fundamentals) for a release that
+# has not been filed yet. `live_features` leaves them NaN, so a frozen model that uses one is
+# refused instead of silently predicting from imputed values.
+LIVE_UNSUPPORTED = frozenset({"log_mcap", "revenue_yoy_growth", "rnd_to_revenue", "gross_margin",
+                              "loss_maker"})
+_HISTORY_INPUTS = ["cik", "event_id", "accession", "release_ts_et", "release_date_et", "reaction_day",
+                   "pre_close_day", "label_status", "abs_move", "abs_abnormal_move", "surprise_pct"]
+
+
+def prediction_asof(now_utc: datetime, cal: TradingCalendar) -> date:
+    """Latest close a run at `now_utc` may use: today's from 17:00 New York time, else the previous session's.
+
+    Tiingo publishes the day's bar in the early evening, so before 17:00 ET only the previous
+    session's close can be in the price files.
+    """
+    local = now_utc.astimezone(ET)
+    return local.date() if local.hour >= 17 and cal.is_session(local.date()) else cal.prev_session(local.date())
+
+
+def live_features(upcoming: pd.DataFrame, history: pd.DataFrame, cal: TradingCalendar,
+                  asof: date) -> pd.DataFrame:
+    """Model-table features of upcoming live events, computed with src.features' own functions.
+
+    One row per row of `upcoming` (ticker, report_date, expected_session, expected_reaction_day,
+    fiscal_period_end), same index, holding every model-table feature plus `asof_close_date`,
+    `n_prior_events`, `short_history` and `has_price_row`. The backtest's pre_close_day is the
+    close just before the release; live, that close may not exist yet (an after-close report on
+    day D is predicted before D's close), so every window ends at `asof_close_date`, the last
+    close in the ticker's price file on or before `asof`. The prediction row records that date;
+    the live features are therefore at most a session or two older than the backtest's, never
+    newer. Otherwise the rules are the model table's (EDGE_CASES D.20-D.23):
+      * history (hist_*, n_prior_events, hist_mean_abn8, days_since_prev_event, surprise and the
+        previous press release) uses only events of the same CIK whose reaction day is on or before
+        asof_close_date, via `src.features.prior_event_features`; SEC events when the CIK has any
+        (Alpha Vantage events only for companies without 8-Ks, never on top of SEC ones);
+      * sigma20 / sigma60 are `src.labels.trailing_sd` over the sessions ending asof_close_date;
+        beta250 keeps the labels' window, 250 sessions ending two sessions before the reaction day
+        (capped at asof_close_date);
+      * runup20, mom60, vol_ratio_5_60 and the market features come from
+        `src.features.price_features` / `market_features` with asof_close_date as pre_close_day;
+      * session one-hots, weekday (of the expected reaction day), month, fiscal_q, tech and sic2
+        are known in advance.
+    LIVE_UNSUPPORTED features stay NaN. A ticker without prices gets has_price_row 0 and NaN
+    price features.
+    """
+    from .features import (FEATURE_COLUMNS, NDX_PATH, PRESS_PATH, VIX_PATH, _ns, fiscal_quarter,
+                           load_close_series, load_fye_months, market_features, price_features,
+                           prior_event_features)
+    from .labels import BETA_WINDOW, ols_beta, trailing_sd
+
+    cols = FEATURE_COLUMNS + ["asof_close_date", "short_history", "has_price_row"]
+    out = pd.DataFrame(np.nan, index=upcoming.index, columns=cols, dtype=object)
+    if upcoming.empty:
+        return out
+    uni = pd.read_csv(CONFIG / "universe.csv").set_index("ticker")
+    tickers = sorted(set(upcoming["ticker"]))
+    prices = {t: p for t in sorted(set(tickers) | {MARKET_TICKER}) if (p := load_prices(t)) is not None}
+    prices = {t: p.set_axis(_ns(pd.DatetimeIndex(p.index))) for t, p in prices.items()}
+    asof_ts = pd.Timestamp(asof)
+    last_close = {}
+    for t in tickers:
+        idx = prices[t].index[prices[t].index <= asof_ts] if t in prices else []
+        last_close[t] = idx[-1] if len(idx) else pd.NaT
+    pc = pd.to_datetime(upcoming["ticker"].map(last_close))
+    has_price = pc.notna()
+
+    # History features: the upcoming events as pending rows next to the labelled history.
+    report = pd.to_datetime(upcoming["report_date"])
+    rd = pd.to_datetime(upcoming["expected_reaction_day"])
+    cik = upcoming["ticker"].map(uni["cik"])          # a ticker outside the universe has no history:
+    cik = cik.where(cik.notna(), -1 - np.arange(len(cik)))     # a CIK no real company has
+    pseudo = pd.DataFrame({
+        "cik": cik.to_numpy(),
+        "event_id": [f"{t}_{d:%Y%m%d}_live" for t, d in zip(upcoming["ticker"], report)],
+        "accession": None,
+        "release_ts_et": [release_deadline(d.date(), s, cal).isoformat()
+                          for d, s in zip(report, upcoming["expected_session"])],
+        "release_date_et": report.dt.strftime("%Y-%m-%d").to_numpy(),
+        "reaction_day": rd.dt.strftime("%Y-%m-%d").to_numpy(),
+        "pre_close_day": pc.fillna(asof_ts).dt.strftime("%Y-%m-%d").to_numpy(),
+        "label_status": "pending", "abs_move": np.nan, "abs_abnormal_move": np.nan,
+        "surprise_pct": np.nan,
+    })
+    hist = history.reindex(columns=_HISTORY_INPUTS + ["event_source"])
+    hist = hist[hist["cik"].notna() & hist["reaction_day"].notna() & hist["pre_close_day"].notna()]
+    # One history per company, as in the model table (SEC events, matched by CIK). Alpha Vantage
+    # events only stand in for companies without 8-Ks; GOOG gets them because its CIK's 8-Ks are
+    # filed under GOOGL, so without this rule Alphabet's quarters would count twice.
+    sec_ciks = set(hist.loc[hist["event_source"].fillna("sec") == "sec", "cik"])
+    hist = hist[~((hist["event_source"] == "av") & hist["cik"].isin(sec_ciks))]
+    hist = hist[_HISTORY_INPUTS]
+    both = pd.concat([hist, pseudo], ignore_index=True)
+    both["cik"] = both["cik"].astype("int64")
+    prior = prior_event_features(both).iloc[len(hist):].set_axis(upcoming.index)
+    for c in prior.columns:
+        if c in out.columns:
+            out[c] = prior[c]
+
+    # Volatility (labels' definitions) at the last available close.
+    mkt = prices.get(MARKET_TICKER)
+    for i, u in upcoming.iterrows():
+        p, d = prices.get(u["ticker"]), pc.loc[i]
+        if p is None or pd.isna(d):
+            continue
+        out.at[i, "sigma20"] = trailing_sd(p, d, 20, cal)
+        out.at[i, "sigma60"] = trailing_sd(p, d, 60, cal)
+        if mkt is not None:
+            beta_end = min(pd.Timestamp(cal.offset(pd.Timestamp(u["expected_reaction_day"]).date(), -2)), d)
+            out.at[i, "beta250"] = ols_beta(p.loc[:beta_end, "ret"].iloc[-BETA_WINDOW:], mkt["ret"])[0]
+
+    # Price and market features with the last available close as pre_close_day.
+    if has_price.any():
+        grid = pd.DatetimeIndex(cal.sessions).astype("datetime64[ns]")
+        grid = grid[grid <= pc.max()]
+        t = pd.DataFrame({"ticker": upcoming["ticker"], "pc": _ns(pc), "shares_outstanding": np.nan,
+                          "shares_end": pd.NaT, "shares_filed": pd.NaT})[has_price]
+        pf = price_features(t, prices, grid)
+        mf = market_features(t["pc"], prices, load_close_series(VIX_PATH), load_close_series(NDX_PATH), grid)
+        for c in ("runup20", "mom60", "vol_ratio_5_60", "has_price_row"):
+            out.loc[t.index, c] = pf[c]
+        for c in ("vix_close", "qqq_ret20", "ndx_vol20"):
+            out.loc[t.index, c] = mf[c]
+    out["has_price_row"] = pd.to_numeric(out["has_price_row"], errors="coerce").fillna(0).astype(int)
+
+    # Known in advance: timing, calendar and group.
+    s = upcoming["expected_session"]
+    out["sess_pre_market"] = (s == "pre_market").astype(int)
+    out["sess_intraday"] = (s == "intraday").astype(int)
+    out["sess_after_close"] = (s == "after_close").astype(int)
+    out["weekday"] = rd.dt.weekday
+    out["month"] = report.dt.month
+    fye = load_fye_months(tickers)
+    out["fiscal_q"] = [fiscal_quarter(fye.get(t), pe, d.date())
+                       for t, pe, d in zip(upcoming["ticker"], upcoming.get("fiscal_period_end", [None] * len(upcoming)), report)]
+    out["tech"] = upcoming["ticker"].map(uni["in_ndxt_2026_05_01"])
+    out["sic2"] = upcoming["ticker"].map(uni["sic"]) // 100
+
+    # Previous press release (never the event's own, which does not exist yet).
+    if PRESS_PATH.exists():
+        press = pd.read_csv(PRESS_PATH)
+        good = press[press["status"].astype(str).str.lower().str.startswith("ok")]
+        good = good.drop_duplicates("accession").set_index("accession")
+        out["prev_ai_rate_per_1k"] = prior["prev_accession"].map(good["ai_rate_per_1k"]).astype(float)
+        words = prior["prev_accession"].map(good["n_words"]).astype(float)
+        out["prev_n_words"] = words.where(words > 0)
+
+    for c in LIVE_UNSUPPORTED:
+        out[c] = np.nan
+    out["asof_close_date"] = pc.dt.strftime("%Y-%m-%d").where(has_price, None)
+    numeric = [c for c in cols if c != "asof_close_date"]
+    out[numeric] = out[numeric].apply(pd.to_numeric, errors="coerce")
+    return out
+
+
+def load_frozen(version: str):
+    """(ModelSpec, fitted Pipeline, metadata) of a frozen live model; refuses unsupported features."""
+    from .models import ModelSpec, load
+    pipe, meta = load(version)
+    unsupported = sorted(set(meta["features"]) & LIVE_UNSUPPORTED)
+    if unsupported:
+        raise ValueError(f"{version} uses features the live builder cannot compute yet: {unsupported}")
+    return ModelSpec.from_dict(meta["spec"]), pipe, meta
+
+
 PRE_MARKET_CUTOFF = time(6, 0)   # earliest pre-market releases in the sample are ~06:00 ET
 
 
@@ -419,13 +617,19 @@ def release_deadline(report_date: date, session: str, cal: TradingCalendar) -> d
 
 def predict(model: str = "B0", version: str = "b0-2026-11-04", dry_run: bool = False,
             horizon_days: int = 1, now_utc: datetime | None = None) -> pd.DataFrame:
-    """Append predictions for live events reporting within `horizon_days` sessions.
+    """Append predictions of one model for live events reporting within `horizon_days` sessions.
 
-    Events whose release may already have happened (see `release_deadline`) are skipped
-    and listed on stderr, so a late run can never write a "prediction" after the news.
+    model "B0" is the baseline (mean |move| of the last 8 events); any other model is the frozen
+    pipeline models/{version}.joblib (`load_frozen`), fed by `live_features`. One prediction per
+    (ticker, report date, model, version), made by the first run that sees the event and never
+    rewritten. Events whose release may already have happened (see `release_deadline`) are
+    skipped and listed on stderr, so a late run can never write a "prediction" after the news.
+    A frozen model predicts nothing for short-history events (fewer than 4 earlier events: the
+    model never trained on such rows) or tickers without prices; the row says why.
     """
     now_utc = now_utc or datetime.now(timezone.utc)
     cal = TradingCalendar.from_prices()
+    frozen = load_frozen(version) if model != "B0" else None
     history, av_events = history_table(cal)
     events = pd.read_csv(PROCESSED / "events.csv")
     upcoming = live_calendar(cal, events, av_events)
@@ -439,27 +643,52 @@ def predict(model: str = "B0", version: str = "b0-2026-11-04", dry_run: bool = F
     snap = latest_snapshot(now_utc)
     chains = pd.read_csv(snap[0]) if snap else None
     snaplog = pd.read_csv(snap[1]).set_index("ticker") if snap else None
+    asof = prediction_asof(now_utc, cal)
 
-    rows, too_late = [], []
-    for _, u in upcoming.iterrows():
-        key = (u["ticker"], u["report_date"].isoformat(), model, version)
-        if key in done:
+    todo, too_late = [], []
+    for i, u in upcoming.iterrows():
+        if (u["ticker"], u["report_date"].isoformat(), model, version) in done:
             continue
         if now_utc >= release_deadline(u["report_date"], u["expected_session"], cal):
             too_late.append(f"{u['ticker']} {u['report_date']} {u['expected_session']}")
             continue
-        asof = cal.prev_session(today) if now_utc.astimezone(ET).hour < 17 else today
+        todo.append(i)
+    todo = upcoming.loc[todo]
+
+    preds = {}
+    if frozen is not None and len(todo):
+        spec, pipe, meta = frozen
+        feats = live_features(todo, history, cal, asof)
+        usable = (feats["short_history"] == 0) & (feats["has_price_row"] == 1)
+        values = np.full(len(feats), np.nan)
+        if usable.any():
+            values[usable.to_numpy()] = predict_with(spec, pipe, feats[usable])
+        for (i, f), v, ok in zip(feats.iterrows(), values, usable):
+            note = ("" if ok else "short history (fewer than 4 earlier events)" if f["short_history"] == 1
+                    else "no price file")
+            preds[i] = {"pred": v, "sigma20": f["sigma20"], "asof": f["asof_close_date"],
+                        "n": int(min(f["n_prior_events"], 8)) if np.isfinite(f["n_prior_events"]) else 0,
+                        "note": note}
+
+    rows = []
+    for i, u in todo.iterrows():
         b0 = b0_prediction(u["ticker"], u["report_date"], history)
         s20, used = sigma20_asof(u["ticker"], asof)   # `used`: the close really in the price file
+        pred, n_hist, used_date, note = b0.get("predicted_abs_move", np.nan), b0.get("n_history_events", 0), used, ""
+        if frozen is not None:
+            f = preds[i]
+            pred, n_hist, note = f["pred"], f["n"], f["note"]
+            s20 = f["sigma20"] if np.isfinite(f["sigma20"]) else s20
+            used_date = date.fromisoformat(f["asof"]) if isinstance(f["asof"], str) else used
         imp: dict = {}
         if chains is not None and u["ticker"] in snaplog.index:
             ch = chains[chains["ticker"] == u["ticker"]]
-            spot = float(snaplog.loc[u["ticker"], "current_price"])
+            spot, _ = snapshot_spot(snaplog.loc[u["ticker"]], cal)    # the close, after the close
             if len(ch):
                 imp = implied_move(ch, u["expected_reaction_day"], spot)
             imp["spot"] = spot
             imp["lag"] = snaplog.loc[u["ticker"], "cboe_lag_min"]
-        pred = b0.get("predicted_abs_move", np.nan)
+        notes = "; ".join(x for x in (note, imp.get("note", "")) if x)
         rows.append({
             "prediction_id": f"{u['ticker']}_{u['report_date']:%Y%m%d}_{model}_{version}",
             "created_at_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"), "model": model,
@@ -467,33 +696,65 @@ def predict(model: str = "B0", version: str = "b0-2026-11-04", dry_run: bool = F
             "report_date": u["report_date"].isoformat(), "expected_session": u["expected_session"],
             "session_source": u["session_source"],
             "expected_reaction_day": u["expected_reaction_day"].isoformat(),
-            "asof_close_date": (used or asof).isoformat(),
+            "asof_close_date": (used_date or asof).isoformat(),
             "predicted_abs_move": round(pred, 6) if np.isfinite(pred) else "",
             "predicted_big_move": int(pred > 2 * s20) if np.isfinite(pred) and np.isfinite(s20) else "",
             "sigma20_asof": round(s20, 6) if np.isfinite(s20) else "",
-            "n_history_events": b0.get("n_history_events", 0),
+            "n_history_events": n_hist,
             "history_source": b0.get("history_source", ""),
             "implied_move_at_prediction": round(imp["implied_move"], 6) if "implied_move" in imp else "",
             "implied_snapshot": f"{snap[0].parent.name}/{snap[0].name}" if snap else "",
             "implied_expiry": str(imp.get("expiry", "")), "implied_strike": imp.get("strike", ""),
             "implied_forward": round(imp["forward"], 4) if "forward" in imp else "",
             "snapshot_spot": imp.get("spot", ""), "cboe_lag_min": imp.get("lag", ""),
-            "notes": imp.get("note", ""),
+            "notes": notes,
         })
     out = pd.DataFrame(rows, columns=PRED_FIELDS)
     if too_late:
-        print("not predicted (release may have happened): " + "; ".join(too_late), file=sys.stderr)
+        print(f"{model}: not predicted (release may have happened): " + "; ".join(too_late), file=sys.stderr)
     if not dry_run and len(out):
         out.to_csv(PREDICTIONS, mode="a", header=not PREDICTIONS.exists(), index=False)
     return out
+
+
+def predict_with(spec, pipe, rows: pd.DataFrame) -> np.ndarray:
+    """A frozen pipeline's predictions on live feature rows (src.models.predict_spec)."""
+    from .models import predict_spec
+    return predict_spec(spec, pipe, rows)
+
+
+def predict_all(dry_run: bool = False, horizon_days: int = 1,
+                now_utc: datetime | None = None) -> pd.DataFrame:
+    """`predict` for every model in LIVE_MODELS; a frozen model that is not frozen yet is skipped.
+
+    Each model runs on its own, so one model's failure (a broken artifact, say) never blocks the
+    others' pre-registration; after all of them have run, the failures are raised together so
+    the run is visibly red.
+    """
+    from .models import MODELS_DIR
+    outs, failed = [], []
+    for model, version in LIVE_MODELS:
+        if model != "B0" and not (MODELS_DIR / f"{version}.joblib").exists():
+            print(f"{model}: {version} is not frozen yet, skipped", file=sys.stderr)
+            continue
+        try:
+            outs.append(predict(model, version, dry_run, horizon_days, now_utc))
+        except Exception as err:           # noqa: BLE001 - carry on with the next model, raise below
+            print(f"{model} {version}: prediction failed: {err!r}", file=sys.stderr)
+            failed.append(f"{model} {version}: {err!r}")
+    if failed:
+        raise RuntimeError("live predictions failed for " + "; ".join(failed))
+    outs = [o for o in outs if len(o)]
+    return pd.concat(outs, ignore_index=True) if outs else pd.DataFrame(columns=PRED_FIELDS)
 
 
 def main(argv: list[str] | None = None) -> None:
     """Command line: `predict` appends pre-registered predictions, `calendar` lists upcoming reports."""
     parser = argparse.ArgumentParser(description="live test helpers")
     parser.add_argument("command", choices=["predict", "calendar"])
-    parser.add_argument("--model", default="B0")
-    parser.add_argument("--version", default="b0-2026-11-04")
+    parser.add_argument("--model", default="all",
+                        help="all (every model in LIVE_MODELS), B0, or a frozen model name")
+    parser.add_argument("--version", default=None, help="model version (default: from LIVE_MODELS)")
     parser.add_argument("--horizon", type=int, default=1, help="sessions ahead to predict")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
@@ -503,7 +764,13 @@ def main(argv: list[str] | None = None) -> None:
         no_8k = sorted(set(pd.read_csv(CONFIG / "universe.csv")["ticker"]) - set(events["ticker"]))
         print(live_calendar(cal, events, build_av_events(no_8k, cal)).to_string())
         return
-    out = predict(args.model, args.version, args.dry_run, args.horizon)
+    if args.model == "all":
+        out = predict_all(args.dry_run, args.horizon)
+    else:
+        version = args.version or dict(LIVE_MODELS).get(args.model)
+        if version is None:
+            parser.error(f"--version is needed for model {args.model!r}")
+        out = predict(args.model, version, args.dry_run, args.horizon)
     with pd.option_context("display.width", 250, "display.max_columns", 30):
         print(out.drop(columns=["prediction_id", "created_at_utc"]).to_string())
 
