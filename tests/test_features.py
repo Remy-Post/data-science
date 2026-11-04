@@ -487,7 +487,10 @@ def test_ndx_volatility_uses_qqq_before_2006_and_the_fred_index_afterwards():
     assert out["ndx_vol20"].iloc[1] == pytest.approx(ndx_ret.loc[:"2006-06-15"].iloc[-20:].std(ddof=1))
     assert out["ndx_vol20"].iloc[0] < ndx_ret.loc[:"2005-12-15"].iloc[-20:].std(ddof=1) / 2
     no_qqq = F.market_features(pcs, {}, None, ndx, grid)                 # without QQQ the untrusted years are missing
-    assert np.isnan(no_qqq["ndx_vol20"].iloc[0]) and no_qqq["ndx_vol20"].iloc[1] == out["ndx_vol20"].iloc[1]
+    # approx, not ==: pandas' rolling SD carries running sums along the whole series, so the
+    # earlier (QQQ vs missing) values change the last bits of later results on some CPUs (Linux CI).
+    assert np.isnan(no_qqq["ndx_vol20"].iloc[0])
+    assert no_qqq["ndx_vol20"].iloc[1] == pytest.approx(out["ndx_vol20"].iloc[1], rel=1e-12)
 
 
 # ------------------------------------------------- fundamentals and share counts: unusable values
