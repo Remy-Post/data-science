@@ -1,0 +1,273 @@
+{
+ "symbol": "RKLB",
+ "annualEarnings": [
+  {
+   "fiscalDateEnding": "2026-09-30",
+   "reportedEPS": "-0.08"
+  },
+  {
+   "fiscalDateEnding": "2025-12-31",
+   "reportedEPS": "-0.37"
+  },
+  {
+   "fiscalDateEnding": "2024-12-31",
+   "reportedEPS": "-0.31"
+  },
+  {
+   "fiscalDateEnding": "2023-12-31",
+   "reportedEPS": "-0.25"
+  },
+  {
+   "fiscalDateEnding": "2022-12-31",
+   "reportedEPS": "-0.21"
+  },
+  {
+   "fiscalDateEnding": "2021-12-31",
+   "reportedEPS": "-1.18"
+  },
+  {
+   "fiscalDateEnding": "2020-12-31",
+   "reportedEPS": "-1.1221"
+  },
+  {
+   "fiscalDateEnding": "2019-12-31",
+   "reportedEPS": "-1.7632"
+  }
+ ],
+ "quarterlyEarnings": [
+  {
+   "fiscalDateEnding": "2026-06-30",
+   "reportedDate": "2026-08-10",
+   "reportedEPS": "-0.06",
+   "estimatedEPS": "-0.07",
+   "surprise": "0.01",
+   "surprisePercentage": "14.2857",
+   "reportTime": "post-market"
+  },
+  {
+   "fiscalDateEnding": "2026-03-31",
+   "reportedDate": "2026-05-07",
+   "reportedEPS": "-0.02",
+   "estimatedEPS": "-0.04",
+   "surprise": "0.02",
+   "surprisePercentage": "50",
+   "reportTime": "post-market"
+  },
+  {
+   "fiscalDateEnding": "2025-12-31",
+   "reportedDate": "2026-02-26",
+   "reportedEPS": "-0.1",
+   "estimatedEPS": "-0.08",
+   "surprise": "-0.02",
+   "surprisePercentage": "-25",
+   "reportTime": "pre-market"
+  },
+  {
+   "fiscalDateEnding": "2025-09-30",
+   "reportedDate": "2025-11-10",
+   "reportedEPS": "-0.02",
+   "estimatedEPS": "-0.06",
+   "surprise": "0.04",
+   "surprisePercentage": "66.6667",
+   "reportTime": "post-market"
+  },
+  {
+   "fiscalDateEnding": "2025-06-30",
+   "reportedDate": "2025-08-07",
+   "reportedEPS": "-0.13",
+   "estimatedEPS": "-0.11",
+   "surprise": "-0.02",
+   "surprisePercentage": "-18.1818",
+   "reportTime": "post-market"
+  },
+  {
+   "fiscalDateEnding": "2025-03-31",
+   "reportedDate": "2025-05-08",
+   "reportedEPS": "-0.12",
+   "estimatedEPS": "-0.12",
+   "surprise": "0",
+   "surprisePercentage": "0",
+   "reportTime": "post-market"
+  },
+  {
+   "fiscalDateEnding": "2024-12-31",
+   "reportedDate": "2025-02-27",
+   "reportedEPS": "-0.1",
+   "estimatedEPS": "-0.09",
+   "surprise": "-0.01",
+   "surprisePercentage": "-11.1111",
+   "reportTime": "pre-market"
+  },
+  {
+   "fiscalDateEnding": "2024-09-30",
+   "reportedDate": "2024-11-12",
+   "reportedEPS": "-0.07",
+   "estimatedEPS": "-0.08",
+   "surprise": "0.01",
+   "surprisePercentage": "12.5",
+   "reportTime": "post-market"
+  },
+  {
+   "fiscalDateEnding": "2024-06-30",
+   "reportedDate": "2024-08-08",
+   "reportedEPS": "-0.08",
+   "estimatedEPS": "-0.1",
+   "surprise": "0.02",
+   "surprisePercentage": "20",
+   "reportTime": "post-market"
+  },
+  {
+   "fiscalDateEnding": "2024-03-31",
+   "reportedDate": "2024-05-06",
+   "reportedEPS": "-0.06",
+   "estimatedEPS": "-0.08",
+   "surprise": "0.02",
+   "surprisePercentage": "25",
+   "reportTime": "post-market"
+  },
+  {
+   "fiscalDateEnding": "2023-12-31",
+   "reportedDate": "2024-02-27",
+   "reportedEPS": "-0.1",
+   "estimatedEPS": "-0.1",
+   "surprise": "0",
+   "surprisePercentage": "0",
+   "reportTime": "post-market"
+  },
+  {
+   "fiscalDateEnding": "2023-09-30",
+   "reportedDate": "2023-11-08",
+   "reportedEPS": "-0.04",
+   "estimatedEPS": "-0.05",
+   "surprise": "0.01",
+   "surprisePercentage": "20",
+   "reportTime": "post-market"
+  },
+  {
+   "fiscalDateEnding": "2023-06-30",
+   "reportedDate": "2023-08-08",
+   "reportedEPS": "-0.05",
+   "estimatedEPS": "-0.07",
+   "surprise": "0.02",
+   "surprisePercentage": "28.5714",
+   "reportTime": "post-market"
+  },
+  {
+   "fiscalDateEnding": "2023-03-31",
+   "reportedDate": "2023-05-09",
+   "reportedEPS": "-0.06",
+   "estimatedEPS": "-0.08",
+   "surprise": "0.02",
+   "surprisePercentage": "25",
+   "reportTime": "post-market"
+  },
+  {
+   "fiscalDateEnding": "2022-12-31",
+   "reportedDate": "2023-02-28",
+   "reportedEPS": "-0.08",
+   "estimatedEPS": "-0.07",
+   "surprise": "-0.01",
+   "surprisePercentage": "-14.2857",
+   "reportTime": "post-market"
+  },
+  {
+   "fiscalDateEnding": "2022-09-30",
+   "reportedDate": "2022-11-09",
+   "reportedEPS": "-0.03",
+   "estimatedEPS": "-0.05",
+   "surprise": "0.02",
+   "surprisePercentage": "40",
+   "reportTime": "post-market"
+  },
+  {
+   "fiscalDateEnding": "2022-06-30",
+   "reportedDate": "2022-08-11",
+   "reportedEPS": "-0.04",
+   "estimatedEPS": "-0.03",
+   "surprise": "-0.01",
+   "surprisePercentage": "-33.3333",
+   "reportTime": "post-market"
+  },
+  {
+   "fiscalDateEnding": "2022-03-31",
+   "reportedDate": "2022-05-16",
+   "reportedEPS": "-0.06",
+   "estimatedEPS": "-0.05",
+   "surprise": "-0.01",
+   "surprisePercentage": "-20",
+   "reportTime": "post-market"
+  },
+  {
+   "fiscalDateEnding": "2021-12-31",
+   "reportedDate": "2022-02-28",
+   "reportedEPS": "0.01",
+   "estimatedEPS": "-0.05",
+   "surprise": "0.06",
+   "surprisePercentage": "120",
+   "reportTime": "post-market"
+  },
+  {
+   "fiscalDateEnding": "2021-09-30",
+   "reportedDate": "2021-11-15",
+   "reportedEPS": "-0.39",
+   "estimatedEPS": "-0.12",
+   "surprise": "-0.27",
+   "surprisePercentage": "-225",
+   "reportTime": "post-market"
+  },
+  {
+   "fiscalDateEnding": "2021-06-30",
+   "reportedDate": "2021-08-25",
+   "reportedEPS": "-0.21",
+   "estimatedEPS": "None",
+   "surprise": "0",
+   "surprisePercentage": "None",
+   "reportTime": "post-market"
+  },
+  {
+   "fiscalDateEnding": "2021-03-31",
+   "reportedDate": "2021-05-24",
+   "reportedEPS": "-0.59",
+   "estimatedEPS": "None",
+   "surprise": "0",
+   "surprisePercentage": "None",
+   "reportTime": "pre-market"
+  },
+  {
+   "fiscalDateEnding": "2020-12-31",
+   "reportedDate": "2021-03-30",
+   "reportedEPS": "-0.01",
+   "estimatedEPS": "None",
+   "surprise": "0",
+   "surprisePercentage": "None",
+   "reportTime": "pre-market"
+  },
+  {
+   "fiscalDateEnding": "2020-09-30",
+   "reportedDate": "2020-11-16",
+   "reportedEPS": "0",
+   "estimatedEPS": "0",
+   "surprise": "0",
+   "surprisePercentage": "None",
+   "reportTime": "pre-market"
+  },
+  {
+   "fiscalDateEnding": "2020-03-31",
+   "reportedDate": "2020-06-29",
+   "reportedEPS": "-1.1121",
+   "estimatedEPS": "0",
+   "surprise": "-1.1121",
+   "surprisePercentage": "None",
+   "reportTime": "pre-market"
+  },
+  {
+   "fiscalDateEnding": "2019-12-31",
+   "reportedDate": "2020-03-30",
+   "reportedEPS": "-1.7632",
+   "estimatedEPS": "0",
+   "surprise": "-1.7632",
+   "surprisePercentage": "None",
+   "reportTime": "pre-market"
+  }
+ ]
+}

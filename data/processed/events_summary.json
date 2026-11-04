@@ -1,0 +1,42 @@
+{
+  "filings": 7625,
+  "filings_8k": 7583,
+  "filings_8ka": 42,
+  "events": 7056,
+  "companies": 101,
+  "dropped_filings": 569,
+  "dropped_by_reason": {
+    "gap rule: within 45 days of an event kept on <date>": 459,
+    "no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)": 72,
+    "8-K/A of an event already kept": 25,
+    "8-K/A with an original in the same quarter": 9,
+    "later Item 2.02 in the same fiscal quarter": 4
+  },
+  "dedupe_method": {
+    "gap_rule": 5799,
+    "av_match": 1257
+  },
+  "timing_checked": 1257,
+  "timing_agree_rate": 0.9260143198090692,
+  "timing_conflicts": 93,
+  "session_counts": {
+    "after_close": 4576,
+    "pre_market": 2265,
+    "intraday": 215
+  },
+  "tech_session_share": {
+    "after_close": 0.8741,
+    "pre_market": 0.1173,
+    "intraday": 0.0087
+  },
+  "no_8k_companies": [
+    "ARM",
+    "ASML",
+    "AZN",
+    "CCEP",
+    "FER",
+    "NBIS",
+    "PDD",
+    "TRI"
+  ]
+}

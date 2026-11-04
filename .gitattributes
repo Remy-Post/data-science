@@ -1,3 +1,4 @@
 # Append-only logs are written both locally and by GitHub Actions; a union merge keeps
 # every line from both sides instead of raising a conflict.
 data/_provenance.csv merge=union
+data/live/predictions.csv merge=union
