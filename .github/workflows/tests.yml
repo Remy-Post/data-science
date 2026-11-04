@@ -1,0 +1,88 @@
+# Test suite on every supported Python version (policy: README "Python version").
+#   * 3.13 is the floor: the version the course's Python How-To Guide was tested with.
+#   * 3.15 is the default interpreter (.python-version): the newest stable CPython.
+#   * The next CPython (3.16, alpha until Oct 2027) cannot run the scientific stack yet:
+#     NumPy, pandas, SciPy, scikit-learn and Matplotlib publish no wheels for it. An
+#     informational job therefore checks only the stdlib-only collectors on it, so a
+#     breaking change in the next CPython shows up early without blocking anything.
+name: tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "collectors/**"
+      - "tests/**"
+      - "requirements.txt"
+      - "pyproject.toml"
+      - ".python-version"
+      - ".github/workflows/tests.yml"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    name: pytest (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          check-latest: true          # newest patch release of each minor version
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      # Binary wheels only: the lock must install as-is, never by compiling from source.
+      - name: Install the locked environment
+        run: |
+          python -m pip install --only-binary :all: -r requirements.txt
+
+      - name: Run the tests
+        run: python -m pytest -q
+
+  next-python:
+    name: collectors on the next CPython (pre-release, informational)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.16"
+          allow-prereleases: true
+          check-latest: true
+
+      - name: Install pytest (pure Python)
+        run: python -m pip install pytest==9.2.0
+
+      - name: Import every collector (standard library only)
+        run: |
+          python - <<'EOF'
+          import importlib, pkgutil, sys
+          import collectors
+          names = [m.name for m in pkgutil.iter_modules(collectors.__path__)]
+          for name in names:
+              importlib.import_module(f"collectors.{name}")
+          print(sys.version, "imported:", ", ".join(names))
+          EOF
+
+      # conftest.py imports pandas, so it is skipped; these files test collectors only.
+      - name: Collector tests
+        run: python -m pytest -q --noconftest tests/test_market.py tests/test_press_text.py

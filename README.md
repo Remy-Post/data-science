@@ -13,9 +13,31 @@ the pre-registered live test.
 
 ## Setup
 ```bash
-uv venv --python 3.13 .venv && source .venv/bin/activate
-uv pip install -r requirements.txt
-cp .env.example .env   # then add the Tiingo and Alpha Vantage keys
+uv venv .venv                     # picks Python 3.15 from .python-version
+uv pip install --only-binary :all: -r requirements.txt
+cp .env.example .env              # then add the Tiingo and Alpha Vantage keys
+.venv/bin/python -m pytest -q     # 755+ tests
 ```
+Without uv: create a Python 3.13+ virtual environment and run
+`python -m pip install -r requirements.txt`.
+
+### Python version
+| | Version | Why |
+|---|---|---|
+| Default interpreter (`.python-version`) | **3.15** (newest stable; 3.15.2 on 2026-11-04) | latest bug-fix-supported CPython (support to 2031-10); every pinned library ships 3.15 wheels and the full suite passes |
+| Minimum (`requires-python`) | 3.13 | the version the course's Python How-To Guide was tested with (3.13.16, same library versions) |
+| Tested in CI (`.github/workflows/tests.yml`) | 3.13, 3.14, 3.15 | every push that touches code |
+| Next CPython (3.16, alpha) | informational CI job, collectors only | NumPy, pandas, SciPy, scikit-learn and Matplotlib publish no 3.16 wheels yet |
+
+Code is therefore written for 3.13 (no newer-only syntax). The scheduled data jobs run on the
+default interpreter, always at its newest patch release (`check-latest`).
+
+### Dependencies
+`pyproject.toml` is the source of truth: the course stack pinned exactly (NumPy 2.5.4,
+pandas 3.0.6, Matplotlib 3.11.2, seaborn 0.13.2, SciPy 1.18.1, scikit-learn 1.9.1) plus a
+`dev` group (pytest, nbconvert, ipykernel). `requirements.txt` is the fully resolved lock
+(every transitive package pinned, valid on macOS/Linux/Windows and Python 3.13+), regenerated
+after any change to `pyproject.toml` with the command in its header. The data collectors in
+`collectors/` use only the standard library.
 
 More sections (pipeline, how to reproduce every table, tests) are added as the project is built.

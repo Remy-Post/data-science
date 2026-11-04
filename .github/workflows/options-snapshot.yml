@@ -36,7 +36,10 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.13"
+          python-version-file: .python-version   # default interpreter: newest stable CPython
+          check-latest: true
+          cache: pip
+          cache-dependency-path: requirements.txt
 
       # The collectors use only the standard library, so nothing needs installing.
       - name: Snapshot option chains
@@ -48,7 +51,8 @@ jobs:
       # A failure here must never lose the snapshot, hence continue-on-error.
       - name: Install pandas for the live predictions
         continue-on-error: true
-        run: python -m pip install --quiet numpy==2.5.4 pandas==3.0.6
+        run: |
+          python -m pip install --quiet --only-binary :all: -r requirements.txt
 
       - name: Pre-register predictions for upcoming reporters
         continue-on-error: true

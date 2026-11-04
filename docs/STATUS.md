@@ -20,6 +20,17 @@
 | Dec 13 | report done; zip passes a fresh-clone run | |
 
 ## 2026-11-04 (Wed)
+- Project moved to `~/Projects/Data Science` (the PyCharm project; git
+  remote `origin` = Remy-Post/data-science). The first copy in the course folder
+  (`Assignments/Project`) is no longer used. Course materials stay in the course folder:
+  `~/Academic/Year 3/Fall/Courses/Introduction to Data Science (COMP-4112)/Resources`.
+- Python: default 3.15 (newest stable, 3.15.2), floor 3.13 (course-tested); CI matrix
+  3.13/3.14/3.15 + an informational 3.16-alpha job for the collectors. Verified: the pinned
+  stack installs wheels-only on 3.13/3.14/3.15 and all 755 tests pass on each.
+- GitHub secrets TIINGO_API_KEY and ALPHAVANTAGE_API_KEY added → `daily-data.yml`
+  refreshes SEC filings, Alpha Vantage (24/day) and live-ticker prices at 23:45 UTC weekdays.
+- The 19:37 UTC scheduled snapshot did not run on the first day (new-repo schedule lag);
+  a manual run at 20:03 UTC (3:03 pm ET) covered the Nov 4 after-close reporters.
 - Repo `Remy-Post/data-science` created (private, no licence).
 - Snapshot workflow live: push-triggered test run 17:40 UTC OK (110/112 tickers; EA delisted 403,
   WBD no options). Scheduled runs 19:37 and 21:23 UTC.

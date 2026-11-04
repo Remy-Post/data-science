@@ -187,3 +187,10 @@ retrieved_at_utc,dataset,source,rows,path,notes
 2026-11-04T20:06:18Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/AMGN.csv.gz,2003-01-02..2026-11-03; full
 2026-11-04T20:08:11Z,sec_xbrl_facts,SEC EDGAR XBRL companyfacts API,145717,data/raw/xbrl/facts_long.csv.gz,"109/109 CIKs refreshed (0 from cache), 145717 new fact rows, 145717 total"
 2026-11-04T20:08:41Z,press_text_features,SEC EDGAR filing index + EX-99.1 press releases,25,data/processed/press_text_features.csv,7625 Item 2.02 filings in input; attempted 25 this run (0 already ok); statuses now: ok=25
+2026-11-04T20:07:33Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/AMZN.csv.gz,2003-01-02..2026-11-03; full
+2026-11-04T20:08:48Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/ASML.csv.gz,2003-01-02..2026-11-03; full
+2026-11-04T20:12:14Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/AZN.csv.gz,2003-01-02..2026-11-03; full
+2026-11-04T20:13:29Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/BKNG.csv.gz,2003-01-02..2026-11-03; full
+2026-11-04T20:14:44Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",2347,data/raw/prices/tiingo/BKR.csv.gz,2017-07-05..2026-11-03; full
+2026-11-04T20:15:59Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/CCEP.csv.gz,2003-01-02..2026-11-03; full
+2026-11-04T20:17:14Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/CDNS.csv.gz,2003-01-02..2026-11-03; full

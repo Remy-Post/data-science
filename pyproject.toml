@@ -1,0 +1,37 @@
+[project]
+name = "data-science"
+version = "0.1.0"
+description = "COMP-4112 project: can free pre-release data predict the size of Nasdaq-100 earnings-day moves better than past moves and options?"
+readme = "README.md"
+authors = [{ name = "Remy Post" }]
+# Python policy (README "Python version"): the floor is 3.13, the version the course's
+# Python How-To Guide was tested with; the default interpreter is the newest stable
+# release (.python-version), and CI runs the tests on every supported version.
+requires-python = ">=3.13"
+# The course stack (Python How-To Guide), pinned exactly so results reproduce.
+dependencies = [
+    "numpy==2.5.4",
+    "pandas==3.0.6",
+    "matplotlib==3.11.2",
+    "seaborn==0.13.2",
+    "scipy==1.18.1",
+    "scikit-learn==1.9.1",
+]
+
+[dependency-groups]
+# Tests and headless notebook execution (run_all, fresh-clone check).
+dev = [
+    "pytest==9.2.0",
+    "nbconvert==7.17.2",
+    "ipykernel==7.4.0",
+]
+
+[tool.uv]
+# An analysis project run as modules (python -m src.events, ...), not an installable package.
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Deprecations in our own code or the pinned stack fail the suite instead of
+# surfacing as silent breakage on the next library release.
+filterwarnings = ["error::DeprecationWarning"]
