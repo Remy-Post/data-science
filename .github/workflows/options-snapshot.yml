@@ -11,6 +11,13 @@ on:
     - cron: "37 19 * * 1-5"
     - cron: "23 21 * * 1-5"
   workflow_dispatch:
+  # Also run once whenever the snapshot code changes, as a live test of the change.
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/options-snapshot.yml"
+      - "collectors/options_snapshot.py"
+      - "collectors/common.py"
 
 permissions:
   contents: write
