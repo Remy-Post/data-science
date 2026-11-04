@@ -1,0 +1,58 @@
+{
+  "artifact_sha256": "ad38a64ee987998aea3c11a3e3c4a904b6996b3f3c1135ca66b70016c43c5031",
+  "created_at": "2026-11-04T22:07:49+00:00",
+  "estimator_params": {
+    "copy_X": true,
+    "fit_intercept": true,
+    "n_jobs": null,
+    "positive": false,
+    "tol": 1e-06
+  },
+  "features": [
+    "hist_mean4",
+    "hist_mean8",
+    "hist_max4",
+    "hist_max8",
+    "sigma20",
+    "sigma60",
+    "beta250",
+    "runup20",
+    "mom60",
+    "vol_ratio_5_60",
+    "sess_pre_market",
+    "sess_intraday",
+    "sess_after_close"
+  ],
+  "label": "linear_v0",
+  "n_events_up_to_end": 7018,
+  "n_excluded_reaction_after_end": 0,
+  "n_excluded_short_history_or_no_target": 402,
+  "n_rows": 6616,
+  "note": "Live model: trained on every event whose release and reaction day are on or before train_end_date, including the 2024-2026 test-period events (all in the past at prediction time). The test-set evaluation instead uses a model fit on train + validation only.",
+  "source_table_sha256": "d165bdbd373b0cc7fea45f61272c42fc8f107d3e8e37f389a7efb05022124491",
+  "spec": {
+    "family": "linear",
+    "feature_set": "v0",
+    "log_target": false,
+    "params": {},
+    "pca": null,
+    "target": "abs_move",
+    "winsorize": false
+  },
+  "target": "abs_move",
+  "train_end_date": "2026-11-04",
+  "training_rows_sha256": "11ee0e20966742474e7c98680a94b4e4ec0f72fedfce0109089f0835793d28dd",
+  "training_window": {
+    "first_release_date": "2005-07-25",
+    "last_release_date": "2026-11-03"
+  },
+  "version": "v0-2026-11-04",
+  "versions": {
+    "joblib": "1.6.0",
+    "numpy": "2.5.4",
+    "pandas": "3.0.6",
+    "python": "3.15.2",
+    "scikit-learn": "1.9.1",
+    "scipy": "1.18.1"
+  }
+}
