@@ -186,3 +186,4 @@ retrieved_at_utc,dataset,source,rows,path,notes
 2026-11-04T20:05:03Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/AMD.csv.gz,2003-01-02..2026-11-03; full
 2026-11-04T20:06:18Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/AMGN.csv.gz,2003-01-02..2026-11-03; full
 2026-11-04T20:08:11Z,sec_xbrl_facts,SEC EDGAR XBRL companyfacts API,145717,data/raw/xbrl/facts_long.csv.gz,"109/109 CIKs refreshed (0 from cache), 145717 new fact rows, 145717 total"
+2026-11-04T20:08:41Z,press_text_features,SEC EDGAR filing index + EX-99.1 press releases,25,data/processed/press_text_features.csv,7625 Item 2.02 filings in input; attempted 25 this run (0 already ok); statuses now: ok=25
