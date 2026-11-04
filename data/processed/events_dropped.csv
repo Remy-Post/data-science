@@ -10,8 +10,7 @@ AEP,4904,0001275287-06-002257,8-K,"2.02,9.01",2006-04-27T14:45:40Z,2006-04-27 10
 AEP,4904,0001275287-06-005569,8-K,"2.02,9.01",2006-10-31T12:52:00Z,2006-10-31 07:52:00-05:00,gap rule: within 45 days of an event kept on 2006-10-10
 AEP,4904,0001144204-07-020672,8-K,"2.02,9.01",2007-04-26T12:05:00Z,2007-04-26 08:05:00-04:00,gap rule: within 45 days of an event kept on 2007-04-19
 ADI,6281,0001157523-05-007359,8-K,"2.02,9.01",2005-08-11T20:14:04Z,2005-08-11 16:14:04-04:00,gap rule: within 45 days of an event kept on 2005-08-02
-AMAT,6951,0000950134-09-001590,8-K,"2.02,9.01",2009-02-02T13:41:26Z,2009-02-02 08:41:26-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-AMAT,6951,0001628280-25-051998,8-K,"2.02,9.01",2025-11-13T21:03:59Z,2025-11-13 16:03:59-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
+AMAT,6951,0000950134-09-001590,8-K,"2.02,9.01",2009-02-02T13:41:26Z,2009-02-02 08:41:26-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
 ADP,8670,0000950142-06-000267,8-K,"2.02,7.01,9.01",2006-02-09T15:03:51Z,2006-02-09 10:03:51-05:00,gap rule: within 45 days of an event kept on 2006-01-25
 ADP,8670,0000950142-06-000338,8-K,"2.02,9.01",2006-02-15T00:57:12Z,2006-02-14 19:57:12-05:00,gap rule: within 45 days of an event kept on 2006-01-25
 ADP,8670,0000008670-06-000306,8-K,2.02,2006-11-30T14:51:20Z,2006-11-30 09:51:20-05:00,gap rule: within 45 days of an event kept on 2006-10-31
@@ -202,8 +201,8 @@ MSFT,789019,0001193125-05-088610,8-K,2.02,2005-04-28T20:28:26Z,2005-04-28 16:28:
 ADBE,796343,0001104659-08-076758,8-K,"2.02,9.01",2008-12-16T21:10:49Z,2008-12-16 16:10:49-05:00,gap rule: within 45 days of an event kept on 2008-12-03
 ADBE,796343,0001104659-09-018259,8-K,"2.02,9.01",2009-03-17T20:16:31Z,2009-03-17 16:16:31-04:00,gap rule: within 45 days of an event kept on 2009-03-04
 ADBE,796343,0001104659-06-018710,8-K/A,"2.02,9.01",2006-03-23T11:09:32Z,2006-03-23 06:09:32-05:00,8-K/A of an event already kept
-QCOM,804328,0000936392-09-000201,8-K,"2.02,9.01",2009-04-22T23:30:02Z,2009-04-22 19:30:02-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-QCOM,804328,0001234452-13-000297,8-K/A,"2.02,9.01",2013-07-24T23:59:27Z,2013-07-24 19:59:27-04:00,8-K/A with an original in the same quarter
+QCOM,804328,0001234452-13-000297,8-K/A,"2.02,9.01",2013-07-24T23:59:27Z,2013-07-24 19:59:27-04:00,8-K/A of an event already kept
+QCOM,804328,0000936392-09-000201,8-K,"2.02,9.01",2009-04-22T23:30:02Z,2009-04-22 19:30:02-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
 CDNS,813672,0000950134-04-015337,8-K,"2.02,9.01",2004-10-20T20:48:44Z,2004-10-20 16:48:44-04:00,gap rule: within 45 days of an event kept on 2004-10-20
 CDNS,813672,0000891618-05-000109,8-K,"2.02,9.01",2005-02-03T22:29:31Z,2005-02-03 17:29:31-05:00,gap rule: within 45 days of an event kept on 2005-02-03
 CDNS,813672,0000950134-05-008244,8-K,"2.02,9.01",2005-04-27T21:05:25Z,2005-04-27 17:05:25-04:00,gap rule: within 45 days of an event kept on 2005-04-27
@@ -212,31 +211,31 @@ CDNS,813672,0000950134-08-021937,8-K,"2.02,9.01",2008-12-10T21:36:49Z,2008-12-10
 CDNS,813672,0000950123-10-072501,8-K,2.02,2010-08-04T20:21:06Z,2010-08-04 16:21:06-04:00,gap rule: within 45 days of an event kept on 2010-07-28
 CDNS,813672,0000813672-24-000091,8-K/A,2.02,2024-04-23T21:17:10Z,2024-04-23 17:17:10-04:00,8-K/A of an event already kept
 CDNS,813672,0000813672-25-000018,8-K/A,"2.02,9.01",2025-02-20T00:03:53Z,2025-02-19 19:03:53-05:00,8-K/A of an event already kept
-MCHP,827054,0001104659-06-006222,8-K,"2.02,9.01",2006-02-06T21:27:38Z,2006-02-06 16:27:38-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MCHP,827054,0000827054-07-000156,8-K,"2.02,9.01",2007-10-09T18:29:31Z,2007-10-09 14:29:31-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MCHP,827054,0000827054-09-000002,8-K,"2.02,9.01",2009-01-06T21:23:55Z,2009-01-06 16:23:55-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MCHP,827054,0000827054-09-000101,8-K/A,2.02,2009-05-12T19:55:12Z,2009-05-12 15:55:12-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MCHP,827054,0000827054-11-000178,8-K,"2.02,9.01",2011-07-11T20:56:53Z,2011-07-11 16:56:53-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MCHP,827054,0000827054-11-000297,8-K,"2.02,9.01",2011-10-13T20:40:40Z,2011-10-13 16:40:40-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MCHP,827054,0000827054-12-000315,8-K,"2.02,9.01",2012-10-15T20:59:13Z,2012-10-15 16:59:13-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MCHP,827054,0000827054-14-000242,8-K,"2.02,9.01",2014-10-09T20:20:14Z,2014-10-09 16:20:14-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MCHP,827054,0001193125-16-432566,8-K,"2.02,9.01",2016-01-19T21:53:08Z,2016-01-19 16:53:08-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MCHP,827054,0001193125-16-529460,8-K,"2.01,2.02,9.01",2016-04-04T20:34:09Z,2016-04-04 16:34:09-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MCHP,827054,0000827054-20-000017,8-K,"2.02,9.01",2020-01-07T00:03:05Z,2020-01-06 19:03:05-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MCHP,827054,0000827054-20-000083,8-K,"2.02,5.02,9.01",2020-04-09T00:44:07Z,2020-04-08 20:44:07-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MCHP,827054,0000827054-24-000010,8-K,"2.02,9.01",2024-01-08T21:13:24Z,2024-01-08 16:13:24-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MCHP,827054,0000827054-26-000002,8-K,"2.02,9.01",2026-01-05T21:27:37Z,2026-01-05 16:27:37-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
 MCHP,827054,0000827054-06-000118,8-K,2.02,2006-10-25T20:37:02Z,2006-10-25 16:37:02-04:00,later Item 2.02 in the same fiscal quarter
 MCHP,827054,0000827054-07-000005,8-K,2.02,2007-02-01T17:44:44Z,2007-02-01 12:44:44-05:00,later Item 2.02 in the same fiscal quarter
+MCHP,827054,0001104659-06-006222,8-K,"2.02,9.01",2006-02-06T21:27:38Z,2006-02-06 16:27:38-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MCHP,827054,0000827054-07-000156,8-K,"2.02,9.01",2007-10-09T18:29:31Z,2007-10-09 14:29:31-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MCHP,827054,0000827054-09-000002,8-K,"2.02,9.01",2009-01-06T21:23:55Z,2009-01-06 16:23:55-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MCHP,827054,0000827054-11-000178,8-K,"2.02,9.01",2011-07-11T20:56:53Z,2011-07-11 16:56:53-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MCHP,827054,0000827054-11-000297,8-K,"2.02,9.01",2011-10-13T20:40:40Z,2011-10-13 16:40:40-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MCHP,827054,0000827054-12-000315,8-K,"2.02,9.01",2012-10-15T20:59:13Z,2012-10-15 16:59:13-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MCHP,827054,0000827054-14-000242,8-K,"2.02,9.01",2014-10-09T20:20:14Z,2014-10-09 16:20:14-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MCHP,827054,0001193125-16-432566,8-K,"2.02,9.01",2016-01-19T21:53:08Z,2016-01-19 16:53:08-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MCHP,827054,0001193125-16-529460,8-K,"2.01,2.02,9.01",2016-04-04T20:34:09Z,2016-04-04 16:34:09-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MCHP,827054,0000827054-20-000017,8-K,"2.02,9.01",2020-01-07T00:03:05Z,2020-01-06 19:03:05-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MCHP,827054,0000827054-20-000083,8-K,"2.02,5.02,9.01",2020-04-09T00:44:07Z,2020-04-08 20:44:07-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MCHP,827054,0000827054-24-000010,8-K,"2.02,9.01",2024-01-08T21:13:24Z,2024-01-08 16:13:24-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MCHP,827054,0000827054-26-000002,8-K,"2.02,9.01",2026-01-05T21:27:37Z,2026-01-05 16:27:37-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MCHP,827054,0000827054-09-000101,8-K/A,2.02,2009-05-12T19:55:12Z,2009-05-12 15:55:12-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
 SBUX,829224,0000950134-08-007933,8-K,"2.02,9.01",2008-04-30T20:18:46Z,2008-04-30 16:18:46-04:00,gap rule: within 45 days of an event kept on 2008-04-24
 SBUX,829224,0000829224-13-000041,8-K,"2.02,9.01",2013-11-13T11:18:41Z,2013-11-13 06:18:41-05:00,gap rule: within 45 days of an event kept on 2013-10-30
 SBUX,829224,0000829224-20-000042,8-K,"2.02,9.01",2020-04-28T20:10:16Z,2020-04-28 16:10:16-04:00,gap rule: within 45 days of an event kept on 2020-04-08
 SBUX,829224,0000829224-24-000051,8-K,"2.02,9.01",2024-10-30T20:07:42Z,2024-10-30 16:07:42-04:00,gap rule: within 45 days of an event kept on 2024-10-22
 SBUX,829224,0000950134-07-002608,8-K/A,2.02,2007-02-09T20:41:57Z,2007-02-09 15:41:57-05:00,8-K/A of an event already kept
-MNST,865752,0000865752-07-000035,8-K,"2.02,9.01",2007-05-07T17:22:51Z,2007-05-07 13:22:51-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MNST,865752,0000865752-07-000041,8-K,"2.02,9.01",2007-05-14T21:20:25Z,2007-05-14 17:20:25-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MNST,865752,0000865752-07-000042,8-K,"2.02,7.01",2007-05-14T21:26:41Z,2007-05-14 17:26:41-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MNST,865752,0001104659-24-028951,8-K/A,"2.02,9.01",2024-02-29T02:49:13Z,2024-02-28 21:49:13-05:00,8-K/A with an original in the same quarter
+MNST,865752,0001104659-24-028951,8-K/A,"2.02,9.01",2024-02-29T02:49:13Z,2024-02-28 21:49:13-05:00,8-K/A of an event already kept
+MNST,865752,0000865752-07-000035,8-K,"2.02,9.01",2007-05-07T17:22:51Z,2007-05-07 13:22:51-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MNST,865752,0000865752-07-000041,8-K,"2.02,9.01",2007-05-14T21:20:25Z,2007-05-14 17:20:25-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MNST,865752,0000865752-07-000042,8-K,"2.02,7.01",2007-05-14T21:26:41Z,2007-05-14 17:26:41-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
 REGN,872589,0001532176-14-000005,8-K,"2.02,9.01",2014-02-11T12:29:51Z,2014-02-11 07:29:51-05:00,gap rule: within 45 days of an event kept on 2014-01-14
 REGN,872589,0001532176-15-000004,8-K,"2.02,9.01",2015-02-10T12:31:35Z,2015-02-10 07:31:35-05:00,gap rule: within 45 days of an event kept on 2015-01-13
 REGN,872589,0001532176-16-000041,8-K,"2.02,9.01",2016-02-09T12:32:31Z,2016-02-09 07:32:31-05:00,gap rule: within 45 days of an event kept on 2016-01-12
@@ -278,34 +277,31 @@ ROP,882835,0000882835-05-000002,8-K,"2.02,9.01",2005-02-24T00:42:28Z,2005-02-23 
 ROP,882835,0000882835-06-000006,8-K,"2.02,9.01",2006-02-23T22:58:03Z,2006-02-23 17:58:03-05:00,gap rule: within 45 days of an event kept on 2006-02-09
 SNPS,883241,0001193125-18-344971,8-K,"2.02,9.01",2018-12-07T21:31:00Z,2018-12-07 16:31:00-05:00,gap rule: within 45 days of an event kept on 2018-12-06
 SNPS,883241,0001193125-19-226959,8-K,"2.02,9.01",2019-08-22T21:21:39Z,2019-08-22 17:21:39-04:00,gap rule: within 45 days of an event kept on 2019-08-21
-INTU,896878,0000950134-05-011928,8-K,"2.02,9.01",2005-06-14T12:56:12Z,2005-06-14 08:56:12-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-INTU,896878,0000896878-13-000036,8-K,"2.02,9.01",2013-02-07T21:03:43Z,2013-02-07 16:03:43-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-INTU,896878,0000896878-14-000030,8-K,"2.02,5.02,9.01",2014-02-11T21:35:04Z,2014-02-11 16:35:04-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-INTU,896878,0000896878-17-000024,8-K,"2.02,9.01",2017-02-08T19:55:40Z,2017-02-08 14:55:40-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-INTU,896878,0000896878-18-000030,8-K,"2.02,9.01",2018-02-09T21:52:53Z,2018-02-09 16:52:53-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-INTU,896878,0000896878-18-000109,8-K,"2.02,9.01",2018-07-18T12:54:03Z,2018-07-18 08:54:03-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-INTU,896878,0000896878-20-000053,8-K,"2.02,2.03,9.01",2020-05-07T20:03:38Z,2020-05-07 16:03:38-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-INTU,896878,0001628280-20-017160,8-K,"2.02,9.01",2020-12-07T21:04:27Z,2020-12-07 16:04:27-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-INTU,896878,0000896878-21-000049,8-K,"2.02,9.01",2021-02-09T13:09:10Z,2021-02-09 08:09:10-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-INTU,896878,0000896878-21-000108,8-K,"2.02,9.01",2021-05-11T20:03:29Z,2021-05-11 16:03:29-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-INTU,896878,0000896878-22-000005,8-K,"2.02,9.01",2022-02-14T21:08:52Z,2022-02-14 16:08:52-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-INTU,896878,0000896878-22-000030,8-K,"2.02,9.01",2022-11-01T20:09:35Z,2022-11-01 16:09:35-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
+INTU,896878,0000950134-05-011928,8-K,"2.02,9.01",2005-06-14T12:56:12Z,2005-06-14 08:56:12-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+INTU,896878,0000896878-13-000036,8-K,"2.02,9.01",2013-02-07T21:03:43Z,2013-02-07 16:03:43-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+INTU,896878,0000896878-14-000030,8-K,"2.02,5.02,9.01",2014-02-11T21:35:04Z,2014-02-11 16:35:04-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+INTU,896878,0000896878-17-000024,8-K,"2.02,9.01",2017-02-08T19:55:40Z,2017-02-08 14:55:40-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+INTU,896878,0000896878-18-000030,8-K,"2.02,9.01",2018-02-09T21:52:53Z,2018-02-09 16:52:53-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+INTU,896878,0000896878-18-000109,8-K,"2.02,9.01",2018-07-18T12:54:03Z,2018-07-18 08:54:03-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+INTU,896878,0000896878-20-000053,8-K,"2.02,2.03,9.01",2020-05-07T20:03:38Z,2020-05-07 16:03:38-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+INTU,896878,0001628280-20-017160,8-K,"2.02,9.01",2020-12-07T21:04:27Z,2020-12-07 16:04:27-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+INTU,896878,0000896878-21-000049,8-K,"2.02,9.01",2021-02-09T13:09:10Z,2021-02-09 08:09:10-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+INTU,896878,0000896878-21-000108,8-K,"2.02,9.01",2021-05-11T20:03:29Z,2021-05-11 16:03:29-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+INTU,896878,0000896878-22-000005,8-K,"2.02,9.01",2022-02-14T21:08:52Z,2022-02-14 16:08:52-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+INTU,896878,0000896878-22-000030,8-K,"2.02,9.01",2022-11-01T20:09:35Z,2022-11-01 16:09:35-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
 ORLY,898173,0000898173-05-000017,8-K,2.02,2005-03-11T23:24:08Z,2005-03-11 18:24:08-05:00,gap rule: within 45 days of an event kept on 2005-02-25
 ORLY,898173,0000898173-17-000148,8-K,"2.02,9.01",2017-07-26T20:32:20Z,2017-07-26 16:32:20-04:00,gap rule: within 45 days of an event kept on 2017-07-05
-CPRT,900075,0000900075-22-000012,8-K/A,"2.02,9.01",2022-03-02T22:28:05Z,2022-03-02 17:28:05-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-CPRT,900075,0000900075-22-000032,8-K/A,"2.02,9.01",2022-05-19T21:10:10Z,2022-05-19 17:10:10-04:00,8-K/A with an original in the same quarter
+CPRT,900075,0000900075-22-000032,8-K/A,"2.02,9.01",2022-05-19T21:10:10Z,2022-05-19 17:10:10-04:00,8-K/A of an event already kept
+CPRT,900075,0000900075-22-000012,8-K/A,"2.02,9.01",2022-03-02T22:28:05Z,2022-03-02 17:28:05-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
 COST,909832,0001193125-06-206529,8-K,"2.02,8.01,9.01",2006-10-12T10:30:07Z,2006-10-12 06:30:07-04:00,gap rule: within 45 days of an event kept on 2006-08-30
 COST,909832,0001193125-11-264174,8-K,"2.02,9.01",2011-10-05T10:07:30Z,2011-10-05 06:07:30-04:00,gap rule: within 45 days of an event kept on 2011-09-01
 COST,909832,0001193125-12-499202,8-K,"2.02,9.01",2012-12-12T11:03:14Z,2012-12-12 06:03:14-05:00,gap rule: within 45 days of an event kept on 2012-11-28
-TTWO,946581,0001144204-06-001356,8-K,"2.02,9.01",2006-01-12T21:57:40Z,2006-01-12 16:57:40-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-TTWO,946581,0001157523-06-000783,8-K,"2.02,9.01",2006-01-27T21:30:44Z,2006-01-27 16:30:44-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-TTWO,946581,0001144204-06-037221,8-K,"2.02,9.01",2006-09-06T21:13:33Z,2006-09-06 17:13:33-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-TTWO,946581,0001104659-07-068906,8-K,"2.02,9.01",2007-09-13T20:58:10Z,2007-09-13 16:58:10-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-TTWO,946581,0001104659-09-068390,8-K,"2.02,9.01",2009-12-03T21:00:55Z,2009-12-03 16:00:55-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-TTWO,946581,0001104659-15-006277,8-K,"2.02,9.01",2015-02-03T21:05:18Z,2015-02-03 16:05:18-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-TTWO,946581,0001104659-08-057346,8-K/A,"2.02,8.01,9.01",2008-09-05T21:07:07Z,2008-09-05 17:07:07-04:00,8-K/A with an original in the same quarter
-TTWO,946581,0001104659-09-070530,8-K/A,"2.02,9.01",2009-12-18T13:00:43Z,2009-12-18 08:00:43-05:00,8-K/A with an original in the same quarter
-TTWO,946581,0001104659-17-034639,8-K/A,"2.02,9.01",2017-05-23T21:10:31Z,2017-05-23 17:10:31-04:00,8-K/A with an original in the same quarter
+TTWO,946581,0001104659-08-057346,8-K/A,"2.02,8.01,9.01",2008-09-05T21:07:07Z,2008-09-05 17:07:07-04:00,8-K/A of an event already kept
+TTWO,946581,0001104659-09-070530,8-K/A,"2.02,9.01",2009-12-18T13:00:43Z,2009-12-18 08:00:43-05:00,8-K/A of an event already kept
+TTWO,946581,0001104659-17-034639,8-K/A,"2.02,9.01",2017-05-23T21:10:31Z,2017-05-23 17:10:31-04:00,8-K/A of an event already kept
+TTWO,946581,0001144204-06-001356,8-K,"2.02,9.01",2006-01-12T21:57:40Z,2006-01-12 16:57:40-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+TTWO,946581,0001157523-06-000783,8-K,"2.02,9.01",2006-01-27T21:30:44Z,2006-01-27 16:30:44-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+TTWO,946581,0001104659-09-068390,8-K,"2.02,9.01",2009-12-03T21:00:55Z,2009-12-03 16:00:55-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
 ISRG,1035267,0001193125-09-009708,8-K,"2.02,9.01",2009-01-22T21:12:47Z,2009-01-22 16:12:47-05:00,gap rule: within 45 days of an event kept on 2009-01-07
 ISRG,1035267,0001193125-13-294353,8-K,"2.02,9.01",2013-07-18T20:30:54Z,2013-07-18 16:30:54-04:00,gap rule: within 45 days of an event kept on 2013-07-08
 ISRG,1035267,0001035267-14-000006,8-K,"2.02,9.01",2014-01-23T23:41:34Z,2014-01-23 18:41:34-05:00,gap rule: within 45 days of an event kept on 2014-01-14
@@ -322,12 +318,12 @@ ISRG,1035267,0001035267-23-000006,8-K,"2.02,9.01",2023-01-24T21:01:07Z,2023-01-2
 ISRG,1035267,0001035267-24-000009,8-K,"2.02,9.01",2024-01-23T21:02:26Z,2024-01-23 16:02:26-05:00,gap rule: within 45 days of an event kept on 2024-01-09
 ISRG,1035267,0001035267-25-000008,8-K,"2.02,8.01,9.01",2025-01-23T21:03:01Z,2025-01-23 16:03:01-05:00,gap rule: within 45 days of an event kept on 2025-01-15
 ISRG,1035267,0001035267-26-000006,8-K,"2.02,9.01",2026-01-22T21:05:12Z,2026-01-22 16:05:12-05:00,gap rule: within 45 days of an event kept on 2026-01-14
-NVDA,1045810,0001045810-04-000028,8-K,"2.02,9.01",2004-10-27T16:50:28Z,2004-10-27 12:50:28-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-NVDA,1045810,0001045810-05-000002,8-K,"2.02,5.02,9.01",2005-02-02T18:33:28Z,2005-02-02 13:33:28-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-NVDA,1045810,0001193125-06-189092,8-K,"2.02,3.01,8.01,9.01",2006-09-12T13:11:47Z,2006-09-12 09:11:47-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-NVDA,1045810,0001045810-14-000076,8-K,"2.02,9.01",2014-05-08T20:28:42Z,2014-05-08 16:28:42-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-NVDA,1045810,0001045810-19-000004,8-K,"2.02,9.01",2019-01-28T14:04:54Z,2019-01-28 09:04:54-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-NVDA,1045810,0001045810-22-000133,8-K,"2.02,9.01",2022-08-08T13:16:50Z,2022-08-08 09:16:50-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
+NVDA,1045810,0001045810-04-000028,8-K,"2.02,9.01",2004-10-27T16:50:28Z,2004-10-27 12:50:28-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+NVDA,1045810,0001045810-05-000002,8-K,"2.02,5.02,9.01",2005-02-02T18:33:28Z,2005-02-02 13:33:28-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+NVDA,1045810,0001193125-06-189092,8-K,"2.02,3.01,8.01,9.01",2006-09-12T13:11:47Z,2006-09-12 09:11:47-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+NVDA,1045810,0001045810-14-000076,8-K,"2.02,9.01",2014-05-08T20:28:42Z,2014-05-08 16:28:42-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+NVDA,1045810,0001045810-19-000004,8-K,"2.02,9.01",2019-01-28T14:04:54Z,2019-01-28 09:04:54-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+NVDA,1045810,0001045810-22-000133,8-K,"2.02,9.01",2022-08-08T13:16:50Z,2022-08-08 09:16:50-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
 MAR,1048286,0001193125-06-210652,8-K,"2.02,7.01,9.01",2006-10-19T12:33:28Z,2006-10-19 08:33:28-04:00,gap rule: within 45 days of an event kept on 2006-10-05
 MAR,1048286,0001193125-07-058013,8-K,"2.02,9.01",2007-03-19T17:59:12Z,2007-03-19 13:59:12-04:00,gap rule: within 45 days of an event kept on 2007-02-08
 MAR,1048286,0001193125-08-038151,8-K,"2.02,9.01",2008-02-26T14:19:27Z,2008-02-26 09:19:27-05:00,gap rule: within 45 days of an event kept on 2008-02-14
@@ -352,17 +348,16 @@ NFLX,1065280,0001193125-08-212908,8-K,"2.02,9.01",2008-10-20T20:13:26Z,2008-10-2
 NFLX,1065280,0001193125-11-278716,8-K,"2.02,9.01",2011-10-24T20:50:56Z,2011-10-24 16:50:56-04:00,gap rule: within 45 days of an event kept on 2011-09-15
 NFLX,1065280,0001065280-19-000040,8-K,"2.02,9.01",2019-01-17T21:08:07Z,2019-01-17 16:08:07-05:00,gap rule: within 45 days of an event kept on 2019-01-02
 NFLX,1065280,0001065280-20-000035,8-K,"2.02,9.01",2020-01-21T21:03:07Z,2020-01-21 16:03:07-05:00,gap rule: within 45 days of an event kept on 2019-12-16
-AXON,1069183,0000950153-05-000699,8-K,"2.02,9.01",2005-04-01T21:39:24Z,2005-04-01 16:39:24-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-AXON,1069183,0000950153-07-000723,8-K,"2.02,9.01",2007-04-05T16:56:10Z,2007-04-05 12:56:10-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-AXON,1069183,0001193125-14-079948,8-K,2.02,2014-03-03T20:17:06Z,2014-03-03 15:17:06-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
+AXON,1069183,0000950153-07-000723,8-K,"2.02,9.01",2007-04-05T16:56:10Z,2007-04-05 12:56:10-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+AXON,1069183,0001193125-14-079948,8-K,2.02,2014-03-03T20:17:06Z,2014-03-03 15:17:06-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
 BKNG,1075531,0001104659-05-037294,8-K,"2.02,7.01,9.01",2005-08-08T20:54:23Z,2005-08-08 16:54:23-04:00,gap rule: within 45 days of an event kept on 2005-07-20
 BKNG,1075531,0001075531-16-000116,8-K,"2.02,9.01",2016-11-07T21:02:42Z,2016-11-07 16:02:42-05:00,gap rule: within 45 days of an event kept on 2016-10-06
 BKNG,1075531,0001104659-05-037639,8-K/A,"2.02,7.01,9.01",2005-08-09T15:33:56Z,2005-08-09 11:33:56-04:00,8-K/A of an event already kept
-CHTR,1091667,0001091667-10-000041,8-K,"2.02,7.01,9.01",2010-04-14T11:34:13Z,2010-04-14 07:34:13-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
 CHTR,1091667,0001091667-04-000075,8-K,"2.02,9.01",2004-11-04T13:01:45Z,2004-11-04 08:01:45-05:00,gap rule: within 45 days of an event kept on 2004-10-07
 CHTR,1091667,0001091667-06-000264,8-K,"2.02,9.01",2006-08-10T17:26:43Z,2006-08-10 13:26:43-04:00,gap rule: within 45 days of an event kept on 2006-08-08
 CHTR,1091667,0001091667-09-000035,8-K,"2.02,9.01",2009-03-16T12:12:12Z,2009-03-16 08:12:12-04:00,gap rule: within 45 days of an event kept on 2009-02-13
 CHTR,1091667,0001091667-09-000206,8-K,"2.02,9.01",2009-12-04T22:25:53Z,2009-12-04 17:25:53-05:00,gap rule: within 45 days of an event kept on 2009-11-09
+CHTR,1091667,0001091667-10-000041,8-K,"2.02,7.01,9.01",2010-04-14T11:34:13Z,2010-04-14 07:34:13-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
 DXCM,1093557,0001193125-10-252323,8-K,"2.02,9.01",2010-11-08T22:21:57Z,2010-11-08 17:21:57-05:00,gap rule: within 45 days of an event kept on 2010-11-04
 DXCM,1093557,0001193125-12-075286,8-K,"2.02,9.01",2012-02-23T21:10:12Z,2012-02-23 16:10:12-05:00,gap rule: within 45 days of an event kept on 2012-01-10
 DXCM,1093557,0001093557-14-000026,8-K,"2.02,5.02",2014-02-20T21:15:40Z,2014-02-20 16:15:40-05:00,gap rule: within 45 days of an event kept on 2014-01-14
@@ -378,16 +373,15 @@ DXCM,1093557,0001093557-23-000022,8-K,"2.02,9.01",2023-02-09T21:05:43Z,2023-02-0
 DXCM,1093557,0001093557-24-000020,8-K,"2.02,9.01",2024-02-08T21:03:15Z,2024-02-08 16:03:15-05:00,gap rule: within 45 days of an event kept on 2024-01-08
 DXCM,1093557,0001093557-25-000029,8-K,"2.02,9.01",2025-02-13T21:03:33Z,2025-02-13 16:03:33-05:00,gap rule: within 45 days of an event kept on 2025-01-13
 DXCM,1093557,0001093557-26-000025,8-K,"2.02,9.01",2026-02-12T21:03:42Z,2026-02-12 16:03:42-05:00,gap rule: within 45 days of an event kept on 2026-01-12
-MELI,1099590,0001193125-08-012620,8-K,"2.02,5.02,8.01,9.01",2008-01-26T01:00:53Z,2008-01-25 20:00:53-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MELI,1099590,0001171843-09-000034,8-K,"2.02,7.01",2009-01-20T14:00:22Z,2009-01-20 09:00:22-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MELI,1099590,0001171843-13-001863,8-K,"2.02,7.01,9.01",2013-05-08T17:32:46Z,2013-05-08 13:32:46-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MELI,1099590,0001171843-13-004483,8-K,"2.02,7.01,9.01",2013-11-07T13:38:08Z,2013-11-07 08:38:08-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MELI,1099590,0001193125-14-424409,8-K,"2.02,7.01,9.01",2014-11-25T15:27:01Z,2014-11-25 10:27:01-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MELI,1099590,0001171843-16-012994,8-K/A,"2.02,7.01,9.01",2016-11-07T16:00:11Z,2016-11-07 11:00:11-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MELI,1099590,0000903423-18-000272,8-K/A,"2.02,9.01",2018-05-14T20:05:28Z,2018-05-14 16:05:28-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MELI,1099590,0000903423-18-000579,8-K/A,"2.02,9.01",2018-11-02T21:00:24Z,2018-11-02 17:00:24-04:00,8-K/A with an original in the same quarter
+MELI,1099590,0000903423-18-000579,8-K/A,"2.02,9.01",2018-11-02T21:00:24Z,2018-11-02 17:00:24-04:00,8-K/A of an event already kept
 MELI,1099590,0000903423-18-000580,8-K,2.02,2018-11-02T21:01:17Z,2018-11-02 17:01:17-04:00,later Item 2.02 in the same fiscal quarter
 MELI,1099590,0001171843-22-005321,8-K,"2.02,9.01",2022-08-03T21:28:04Z,2022-08-03 17:28:04-04:00,later Item 2.02 in the same fiscal quarter
+MELI,1099590,0001193125-08-012620,8-K,"2.02,5.02,8.01,9.01",2008-01-26T01:00:53Z,2008-01-25 20:00:53-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MELI,1099590,0001171843-09-000034,8-K,"2.02,7.01",2009-01-20T14:00:22Z,2009-01-20 09:00:22-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MELI,1099590,0001171843-13-001863,8-K,"2.02,7.01,9.01",2013-05-08T17:32:46Z,2013-05-08 13:32:46-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MELI,1099590,0001193125-14-424409,8-K,"2.02,7.01,9.01",2014-11-25T15:27:01Z,2014-11-25 10:27:01-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MELI,1099590,0001171843-16-012994,8-K/A,"2.02,7.01,9.01",2016-11-07T16:00:11Z,2016-11-07 11:00:11-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MELI,1099590,0000903423-18-000272,8-K/A,"2.02,9.01",2018-05-14T20:05:28Z,2018-05-14 16:05:28-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
 MDLZ,1103982,0001104659-05-002514,8-K,2.02,2005-01-25T21:21:02Z,2005-01-25 16:21:02-05:00,gap rule: within 45 days of an event kept on 2005-01-13
 MDLZ,1103982,0001104659-06-026014,8-K,2.02,2006-04-19T21:01:00Z,2006-04-19 17:01:00-04:00,gap rule: within 45 days of an event kept on 2006-03-24
 MDLZ,1103982,0001193125-10-031429,8-K,"2.02,9.01",2010-02-16T11:43:10Z,2010-02-16 06:43:10-05:00,gap rule: within 45 days of an event kept on 2010-01-12
@@ -498,7 +492,7 @@ TSLA,1318605,0001628280-26-026551,8-K,"2.02,9.01",2026-04-22T20:10:44Z,2026-04-2
 TSLA,1318605,0001628280-26-049213,8-K,"2.02,9.01",2026-07-22T20:35:52Z,2026-07-22 16:35:52-04:00,gap rule: within 45 days of an event kept on 2026-07-02
 TSLA,1318605,0001628280-26-066738,8-K,"2.02,9.01",2026-10-21T20:41:42Z,2026-10-21 16:41:42-04:00,gap rule: within 45 days of an event kept on 2026-10-02
 PLTR,1321655,0001193125-21-250350,8-K/A,"2.02,9.01",2021-08-18T20:06:10Z,2021-08-18 16:06:10-04:00,8-K/A of an event already kept
-PANW,1327567,0001193125-14-218158,8-K/A,2.02,2014-05-30T10:09:11Z,2014-05-30 06:09:11-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
+PANW,1327567,0001193125-14-218158,8-K/A,2.02,2014-05-30T10:09:11Z,2014-05-30 06:09:11-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
 WDAY,1327811,0001327811-25-000040,8-K,"2.02,9.01",2025-02-25T21:02:26Z,2025-02-25 16:02:26-05:00,gap rule: within 45 days of an event kept on 2025-02-05
 WDAY,1327811,0001327811-26-000010,8-K,"2.02,9.01",2026-02-24T21:02:19Z,2026-02-24 16:02:19-05:00,gap rule: within 45 days of an event kept on 2026-02-04
 WDAY,1327811,0001327811-26-000048,8-K,"2.02,2.05",2026-09-29T20:01:40Z,2026-09-29 16:01:40-04:00,gap rule: within 45 days of an event kept on 2026-08-27
@@ -540,28 +534,26 @@ KHC,1637459,0001637459-15-000046,8-K,"2.02,9.01",2015-11-05T21:13:28Z,2015-11-05
 KHC,1637459,0001637459-18-000062,8-K,"2.02,9.01",2018-03-27T11:01:32Z,2018-03-27 07:01:32-04:00,gap rule: within 45 days of an event kept on 2018-02-16
 KHC,1637459,0001637459-19-000050,8-K,"2.02,5.02,9.01",2019-06-07T21:10:20Z,2019-06-07 17:10:20-04:00,gap rule: within 45 days of an event kept on 2019-05-06
 KHC,1637459,0001637459-20-000058,8-K,"2.02,9.01",2020-04-30T11:07:06Z,2020-04-30 07:07:06-04:00,gap rule: within 45 days of an event kept on 2020-04-06
-TEAM,1650372,0001650372-22-000071,8-K,"2.02,9.01",2022-10-03T20:16:15Z,2022-10-03 16:16:15-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-TEAM,1650372,0001650372-23-000007,8-K/A,"2.02,8.01,9.01",2023-02-03T13:42:56Z,2023-02-03 08:42:56-05:00,8-K/A with an original in the same quarter
+TEAM,1650372,0001650372-23-000007,8-K/A,"2.02,8.01,9.01",2023-02-03T13:42:56Z,2023-02-03 08:42:56-05:00,8-K/A of an event already kept
+TEAM,1650372,0001650372-22-000071,8-K,"2.02,9.01",2022-10-03T20:16:15Z,2022-10-03 16:16:15-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
 GOOGL,1652044,0001652044-23-000041,8-K,"2.02,9.01",2023-04-25T20:01:48Z,2023-04-25 16:01:48-04:00,gap rule: within 45 days of an event kept on 2023-04-20
-MRNA,1682852,0001193125-19-004268,8-K,"2.02,7.01,9.01",2019-01-08T13:30:33Z,2019-01-08 08:30:33-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MRNA,1682852,0001193125-20-001732,8-K,"2.02,7.01",2020-01-06T12:00:33Z,2020-01-06 07:00:33-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MRNA,1682852,0001193125-21-000332,8-K,"2.02,7.01,9.01",2021-01-04T13:06:31Z,2021-01-04 08:06:31-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MRNA,1682852,0001193125-21-114845,8-K,"2.02,9.01",2021-04-13T21:28:57Z,2021-04-13 17:28:57-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MRNA,1682852,0001682852-22-000004,8-K,"2.02,7.01,9.01",2022-01-04T13:00:44Z,2022-01-04 08:00:44-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MRNA,1682852,0001682852-22-000007,8-K,"2.02,7.01,9.01",2022-01-10T12:22:36Z,2022-01-10 07:22:36-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MRNA,1682852,0001682852-23-000004,8-K,"2.02,7.01,9.01",2023-01-09T12:03:40Z,2023-01-09 07:03:40-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MRNA,1682852,0001682852-24-000004,8-K,"2.02,7.01,9.01",2024-01-08T12:03:43Z,2024-01-08 07:03:43-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MRNA,1682852,0001682852-25-000002,8-K,"2.02,7.01,9.01",2025-01-13T12:03:24Z,2025-01-13 07:03:24-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MRNA,1682852,0001682852-26-000007,8-K,"2.02,7.01,9.01",2026-01-12T12:01:10Z,2026-01-12 07:01:10-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-MRNA,1682852,0001682852-19-000021,8-K/A,"2.02,9.01",2019-05-09T10:08:46Z,2019-05-09 06:08:46-04:00,8-K/A with an original in the same quarter
+MRNA,1682852,0001682852-19-000021,8-K/A,"2.02,9.01",2019-05-09T10:08:46Z,2019-05-09 06:08:46-04:00,8-K/A of an event already kept
+MRNA,1682852,0001193125-19-004268,8-K,"2.02,7.01,9.01",2019-01-08T13:30:33Z,2019-01-08 08:30:33-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MRNA,1682852,0001193125-20-001732,8-K,"2.02,7.01",2020-01-06T12:00:33Z,2020-01-06 07:00:33-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MRNA,1682852,0001193125-21-000332,8-K,"2.02,7.01,9.01",2021-01-04T13:06:31Z,2021-01-04 08:06:31-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MRNA,1682852,0001193125-21-114845,8-K,"2.02,9.01",2021-04-13T21:28:57Z,2021-04-13 17:28:57-04:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MRNA,1682852,0001682852-22-000004,8-K,"2.02,7.01,9.01",2022-01-04T13:00:44Z,2022-01-04 08:00:44-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MRNA,1682852,0001682852-22-000007,8-K,"2.02,7.01,9.01",2022-01-10T12:22:36Z,2022-01-10 07:22:36-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MRNA,1682852,0001682852-23-000004,8-K,"2.02,7.01,9.01",2023-01-09T12:03:40Z,2023-01-09 07:03:40-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MRNA,1682852,0001682852-24-000004,8-K,"2.02,7.01,9.01",2024-01-08T12:03:43Z,2024-01-08 07:03:43-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MRNA,1682852,0001682852-25-000002,8-K,"2.02,7.01,9.01",2025-01-13T12:03:24Z,2025-01-13 07:03:24-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+MRNA,1682852,0001682852-26-000007,8-K,"2.02,7.01,9.01",2026-01-12T12:01:10Z,2026-01-12 07:01:10-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
 BKR,1701605,0000950103-17-007313,8-K,2.02,2017-07-28T21:30:37Z,2017-07-28 17:30:37-04:00,gap rule: within 45 days of an event kept on 2017-07-28
 BKR,1701605,0001701605-20-000037,8-K,"2.02,7.01,9.01",2020-04-22T11:06:13Z,2020-04-22 07:06:13-04:00,gap rule: within 45 days of an event kept on 2020-04-13
 LIN,1707925,0001654954-19-012971,8-K,"2.02,9.01",2019-11-14T20:57:56Z,2019-11-14 15:57:56-05:00,gap rule: within 45 days of an event kept on 2019-11-12
 ZS,1713683,0001713683-23-000054,8-K,"2.02,9.01",2023-06-01T20:07:44Z,2023-06-01 16:07:44-04:00,gap rule: within 45 days of an event kept on 2023-05-08
-APP,1751008,0001193125-21-159070,8-K,"2.02,9.01",2021-05-12T20:15:44Z,2021-05-12 16:15:44-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-APP,1751008,0001193125-23-043662,8-K/A,"2.02,9.01",2023-02-21T22:16:12Z,2023-02-21 17:16:12-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-RKLB,1819994,0001193125-21-267875,8-K,"2.02,9.01",2021-09-08T20:35:21Z,2021-09-08 16:35:21-04:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
-RKLB,1819994,0000950170-24-009142,8-K,"2.02,9.01",2024-01-31T12:04:51Z,2024-01-31 07:04:51-05:00,no Alpha Vantage report date within +-1 session (non-earnings Item 2.02)
+APP,1751008,0001193125-23-043662,8-K/A,"2.02,9.01",2023-02-21T22:16:12Z,2023-02-21 17:16:12-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
+RKLB,1819994,0000950170-24-009142,8-K,"2.02,9.01",2024-01-31T12:04:51Z,2024-01-31 07:04:51-05:00,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)
 MRVL,1835632,0001835632-21-000018,8-K,"2.02,9.01",2021-08-26T20:06:34Z,2021-08-26 16:06:34-04:00,gap rule: within 45 days of an event kept on 2021-08-03
 MRVL,1835632,0001835632-25-000115,8-K,"2.02,9.01",2025-05-29T20:06:20Z,2025-05-29 16:06:20-04:00,gap rule: within 45 days of an event kept on 2025-05-06
 GEHC,1932393,0001932393-23-000007,8-K,"2.02,9.01",2023-01-30T11:22:37Z,2023-01-30 06:22:37-05:00,gap rule: within 45 days of an event kept on 2023-01-10

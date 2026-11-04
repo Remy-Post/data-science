@@ -1,0 +1,156 @@
+{
+  "regression": {
+    "linear_v0": {
+      "family": "linear",
+      "feature_set": "v0",
+      "params": {},
+      "target": "abs_move",
+      "winsorize": false,
+      "log_target": false,
+      "pca": null
+    },
+    "linear_full": {
+      "family": "linear",
+      "feature_set": "full",
+      "params": {},
+      "target": "abs_move",
+      "winsorize": false,
+      "log_target": false,
+      "pca": null
+    },
+    "linear_full+pca": {
+      "family": "linear",
+      "feature_set": "full",
+      "params": {},
+      "target": "abs_move",
+      "winsorize": false,
+      "log_target": false,
+      "pca": 0.9
+    },
+    "knn_v0": {
+      "family": "knn",
+      "feature_set": "v0",
+      "params": {
+        "n_neighbors": 25,
+        "weights": "uniform"
+      },
+      "target": "abs_move",
+      "winsorize": false,
+      "log_target": false,
+      "pca": null
+    },
+    "knn_full": {
+      "family": "knn",
+      "feature_set": "full",
+      "params": {
+        "n_neighbors": 25,
+        "weights": "distance"
+      },
+      "target": "abs_move",
+      "winsorize": false,
+      "log_target": false,
+      "pca": null
+    },
+    "mlp_v0": {
+      "family": "mlp",
+      "feature_set": "v0",
+      "params": {
+        "hidden_layer_sizes": [
+          32,
+          16
+        ],
+        "alpha": 0.1
+      },
+      "target": "abs_move",
+      "winsorize": false,
+      "log_target": false,
+      "pca": null
+    },
+    "mlp_full": {
+      "family": "mlp",
+      "feature_set": "full",
+      "params": {
+        "hidden_layer_sizes": [
+          16
+        ],
+        "alpha": 0.1
+      },
+      "target": "abs_move",
+      "winsorize": false,
+      "log_target": false,
+      "pca": null
+    }
+  },
+  "classification": {
+    "logistic_v0": {
+      "family": "logistic",
+      "feature_set": "v0",
+      "params": {
+        "C": 1,
+        "class_weight": "balanced"
+      },
+      "target": "big_move",
+      "winsorize": false,
+      "log_target": false,
+      "pca": null
+    },
+    "logistic_full": {
+      "family": "logistic",
+      "feature_set": "full",
+      "params": {
+        "C": 0.01,
+        "class_weight": "balanced"
+      },
+      "target": "big_move",
+      "winsorize": false,
+      "log_target": false,
+      "pca": null
+    },
+    "knn_clf_v0": {
+      "family": "knn_clf",
+      "feature_set": "v0",
+      "params": {
+        "n_neighbors": 25,
+        "weights": "distance"
+      },
+      "target": "big_move",
+      "winsorize": false,
+      "log_target": false,
+      "pca": null
+    },
+    "knn_clf_full": {
+      "family": "knn_clf",
+      "feature_set": "full",
+      "params": {
+        "n_neighbors": 25,
+        "weights": "distance"
+      },
+      "target": "big_move",
+      "winsorize": false,
+      "log_target": false,
+      "pca": null
+    },
+    "gnb_v0": {
+      "family": "gnb",
+      "feature_set": "v0",
+      "params": {},
+      "target": "big_move",
+      "winsorize": false,
+      "log_target": false,
+      "pca": null
+    },
+    "gnb_full": {
+      "family": "gnb",
+      "feature_set": "full",
+      "params": {},
+      "target": "big_move",
+      "winsorize": false,
+      "log_target": false,
+      "pca": null
+    }
+  },
+  "best_regression": "linear_v0",
+  "best_classification": "logistic_v0",
+  "n_train": 5129,
+  "n_val": 752
+}
