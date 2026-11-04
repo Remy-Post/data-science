@@ -10,6 +10,7 @@ import gzip
 import json
 import os
 import random
+import re
 import time
 import urllib.error
 import urllib.request
@@ -79,9 +80,17 @@ class RateLimiter:
         self._last = time.monotonic()
 
 
+_SECRET_PARAMS = re.compile(r"(?i)\b(apikey|api_key|token)=[^&\s]+")
+
+
+def redact(text: str) -> str:
+    """Hide API keys passed as query parameters (e.g. Alpha Vantage's apikey=...)."""
+    return _SECRET_PARAMS.sub(r"\1=REDACTED", text)
+
+
 class HttpError(RuntimeError):
     def __init__(self, status: int, url: str, body: str = "") -> None:
-        super().__init__(f"HTTP {status} for {url} {body[:200]}")
+        super().__init__(redact(f"HTTP {status} for {url} {body[:200]}"))
         self.status = status
 
 
@@ -104,13 +113,16 @@ def http_get(
     limiter: RateLimiter | None = None,
     retries: int = 4,
     timeout: float = 60.0,
+    extra_headers: Mapping[str, str] | None = None,
 ) -> bytes:
     """GET a URL politely.
 
     Retries with exponential back-off on 429, 5xx and network errors; raises
     HttpError straight away on other 4xx codes (e.g. 404 = no such ticker).
+    `extra_headers` carries API keys (e.g. Tiingo's Authorization header) so they
+    never appear in URLs, logs or exception messages.
     """
-    headers = {"User-Agent": user_agent, "Accept-Encoding": "gzip"}
+    headers = {"User-Agent": user_agent, "Accept-Encoding": "gzip", **(extra_headers or {})}
     for attempt in range(retries + 1):
         if limiter:
             limiter.wait()

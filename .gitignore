@@ -19,3 +19,6 @@ __pycache__/
 # personal planning files (kept locally, not part of the project)
 COMP-4112 Project Plan.pdf
 COMP-4112 Project Calendar.ics
+
+# local run logs
+data/logs/

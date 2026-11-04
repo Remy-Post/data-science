@@ -1,0 +1,79 @@
+# Runs the SEC EDGAR collectors on GitHub's servers and commits their outputs.
+# Why here and not on the laptop: the Georgian College network's DNS does not resolve
+# *.sec.gov (checked 2026-11-04; public resolvers do), while GitHub's runners reach SEC fine.
+# Raw SEC JSON is kept between runs with actions/cache (it is git-ignored, EDGE_CASES G.44).
+#
+# Manual run:  gh workflow run sec-collect.yml -f modules="collectors.sec_events"
+name: sec-collect
+
+on:
+  workflow_dispatch:
+    inputs:
+      modules:
+        description: "Space-separated collector modules to run, in order"
+        default: "collectors.sec_events"
+        required: true
+      args:
+        description: "Extra arguments passed to every module (optional)"
+        default: ""
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sec-collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Restore SEC cache
+        uses: actions/cache@v6
+        with:
+          path: data/cache
+          key: sec-cache-${{ github.run_id }}
+          restore-keys: sec-cache-
+
+      - name: Run collectors
+        env:
+          MODULES: ${{ inputs.modules }}
+          ARGS: ${{ inputs.args }}
+        run: |
+          for module in $MODULES; do
+            case "$module" in collectors.*) ;; *) echo "refusing $module" >&2; exit 1 ;; esac
+            echo "::group::$module"
+            python -m "$module" $ARGS
+            echo "::endgroup::"
+          done
+
+      - name: Commit outputs
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for path in data/raw data/processed data/_provenance.csv; do
+            [ -e "$path" ] && git add "$path"
+          done
+          if git diff --cached --quiet; then
+            echo "Nothing new to commit."
+            exit 0
+          fi
+          git commit -m "sec-collect: ${MODULES} $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          for attempt in 1 2 3 4 5; do
+            if git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              exit 0
+            fi
+            sleep $((attempt * 15))
+          done
+          echo "Push failed after 5 attempts" >&2
+          exit 1
+        env:
+          MODULES: ${{ inputs.modules }}

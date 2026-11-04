@@ -1,2 +1,14 @@
 retrieved_at_utc,dataset,source,rows,path,notes
 2026-11-04T16:53:24Z,universe,Nasdaq lists + SEC EDGAR submissions API,110,config/universe.csv,2026 Nasdaq-100 union; membership as listed in collectors/universe.py
+2026-11-04T17:42:04Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/QCOM.csv.gz,2003-01-02..2026-11-03; full
+2026-11-04T17:42:13Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",1396,data/raw/prices/tiingo/APP.csv.gz,2021-04-15..2026-11-03; full
+2026-11-04T17:43:28Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",4839,data/raw/prices/tiingo/MELI.csv.gz,2007-08-10..2026-11-03; full
+2026-11-04T17:44:43Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",788,data/raw/prices/tiingo/ARM.csv.gz,2023-09-14..2026-11-03; full
+2026-11-04T17:45:58Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/QQQ.csv.gz,2003-01-02..2026-11-03; full
+2026-11-04T17:47:13Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/SPY.csv.gz,2003-01-02..2026-11-03; full
+2026-11-04T17:48:28Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",1481,data/raw/prices/tiingo/ABNB.csv.gz,2020-12-10..2026-11-03; full
+2026-11-04T17:49:43Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/AXON.csv.gz,2003-01-02..2026-11-03; full
+2026-11-04T17:50:58Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/MCHP.csv.gz,2003-01-02..2026-11-03; full
+2026-11-04T17:52:13Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/MNST.csv.gz,2003-01-02..2026-11-03; full
+2026-11-04T17:53:28Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",2740,data/raw/prices/tiingo/TEAM.csv.gz,2015-12-10..2026-11-03; full
+2026-11-04T17:54:43Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",4295,data/raw/prices/tiingo/VRSK.csv.gz,2009-10-07..2026-11-03; full
