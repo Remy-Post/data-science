@@ -3,6 +3,7 @@
 # so these runs are at 2:37 pm and 4:23 pm ET. The 4:23 pm run holds the 4:00 pm closing
 # quotes (Cboe delays quotes ~15 min), which predate after-close earnings releases.
 # GitHub can start scheduled runs late; each run records its own collection time.
+# Manual run: gh workflow run options-snapshot.yml
 name: options-snapshot
 
 on:
