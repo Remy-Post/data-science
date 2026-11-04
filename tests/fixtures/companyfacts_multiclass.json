@@ -1,0 +1,38 @@
+{
+  "_comment": "Hand-made fixture: three share classes. The cover page reports one value per class with the same accession and date; they must be summed (946,000 in the Q3'23 10-Q, 950,000 in the FY23 10-K). Also has a balance-sheet count and 3-/9-month weighted averages for the fallbacks. No R&D at all.",
+  "cik": 1000002,
+  "entityName": "MultiClass Corp",
+  "facts": {
+    "dei": {
+      "EntityCommonStockSharesOutstanding": {"label": "Entity Common Stock, Shares Outstanding", "units": {
+        "shares": [
+          {"end": "2023-10-27", "val": 299000, "accn": "0001000002-23-000001", "fy": 2023, "fp": "Q3", "form": "10-Q", "filed": "2023-11-02"},
+          {"end": "2023-10-27", "val": 49000, "accn": "0001000002-23-000001", "fy": 2023, "fp": "Q3", "form": "10-Q", "filed": "2023-11-02"},
+          {"end": "2023-10-27", "val": 598000, "accn": "0001000002-23-000001", "fy": 2023, "fp": "Q3", "form": "10-Q", "filed": "2023-11-02"},
+          {"end": "2024-01-26", "val": 300000, "accn": "0001000002-24-000001", "fy": 2023, "fp": "FY", "form": "10-K", "filed": "2024-02-02"},
+          {"end": "2024-01-26", "val": 50000, "accn": "0001000002-24-000001", "fy": 2023, "fp": "FY", "form": "10-K", "filed": "2024-02-02"},
+          {"end": "2024-01-26", "val": 600000, "accn": "0001000002-24-000001", "fy": 2023, "fp": "FY", "form": "10-K", "filed": "2024-02-02"}
+        ]
+      }}
+    },
+    "us-gaap": {
+      "RevenueFromContractWithCustomerExcludingAssessedTax": {"label": "Revenue", "units": {
+        "USD": [
+          {"start": "2023-07-01", "end": "2023-09-30", "val": 500, "accn": "0001000002-23-000001", "fy": 2023, "fp": "Q3", "form": "10-Q", "filed": "2023-11-02"}
+        ]
+      }},
+      "CommonStockSharesOutstanding": {"label": "Common Stock, Shares, Outstanding", "units": {
+        "shares": [
+          {"end": "2023-09-30", "val": 944000, "accn": "0001000002-23-000001", "fy": 2023, "fp": "Q3", "form": "10-Q", "filed": "2023-11-02"},
+          {"end": "2023-12-31", "val": 948000, "accn": "0001000002-24-000001", "fy": 2023, "fp": "FY", "form": "10-K", "filed": "2024-02-02"}
+        ]
+      }},
+      "WeightedAverageNumberOfDilutedSharesOutstanding": {"label": "Weighted Average Diluted Shares", "units": {
+        "shares": [
+          {"start": "2023-07-01", "end": "2023-09-30", "val": 930000, "accn": "0001000002-23-000001", "fy": 2023, "fp": "Q3", "form": "10-Q", "filed": "2023-11-02"},
+          {"start": "2023-01-01", "end": "2023-09-30", "val": 925000, "accn": "0001000002-23-000001", "fy": 2023, "fp": "Q3", "form": "10-Q", "filed": "2023-11-02"}
+        ]
+      }}
+    }
+  }
+}

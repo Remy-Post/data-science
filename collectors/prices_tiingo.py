@@ -27,6 +27,7 @@ import json
 import os
 import sys
 import time
+import zlib
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -65,8 +66,13 @@ def last_date(path: Path) -> str | None:
     """Last date already stored for a ticker, or None if there is no file."""
     if not path.exists():
         return None
-    rows = read_csv(path)
-    return rows[-1]["date"] if rows else None
+    try:
+        rows = read_csv(path)
+    except (OSError, EOFError, ValueError, zlib.error) as err:
+        # A truncated or corrupt file counts as missing, so the job refetches it instead of crashing.
+        print(f"  {path.name}: unreadable ({type(err).__name__}); will refetch", flush=True)
+        return None
+    return max(r["date"] for r in rows) if rows else None
 
 
 def fetch(ticker: str, start: str, end: str, limiter: RateLimiter) -> list[dict]:
@@ -113,6 +119,9 @@ def run(tickers: list[str], start: str, end: str, update: bool, force: bool,
             rows = fetch(ticker, fetch_start, end, limiter)
             if incremental:
                 new = [r for r in rows if r["date"] > have]
+                if not new:                 # weekend or holiday: nothing to add, keep the file
+                    skipped += 1
+                    continue
                 # A split or dividend since the last pull rescales the whole adjusted
                 # history, so refetch all of it in that case.
                 if any(float(r.get("splitFactor") or 1) != 1 or float(r.get("divCash") or 0) != 0

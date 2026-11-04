@@ -88,9 +88,11 @@ class TradingCalendar:
 
     # ------------------------------------------------------------------ lookups
     def is_session(self, d: date) -> bool:
+        """True if NYSE traded on calendar date d."""
         return d in self._set
 
     def close_time(self, d: date) -> time:
+        """Regular-session close on d: 13:00 on early-close days, otherwise 16:00 (ET)."""
         return EARLY_CLOSE if early_close(d) else CLOSE
 
     def next_session(self, d: date) -> date:
@@ -108,6 +110,7 @@ class TradingCalendar:
         return self.sessions[i - 1]
 
     def session_on_or_after(self, d: date) -> date:
+        """d itself if it is a session, otherwise the next session (weekend/holiday roll)."""
         return d if d in self._set else self.next_session(d)
 
     def index(self, d: date) -> int:
@@ -118,8 +121,15 @@ class TradingCalendar:
         return i
 
     def offset(self, d: date, k: int) -> date:
-        """Session k sessions after (k > 0) or before (k < 0) session d."""
-        return self.sessions[self.index(d) + k]
+        """Session k sessions after (k > 0) or before (k < 0) session d.
+
+        Raises ValueError outside the calendar (a negative list index would otherwise
+        silently wrap around to the end of the list).
+        """
+        i = self.index(d) + k
+        if not 0 <= i < len(self.sessions):
+            raise ValueError(f"{k:+d} sessions from {d} is outside the calendar")
+        return self.sessions[i]
 
     def distance(self, a: date, b: date) -> int:
         """Signed number of sessions from a to b (dates rolled forward to sessions)."""
@@ -127,7 +137,13 @@ class TradingCalendar:
 
     # ------------------------------------------------------- release timing
     def session_of(self, ts_et: datetime) -> tuple[str, int]:
-        """(session, non_trading_day) for a release time in New York time."""
+        """(session, non_trading_day) for a release time in New York time.
+
+        A timezone-aware input in any zone is first converted to New York time, so
+        passing a UTC datetime cannot silently misclassify the session; a naive
+        input is taken to be New York wall-clock time.
+        """
+        ts_et = _in_et(ts_et)
         d, t = ts_et.date(), ts_et.time()
         if not self.is_session(d):
             return "pre_market", 1
@@ -138,7 +154,8 @@ class TradingCalendar:
         return "after_close", 0
 
     def reaction_day(self, ts_et: datetime) -> date:
-        """First session whose close happens after the release."""
+        """First session whose close happens after the release (PLAN_DETAILS 2)."""
+        ts_et = _in_et(ts_et)
         d = ts_et.date()
         if self.is_session(d) and ts_et.time() < self.close_time(d):
             return d
@@ -151,7 +168,13 @@ class TradingCalendar:
         return self.session_on_or_after(report_date)
 
     def pre_close_day(self, reaction_day: date) -> date:
+        """Last session that closed before the release: the session before the reaction day."""
         return self.prev_session(reaction_day)
+
+
+def _in_et(ts: datetime) -> datetime:
+    """Aware datetimes are converted to New York time; naive ones are assumed to be New York."""
+    return ts.astimezone(ET) if ts.tzinfo is not None else ts.replace(tzinfo=ET)
 
 
 def to_et(utc_iso: str | pd.Timestamp) -> datetime:

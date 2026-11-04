@@ -22,3 +22,6 @@ COMP-4112 Project Calendar.ics
 
 # local run logs
 data/logs/
+
+# partial files from atomic writes
+*.tmp

@@ -11,8 +11,17 @@ Rules (EDGE_CASES B and A)
     days (B.7). Each filing is matched to the Alpha Vantage report date within +-1 trading
     session; the first matched 8-K per (CIK, fiscal quarter) is the event. Filings with no
     report date within +-1 session are dropped as non-earnings 2.02s.
+  * Alpha Vantage's date can itself be wrong (it lists Applied Materials' fiscal Q4 2025 on
+    2025-12-12, a month after the 8-K) or the 8-K can be filed days late. An unmatched
+    filing that is at least 80 days away from every kept event is therefore rescued
+    (dedupe_method=gap_rescue): it is a quarter away from its neighbours, so it is an
+    earnings release, not a mid-quarter guidance update.
   * Companies (or years) not covered by Alpha Vantage fall back to a gap rule: a filing
-    starts a new event only if no event was kept in the previous 45 days.
+    starts a new event only if no event was kept in the previous 45 days. It is a weaker
+    rule (about 96% agreement with the Alpha Vantage rule on covered companies, lower for
+    utilities that file many 2.02s), so rebuild once Alpha Vantage covers every ticker and
+    prefer dedupe_method=av_match for the analysis sample.
+  * A filing with no acceptance timestamp cannot be placed in time and is dropped (logged).
   * 8-K/A amendments are dropped unless the quarter has no original 8-K (B.8).
   * GOOG/GOOGL share CIK 1652044: one event per CIK, priced with GOOGL (B.11).
   * Release time = SEC acceptanceDateTime, which is UTC, converted with zoneinfo (A.1-A.2);
@@ -22,7 +31,10 @@ Rules (EDGE_CASES B and A)
     authoritative timestamp. A first build (2026-11-04) showed why: 38 of 93 conflicts were
     NVDA quarters that Alpha Vantage tags "pre-market" although NVIDIA always reports
     after the close. Conflicting events are flagged timing_conflict=1, the agreement rate
-    is reported, and results are re-run without them as a robustness check.
+    is reported, and results are re-run without them as a robustness check. (The SEC
+    field report_date is not usable as a lateness check: filers often put the fiscal
+    period end or an earlier meeting date in it; 39 of 1,257 matched events show a gap of
+    2+ sessions although Alpha Vantage confirms the acceptance date.)
   * Foreign private issuers (6-K filers: ARM, ASML, PDD, TRI, CCEP, FER, AZN) have no
     8-Ks and so no events here (B.10); `build_av_events` gives report-date events for
     the live test only.
@@ -47,6 +59,8 @@ from .tradingcal import TradingCalendar, to_et
 
 MATCH_WINDOW = 1      # sessions between the 8-K and Alpha Vantage's reportedDate
 GAP_DAYS = 45         # gap rule: a new event needs 45+ days since the previous one
+RESCUE_DAYS = 80      # an Alpha-Vantage-unmatched 8-K this far from every kept event is kept
+AV_COVERAGE_SLACK = 7  # days either side of Alpha Vantage's first/last report that still count as covered
 AV_SESSION = {"pre-market": "pre_market", "post-market": "after_close"}
 # Synthetic release times when only Alpha Vantage's date + session are known.
 AV_RELEASE_TIME = {"pre_market": time(8, 0), "after_close": time(16, 5)}
@@ -65,6 +79,7 @@ EVENT_COLUMNS = [
 
 # --------------------------------------------------------------------------- inputs
 def load_universe() -> pd.DataFrame:
+    """config/universe.csv with CIK and SIC kept exact (SIC codes can have leading zeros)."""
     return pd.read_csv(CONFIG / "universe.csv", dtype={"cik": "Int64", "sic": "string"})
 
 
@@ -89,9 +104,15 @@ def load_av_quarters(ticker: str) -> pd.DataFrame | None:
     return q.sort_values("reportedDate").reset_index(drop=True)
 
 
-def load_filings(cal: TradingCalendar) -> pd.DataFrame:
-    """SEC filings with New York release times, sessions and SEC-based reaction days."""
+def load_filings(cal: TradingCalendar) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """SEC filings as (timed, untimed).
+
+    `timed` has New York release times, sessions and SEC-based reaction days; `untimed`
+    holds filings with no acceptance timestamp, which cannot be placed in a session and are
+    logged as dropped.
+    """
     f = pd.read_csv(SEC_FILINGS, dtype={"cik": int, "items": str, "accession": str})
+    untimed = f[f["acceptance_utc"].isna()].copy()
     f = f[f["acceptance_utc"].notna()].copy()
     ets = [to_et(x) for x in f["acceptance_utc"]]
     f["release_ts_et"] = ets
@@ -100,7 +121,7 @@ def load_filings(cal: TradingCalendar) -> pd.DataFrame:
     f["sec_session"] = [s for s, _ in sessions]
     f["non_trading_day"] = [n for _, n in sessions]
     f["sec_reaction_day"] = [cal.reaction_day(x) for x in ets]
-    return f.sort_values(["cik", "acceptance_utc"]).reset_index(drop=True)
+    return f.sort_values(["cik", "acceptance_utc"]).reset_index(drop=True), untimed
 
 
 # ------------------------------------------------------------------- dedupe logic
@@ -117,31 +138,49 @@ def match_to_av(fil: pd.DataFrame, av: pd.DataFrame, cal: TradingCalendar) -> pd
     return pd.Series(out, index=fil.index)
 
 
-def gap_rule(fil: pd.DataFrame) -> tuple[list[int], dict[int, str]]:
-    """Fallback dedupe: originals first; a new event needs GAP_DAYS since the last one."""
+def gap_rule(fil: pd.DataFrame, already_kept: tuple[date, ...] = (),
+             gap_days: int = GAP_DAYS) -> tuple[list[int], dict[int, str], dict[int, int]]:
+    """Fallback dedupe: originals first; a new event needs `gap_days` since the last one.
+
+    `already_kept` are dates of events kept earlier by another rule (used for the rescue
+    pass). Returns (kept row labels, {dropped label: reason}, {kept label: filings in its
+    cluster, itself included}); a cluster larger than 1 means the kept filing is ambiguous.
+    """
     keep: list[int] = []
     reasons: dict[int, str] = {}
-    kept_dates: list[date] = []
+    cluster: dict[int, int] = {}
+    kept: list[tuple[date, int | None]] = [(d, None) for d in already_kept]
     for form_pass in ("8-K", "8-K/A"):
         for i, row in fil[fil["form"] == form_pass].iterrows():
             d = row["release_date_et"]
-            near = [k for k in kept_dates if abs((d - k).days) < GAP_DAYS]
+            near = [(k, j) for k, j in kept if abs((d - k).days) < gap_days]
             if near:
-                reasons[i] = (f"gap rule: within {GAP_DAYS} days of an event kept on {near[0]}"
+                k, j = near[0]
+                reasons[i] = (f"gap rule: within {gap_days} days of an event kept on {k}"
                               if form_pass == "8-K" else "8-K/A of an event already kept")
+                if j is not None:
+                    cluster[j] += 1
                 continue
             keep.append(i)
-            kept_dates.append(d)
-    return keep, reasons
+            kept.append((d, i))
+            cluster[i] = 1
+    return keep, reasons, cluster
 
 
 def build_events(cal: TradingCalendar | None = None) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
-    """Return (events, dropped filings, summary counts)."""
+    """Return (events, dropped filings, summary counts).
+
+    Per company, three passes over its Item 2.02 filings (see the module docstring):
+    (1) filings inside Alpha Vantage's coverage are matched to report dates, first original
+    per matched quarter; (2) filings outside it use the 45-day gap rule; (3) unmatched
+    filings that are 80+ days from every kept event are rescued as earnings releases.
+    """
     cal = cal or TradingCalendar.from_prices()
     uni = load_universe()
-    fil = load_filings(cal)
-    summary: dict = {"filings": int(len(fil)), "filings_8k": int((fil.form == "8-K").sum()),
-                     "filings_8ka": int((fil.form == "8-K/A").sum())}
+    fil, untimed = load_filings(cal)
+    forms = pd.concat([fil["form"], untimed["form"]])
+    summary: dict = {"filings": int(len(forms)), "filings_8k": int((forms == "8-K").sum()),
+                     "filings_8ka": int((forms == "8-K/A").sum())}
 
     events, dropped = [], []
     for cik, grp in fil.groupby("cik", sort=False):
@@ -150,20 +189,19 @@ def build_events(cal: TradingCalendar | None = None) -> tuple[pd.DataFrame, pd.D
         meta = members[members["ticker"] == ticker].iloc[0]
         av = load_av_quarters(ticker)
         grp = grp.copy()
-        grp["av_j"] = -1
+        grp["av_j"], grp["n_in_q"], grp["amended_only"] = -1, 1, 0
         method = pd.Series("gap_rule", index=grp.index)
         if av is not None:
-            first_av = av["reportedDate"].min()
-            covered = grp["release_date_et"].map(lambda d: (d - first_av).days >= -7)
+            first_av, last_av = av["reportedDate"].min(), av["reportedDate"].max()
+            covered = grp["release_date_et"].map(
+                lambda d: (d - first_av).days >= -AV_COVERAGE_SLACK
+                and (d - last_av).days <= AV_COVERAGE_SLACK)
             grp.loc[covered, "av_j"] = match_to_av(grp[covered], av, cal)
             method[covered] = "av_match"
 
         keep_idx: list[int] = []
         # (1) Alpha Vantage-covered filings: first original per matched quarter.
         av_rows = grp[method == "av_match"]
-        for i in av_rows.index[av_rows["av_j"] < 0]:
-            dropped.append((i, "no Alpha Vantage report date within +-1 session "
-                               "(non-earnings Item 2.02)"))
         for j, qgrp in av_rows[av_rows["av_j"] >= 0].groupby("av_j"):
             originals = qgrp[qgrp["form"] == "8-K"]
             pick = (originals if len(originals) else qgrp).index[0]
@@ -172,17 +210,31 @@ def build_events(cal: TradingCalendar | None = None) -> tuple[pd.DataFrame, pd.D
             grp.loc[pick, "amended_only"] = int(len(originals) == 0)
             for i in qgrp.index:
                 if i != pick:
-                    dropped.append((i, "8-K/A with an original in the same quarter"
+                    dropped.append((i, "8-K/A of an event already kept"
                                     if qgrp.loc[i, "form"] == "8-K/A"
                                     else "later Item 2.02 in the same fiscal quarter"))
         # (2) Not covered by Alpha Vantage: gap rule.
         gap_rows = grp[method == "gap_rule"]
         if len(gap_rows):
-            keep_gap, reasons = gap_rule(gap_rows)
+            keep_gap, reasons, cluster = gap_rule(gap_rows)
             keep_idx += keep_gap
-            grp.loc[keep_gap, "n_in_q"] = 1
-            grp.loc[keep_gap, "amended_only"] = (gap_rows.loc[keep_gap, "form"] == "8-K/A").astype(int)
+            for i in keep_gap:
+                grp.loc[i, "n_in_q"] = cluster[i]
+                grp.loc[i, "amended_only"] = int(gap_rows.loc[i, "form"] == "8-K/A")
             dropped += list(reasons.items())
+        # (3) Covered but unmatched: keep only those a full quarter away from every kept event.
+        unmatched = av_rows[av_rows["av_j"] < 0]
+        if len(unmatched):
+            kept_dates = tuple(grp.loc[i, "release_date_et"] for i in keep_idx)
+            keep_r, reasons, cluster = gap_rule(unmatched, kept_dates, RESCUE_DAYS)
+            keep_idx += keep_r
+            for i in keep_r:
+                method[i] = "gap_rescue"
+                grp.loc[i, "n_in_q"] = cluster[i]
+                grp.loc[i, "amended_only"] = int(unmatched.loc[i, "form"] == "8-K/A")
+            dropped += [(i, f"no Alpha Vantage report date within +-{MATCH_WINDOW} session and "
+                            f"within {RESCUE_DAYS} days of a kept event (non-earnings Item 2.02)")
+                        for i in reasons]
 
         for i in keep_idx:
             row = grp.loc[i]
@@ -191,11 +243,16 @@ def build_events(cal: TradingCalendar | None = None) -> tuple[pd.DataFrame, pd.D
 
     ev = pd.DataFrame(events)
     ev = ev.sort_values(["release_ts_et", "ticker"]).reset_index(drop=True)
-    dup = ev.duplicated("event_id", keep="first")
-    ev.loc[dup, "event_id"] = ev.loc[dup, "event_id"] + "b"
+    # Two events for one company on one New York date get distinct ids: _b, _c, ...
+    n_same = ev.groupby("event_id").cumcount()
+    ev["event_id"] += n_same.map(lambda k: "" if k == 0 else chr(ord("a") + k))
     drop_df = fil.loc[[i for i, _ in dropped], ["cik", "accession", "form", "items",
                                                  "acceptance_utc", "release_ts_et"]].copy()
     drop_df["reason"] = [r for _, r in dropped]
+    if len(untimed):
+        no_time = untimed[["cik", "accession", "form", "items", "acceptance_utc"]].copy()
+        no_time["release_ts_et"], no_time["reason"] = None, "no acceptance timestamp"
+        drop_df = pd.concat([drop_df, no_time], ignore_index=True)
     tick = {int(c): price_ticker(c, uni[uni["cik"] == c]["ticker"].tolist())
             for c in uni["cik"].dropna().unique()}
     drop_df.insert(0, "ticker", drop_df["cik"].map(tick))
@@ -254,8 +311,8 @@ def make_event(row: pd.Series, q: pd.Series | None, ticker: str, meta: pd.Series
         "surprise_pct": q.get("surprisePercentage") if q is not None else None,
         "timing_source": "av" if use_av else "sec",
         "timing_agree": agree, "timing_conflict": int(agree == 0),
-        "dedupe_method": method, "n_filings_in_quarter": int(row.get("n_in_q", 1) or 1),
-        "amended_only": int(row.get("amended_only", 0) or 0),
+        "dedupe_method": method, "n_filings_in_quarter": int(row["n_in_q"]),
+        "amended_only": int(row["amended_only"]),
         "tech": int(meta["in_ndxt_2026_05_01"]), "member_2026_11_04": int(meta["member_2026_11_04"]),
         "in_ndx_2026_02_01": int(meta["in_ndx_2026_02_01"]), "sic": meta["sic"],
         "event_source": "sec",

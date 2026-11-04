@@ -14,7 +14,11 @@ Definitions (PLAN_DETAILS 2, EDGE_CASES C):
 Returns use split- and dividend-adjusted closes; raw closes are kept because option
 strikes are quoted against raw prices (C.15). A missing pre-close or reaction-day price
 drops the event with a logged reason; a zero-volume reaction day is flagged (C.16).
-Events whose reaction day is after the last price date are left unlabelled ("pending").
+Events whose reaction day is after the last market (QQQ) price date are left unlabelled
+("pending"); a reaction day inside the market's history but missing from the company's own
+file is a data gap and is dropped, not pending. Volatility windows must be 20 / 60 (+1 base
+day) consecutive sessions in the company's file, otherwise sigma is left missing rather than
+computed over a window that silently spans a gap.
 
 Output: data/processed/labels.csv, data/processed/labels_dropped.csv
 Run:    python -m src.labels
@@ -58,23 +62,45 @@ def ols_beta(y: pd.Series, x: pd.Series) -> tuple[float, int]:
     return float(np.cov(xv, yv, ddof=1)[0, 1] / np.var(xv, ddof=1)), n
 
 
+def trailing_sd(p: pd.DataFrame, pc: pd.Timestamp, n: int, cal: TradingCalendar) -> float:
+    """Sample SD (ddof=1) of the n daily returns ending at pre-close day `pc`, inclusive.
+
+    The n returns need n + 1 prices on consecutive sessions (the first return is relative
+    to the day before the window), so the rows must equal the calendar's sessions exactly;
+    a gap or a missing price gives NaN instead of an SD over a stretched window.
+    """
+    try:
+        i = cal.index(pc.date())
+    except ValueError:
+        return np.nan
+    if i < n:
+        return np.nan
+    window = p.loc[:pc, "ret"].iloc[-(n + 1):]
+    if not window.index.equals(pd.DatetimeIndex(cal.sessions[i - n:i + 1])):
+        return np.nan
+    returns = window.iloc[1:]
+    return float(returns.std(ddof=1)) if returns.notna().all() else np.nan
+
+
 def label_event(ev: pd.Series, p: pd.DataFrame, mkt: pd.DataFrame,
                 cal: TradingCalendar) -> dict:
-    """All label columns for one event (or a status saying why it has none)."""
+    """All label columns for one event (or a status saying why it has none).
+
+    Status "pending": the reaction day is after the last market price date (not yet
+    happened as far as the data know). Status "dropped: ...": a price needed for the
+    move is missing or not a positive number.
+    """
     out = {"event_id": ev["event_id"]}
     pc, rd = pd.Timestamp(ev["pre_close_day"]), pd.Timestamp(ev["reaction_day"])
-    if rd > p.index[-1]:
+    if rd > mkt.index[-1]:
         return {**out, "label_status": "pending"}
-    if pc not in p.index:
+    if pc not in p.index or not p.at[pc, "adjClose"] > 0:
         return {**out, "label_status": "dropped: missing pre-close price"}
-    if rd not in p.index:
+    if rd not in p.index or not p.at[rd, "adjClose"] > 0:
         return {**out, "label_status": "dropped: missing reaction-day price"}
     pre, react = p.at[pc, "adjClose"], p.at[rd, "adjClose"]
     move = react / pre - 1
-    hist = p.loc[:pc, "ret"]
-    w20, w60 = hist.iloc[-20:], hist.iloc[-60:]
-    sigma20 = float(w20.std(ddof=1)) if len(w20) == 20 and w20.notna().all() else np.nan
-    sigma60 = float(w60.std(ddof=1)) if len(w60) == 60 and w60.notna().all() else np.nan
+    sigma20, sigma60 = trailing_sd(p, pc, 20, cal), trailing_sd(p, pc, 60, cal)
 
     beta_end = pd.Timestamp(cal.offset(rd.date(), -2))
     y = p.loc[:beta_end, "ret"].iloc[-BETA_WINDOW:]

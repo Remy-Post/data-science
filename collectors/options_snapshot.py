@@ -93,11 +93,20 @@ def parse_occ(symbol: str) -> tuple[str, date, str, float]:
 
 
 def cboe_time_to_utc(stamp: str | None) -> str:
-    """Cboe's top-level 'YYYY-MM-DD HH:MM:SS' is UTC; return it as ISO-8601 with a Z."""
+    """Cboe's top-level 'YYYY-MM-DD HH:MM:SS' is UTC; return it as ISO-8601 with a Z.
+
+    Only this top-level clock is UTC; every per-option and underlying `last_trade_time` is
+    US Eastern and is stored untouched in the *_et columns. An unreadable stamp gives ""
+    (the chain is still saved, just without a lag) instead of losing the whole ticker.
+    """
     if not stamp:
         return ""
-    return datetime.strptime(stamp, "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC).strftime(
-        "%Y-%m-%dT%H:%M:%SZ")
+    try:
+        parsed = datetime.fromisoformat(str(stamp).strip())
+    except ValueError:
+        return ""
+    parsed = parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
+    return parsed.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def trim_chain(payload: dict, ticker: str, collected_at: datetime) -> tuple[list[dict], dict]:
@@ -181,6 +190,7 @@ def snapshot_ticker(ticker: str, limiter: RateLimiter, base_log: dict) -> tuple[
 
 def snapshot(tickers: list[str], out_root: Path = LIVE / "options", dry_run: bool = False) -> dict:
     """Fetch every ticker, retry the failures once, write the chain and log files."""
+    tickers = list(dict.fromkeys(tickers))    # a repeated ticker would be written twice
     started = now_utc()
     run_id = started.strftime("%Y-%m-%dT%H%M%SZ")
     trigger = os.environ.get("GITHUB_EVENT_NAME", "local")

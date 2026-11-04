@@ -24,8 +24,10 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    # SEC_USER_AGENT: optional repo variable with a contact for SEC fair access (empty = default).
     timeout-minutes: 90
     env:
+      SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
       TIINGO_API_KEY: ${{ secrets.TIINGO_API_KEY }}
       ALPHAVANTAGE_API_KEY: ${{ secrets.ALPHAVANTAGE_API_KEY }}
     steps:

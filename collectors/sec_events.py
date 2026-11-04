@@ -104,6 +104,16 @@ def universe_ciks() -> dict[int, str]:
     return {cik: " ".join(sorted(t)) for cik, t in by_cik.items()}
 
 
+def previous_rows_by_cik() -> dict[int, list[dict]]:
+    """Rows of the existing output file grouped by CIK ({} if there is none yet)."""
+    if not OUT.exists():
+        return {}
+    by_cik: dict[int, list[dict]] = defaultdict(list)
+    for row in read_csv(OUT):
+        by_cik[int(row["cik"])].append(row)
+    return by_cik
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--max-age-hours", type=float, default=12.0,
@@ -112,18 +122,25 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
 
     ciks = universe_ciks()
+    old = previous_rows_by_cik()
+    rows: list[dict] = []
     if args.ciks:
+        # A partial run must not erase the other companies from the output file.
+        rows = [r for c, rs in old.items() if c not in set(args.ciks) for r in rs]
         ciks = {c: t for c, t in ciks.items() if c in set(args.ciks)}
-    rows, none_found, failed = [], [], []
+    none_found, failed = [], []
     for cik, tickers in sorted(ciks.items(), key=lambda kv: kv[1]):
         try:
             found, _ = item202_rows(cik, tickers, args.max_age_hours)
         except Exception as err:  # noqa: BLE001 - log and keep going
             failed.append(f"{tickers}: {err}"[:120])
+            rows += old.get(cik, [])    # keep the last good copy of a company that failed to refresh
             continue
         if not found:
             none_found.append(tickers)
         rows += found
+    if failed and not rows:
+        raise SystemExit(f"every CIK failed, keeping the existing file: {'; '.join(failed)}")
     rows.sort(key=lambda r: (r["tickers"], r["acceptance_utc"]))
     n = write_csv(OUT, rows, FIELDS)
     notes = (f"{len(ciks)} CIKs; no Item 2.02 8-Ks (foreign/6-K or none): {' '.join(none_found)}"

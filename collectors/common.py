@@ -13,6 +13,7 @@ import random
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -47,12 +48,11 @@ load_dotenv()
 
 # SEC asks automated clients to identify themselves in the User-Agent header.
 # Set SEC_USER_AGENT in .env if you want your own contact details in it.
-SEC_USER_AGENT = os.environ.get(
-    "SEC_USER_AGENT", "COMP4112-earnings-moves coursework research@example.com"
-)
-HTTP_USER_AGENT = os.environ.get(
-    "HTTP_USER_AGENT", "COMP4112-earnings-moves/1.0 (student research project)"
-)
+# An empty value (e.g. an unset GitHub Actions variable) falls back to the default.
+SEC_USER_AGENT = (os.environ.get("SEC_USER_AGENT")
+                  or "COMP4112-earnings-moves coursework research@example.com")
+HTTP_USER_AGENT = (os.environ.get("HTTP_USER_AGENT")
+                   or "COMP4112-earnings-moves/1.0 (student research project)")
 
 
 # -------------------------------------------------------------------------- time
@@ -81,17 +81,48 @@ class RateLimiter:
 
 
 _SECRET_PARAMS = re.compile(r"(?i)\b(apikey|api_key|token)=[^&\s]+")
+_AUTH_HEADER = re.compile(r"(?i)(authorization:?\s*\w+\s+)[^\s,;'\"]+")
+_SECRET_ENV_NAME = re.compile(r"(?i)(api_?key|token|secret|password)$")
 
 
 def redact(text: str) -> str:
-    """Hide API keys passed as query parameters (e.g. Alpha Vantage's apikey=...)."""
-    return _SECRET_PARAMS.sub(r"\1=REDACTED", text)
+    """Hide secrets in text that may reach a log, an exception message or the provenance file.
+
+    Three layers, so a key cannot leak just because its format is unexpected:
+    query parameters (Alpha Vantage's ...&apikey=KEY), Authorization header values
+    (Tiingo's 'Token KEY'), and the literal value of any environment variable whose
+    name ends in API_KEY, TOKEN, SECRET or PASSWORD (EDGE_CASES G.42).
+    """
+    text = _SECRET_PARAMS.sub(r"\1=REDACTED", text)
+    text = _AUTH_HEADER.sub(r"\1REDACTED", text)
+    for name, value in os.environ.items():
+        if len(value) >= 8 and _SECRET_ENV_NAME.search(name):
+            text = text.replace(value, "REDACTED")
+    return text
 
 
 class HttpError(RuntimeError):
     def __init__(self, status: int, url: str, body: str = "") -> None:
         super().__init__(redact(f"HTTP {status} for {url} {body[:200]}"))
         self.status = status
+
+
+class _KeepKeysAtHome(urllib.request.HTTPRedirectHandler):
+    """Follow redirects, but never send the Authorization header to a different host.
+
+    urllib forwards every request header on a redirect, so a redirect to another
+    host would hand it the API key (Tiingo sends its key in this header).
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and (urllib.parse.urlsplit(newurl).netloc
+                                != urllib.parse.urlsplit(req.full_url).netloc):
+            new.remove_header("Authorization")
+        return new
+
+
+_opener = urllib.request.build_opener(_KeepKeysAtHome)
 
 
 def _error_text(err: urllib.error.HTTPError) -> str:
@@ -128,7 +159,7 @@ def http_get(
             limiter.wait()
         try:
             req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with _opener.open(req, timeout=timeout) as resp:
                 body = resp.read()
                 if resp.headers.get("Content-Encoding") == "gzip":
                     body = gzip.decompress(body)
@@ -149,16 +180,27 @@ def get_json(url: str, **kwargs) -> object:
 
 # --------------------------------------------------------------------------- csv
 def write_csv(path: Path, rows: Iterable[Mapping], fieldnames: Sequence[str]) -> int:
-    """Write rows to CSV (gzip-compressed if the path ends in .gz). Returns row count."""
+    """Write rows to CSV (gzip-compressed if the path ends in .gz). Returns row count.
+
+    The file is written under a temporary name and moved into place at the end, so a
+    crash or a full disk never leaves a truncated file where a resumable job (which
+    skips tickers that already have a file) would mistake it for a finished one.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
     opener = gzip.open if path.suffix == ".gz" else open
     n = 0
-    with opener(path, "wt", newline="", encoding="utf-8") as fh:
-        writer = csv.DictWriter(fh, fieldnames=fieldnames, extrasaction="ignore")
-        writer.writeheader()
-        for row in rows:
-            writer.writerow(row)
-            n += 1
+    try:
+        with opener(tmp, "wt", newline="", encoding="utf-8") as fh:
+            writer = csv.DictWriter(fh, fieldnames=fieldnames, extrasaction="ignore")
+            writer.writeheader()
+            for row in rows:
+                writer.writerow(row)
+                n += 1
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
     return n
 
 
@@ -193,6 +235,10 @@ def log_provenance(dataset: str, source: str, rows: int, path: Path, notes: str 
 
     This file is the audit trail for the report's 'robustness of the data' section.
     """
+    try:
+        shown = str(path.relative_to(ROOT))
+    except ValueError:      # output written outside the project (e.g. --out /tmp/x)
+        shown = str(path)
     append_csv(
         PROVENANCE,
         [{
@@ -200,8 +246,8 @@ def log_provenance(dataset: str, source: str, rows: int, path: Path, notes: str 
             "dataset": dataset,
             "source": source,
             "rows": rows,
-            "path": str(path.relative_to(ROOT)) if path.is_absolute() else str(path),
-            "notes": notes,
+            "path": shown,
+            "notes": redact(notes),
         }],
         PROVENANCE_FIELDS,
     )

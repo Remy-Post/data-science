@@ -59,3 +59,129 @@ retrieved_at_utc,dataset,source,rows,path,notes
 2026-11-04T18:13:20Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/ADBE.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:00:24
 2026-11-04T18:13:21Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/ADI.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:00:25
 2026-11-04T18:13:22Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/ADP.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:00:26
+2026-11-04T18:13:23Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/ADSK.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:00:27
+2026-11-04T18:13:24Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5748,data/raw/prices/cboe/AEP.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:00:30
+2026-11-04T18:13:25Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",660,data/raw/prices/cboe/ALAB.csv.gz,2024-03-20..2026-11-03; cboe timestamp 2026-11-04 12:00:51
+2026-11-04T18:13:27Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5644,data/raw/prices/cboe/ALNY.csv.gz,2004-06-01..2026-11-03; cboe timestamp 2026-11-04 12:00:55
+2026-11-04T18:13:28Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/AMAT.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:00:59
+2026-11-04T18:13:28Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/ROST.csv.gz,2003-01-02..2026-11-03; full
+2026-11-04T18:13:29Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/AMD.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:01:00
+2026-11-04T18:13:30Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/AMGN.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:01:02
+2026-11-04T18:13:32Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/AMZN.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:01:07
+2026-11-04T18:13:33Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",1397,data/raw/prices/cboe/APP.csv.gz,2021-04-15..2026-11-03; cboe timestamp 2026-11-04 12:01:16
+2026-11-04T18:13:34Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",789,data/raw/prices/cboe/ARM.csv.gz,2023-09-14..2026-11-03; cboe timestamp 2026-11-04 12:01:25
+2026-11-04T18:13:35Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5408,data/raw/prices/cboe/ASML.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:01:31
+2026-11-04T18:13:36Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",4352,data/raw/prices/cboe/AVGO.csv.gz,2008-06-11..2026-11-03; cboe timestamp 2026-11-04 12:01:45
+2026-11-04T18:13:38Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/AXON.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:01:51
+2026-11-04T18:13:39Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5748,data/raw/prices/cboe/AZN.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:01:53
+2026-11-04T18:13:40Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/BKNG.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:02:37
+2026-11-04T18:13:41Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",2348,data/raw/prices/cboe/BKR.csv.gz,2017-07-05..2026-11-03; cboe timestamp 2026-11-04 12:02:37
+2026-11-04T18:13:43Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5748,data/raw/prices/cboe/CCEP.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:03:35
+2026-11-04T18:13:44Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/CDNS.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:03:40
+2026-11-04T18:13:45Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",2753,data/raw/prices/cboe/CEG.csv.gz,2006-01-03..2026-11-03; cboe timestamp 2026-11-04 12:03:42
+2026-11-04T18:13:46Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",4061,data/raw/prices/cboe/CHTR.csv.gz,2009-04-07..2026-11-03; cboe timestamp 2026-11-04 12:03:57
+2026-11-04T18:13:47Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/CMCSA.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:04:09
+2026-11-04T18:13:48Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/COST.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:04:24
+2026-11-04T18:13:50Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/CPRT.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:04:27
+2026-11-04T18:13:51Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",1866,data/raw/prices/cboe/CRWD.csv.gz,2012-12-17..2026-11-03; cboe timestamp 2026-11-04 12:04:38
+2026-11-04T18:13:52Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",511,data/raw/prices/cboe/CRWV.csv.gz,2011-07-28..2026-11-03; cboe timestamp 2026-11-04 12:04:38
+2026-11-04T18:13:53Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/CSCO.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:04:39
+2026-11-04T18:13:55Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5748,data/raw/prices/cboe/CSGP.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:04:40
+2026-11-04T18:13:56Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/CSX.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:04:42
+2026-11-04T18:13:57Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/CTAS.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:04:43
+2026-11-04T18:13:58Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/CTSH.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:04:46
+2026-11-04T18:13:59Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",1483,data/raw/prices/cboe/DASH.csv.gz,2020-12-09..2026-11-03; cboe timestamp 2026-11-04 12:04:58
+2026-11-04T18:14:01Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",1792,data/raw/prices/cboe/DDOG.csv.gz,2019-09-19..2026-11-03; cboe timestamp 2026-11-04 12:05:05
+2026-11-04T18:14:02Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5425,data/raw/prices/cboe/DXCM.csv.gz,2005-04-14..2026-11-03; cboe timestamp 2026-11-04 12:05:47
+2026-11-04T18:14:03Z,prices_cboe,Cboe chart history (cdn.cboe.com),0,data/raw/prices/cboe/EA.csv.gz,SKIPPED: HTTP 403
+2026-11-04T18:14:04Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5748,data/raw/prices/cboe/EXC.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:06:43
+2026-11-04T18:14:05Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",3518,data/raw/prices/cboe/FANG.csv.gz,2012-10-12..2026-11-03; cboe timestamp 2026-11-04 12:06:48
+2026-11-04T18:14:07Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/FAST.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:06:48
+2026-11-04T18:14:08Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",625,data/raw/prices/cboe/FER.csv.gz,2024-05-09..2026-11-03; cboe timestamp 2026-11-04 12:07:03
+2026-11-04T18:14:09Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",4266,data/raw/prices/cboe/FTNT.csv.gz,2009-11-18..2026-11-03; cboe timestamp 2026-11-04 12:07:47
+2026-11-04T18:14:10Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",963,data/raw/prices/cboe/GEHC.csv.gz,2023-01-04..2026-11-03; cboe timestamp 2026-11-04 12:08:08
+2026-11-04T18:14:11Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/GILD.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:08:17
+2026-11-04T18:14:13Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5242,data/raw/prices/cboe/GOOG.csv.gz,2006-01-03..2026-11-03; cboe timestamp 2026-11-04 12:08:32
+2026-11-04T18:14:14Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",3514,data/raw/prices/cboe/GOOGL.csv.gz,2004-08-19..2026-11-03; cboe timestamp 2026-11-04 12:08:32
+2026-11-04T18:14:15Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5748,data/raw/prices/cboe/HON.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:09:16
+2026-11-04T18:14:16Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/IDXX.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:09:50
+2026-11-04T18:14:18Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/INSM.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:10:10
+2026-11-04T18:14:19Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/INTC.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:10:11
+2026-11-04T18:14:20Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/INTU.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:10:12
+2026-11-04T18:14:21Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/ISRG.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:10:24
+2026-11-04T18:14:22Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",2094,data/raw/prices/cboe/KDP.csv.gz,2018-07-10..2026-11-03; cboe timestamp 2026-11-04 12:11:05
+2026-11-04T18:14:23Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",2852,data/raw/prices/cboe/KHC.csv.gz,2015-07-06..2026-11-03; cboe timestamp 2026-11-04 12:11:09
+2026-11-04T18:14:25Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/KLAC.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:11:11
+2026-11-04T18:14:26Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5748,data/raw/prices/cboe/LIN.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:11:43
+2026-11-04T18:14:27Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/LRCX.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:11:55
+2026-11-04T18:14:28Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/MAR.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:12:08
+2026-11-04T18:14:29Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/MCHP.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:12:16
+2026-11-04T18:14:31Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/MDLZ.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:12:19
+2026-11-04T18:14:32Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",4833,data/raw/prices/cboe/MELI.csv.gz,2007-08-21..2026-11-03; cboe timestamp 2026-11-04 12:12:21
+2026-11-04T18:14:33Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",3637,data/raw/prices/cboe/META.csv.gz,2012-05-18..2026-11-03; cboe timestamp 2026-11-04 12:12:23
+2026-11-04T18:14:34Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/MNST.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:12:45
+2026-11-04T18:14:36Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5525,data/raw/prices/cboe/MPWR.csv.gz,2004-11-19..2026-11-03; cboe timestamp 2026-11-04 12:12:50
+2026-11-04T18:14:37Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",1988,data/raw/prices/cboe/MRNA.csv.gz,2018-12-07..2026-11-03; cboe timestamp 2026-11-04 12:12:53
+2026-11-04T18:14:38Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/MRVL.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:12:54
+2026-11-04T18:14:39Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/MSFT.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:12:56
+2026-11-04T18:14:41Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/MSTR.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:12:59
+2026-11-04T18:14:42Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/MU.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:13:05
+2026-11-04T18:14:43Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",512,data/raw/prices/cboe/NBIS.csv.gz,2024-10-21..2026-11-03; cboe timestamp 2026-11-04 12:13:21
+2026-11-04T18:14:43Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/WMT.csv.gz,2003-01-02..2026-11-03; full
+2026-11-04T18:14:44Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/NFLX.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:13:32
+2026-11-04T18:14:45Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/NVDA.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:14:00
+2026-11-04T18:14:46Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",4087,data/raw/prices/cboe/NXPI.csv.gz,2010-08-06..2026-11-03; cboe timestamp 2026-11-04 12:14:06
+2026-11-04T18:14:48Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/ODFL.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:14:16
+2026-11-04T18:14:49Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5748,data/raw/prices/cboe/ORLY.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:14:33
+2026-11-04T18:14:50Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",3595,data/raw/prices/cboe/PANW.csv.gz,2012-07-20..2026-11-03; cboe timestamp 2026-11-04 12:14:45
+2026-11-04T18:14:51Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/PAYX.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:14:49
+2026-11-04T18:14:52Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/PCAR.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:14:54
+2026-11-04T18:14:54Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",2223,data/raw/prices/cboe/PDD.csv.gz,2008-06-10..2026-11-03; cboe timestamp 2026-11-04 12:14:59
+2026-11-04T18:14:55Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/PEP.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:15:03
+2026-11-04T18:14:56Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",1532,data/raw/prices/cboe/PLTR.csv.gz,2020-09-30..2026-11-03; cboe timestamp 2026-11-04 12:15:19
+2026-11-04T18:14:57Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",2842,data/raw/prices/cboe/PYPL.csv.gz,2015-07-20..2026-11-03; cboe timestamp 2026-11-04 12:15:55
+2026-11-04T18:14:58Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/QCOM.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:15:59
+2026-11-04T18:15:00Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/REGN.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:16:29
+2026-11-04T18:15:01Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",1493,data/raw/prices/cboe/RKLB.csv.gz,2020-11-24..2026-11-03; cboe timestamp 2026-11-04 12:16:42
+2026-11-04T18:15:02Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5748,data/raw/prices/cboe/ROP.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:16:51
+2026-11-04T18:15:03Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/ROST.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:16:52
+2026-11-04T18:15:04Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/SBUX.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:17:15
+2026-11-04T18:15:06Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",2883,data/raw/prices/cboe/SHOP.csv.gz,2015-05-21..2026-11-03; cboe timestamp 2026-11-04 12:17:40
+2026-11-04T18:15:07Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",3541,data/raw/prices/cboe/SNDK.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:18:04
+2026-11-04T18:15:08Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/SNPS.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:18:06
+2026-11-04T18:15:09Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",100,data/raw/prices/cboe/SPCX.csv.gz,2026-06-12..2026-11-03; cboe timestamp 2026-11-04 12:18:15
+2026-11-04T18:15:10Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/STX.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:18:39
+2026-11-04T18:15:12Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",3984,data/raw/prices/cboe/TEAM.csv.gz,2006-01-03..2026-11-03; cboe timestamp 2026-11-04 12:19:03
+2026-11-04T18:15:13Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5748,data/raw/prices/cboe/TER.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:19:07
+2026-11-04T18:15:14Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",3400,data/raw/prices/cboe/TMUS.csv.gz,2013-05-01..2026-11-03; cboe timestamp 2026-11-04 12:19:26
+2026-11-04T18:15:15Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5748,data/raw/prices/cboe/TRI.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:19:36
+2026-11-04T18:15:16Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",4114,data/raw/prices/cboe/TSLA.csv.gz,2010-06-29..2026-11-03; cboe timestamp 2026-11-04 12:19:44
+2026-11-04T18:15:18Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/TTWO.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:19:50
+2026-11-04T18:15:20Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/TXN.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:19:55
+2026-11-04T18:15:21Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",4297,data/raw/prices/cboe/VRSK.csv.gz,2009-10-07..2026-11-03; cboe timestamp 2026-11-04 12:20:51
+2026-11-04T18:15:22Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5746,data/raw/prices/cboe/VRTX.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:20:51
+2026-11-04T18:15:23Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5345,data/raw/prices/cboe/WBD.csv.gz,2005-07-08..2026-10-05; cboe timestamp 11:21:05
+2026-11-04T18:15:24Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",3535,data/raw/prices/cboe/WDAY.csv.gz,2012-10-12..2026-11-03; cboe timestamp 2026-11-04 12:21:04
+2026-11-04T18:15:26Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/WDC.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:21:04
+2026-11-04T18:15:27Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5748,data/raw/prices/cboe/WMT.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:21:15
+2026-11-04T18:15:28Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/XEL.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:21:31
+2026-11-04T18:15:29Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",2172,data/raw/prices/cboe/ZS.csv.gz,2018-03-16..2026-11-03; cboe timestamp 2026-11-04 12:22:08
+2026-11-04T18:15:30Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5747,data/raw/prices/cboe/QQQ.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:16:08
+2026-11-04T18:15:32Z,prices_cboe,"Cboe chart history (cdn.cboe.com), split-adjusted only",5748,data/raw/prices/cboe/SPY.csv.gz,2004-01-02..2026-11-03; cboe timestamp 2026-11-04 12:18:24
+2026-11-04T18:15:58Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/ADI.csv.gz,2003-01-02..2026-11-03; full
+2026-11-04T18:17:13Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/ADSK.csv.gz,2003-01-02..2026-11-03; full
+2026-11-04T18:18:28Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",3534,data/raw/prices/tiingo/WDAY.csv.gz,2012-10-12..2026-11-03; full
+2026-11-04T18:19:43Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",2171,data/raw/prices/tiingo/ZS.csv.gz,2018-03-16..2026-11-03; full
+2026-11-04T18:20:58Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",1860,data/raw/prices/tiingo/CRWD.csv.gz,2019-06-12..2026-11-03; full
+2026-11-04T18:22:13Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/MRVL.csv.gz,2003-01-02..2026-11-03; full
+2026-11-04T18:23:28Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/ADBE.csv.gz,2003-01-02..2026-11-03; full
+2026-11-04T18:24:43Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/SNPS.csv.gz,2003-01-02..2026-11-03; full
+2026-11-04T18:25:58Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",4338,data/raw/prices/tiingo/AVGO.csv.gz,2009-08-06..2026-11-03; full
+2026-11-04T18:27:13Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/COST.csv.gz,2003-01-02..2026-11-03; full
+2026-11-04T18:28:28Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/AAPL.csv.gz,2003-01-02..2026-11-03; full
+2026-11-04T18:29:43Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/ADP.csv.gz,2003-01-02..2026-11-03; full
+2026-11-04T18:30:58Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/AEP.csv.gz,2003-01-02..2026-11-03; full
+2026-11-04T18:32:13Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",659,data/raw/prices/tiingo/ALAB.csv.gz,2024-03-20..2026-11-03; full
+2026-11-04T20:03:48Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5643,data/raw/prices/tiingo/ALNY.csv.gz,2004-06-01..2026-11-03; full
+2026-11-04T20:05:03Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/AMD.csv.gz,2003-01-02..2026-11-03; full
+2026-11-04T20:06:18Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5998,data/raw/prices/tiingo/AMGN.csv.gz,2003-01-02..2026-11-03; full

@@ -18,6 +18,7 @@ on:
       - ".github/workflows/options-snapshot.yml"
       - "collectors/options_snapshot.py"
       - "collectors/common.py"
+      - "src/live.py"
 
 permissions:
   contents: write
@@ -40,6 +41,18 @@ jobs:
       # The collectors use only the standard library, so nothing needs installing.
       - name: Snapshot option chains
         run: python -m collectors.options_snapshot
+
+      # Pre-registration: predictions for reports in the next session are appended to
+      # data/live/predictions.csv and committed with the snapshot, before the release.
+      # src.live refuses to predict an event whose release may already have happened.
+      # A failure here must never lose the snapshot, hence continue-on-error.
+      - name: Install pandas for the live predictions
+        continue-on-error: true
+        run: python -m pip install --quiet numpy==2.5.4 pandas==3.0.6
+
+      - name: Pre-register predictions for upcoming reporters
+        continue-on-error: true
+        run: python -m src.live predict --horizon 1
 
       - name: Commit data/live
         run: |

@@ -1,0 +1,87 @@
+{
+  "_comment": "Hand-made fixture for tests/test_fundamentals.py. Calendar fiscal year. Q1'23 cost 65 (no GrossProfit), Q2'23 GrossProfit 44 and R&D 11, net income Q1'23 +5 and Q2'23 -3, no R&D otherwise. Q4 is never reported alone: FY - 9-month gives it.",
+  "cik": 1000001,
+  "entityName": "TestCo Inc",
+  "facts": {
+    "dei": {
+      "EntityCommonStockSharesOutstanding": {"label": "Entity Common Stock, Shares Outstanding", "units": {
+        "shares": [
+          {"end": "2023-04-28", "val": 1000000, "accn": "0001000001-23-000002", "fy": 2023, "fp": "Q1", "form": "10-Q", "filed": "2023-05-05"},
+          {"end": "2023-07-28", "val": 1010000, "accn": "0001000001-23-000003", "fy": 2023, "fp": "Q2", "form": "10-Q", "filed": "2023-08-04"}
+        ]
+      }}
+    },
+    "us-gaap": {
+      "RevenueFromContractWithCustomerExcludingAssessedTax": {"label": "Revenue from Contract with Customer, Excluding Assessed Tax", "units": {
+        "USD": [
+          {"start": "2022-01-01", "end": "2022-03-31", "val": 80, "accn": "0001000001-22-000001", "fy": 2022, "fp": "Q1", "form": "10-Q", "filed": "2022-05-06", "frame": "CY2022Q1"},
+          {"start": "2022-04-01", "end": "2022-06-30", "val": 88, "accn": "0001000001-22-000002", "fy": 2022, "fp": "Q2", "form": "10-Q", "filed": "2022-08-05", "frame": "CY2022Q2"},
+          {"start": "2022-01-01", "end": "2022-06-30", "val": 168, "accn": "0001000001-22-000002", "fy": 2022, "fp": "Q2", "form": "10-Q", "filed": "2022-08-05"},
+          {"start": "2022-07-01", "end": "2022-09-30", "val": 96, "accn": "0001000001-22-000003", "fy": 2022, "fp": "Q3", "form": "10-Q", "filed": "2022-11-04", "frame": "CY2022Q3"},
+          {"start": "2022-01-01", "end": "2022-09-30", "val": 264, "accn": "0001000001-22-000003", "fy": 2022, "fp": "Q3", "form": "10-Q", "filed": "2022-11-04"},
+          {"start": "2022-01-01", "end": "2022-12-31", "val": 372, "accn": "0001000001-23-000001", "fy": 2022, "fp": "FY", "form": "10-K", "filed": "2023-02-17", "frame": "CY2022"},
+          {"start": "2022-01-01", "end": "2022-12-31", "val": 9999, "accn": "0001000001-23-000090", "fy": 2022, "fp": "FY", "form": "S-1", "filed": "2023-01-10"},
+          {"start": "2023-01-01", "end": "2023-03-31", "val": 100, "accn": "0001000001-23-000002", "fy": 2023, "fp": "Q1", "form": "10-Q", "filed": "2023-05-05", "frame": "CY2023Q1"},
+          {"start": "2022-01-01", "end": "2022-03-31", "val": 80, "accn": "0001000001-23-000002", "fy": 2023, "fp": "Q1", "form": "10-Q", "filed": "2023-05-05"},
+          {"start": "2023-04-01", "end": "2023-06-30", "val": 110, "accn": "0001000001-23-000003", "fy": 2023, "fp": "Q2", "form": "10-Q", "filed": "2023-08-04", "frame": "CY2023Q2"},
+          {"start": "2023-01-01", "end": "2023-06-30", "val": 210, "accn": "0001000001-23-000003", "fy": 2023, "fp": "Q2", "form": "10-Q", "filed": "2023-08-04"},
+          {"start": "2022-04-01", "end": "2022-06-30", "val": 88, "accn": "0001000001-23-000003", "fy": 2023, "fp": "Q2", "form": "10-Q", "filed": "2023-08-04"},
+          {"start": "2023-07-01", "end": "2023-09-30", "val": 120, "accn": "0001000001-23-000004", "fy": 2023, "fp": "Q3", "form": "10-Q", "filed": "2023-11-03", "frame": "CY2023Q3"},
+          {"start": "2023-01-01", "end": "2023-09-30", "val": 330, "accn": "0001000001-23-000004", "fy": 2023, "fp": "Q3", "form": "10-Q", "filed": "2023-11-03"},
+          {"start": "2022-07-01", "end": "2022-09-30", "val": 96, "accn": "0001000001-23-000004", "fy": 2023, "fp": "Q3", "form": "10-Q", "filed": "2023-11-03"},
+          {"start": "2022-01-01", "end": "2022-09-30", "val": 264, "accn": "0001000001-23-000004", "fy": 2023, "fp": "Q3", "form": "10-Q", "filed": "2023-11-03"},
+          {"start": "2023-07-01", "end": "2023-09-30", "val": 121, "accn": "0001000001-23-000005", "fy": 2023, "fp": "Q3", "form": "10-Q/A", "filed": "2023-12-15"},
+          {"start": "2023-01-01", "end": "2023-09-30", "val": 331, "accn": "0001000001-23-000005", "fy": 2023, "fp": "Q3", "form": "10-Q/A", "filed": "2023-12-15"},
+          {"start": "2023-01-01", "end": "2023-12-31", "val": 460, "accn": "0001000001-24-000001", "fy": 2023, "fp": "FY", "form": "10-K", "filed": "2024-02-20", "frame": "CY2023"},
+          {"start": "2022-01-01", "end": "2022-12-31", "val": 372, "accn": "0001000001-24-000001", "fy": 2023, "fp": "FY", "form": "10-K", "filed": "2024-02-20"},
+          {"start": "2024-01-01", "end": "2024-03-31", "val": 125, "accn": "0001000001-24-000002", "fy": 2024, "fp": "Q1", "form": "10-Q", "filed": "2024-05-03", "frame": "CY2024Q1"},
+          {"start": "2023-01-01", "end": "2023-03-31", "val": 98, "accn": "0001000001-24-000002", "fy": 2024, "fp": "Q1", "form": "10-Q", "filed": "2024-05-03"},
+          {"start": "2024-04-01", "end": "2024-06-30", "val": 135, "accn": "0001000001-24-000003", "fy": 2024, "fp": "Q2", "form": "10-Q", "filed": "2024-08-02", "frame": "CY2024Q2"},
+          {"start": "2024-01-01", "end": "2024-06-30", "val": 260, "accn": "0001000001-24-000003", "fy": 2024, "fp": "Q2", "form": "10-Q", "filed": "2024-08-02"},
+          {"start": "2023-04-01", "end": "2023-06-30", "val": 112, "accn": "0001000001-24-000003", "fy": 2024, "fp": "Q2", "form": "10-Q", "filed": "2024-08-02"}
+        ]
+      }},
+      "Revenues": {"label": "Revenues", "units": {
+        "USD": [
+          {"start": "2023-07-01", "end": "2023-09-30", "val": 999, "accn": "0001000001-23-000004", "fy": 2023, "fp": "Q3", "form": "10-Q", "filed": "2023-11-03"}
+        ]
+      }},
+      "SalesRevenueNet": {"label": "Sales Revenue, Net", "units": {
+        "USD": [
+          {"start": "2021-07-01", "end": "2021-09-30", "val": 70, "accn": "0001000001-21-000001", "fy": 2021, "fp": "Q3", "form": "10-Q", "filed": "2021-11-05"}
+        ]
+      }},
+      "CostOfRevenue": {"label": "Cost of Revenue", "units": {
+        "USD": [
+          {"start": "2023-01-01", "end": "2023-03-31", "val": 65, "accn": "0001000001-23-000002", "fy": 2023, "fp": "Q1", "form": "10-Q", "filed": "2023-05-05"}
+        ]
+      }},
+      "GrossProfit": {"label": "Gross Profit", "units": {
+        "USD": [
+          {"start": "2023-04-01", "end": "2023-06-30", "val": 44, "accn": "0001000001-23-000003", "fy": 2023, "fp": "Q2", "form": "10-Q", "filed": "2023-08-04"}
+        ]
+      }},
+      "ResearchAndDevelopmentExpense": {"label": "Research and Development Expense", "units": {
+        "USD": [
+          {"start": "2023-04-01", "end": "2023-06-30", "val": 11, "accn": "0001000001-23-000003", "fy": 2023, "fp": "Q2", "form": "10-Q", "filed": "2023-08-04"}
+        ]
+      }},
+      "NetIncomeLoss": {"label": "Net Income (Loss)", "units": {
+        "USD": [
+          {"start": "2023-01-01", "end": "2023-03-31", "val": 5, "accn": "0001000001-23-000002", "fy": 2023, "fp": "Q1", "form": "10-Q", "filed": "2023-05-05"},
+          {"start": "2023-04-01", "end": "2023-06-30", "val": -3, "accn": "0001000001-23-000003", "fy": 2023, "fp": "Q2", "form": "10-Q", "filed": "2023-08-04"}
+        ]
+      }},
+      "AccountsPayableCurrent": {"label": "Accounts Payable, Current", "units": {
+        "USD": [
+          {"end": "2023-03-31", "val": 12, "accn": "0001000001-23-000002", "fy": 2023, "fp": "Q1", "form": "10-Q", "filed": "2023-05-05"}
+        ]
+      }},
+      "EarningsPerShareDiluted": {"label": "Earnings Per Share, Diluted", "units": {
+        "USD/shares": [
+          {"start": "2023-01-01", "end": "2023-03-31", "val": 0.01, "accn": "0001000001-23-000002", "fy": 2023, "fp": "Q1", "form": "10-Q", "filed": "2023-05-05"}
+        ]
+      }}
+    }
+  }
+}

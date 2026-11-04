@@ -54,7 +54,10 @@ def query(params: str, limiter: RateLimiter) -> bytes:
     """One Alpha Vantage call. Raises RateLimited on its HTTP-200 rate-limit messages."""
     body = http_get(f"{BASE}?{params}&apikey={api_key()}", limiter=limiter, retries=2)
     if body.lstrip().startswith(b"{"):
-        data = json.loads(body)
+        try:
+            data = json.loads(body)
+        except ValueError:      # not JSON after all: let the caller decide what to do with it
+            return body
         for key in ("Information", "Note"):
             if key in data:
                 raise RateLimited(redact(str(data[key]))[:200])
@@ -64,12 +67,14 @@ def query(params: str, limiter: RateLimiter) -> bytes:
 
 
 def ordered_tickers() -> list[str]:
+    """Universe tickers, live-window reporters first (GOOG skipped: same company as GOOGL)."""
     universe = [r["ticker"] for r in read_csv(CONFIG / "universe.csv")]
     first = [t for t in PRIORITY if t in universe]
     return [t for t in first + sorted(set(universe) - set(first)) if t not in SKIP]
 
 
 def fetch_calendar(limiter: RateLimiter) -> Path:
+    """Save the 3-month EARNINGS_CALENDAR CSV (upcoming report dates) for today."""
     body = query("function=EARNINGS_CALENDAR&horizon=3month", limiter)
     path = OUT_DIR / f"calendar_{date.today().isoformat()}.csv"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -81,6 +86,7 @@ def fetch_calendar(limiter: RateLimiter) -> Path:
 
 
 def fetch_earnings(ticker: str, limiter: RateLimiter) -> int:
+    """Save one ticker's EARNINGS history as raw JSON; returns the number of quarters."""
     body = query(f"function=EARNINGS&symbol={ticker}", limiter)
     data = json.loads(body)
     quarters = data.get("quarterlyEarnings") or []
@@ -115,10 +121,10 @@ def main(argv: list[str] | None = None) -> None:
             try:
                 n = fetch_earnings(ticker, limiter)
                 print(f"{ticker}: {n} quarters", flush=True)
-            except HttpError as err:
-                print(f"{ticker}: FAILED {err}", flush=True)
+            except (HttpError, ValueError) as err:     # ValueError: unreadable JSON body
+                print(f"{ticker}: FAILED {redact(str(err))}", flush=True)
                 log_provenance("av_earnings", "Alpha Vantage EARNINGS", 0,
-                               OUT_DIR / f"{ticker}.json", f"FAILED: {err}"[:300])
+                               OUT_DIR / f"{ticker}.json", f"FAILED: {redact(str(err))}"[:300])
             budget -= 1
     except RateLimited as err:
         print(f"Stopped: Alpha Vantage rate limit reached ({err}). Resume tomorrow.")
