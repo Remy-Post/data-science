@@ -1,0 +1,80 @@
+# Daily data refresh on GitHub's servers, so the live window does not depend on a laptop.
+#   * SEC Item 2.02 filings: picks up each new earnings 8-K (no key needed).
+#   * Alpha Vantage: 24 earnings histories a day until every ticker is in, then nothing new;
+#     the earnings calendar is refreshed on Mondays.        (needs secret ALPHAVANTAGE_API_KEY)
+#   * Tiingo: appends new days for companies reporting in the last 7 / next 3 days + QQQ, SPY.
+#                                                            (needs secret TIINGO_API_KEY)
+# Steps whose secret is missing are skipped. Secrets are set by the repo owner:
+#   gh secret set TIINGO_API_KEY   and   gh secret set ALPHAVANTAGE_API_KEY
+# 23:45 UTC = 6:45 pm EST, after Tiingo's end-of-day prices are published.
+name: daily-data
+
+on:
+  schedule:
+    - cron: "45 23 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-data
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      TIINGO_API_KEY: ${{ secrets.TIINGO_API_KEY }}
+      ALPHAVANTAGE_API_KEY: ${{ secrets.ALPHAVANTAGE_API_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Restore SEC cache
+        uses: actions/cache@v6
+        with:
+          path: data/cache
+          key: sec-cache-${{ github.run_id }}
+          restore-keys: sec-cache-
+
+      - name: SEC Item 2.02 filings
+        run: python -m collectors.sec_events
+
+      - name: Alpha Vantage earnings (24/day) and Monday calendar
+        if: env.ALPHAVANTAGE_API_KEY != ''
+        run: |
+          if [ "$(date -u +%u)" = "1" ]; then
+            python -m collectors.av_earnings --calendar --max-requests 25
+          else
+            python -m collectors.av_earnings --max-requests 24
+          fi
+
+      - name: Tiingo prices for recent and upcoming reporters
+        if: env.TIINGO_API_KEY != ''
+        run: python -m collectors.prices_tiingo --update --spacing 75 --tickers $(python -m collectors.live_tickers)
+
+      - name: Commit raw data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for path in data/raw data/_provenance.csv; do
+            [ -e "$path" ] && git add "$path"
+          done
+          if git diff --cached --quiet; then
+            echo "Nothing new to commit."
+            exit 0
+          fi
+          git commit -m "daily-data $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          for attempt in 1 2 3 4 5; do
+            if git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              exit 0
+            fi
+            sleep $((attempt * 15))
+          done
+          echo "Push failed after 5 attempts" >&2
+          exit 1
