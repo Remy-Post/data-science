@@ -49,7 +49,9 @@ jedi==0.20.1
 jinja2==3.1.6
     # via nbconvert
 joblib==1.6.0
-    # via scikit-learn
+    # via
+    #   data-science (pyproject.toml)
+    #   scikit-learn
 jsonschema==4.26.0
     # via nbformat
 jsonschema-specifications==2025.9.1
