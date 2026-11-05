@@ -34,7 +34,10 @@ ET = ZoneInfo("America/New_York")  # US market time zone (handles EST/EDT)
 
 # --------------------------------------------------------------------------- env
 def load_dotenv(path: Path = ROOT / ".env") -> None:
-    """Read KEY=VALUE lines from .env into os.environ (real env vars win)."""
+    """Read KEY=VALUE lines from .env into os.environ (real env vars win).
+
+    APP_* keys belong to the web app (app/api/server.py reads them itself). They are skipped here so a
+    job the app starts cannot get APP_RUN_TOKEN back from .env after the runner removed it."""
     if not path.exists():
         return
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -42,6 +45,8 @@ def load_dotenv(path: Path = ROOT / ".env") -> None:
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
+        if key.strip().startswith("APP_"):
+            continue
         os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
 
 

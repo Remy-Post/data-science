@@ -676,8 +676,11 @@ def run_validation(table: pd.DataFrame, tables_dir=None, figures_dir=None, with_
                 "best_regression": out["best_regression"],
                 "best_classification": out["best_classification"],
                 "n_train": int(len(train)), "n_val": int(len(val))}
-    (tables_dir / "selected_specs.json").write_text(json.dumps(selected, indent=2) + "\n",
-                                                    encoding="utf-8")
+    # temp file + rename: the web app reads this file while `evaluate` may be rewriting it
+    specs_path = tables_dir / "selected_specs.json"
+    specs_tmp = specs_path.with_name(specs_path.name + ".tmp")
+    specs_tmp.write_text(json.dumps(selected, indent=2) + "\n", encoding="utf-8")
+    specs_tmp.replace(specs_path)
     if figures_dir is not None:
         plot_elbow(curve, k, figures_dir / "kmeans_elbow.png")
         plot_cluster_profiles(profiles, labels, figures_dir / "kmeans_cluster_profiles.png")
