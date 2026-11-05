@@ -1,0 +1,17 @@
+#!/bin/bash
+# Installed on the VM as ~/bin/build-earnings by deploy/vm-setup.sh.
+# Builds the site from ~/earnings/src/web (uploaded by deploy/publish-web.sh) in a throwaway Node container
+# (npm ci from the committed package-lock.json, then npm run build), and publishes dist/ as a new release.
+set -euo pipefail
+NODE_IMAGE="${1:-node:26.13.0-alpine3.24}"
+SRC=/home/ubuntu/earnings/src/web
+CACHE=/home/ubuntu/earnings/npm-cache
+mkdir -p "$CACHE"
+[ -f "$SRC/package-lock.json" ] || { echo "no $SRC/package-lock.json (run deploy/publish-web.sh)" >&2; exit 1; }
+rm -rf "$SRC/node_modules" "$SRC/dist"
+docker run --rm --user "$(id -u):$(id -g)" --memory 2g --cpus 2 \
+  -e npm_config_cache=/cache -e npm_config_update_notifier=false -e HOME=/tmp \
+  -v "$SRC:/app" -v "$CACHE:/cache" -w /app "$NODE_IMAGE" \
+  sh -c 'npm ci --no-audit --no-fund && npm run build'
+tar -C "$SRC/dist" -czf - . | /home/ubuntu/bin/publish-earnings
+rm -rf "$SRC/node_modules"

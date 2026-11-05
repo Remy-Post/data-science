@@ -1,0 +1,52 @@
+# BEGIN earnings — managed by Remy-Post/data-science deploy/vm-setup.sh (rewrites everything up to END earnings)
+# earnings.remypost.me: the COMP-4112 live-test dashboard.
+#   App:  /srv/sites/earnings/current -> releases/<name>   (deploy/publish-web.sh builds it on this box)
+#   Data: /srv/sites/earnings/data/ (snapshot.json + figures), the offline copy pushed from the Mac
+#   API:  /api/* -> earnings-relay:8765 (socat) -> ~/earnings/sock/api.sock -> reverse SSH tunnel -> the Mac.
+#         While the Mac sleeps this answers 502 and the site falls back to /data/snapshot.json.
+(earnings) {
+	encode zstd gzip
+	log
+	request_body {
+		max_size 64KB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		Cross-Origin-Opener-Policy "same-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), browsing-topics=()"
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		X-Robots-Tag "noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai"
+		-Server
+	}
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	@data path /data/*
+	header @data Cache-Control "no-cache"
+
+	route {
+		handle /api/* {
+			reverse_proxy earnings-relay:8765 {
+				flush_interval -1
+				header_up -Cookie
+			}
+		}
+		handle @data {
+			root * /srv/sites/earnings
+			file_server
+		}
+		handle {
+			header Cache-Control "no-cache"
+			root * /srv/sites/earnings/current
+			try_files {path} /index.html
+			file_server
+		}
+	}
+}
+
+earnings.remypost.me {
+	import earnings
+}
+# END earnings

@@ -72,4 +72,21 @@ the SEC/AV matching of events, `fiscal_q` and `hist_abs_surprise4`); the real-da
 `tests/test_live_models.py` reports an expected failure (xfail) with a "rebuild" message while
 `data/processed` is behind.
 
+## Web app (earnings.remypost.me)
+A read-only dashboard of the live test, the validation results and the data's health, at
+<https://earnings.remypost.me>.
+- `app/api`: FastAPI. Public reads (`/api/snapshot`, assembled from the committed files by
+  `app/api/data.py`). It can also run a fixed set of quota-free jobs (tests, dry runs) behind a bearer
+  token (`APP_RUN_TOKEN` in `.env`). It never pre-registers a prediction.
+- `app/web`: React + TypeScript (Vite). There are five stylesheets, one per viewport class: phone, tablet,
+  laptop, desktop, TV.
+- `deploy/`: the site is built and served on the Oracle box. The API runs on the project Mac, which the box
+  reaches through a reverse SSH tunnel. While the Mac is offline the site shows a static copy pushed every
+  5 minutes. See [deploy/README.md](deploy/README.md).
+```bash
+uv pip install fastapi==0.162.0 uvicorn==0.54.0 httpx==0.28.1   # the `app` dependency group
+.venv/bin/python -m uvicorn app.api.server:app --port 8765         # API on localhost
+npm --prefix app/web install && npm --prefix app/web run dev       # http://localhost:5173
+```
+
 More sections (how to reproduce every table, tests) are added as the project is built.

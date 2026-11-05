@@ -19,6 +19,14 @@
 | Dec 10 | live table + plots | |
 | Dec 13 | report done; zip passes a fresh-clone run | |
 
+## 2026-11-05 (Thu): web app
+- Health-check fixes merged (PR #1, CI green on 3.13/3.14/3.15) before the 19:37 UTC snapshot.
+- Dashboard live at https://earnings.remypost.me (app/api FastAPI + app/web React/TS; deploy/README.md).
+  The site is built on the Oracle box. The API runs on the Mac from a clone that tracks origin/main, reached
+  over a reverse SSH tunnel; the offline copy is pushed every 5 min. Runs need APP_RUN_TOKEN, and every job
+  is quota-free (tests/test_app_api.py checks this).
+- The dashboard's "realized" move is display-only. The live scorer is still to write (see below).
+
 ## 2026-11-04 (Wed), night: health check
 - **Live predictions were failing silently** from 22:30 UTC (daily-data, then both scheduled
   snapshots, which GitHub started ~5 h late at 00:31 and 01:31 UTC): the new AV histories of
