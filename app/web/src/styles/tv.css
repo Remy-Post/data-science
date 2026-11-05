@@ -1,0 +1,196 @@
+/* TV: 2200px and up (wall display, read from a distance). The Live tab becomes a wall with every section's essentials; the other tabs keep the desktop layout at the larger type. */
+
+@media (min-width: 2200px) {
+  html {
+    font-size: clamp(22px, 0.72vw, 36px);
+  }
+  :root {
+    --stroke: 2px;
+    --muted: #3f3b34;
+    --rule: #c9c2b3;
+    --cellpad: 0.28rem 0.5rem;
+  }
+  .masthead {
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+  .status {
+    font-size: 0.85rem;
+  }
+
+  /* thicker chart marks and rules */
+  .strip-axis,
+  .strip-end {
+    stroke-width: 2;
+  }
+  .mk-b0 {
+    r: 0.5rem;
+  }
+  .mk-v0 {
+    width: 0.9rem;
+    height: 0.9rem;
+  }
+  .mk-implied {
+    width: 0.8rem;
+    height: 0.8rem;
+  }
+  .mk-real {
+    width: 0.32rem;
+    height: 1.8rem;
+  }
+  .strip {
+    height: 2.2rem;
+  }
+  .meter {
+    height: 0.9rem;
+  }
+
+  @media (min-height: 1700px) {
+    /* ---- the wall (Live tab, only on screens at least 1700px tall; a 2560x1440 monitor keeps the full desktop views): Live | Data health | Results over Runs. Scoped so #/results, #/data and #/runs stay full views. */
+    .app[data-view="live"] main {
+      grid-template-columns: 5.6fr 2.3fr 2.6fr;
+      grid-template-rows: minmax(0, 1fr) auto;
+      column-gap: 2rem;
+      padding: 0 2rem 1rem;
+      overflow: auto;
+    }
+    .app[data-view="live"] .view {
+      display: grid;
+      height: auto;
+      min-height: 0;
+    }
+    .app[data-view="live"] .view-live {
+      grid-column: 1;
+      grid-row: 1 / 3;
+      grid-template-columns: minmax(0, 1fr) 15.5rem;
+    }
+    .app[data-view="live"] .view-data {
+      grid-column: 2;
+      grid-row: 1 / 3;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: none;
+      align-content: start;
+      overflow: auto;
+    }
+    .app[data-view="live"] .view-results {
+      grid-column: 3;
+      grid-row: 1;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto auto minmax(0, 1fr);
+      grid-template-areas: "lede" "tables" "figs";
+      align-content: start;
+    }
+    .app[data-view="live"] .view-runs {
+      grid-column: 3;
+      grid-row: 2;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto;
+      grid-template-areas: "recent";
+    }
+    .app[data-view="live"] .view-data .col {
+      display: contents;
+    }
+    .app[data-view="live"] .tv-hide,
+    .app[data-view="live"] .view-runs > .panel-lede,
+    .app[data-view="live"] .panel-regression .c-feature,
+    .app[data-view="live"] .panel-jobs .c-subject,
+    .app[data-view="live"] .panel-processed .muted {
+      display: none !important;
+    }
+    .app[data-view="live"] .view-data .panel {
+      flex: none;
+      min-height: auto;
+      overflow: visible;
+    }
+    .app[data-view="live"] .panel-snapshots tbody tr:nth-child(n + 4) {
+      display: none;
+    }
+    .app[data-view="live"] .panel-recent {
+      border-left: 0;
+      padding-left: 0;
+    }
+    .app[data-view="live"] .panel-recent tbody tr:nth-child(n + 2) {
+      display: none;
+    }
+    .app[data-view="live"] .view-results > .panel-lede {
+      padding-right: 0;
+      font-size: 1rem;
+    }
+    .app[data-view="live"] .results-tables {
+      padding-right: 0;
+      overflow: visible;
+    }
+    .app[data-view="live"] .panel-regression table,
+    .app[data-view="live"] .panel-classification table {
+      font-size: 0.88rem;
+    }
+    /* the tests collapse to their headline; the first two figures fill the rest of the column */
+    .app[data-view="live"] .panel-tests details > :not(summary) {
+      display: none;
+    }
+    .app[data-view="live"] .panel-tests summary {
+      cursor: default;
+      flex-wrap: wrap;
+    }
+    .app[data-view="live"] .panel-figures {
+      padding-left: 0;
+      border-left: 0;
+    }
+    .app[data-view="live"] .gallery {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1rem;
+    }
+    .app[data-view="live"] .gallery figure:nth-child(n + 3) {
+      display: none;
+    }
+    .app[data-view="live"] .panel-figures .scroll {
+      overflow: hidden;
+    }
+    .app[data-view="live"] .panel-av .tickers {
+      column-count: 2;
+      column-gap: 1.5rem;
+      word-spacing: 0.25rem;
+    }
+    .app[data-view="live"] .panel-processed .cmd {
+      font-size: 0.7rem;
+    }
+    .app[data-view="live"] .panel-prices table,
+    .app[data-view="live"] .panel-provenance tbody tr:nth-child(n + 5) {
+      display: none;
+    }
+    .app[data-view="live"] .panel-provenance .c-source,
+    .app[data-view="live"] .panel-provenance .when-wide {
+      display: none;
+    }
+    .app[data-view="live"] .events tbody tr {
+      height: clamp(2.3rem, calc((100cqh - 2.4rem) / var(--rows, 1)), 6.5rem);
+    }
+    .app[data-view="live"] .events .c-registered,
+    .app[data-view="live"] .events .c-notes {
+      display: none;
+    }
+    .app[data-view="live"] .panel-processed .cmd ~ .cmd {
+      display: none;
+    }
+    .app[data-view="live"] .events {
+      font-size: 0.88rem;
+    }
+    /* The wall's events panel is a third of the screen: drop the columns the strip repeats so the table fits its
+       panel (it was wider and the right end of every strip was clipped). */
+    .app[data-view="live"] .events .c-strip {
+      min-width: 0;
+      width: 34%;
+    }
+    .app[data-view="live"] .events .c-reaction,
+    .app[data-view="live"] .events .c-session {
+      display: none;
+    }
+    }
+  }
+
+  @media (min-width: 2200px) and (prefers-color-scheme: dark) {
+    :root {
+      --muted: #c9c4b9;
+      --rule: #4b473f;
+  }
+}
