@@ -40,7 +40,7 @@
   data events 7,064 -> 7,056 (pre-announcement and monthly-sales 8-Ks replaced by the real
   reports), SEC/AV timing agreement 92.6% -> 95.2%; validation unchanged (B0 0.0335, linear_v0
   0.0332, p = 0.44; AUC 0.685 vs 0.682). Rebuild deferred until every AV ticker is in (~Nov 8);
-  until then the real-data parity test fails with a "rebuild" message.
+  until then the real-data parity test is an expected failure (xfail) with a "rebuild" message.
 - Open (models audit, no bugs found): hyperparameters and the best model are picked on validation,
   not by year-blocked CV in train as PLAN_DETAILS 6 says (validation is then a selection set); the
   CV folds need a purge at the year boundary; `big_move` is the majority class (52%), so lead

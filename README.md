@@ -69,6 +69,7 @@ Every file in `data/processed` is derived offline, deterministically, from the c
 filing texts, which are a git-ignored cache (SEC is reached from GitHub Actions only), so the
 committed copy is an input here. Rebuild after new Alpha Vantage histories arrive (they change
 the SEC/AV matching of events, `fiscal_q` and `hist_abs_surprise4`); the real-data parity test in
-`tests/test_live_models.py` fails with a "rebuild" message while `data/processed` is behind.
+`tests/test_live_models.py` reports an expected failure (xfail) with a "rebuild" message while
+`data/processed` is behind.
 
 More sections (how to reproduce every table, tests) are added as the project is built.
