@@ -26,4 +26,4 @@ fi
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 .venv/bin/python -m app.api.publish --out "$OUT" >/dev/null
-tar --no-mac-metadata -C "$OUT" -czf - . | "${SSH[@]}" "$BOX" "D=$BOX_SITE/data; rm -rf \$D.new && mkdir -p \$D.new && tar -xz -C \$D.new --no-same-owner && chmod -R a+rX \$D.new && rm -rf \$D.old && { [ ! -d \$D ] || mv \$D \$D.old; } && mv \$D.new \$D && rm -rf \$D.old"
+COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -C "$OUT" -czf - . | "${SSH[@]}" "$BOX" "D=$BOX_SITE/data; rm -rf \$D.new && mkdir -p \$D.new && tar -xz -C \$D.new --no-same-owner && chmod -R a+rX \$D.new && rm -rf \$D.old && { [ ! -d \$D ] || mv \$D \$D.old; } && mv \$D.new \$D && rm -rf \$D.old"
