@@ -318,6 +318,9 @@ def build_av_events(tickers: list[str], cal: TradingCalendar | None = None) -> p
     """Report-date events from Alpha Vantage alone, for companies without 8-Ks (ARM, PDD).
 
     Used only for the live test's baseline (their past moves), never in the model sample.
+    Quarters the calendar cannot place are skipped: Alpha Vantage histories reach back to the
+    1990s (ASML from 1996, AZN from 2001) while the calendar, built from the price files, starts
+    on 2003-01-02, so those reports have no pre-close session (and no prices to label them).
     """
     cal = cal or TradingCalendar.from_prices()
     uni = load_universe().set_index("ticker")
@@ -328,14 +331,18 @@ def build_av_events(tickers: list[str], cal: TradingCalendar | None = None) -> p
             continue
         for _, q in av.iterrows():
             s = q["av_session"] if isinstance(q["av_session"], str) else "after_close"
-            rd = cal.reaction_day_from_session(q["reportedDate"], s)
+            try:
+                rd = cal.reaction_day_from_session(q["reportedDate"], s)
+                pre_close = cal.pre_close_day(rd)
+            except ValueError:                       # before the first or after the last session
+                continue
             rel = datetime.combine(q["reportedDate"], AV_RELEASE_TIME[s], tzinfo=ET)
             rows.append({
                 "event_id": f"{t}_{rel:%Y%m%d}", "ticker": t, "cik": int(uni.loc[t, "cik"]),
                 "company": uni.loc[t, "company"], "release_ts_et": rel.isoformat(),
                 "release_date_et": rel.date().isoformat(), "session": s,
                 "intraday": 0, "non_trading_day": 0, "reaction_day": rd.isoformat(),
-                "pre_close_day": cal.pre_close_day(rd).isoformat(),
+                "pre_close_day": pre_close.isoformat(),
                 "av_reported_date": q["reportedDate"].isoformat(),
                 "av_report_time": q.get("reportTime"), "av_session": q["av_session"],
                 "fiscal_period_end": q.get("fiscalDateEnding"),

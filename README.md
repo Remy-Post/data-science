@@ -47,7 +47,9 @@ default interpreter, always at its newest patch release (`check-latest`).
 pandas 3.0.6, Matplotlib 3.11.2, seaborn 0.13.2, SciPy 1.18.1, scikit-learn 1.9.1) plus a
 `dev` group (pytest, nbconvert, ipykernel). `requirements.txt` is the fully resolved lock
 (every transitive package pinned, valid on macOS/Linux/Windows and Python 3.13+), regenerated
-after any change to `pyproject.toml` with the command in its header. The data collectors in
+after any change to `pyproject.toml` with the command in its header. `uv.lock` is uv's native
+lock of the same resolution (same versions as `requirements.txt`; refresh it with `uv lock`
+alongside, and check with `uv lock --check`). The data collectors in
 `collectors/` use only the standard library.
 
 More sections (pipeline, how to reproduce every table, tests) are added as the project is built.

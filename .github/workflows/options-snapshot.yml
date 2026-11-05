@@ -55,6 +55,7 @@ jobs:
           python -m pip install --quiet --only-binary :all: -r requirements.txt
 
       - name: Pre-register predictions for upcoming reporters
+        id: predict
         continue-on-error: true
         run: python -m src.live predict --horizon 1
 
@@ -75,4 +76,13 @@ jobs:
             sleep $((attempt * 15))
           done
           echo "Push failed after 5 attempts" >&2
+          exit 1
+
+      # The prediction step is continue-on-error so it can never block the commit above, but a
+      # failed pre-registration must not look like a green run (on 2026-11-04 three runs in a row
+      # failed silently): after the data is committed, fail the job if it failed.
+      - name: Fail the run if the live predictions failed
+        if: steps.predict.outcome == 'failure'
+        run: |
+          echo "::error::src.live predict failed; see the pre-registration step log. Fix and re-run before the next release."
           exit 1

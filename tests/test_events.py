@@ -349,6 +349,22 @@ def test_build_av_events_for_a_company_without_8ks(world, cal):
     assert set(av["event_source"]) == {"av"} and set(av["cik"]) == {3}
 
 
+def test_build_av_events_skips_quarters_outside_the_calendar(world, cal):
+    """ASML's Alpha Vantage history starts in 1996, before the calendar's first session (2003-01-02):
+    those quarters, and a report on the first session itself (no session before it), are skipped
+    instead of crashing the live predictions (2026-11-04 regression). The rest are kept.
+    """
+    world([filing(1, "2025-02-05")], {"FPI": [quarter("1996-08-14", "pre-market"),
+                                             quarter("2003-01-02", "pre-market"),
+                                             quarter("2003-01-02", "post-market"),
+                                             quarter("2027-12-31", "post-market"),   # no session after
+                                             quarter("2025-01-23", "post-market")]})
+    av = events.build_av_events(["FPI"], cal)
+    assert list(av["event_id"]) == ["FPI_20030102", "FPI_20250123"]
+    assert list(av["reaction_day"]) == ["2003-01-03", "2025-01-24"]
+    assert list(av["pre_close_day"]) == ["2003-01-02", "2025-01-23"]
+
+
 def test_load_av_quarters_handles_missing_and_empty_files(world, tmp_path):
     world([filing(1, "2025-02-05")], {"AAA": []})
     assert events.load_av_quarters("AAA") is None                    # no quarters
