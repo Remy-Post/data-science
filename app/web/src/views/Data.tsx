@@ -71,7 +71,7 @@ function Snapshots({ health, now }: { health: HealthSection; now: number }) {
                 <tr key={s.run_id}>
                   <th scope="row" className="lead nowrap mono">{minutes(s.started_utc)}</th>
                   <td className="muted nowrap" data-label="Ago">{relative(s.started_utc, now)}</td>
-                  <td className="half muted" data-label="Trigger">{s.trigger}</td>
+                  <td className="half muted" data-label="Trigger">{s.trigger === "workflow_dispatch" ? "manual" : s.trigger}</td>
                   <td className="num nowrap" data-label="ok / total">
                     {s.ok} / {s.total}
                   </td>

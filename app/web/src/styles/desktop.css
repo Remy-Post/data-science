@@ -19,28 +19,33 @@
     padding-right: 2rem;
   }
 
-  /* live: the registered timestamps and notes columns join the table */
+  /* live: reaction day joins the table; the registered timestamps and notes join it from 1900px, where they
+     fit beside the side column (at 1440 they pushed the table 400px past its panel and clipped the strips) */
   .view-live {
     grid-template-columns: minmax(0, 1fr) 24rem;
   }
   .events .c-reaction {
     display: table-cell;
   }
-  .events .c-registered,
-  .events .c-notes {
-    display: table-cell;
+  @media (min-width: 1900px) {
+    .events .c-registered,
+    .events .c-notes {
+      display: table-cell;
+    }
+    .events .c-notes {
+      min-width: 8rem;
+    }
+    .events tbody .c-notes {
+      font-size: 0.82rem;
+    }
   }
-  .events .c-notes {
-    min-width: 8rem;
-  }
-  .events tbody .c-notes {
-    font-size: 0.82rem;
-  }
-  .stack .c-source {
-    display: table-cell;
+  @media (min-width: 1900px) {
+    .stack .c-source {
+      display: table-cell;
+    }
   }
   .events .c-strip {
-    min-width: 14rem;
+    min-width: 9rem;
   }
 
   /* results: tables and figures side by side, figures two across */

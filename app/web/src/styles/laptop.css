@@ -96,6 +96,10 @@
     flex-wrap: nowrap;
     gap: 0 1.1rem;
   }
+  .status > * {
+    white-space: nowrap;
+    flex: 0 0 auto;
+  }
   .status .commit {
     flex: 0 1 auto;
   }
