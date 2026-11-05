@@ -37,7 +37,7 @@ from typing import NamedTuple
 import numpy as np
 import pandas as pd
 
-from .config import AV_DIR, CONFIG, ET, LIVE, MARKET_TICKER, PROCESSED
+from .config import AV_DIR, CONFIG, ET, LIVE, MARKET_TICKER, PROCESSED, SEC_FILINGS
 from .events import build_av_events
 from .labels import build_labels, load_prices
 from .tradingcal import OPEN, TradingCalendar, to_et
@@ -615,6 +615,35 @@ def release_deadline(report_date: date, session: str, cal: TradingCalendar) -> d
     return datetime.combine(report_date, cut, tzinfo=ET)
 
 
+# An Item 2.02 8-K this close before the calendar's report date means the report is already out
+# (the calendar is refreshed weekly and guessed from history for some sessions). Same spacing as
+# the events' gap rule: two earnings releases are never closer than 45 days.
+RELEASED_WINDOW_DAYS = 45
+# A prediction from a price file this many sessions behind the as-of close says so in its notes.
+STALE_PRICE_SESSIONS = 3
+
+
+def sec_releases(now_utc: datetime) -> pd.DataFrame:
+    """Item 2.02 filings accepted by `now_utc`: columns cik, acceptance (UTC). Empty if no file yet."""
+    if not SEC_FILINGS.exists():
+        return pd.DataFrame({"cik": pd.Series(dtype=int), "acceptance": pd.Series(dtype="datetime64[ns, UTC]")})
+    f = pd.read_csv(SEC_FILINGS, usecols=["cik", "acceptance_utc"]).dropna()
+    f = pd.DataFrame({"cik": f["cik"].astype(int), "acceptance": pd.to_datetime(f["acceptance_utc"], utc=True)})
+    return f[f["acceptance"] <= pd.Timestamp(now_utc)]
+
+
+def already_released(cik: int | None, report_date: date, releases: pd.DataFrame) -> str | None:
+    """ET acceptance time of an Item 2.02 8-K filed for `cik` within RELEASED_WINDOW_DAYS before
+    `report_date` (or on/after it), i.e. this quarter's report came out before the calendar said;
+    None if there is none. Such an event is never predicted: the prediction could see the news.
+    """
+    if cik is None or pd.isna(cik) or releases.empty:
+        return None
+    lo = pd.Timestamp(report_date - timedelta(days=RELEASED_WINDOW_DAYS), tz=ET)
+    hit = releases[(releases["cik"] == int(cik)) & (releases["acceptance"] >= lo)]
+    return None if hit.empty else hit["acceptance"].max().tz_convert(ET).strftime("%Y-%m-%d %H:%M ET")
+
+
 def predict(model: str = "B0", version: str = "b0-2026-11-04", dry_run: bool = False,
             horizon_days: int = 1, now_utc: datetime | None = None) -> pd.DataFrame:
     """Append predictions of one model for live events reporting within `horizon_days` sessions.
@@ -622,8 +651,9 @@ def predict(model: str = "B0", version: str = "b0-2026-11-04", dry_run: bool = F
     model "B0" is the baseline (mean |move| of the last 8 events); any other model is the frozen
     pipeline models/{version}.joblib (`load_frozen`), fed by `live_features`. One prediction per
     (ticker, report date, model, version), made by the first run that sees the event and never
-    rewritten. Events whose release may already have happened (see `release_deadline`) are
-    skipped and listed on stderr, so a late run can never write a "prediction" after the news.
+    rewritten. Events whose release may already have happened (see `release_deadline`, and
+    `already_released` for a report that came out before the calendar's date) are skipped and
+    listed on stderr, so a late run can never write a "prediction" after the news.
     A frozen model predicts nothing for short-history events (fewer than 4 earlier events: the
     model never trained on such rows) or tickers without prices; the row says why.
     """
@@ -645,12 +675,18 @@ def predict(model: str = "B0", version: str = "b0-2026-11-04", dry_run: bool = F
     snaplog = pd.read_csv(snap[1]).set_index("ticker") if snap else None
     asof = prediction_asof(now_utc, cal)
 
+    releases = sec_releases(now_utc)
+    cik_of = pd.read_csv(CONFIG / "universe.csv").set_index("ticker")["cik"]
     todo, too_late = [], []
     for i, u in upcoming.iterrows():
         if (u["ticker"], u["report_date"].isoformat(), model, version) in done:
             continue
         if now_utc >= release_deadline(u["report_date"], u["expected_session"], cal):
             too_late.append(f"{u['ticker']} {u['report_date']} {u['expected_session']}")
+            continue
+        out_at = already_released(cik_of.get(u["ticker"]), u["report_date"], releases)
+        if out_at:
+            too_late.append(f"{u['ticker']} {u['report_date']} (already released: SEC 8-K {out_at})")
             continue
         todo.append(i)
     todo = upcoming.loc[todo]
@@ -688,7 +724,12 @@ def predict(model: str = "B0", version: str = "b0-2026-11-04", dry_run: bool = F
                 imp = implied_move(ch, u["expected_reaction_day"], spot)
             imp["spot"] = spot
             imp["lag"] = snaplog.loc[u["ticker"], "cboe_lag_min"]
-        notes = "; ".join(x for x in (note, imp.get("note", "")) if x)
+        stale = ""
+        if used_date is not None and cal.is_session(asof) and used_date < asof:
+            lag = cal.distance(used_date, asof)
+            if lag > STALE_PRICE_SESSIONS:
+                stale = f"price file ends {used_date} ({lag} sessions before {asof})"
+        notes = "; ".join(x for x in (note, stale, imp.get("note", "")) if x)
         rows.append({
             "prediction_id": f"{u['ticker']}_{u['report_date']:%Y%m%d}_{model}_{version}",
             "created_at_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"), "model": model,

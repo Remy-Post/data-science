@@ -76,6 +76,7 @@ jobs:
             if git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}"; then
               exit 0
             fi
+            git rebase --abort 2>/dev/null || true   # a conflicted rebase would block every retry
             sleep $((attempt * 15))
           done
           echo "Push failed after 5 attempts" >&2

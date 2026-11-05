@@ -16,7 +16,10 @@ Each snapshot run then calls `python -m src.live predict --horizon 1`, which app
 the baseline B0, then each frozen model in `models/`) for every report up to the next
 session. Rules: one prediction per (report, model, version), made by the first run that sees
 the report and never rewritten; nothing is predicted once the release may be out (after-close
-reports from the 4 pm close, pre-market reports from 6 am ET); a frozen model's inputs come
+reports from the 4 pm close, pre-market reports from 6 am ET), nor once an Item 2.02 8-K for the
+company is on file within 45 days before the calendar's date (the report came out early); if
+two overlapping runs both register an event, the row with the earliest `created_at_utc` counts;
+a row predicted from a price file more than 3 sessions behind says so in `notes`; a frozen model's inputs come
 from `src.live.live_features`, which reuses the model table's feature functions with the
 last close in the price files (`asof_close_date`) as the end of every window.
 `daily-data.yml` (23:45 UTC) repeats the prediction step as a backup after refreshing prices.
@@ -52,4 +55,20 @@ lock of the same resolution (same versions as `requirements.txt`; refresh it wit
 alongside, and check with `uv lock --check`). The data collectors in
 `collectors/` use only the standard library.
 
-More sections (pipeline, how to reproduce every table, tests) are added as the project is built.
+## Rebuilding the processed data
+Every file in `data/processed` is derived offline, deterministically, from the committed raw data
+(`data/raw`, `config/`), in this order:
+```bash
+.venv/bin/python -m src.events         # events.csv, events_dropped.csv, events_summary.json
+.venv/bin/python -m src.labels         # labels.csv, labels_dropped.csv
+.venv/bin/python -m src.fundamentals   # fundamentals_pit.csv
+.venv/bin/python -m src.features       # model_table.csv (re-runs the leakage audit)
+.venv/bin/python -m src.evaluate       # validation tables and figures (never the test set)
+```
+`press_text_features.csv` is the exception: `collectors.press_text` builds it from the SEC
+filing texts, which are a git-ignored cache (SEC is reached from GitHub Actions only), so the
+committed copy is an input here. Rebuild after new Alpha Vantage histories arrive (they change
+the SEC/AV matching of events, `fiscal_q` and `hist_abs_surprise4`); the real-data parity test in
+`tests/test_live_models.py` fails with a "rebuild" message while `data/processed` is behind.
+
+More sections (how to reproduce every table, tests) are added as the project is built.

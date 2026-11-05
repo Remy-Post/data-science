@@ -3,6 +3,7 @@
 #   * Alpha Vantage: 24 earnings histories a day until every ticker is in, then nothing new;
 #     the earnings calendar is refreshed on Mondays.        (needs secret ALPHAVANTAGE_API_KEY)
 #   * Tiingo: appends new days for companies reporting in the last 7 / next 3 days + QQQ, SPY.
+#   * VIX and NASDAQ-100 (collectors.market, no key).
 #                                                            (needs secret TIINGO_API_KEY)
 #   * Backup pre-registration: `src.live predict` for the next session's reporters, in case
 #     both snapshot runs of the day were missed (GitHub skipped both schedules on 2026-11-04).
@@ -67,6 +68,12 @@ jobs:
         if: env.TIINGO_API_KEY != ''
         run: python -m collectors.prices_tiingo --update --spacing 75 --tickers $(python -m collectors.live_tickers)
 
+      # VIX (Cboe) and NASDAQ-100 (FRED): no key; full rewrites that refuse a shorter series.
+      # Without this the market features of live predictions would end at the initial pull.
+      - name: Market series (VIX, NASDAQ-100)
+        continue-on-error: true
+        run: python -m collectors.market
+
       # The collectors above need only the standard library; the predictions need the locked stack.
       # Neither step may block the commit of the data collected above, hence continue-on-error.
       - name: Install the locked environment for the live predictions
@@ -95,6 +102,7 @@ jobs:
             if git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}"; then
               exit 0
             fi
+            git rebase --abort 2>/dev/null || true   # a conflicted rebase would block every retry
             sleep $((attempt * 15))
           done
           echo "Push failed after 5 attempts" >&2

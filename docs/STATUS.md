@@ -19,6 +19,34 @@
 | Dec 10 | live table + plots | |
 | Dec 13 | report done; zip passes a fresh-clone run | |
 
+## 2026-11-04 (Wed), night: health check
+- **Live predictions were failing silently** from 22:30 UTC (daily-data, then both scheduled
+  snapshots, which GitHub started ~5 h late at 00:31 and 01:31 UTC): the new AV histories of
+  ASML (from 1996) and AZN (2001) predate the price calendar and crashed `build_av_events`. The
+  Nov 5 reporters were already predicted; nothing lost. Fixed, and the workflows now go red when
+  the prediction step fails (it stays non-blocking for the data commit).
+- Daily Tiingo list missed last week's reporters (only the newest AV calendar was read, which
+  starts at its fetch date): AMD, ALAB, AMGN, BKNG have no Nov 4 bar yet. `live_tickers` now uses
+  every calendar plus the SEC filings, and keeps a past reporter only until its reaction-day bar
+  is in. Next daily-data run fills them.
+- New live guards: no prediction once an Item 2.02 8-K for the company is on file within 45 days
+  before the calendar's date (report came out early); a lagging price file is noted on the row.
+  The live scorer (to write) must keep the earliest `created_at_utc` per `prediction_id`
+  (overlapping runs + union merge can register an event twice) and take the implied move from
+  `evaluation_implied_move`, not `implied_move_at_prediction` (no staleness checks).
+- daily-data also refreshes VIX/NASDAQ-100 now (they ended Nov 3; matters for a final model with
+  market features). Push retries abort a conflicted rebase first.
+- Fresh-clone rebuild (offline, order in README): deterministic, 1,200 tests pass; with the new AV
+  data events 7,064 -> 7,056 (pre-announcement and monthly-sales 8-Ks replaced by the real
+  reports), SEC/AV timing agreement 92.6% -> 95.2%; validation unchanged (B0 0.0335, linear_v0
+  0.0332, p = 0.44; AUC 0.685 vs 0.682). Rebuild deferred until every AV ticker is in (~Nov 8);
+  until then the real-data parity test fails with a "rebuild" message.
+- Open (models audit, no bugs found): hyperparameters and the best model are picked on validation,
+  not by year-blocked CV in train as PLAN_DETAILS 6 says (validation is then a selection set); the
+  CV folds need a purge at the year boundary; `big_move` is the majority class (52%), so lead
+  with AUC/accuracy, not F1; no live scorer yet (MAE vs implied, straddle P&L, H3) before Dec 10;
+  PLAN says implied move = straddle / spot, the code uses / forward (EDGE_CASES F.30-F.34).
+
 ## 2026-11-04 (Wed), evening
 - Tiingo initial pull complete: 112 tickers, 0 failures (finished 22:05 UTC); the Nov 5
   reporters updated to the Nov 4 close (match Cboe's post-close closes).

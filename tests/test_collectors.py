@@ -787,6 +787,35 @@ def test_live_tickers_window_is_inclusive_and_skips_bad_rows():
             assert live_tickers.live_tickers(date(2026, 11, 4), 7, 3) == ["QQQ", "SPY"]      # no calendar yet
 
 
+def test_live_tickers_finds_past_reporters_in_older_calendars_and_sec_filings():
+    """The newest AV calendar starts at its fetch date, so last week's reporters come from older
+    calendars and the SEC filings (2026-11-04: AMD, ALAB, AMGN, BKNG missed their reaction-day
+    prices). A past reporter stays only until its price file has a bar after the report date."""
+    head = "symbol,name,reportDate,fiscalDateEnding,estimate,currency,timeOfTheDay\n"
+    filings = ("cik,tickers,company,accession,form,filing_date,report_date,acceptance_utc,items\n"
+               "2,AMD,A,a1,8-K,2026-11-03,2026-11-03,2026-11-03T21:05:00Z,2.02\n"     # needs Nov 4
+               "3,BKNG,B,b1,8-K,2026-11-03,2026-11-03,2026-11-03T21:03:00Z,2.02\n"    # has Nov 4 already
+               "4,GOOGL,G,g1,8-K,2026-11-02,2026-11-02,2026-11-02T21:00:00Z,2.02\n"   # one CIK, two tickers
+               "5,OLD,O,o1,8-K,2026-10-01,2026-10-01,2026-10-01T21:00:00Z,2.02\n"     # outside --back
+               "x,BAD,B,x1,8-K,not-a-date,,,2.02\n")
+    with tempfile.TemporaryDirectory() as tmp:
+        config, raw = Path(tmp) / "config", Path(tmp) / "raw"
+        for d in (raw / "earnings_av", raw / "sec", raw / "prices" / "tiingo", config):
+            d.mkdir(parents=True)
+        (config / "universe.csv").write_text("ticker,cik\nAPP,1\nAMD,2\nBKNG,3\nGOOG,4\nGOOGL,4\nOLD,5\nTEAM,6\n")
+        (raw / "earnings_av" / "calendar_2026-10-27.csv").write_text(head + "APP,A,2026-10-29,2026-09-30,1,USD,post-market\n")
+        (raw / "earnings_av" / "calendar_2026-11-03.csv").write_text(head + "TEAM,T,2026-11-05,2026-09-30,1,USD,post-market\n")
+        (raw / "sec" / "item202_filings.csv").write_text(filings)
+        for t, last in (("AMD", "2026-11-03"), ("BKNG", "2026-11-04"), ("APP", "2026-10-29"), ("TEAM", "2026-11-04")):
+            with gzip.open(raw / "prices" / "tiingo" / f"{t}.csv.gz", "wt") as fh:
+                fh.write(f"date,close\n2026-10-01,1\n{last},1\n")
+        with mock.patch.object(live_tickers, "CONFIG", config), mock.patch.object(live_tickers, "RAW", raw):
+            # APP (old calendar, file ends on its report date), AMD, GOOG+GOOGL (no price file),
+            # TEAM (upcoming: always); not BKNG (has its reaction day) nor OLD (outside the window).
+            assert live_tickers.live_tickers(date(2026, 11, 4), 7, 3) == ["AMD", "APP", "GOOG", "GOOGL", "TEAM",
+                                                                         "QQQ", "SPY"]
+
+
 # ================================================================== policy: stdlib only, documented
 COLLECTOR_FILES = sorted((ROOT / "collectors").glob("*.py"))
 MINE = ["common", "options_snapshot", "prices_tiingo", "sec_events", "av_earnings", "live_tickers"]

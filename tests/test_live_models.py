@@ -222,6 +222,8 @@ def sandbox(world, tmp_path, monkeypatch, cal):
     monkeypatch.setattr(live, "LIVE", live_dir)
     monkeypatch.setattr(live, "PREDICTIONS", state["predictions"])
     monkeypatch.setattr(live, "PROCESSED", processed)
+    monkeypatch.setattr(live, "SEC_FILINGS", tmp_path / "item202_filings.csv")     # none unless a test writes it
+    state["filings"] = tmp_path / "item202_filings.csv"
     monkeypatch.setattr(live.TradingCalendar, "from_prices", classmethod(lambda c, *a, **k: cal))
     monkeypatch.setattr(live, "history_table", lambda c: (world["history"], pd.DataFrame()))
     monkeypatch.setattr(live, "live_calendar", lambda c, e, a: state["upcoming"])
@@ -254,6 +256,31 @@ def test_frozen_model_respects_the_release_guard_and_never_duplicates(sandbox, f
     assert len(live.predict("v0", "v0-test", now_utc=early)) == 1
     assert live.predict("v0", "v0-test", now_utc=early + timedelta(hours=1)).empty     # one per event and version
     assert len(pd.read_csv(sandbox["predictions"])) == 1
+
+
+def test_a_lagging_price_file_is_noted_on_the_prediction(sandbox, world, cal):
+    """WBD was predicted from a close a month old without a word: the row now says so."""
+    sandbox["upcoming"] = upcoming(cal, ("AAA", date(2026, 11, 12), "after_close"))
+    now = datetime(2026, 11, 11, 23, 0, tzinfo=timezone.utc)                  # as-of close: Nov 11
+    assert live.predict("B0", "b0-2026-11-04", dry_run=True, now_utc=now).at[0, "notes"] == ""
+    world["prices"]["AAA"] = world["prices"]["AAA"].loc[:"2026-11-04"]       # 5 sessions behind
+    row = live.predict("B0", "b0-2026-11-04", dry_run=True, now_utc=now).iloc[0]
+    assert row["asof_close_date"] == "2026-11-04"
+    assert row["notes"] == "price file ends 2026-11-04 (5 sessions before 2026-11-11)"
+
+
+def test_a_report_already_out_on_sec_is_never_predicted_whatever_the_calendar_says(sandbox, cal, capsys):
+    """The AV calendar says Nov 20, but AAA's 8-K came on Nov 18: a run on Nov 19 must not predict it.
+    An 8-K from the previous quarter (more than 45 days back) does not block the next report, and a
+    filing accepted after the run cannot either."""
+    sandbox["upcoming"] = upcoming(cal, ("AAA", date(2026, 11, 20), "after_close"))
+    now = datetime(2026, 11, 19, 19, 37, tzinfo=timezone.utc)
+    sandbox["filings"].write_text("cik,acceptance_utc\n1,2026-08-06T20:05:00Z\n1,2026-11-19T21:00:00Z\n")
+    assert len(live.predict("B0", "b0-2026-11-04", dry_run=True, now_utc=now)) == 1
+    sandbox["filings"].write_text("cik,acceptance_utc\n1,2026-08-06T20:05:00Z\n1,2026-11-18T21:05:00Z\n")
+    assert live.predict("B0", "b0-2026-11-04", now_utc=now).empty
+    assert "AAA 2026-11-20 (already released: SEC 8-K 2026-11-18 16:05 ET)" in capsys.readouterr().err
+    assert not sandbox["predictions"].exists()
 
 
 def test_a_frozen_model_with_unsupported_features_is_refused(sandbox, tmp_path, monkeypatch, cal):
@@ -331,8 +358,8 @@ def test_live_features_reproduce_the_model_table_on_real_events():
     stale = sorted(t for t in fye_now if built_without.get(t, False))
     if stale:
         pytest.fail(f"data/processed is older than data/raw/earnings_av ({len(stale)} tickers have a new "
-                    f"Alpha Vantage history: {', '.join(stale)}). Rebuild it: python -m src.events, "
-                    "python -m src.labels, python -m src.features", pytrace=False)
+                    f"Alpha Vantage history: {', '.join(stale)}). Rebuild it: python -m src.events, python -m src.labels, "
+                    "python -m src.fundamentals, python -m src.features", pytrace=False)
     events = pd.read_csv(F.PROCESSED / "events.csv").set_index("event_id")
     recent = table[table["release_date_et"] >= "2025-01-01"]
     sample = pd.concat([recent[recent["session"] == s].sample(min(10, (recent["session"] == s).sum()),
