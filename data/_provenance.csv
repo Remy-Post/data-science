@@ -298,3 +298,28 @@ retrieved_at_utc,dataset,source,rows,path,notes
 2026-11-04T22:27:26Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5999,data/raw/prices/tiingo/QCOM.csv.gz,2003-01-02..2026-11-04; update
 2026-11-04T22:28:41Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5999,data/raw/prices/tiingo/QQQ.csv.gz,2003-01-02..2026-11-04; update
 2026-11-04T22:29:56Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",5999,data/raw/prices/tiingo/SPY.csv.gz,2003-01-02..2026-11-04; update
+2026-11-05T03:44:37Z,sec_item202_filings,SEC EDGAR submissions API,7625,data/raw/sec/item202_filings.csv,109 CIKs; no Item 2.02 8-Ks (foreign/6-K or none): ARM ASML AZN CCEP FER NBIS PDD TRI
+2026-11-05T03:44:38Z,av_earnings,Alpha Vantage EARNINGS,120,data/raw/earnings_av/CCEP.json,1996-04-12..2026-06-30
+2026-11-05T03:44:40Z,av_earnings,Alpha Vantage EARNINGS,123,data/raw/earnings_av/CDNS.json,1996-04-16..2026-10-26
+2026-11-05T03:44:42Z,av_earnings,Alpha Vantage EARNINGS,123,data/raw/earnings_av/CMCSA.json,1996-05-13..2026-10-22
+2026-11-05T03:44:44Z,av_earnings,Alpha Vantage EARNINGS,113,data/raw/earnings_av/CSGP.json,1998-09-30..2026-10-27
+2026-11-05T03:44:46Z,av_earnings,Alpha Vantage EARNINGS,123,data/raw/earnings_av/CSX.json,1996-04-18..2026-10-21
+2026-11-05T03:44:48Z,av_earnings,Alpha Vantage EARNINGS,123,data/raw/earnings_av/CTAS.json,1996-03-26..2026-09-23
+2026-11-05T03:44:50Z,av_earnings,Alpha Vantage EARNINGS,114,data/raw/earnings_av/CTSH.json,1998-06-30..2026-10-29
+2026-11-05T03:44:52Z,av_earnings,Alpha Vantage EARNINGS,28,data/raw/earnings_av/DASH.json,2019-09-30..2026-10-29
+2026-11-05T03:44:54Z,av_earnings,Alpha Vantage EARNINGS,30,data/raw/earnings_av/DDOG.json,2019-07-30..2026-11-04
+2026-11-05T03:44:56Z,av_earnings,Alpha Vantage EARNINGS,87,data/raw/earnings_av/DXCM.json,2005-05-04..2026-10-29
+2026-11-05T03:44:58Z,av_earnings,Alpha Vantage EARNINGS,0,data/raw/earnings_av/EA.json,no quarters
+2026-11-05T03:45:00Z,av_earnings,Alpha Vantage EARNINGS,123,data/raw/earnings_av/EXC.json,1996-04-22..2026-10-30
+2026-11-05T03:45:02Z,av_earnings,Alpha Vantage EARNINGS,57,data/raw/earnings_av/FANG.json,2012-11-16..2026-11-02
+2026-11-05T03:45:04Z,av_earnings,Alpha Vantage EARNINGS,123,data/raw/earnings_av/FAST.json,1996-04-12..2026-10-14
+2026-11-05T03:45:06Z,av_earnings,Alpha Vantage EARNINGS,41,data/raw/earnings_av/FER.json,2006-03-31..2025-07-28
+2026-11-05T03:45:08Z,av_earnings,Alpha Vantage EARNINGS,69,data/raw/earnings_av/FTNT.json,2009-12-02..2026-10-28
+2026-11-05T03:45:10Z,av_earnings,Alpha Vantage EARNINGS,18,data/raw/earnings_av/GEHC.json,2022-09-13..2026-10-28
+2026-11-05T03:45:12Z,av_earnings,Alpha Vantage EARNINGS,123,data/raw/earnings_av/GILD.json,1996-04-26..2026-10-29
+2026-11-05T03:45:14Z,av_earnings,Alpha Vantage EARNINGS,89,data/raw/earnings_av/GOOGL.json,2004-10-21..2026-10-28
+2026-11-05T03:45:16Z,av_earnings,Alpha Vantage EARNINGS,123,data/raw/earnings_av/HON.json,1996-04-25..2026-10-22
+2026-11-05T03:45:18Z,av_earnings,Alpha Vantage EARNINGS,123,data/raw/earnings_av/IDXX.json,1996-04-19..2026-11-02
+2026-11-05T03:45:20Z,av_earnings,Alpha Vantage EARNINGS,106,data/raw/earnings_av/INSM.json,2000-06-30..2026-10-29
+2026-11-05T03:45:22Z,av_earnings,Alpha Vantage EARNINGS,123,data/raw/earnings_av/INTC.json,1996-04-15..2026-10-29
+2026-11-05T03:45:24Z,av_earnings,Alpha Vantage EARNINGS,106,data/raw/earnings_av/ISRG.json,2000-07-27..2026-10-20
