@@ -374,3 +374,32 @@ retrieved_at_utc,dataset,source,rows,path,notes
 2026-11-06T04:10:15Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6000,data/raw/prices/tiingo/QQQ.csv.gz,2003-01-02..2026-11-05; update
 2026-11-06T04:11:30Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6000,data/raw/prices/tiingo/SPY.csv.gz,2003-01-02..2026-11-05; update
 2026-11-06T04:11:30Z,market_vix,Cboe VIX_History.csv (cdn.cboe.com),9310,data/raw/market/vix.csv,1990-01-02..2026-11-05
+2026-11-07T03:14:12Z,sec_item202_filings,SEC EDGAR submissions API,7633,data/raw/sec/item202_filings.csv,109 CIKs; no Item 2.02 8-Ks (foreign/6-K or none): ARM ASML AZN CCEP FER NBIS PDD TRI
+2026-11-07T03:14:13Z,av_earnings,Alpha Vantage EARNINGS,47,data/raw/earnings_av/SHOP.json,2015-05-21..2026-11-03
+2026-11-07T03:14:15Z,av_earnings,Alpha Vantage EARNINGS,24,data/raw/earnings_av/SNDK.json,2013-10-22..2026-10-29
+2026-11-07T03:14:17Z,av_earnings,Alpha Vantage EARNINGS,2,data/raw/earnings_av/SPCX.json,2026-08-04..2026-10-20
+2026-11-07T03:14:19Z,av_earnings,Alpha Vantage EARNINGS,96,data/raw/earnings_av/STX.json,2003-01-09..2026-10-27
+2026-11-07T03:14:21Z,av_earnings,Alpha Vantage EARNINGS,123,data/raw/earnings_av/TER.json,1996-04-15..2026-10-27
+2026-11-07T03:14:23Z,av_earnings,Alpha Vantage EARNINGS,79,data/raw/earnings_av/TMUS.json,2007-05-14..2026-10-28
+2026-11-07T03:14:25Z,av_earnings,Alpha Vantage EARNINGS,122,data/raw/earnings_av/TRI.json,1996-05-08..2026-11-03
+2026-11-07T03:14:27Z,av_earnings,Alpha Vantage EARNINGS,66,data/raw/earnings_av/TSLA.json,2010-08-05..2026-10-21
+2026-11-07T03:14:29Z,av_earnings,Alpha Vantage EARNINGS,123,data/raw/earnings_av/TXN.json,1996-04-12..2026-10-21
+2026-11-07T03:14:31Z,av_earnings,Alpha Vantage EARNINGS,123,data/raw/earnings_av/VRTX.json,1996-04-25..2026-11-02
+2026-11-07T03:14:33Z,av_earnings,Alpha Vantage EARNINGS,0,data/raw/earnings_av/WBD.json,no quarters
+2026-11-07T03:14:35Z,av_earnings,Alpha Vantage EARNINGS,123,data/raw/earnings_av/WDC.json,1996-04-18..2026-10-22
+2026-11-07T03:14:37Z,av_earnings,Alpha Vantage EARNINGS,123,data/raw/earnings_av/XEL.json,1996-04-24..2026-10-28
+2026-11-07T03:14:40Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",1484,data/raw/prices/tiingo/ABNB.csv.gz,2020-12-10..2026-11-06; update
+2026-11-07T03:15:55Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6001,data/raw/prices/tiingo/AXON.csv.gz,2003-01-02..2026-11-06; update
+2026-11-07T03:17:10Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",1196,data/raw/prices/tiingo/CEG.csv.gz,2022-02-02..2026-11-06; update
+2026-11-07T03:18:25Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",4237,data/raw/prices/tiingo/CHTR.csv.gz,2010-01-05..2026-11-06; update
+2026-11-07T03:19:40Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",406,data/raw/prices/tiingo/CRWV.csv.gz,2025-03-28..2026-11-06; update
+2026-11-07T03:20:55Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6001,data/raw/prices/tiingo/MCHP.csv.gz,2003-01-02..2026-11-06; update
+2026-11-07T03:22:10Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6001,data/raw/prices/tiingo/MNST.csv.gz,2003-01-02..2026-11-06; update
+2026-11-07T03:23:25Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",1990,data/raw/prices/tiingo/MRNA.csv.gz,2018-12-07..2026-11-06; update
+2026-11-07T03:24:40Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",1308,data/raw/prices/tiingo/RKLB.csv.gz,2021-08-24..2026-11-06; update
+2026-11-07T03:25:55Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",2743,data/raw/prices/tiingo/TEAM.csv.gz,2015-12-10..2026-11-06; update
+2026-11-07T03:27:10Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6001,data/raw/prices/tiingo/TTWO.csv.gz,2003-01-02..2026-11-06; update
+2026-11-07T03:28:25Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",4298,data/raw/prices/tiingo/VRSK.csv.gz,2009-10-07..2026-11-06; update
+2026-11-07T03:29:40Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6001,data/raw/prices/tiingo/QQQ.csv.gz,2003-01-02..2026-11-06; update
+2026-11-07T03:30:55Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6001,data/raw/prices/tiingo/SPY.csv.gz,2003-01-02..2026-11-06; update
+2026-11-07T03:30:56Z,market_vix,Cboe VIX_History.csv (cdn.cboe.com),9311,data/raw/market/vix.csv,1990-01-02..2026-11-06
