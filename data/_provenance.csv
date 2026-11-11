@@ -416,3 +416,14 @@ retrieved_at_utc,dataset,source,rows,path,notes
 2026-11-10T04:59:08Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6002,data/raw/prices/tiingo/QQQ.csv.gz,2003-01-02..2026-11-09; update
 2026-11-10T05:00:23Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6002,data/raw/prices/tiingo/SPY.csv.gz,2003-01-02..2026-11-09; update
 2026-11-10T05:00:23Z,market_vix,Cboe VIX_History.csv (cdn.cboe.com),9312,data/raw/market/vix.csv,1990-01-02..2026-11-09
+2026-11-11T03:03:14Z,sec_item202_filings,SEC EDGAR submissions API,7636,data/raw/sec/item202_filings.csv,109 CIKs; no Item 2.02 8-Ks (foreign/6-K or none): ARM ASML AZN CCEP FER NBIS PDD TRI
+2026-11-11T03:03:15Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6003,data/raw/prices/tiingo/AMAT.csv.gz,2003-01-02..2026-11-10; update
+2026-11-11T03:04:30Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",1198,data/raw/prices/tiingo/CEG.csv.gz,2022-02-02..2026-11-10; update
+2026-11-11T03:05:45Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",408,data/raw/prices/tiingo/CRWV.csv.gz,2025-03-28..2026-11-10; update
+2026-11-11T03:07:00Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6003,data/raw/prices/tiingo/CSCO.csv.gz,2003-01-02..2026-11-10; update
+2026-11-11T03:08:15Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",3779,data/raw/prices/tiingo/NBIS.csv.gz,2011-05-24..2026-11-10; update
+2026-11-11T03:09:30Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",1310,data/raw/prices/tiingo/RKLB.csv.gz,2021-08-24..2026-11-10; update
+2026-11-11T03:10:44Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6003,data/raw/prices/tiingo/TTWO.csv.gz,2003-01-02..2026-11-10; update
+2026-11-11T03:12:00Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6003,data/raw/prices/tiingo/QQQ.csv.gz,2003-01-02..2026-11-10; update
+2026-11-11T03:13:15Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6003,data/raw/prices/tiingo/SPY.csv.gz,2003-01-02..2026-11-10; update
+2026-11-11T03:13:15Z,market_vix,Cboe VIX_History.csv (cdn.cboe.com),9313,data/raw/market/vix.csv,1990-01-02..2026-11-10
