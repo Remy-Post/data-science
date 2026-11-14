@@ -20,7 +20,8 @@
 //     ("20 px", "UTC") or an ISO date on screen,
 //   - mono type on anything but a ticker or a commit hash,
 //   - the focus ring of a scrolling table clipped (the pixels above its right end are read and must be ink),
-//   - a table cell left half hidden beside the frozen columns.
+//   - a table cell left half hidden beside the frozen columns,
+//   - on /styleguide/charts, a chart that cannot be picked from the keyboard, has no table view or is wider than the screen.
 // It also saves every sideways-scrolling table scrolled to the right (…-table-N-scrolled.png), so the frozen
 // first column can be judged as painted.
 import AxeBuilder from "@axe-core/playwright";
@@ -256,7 +257,7 @@ async function footerWithData(browser, origin, route, scheme, width) {
     r.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ generated_at_utc: new Date(Date.now() - 5 * 60_000).toISOString(), source: "live", data_as_of: day, commit: null, data_through: null, live_window: null, progress: null, models: [] }),
+      body: JSON.stringify({ generated_at_utc: new Date(Date.now() - 5 * 60_000).toISOString(), source: "live", data_as_of: day, commit: null, data_through: null, live_window: { start: "2026-11-04", end: "2026-12-11", today: day, sessions: 27, sessions_done: 8 }, progress: null, models: [] }),
     }),
   );
   page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
@@ -264,11 +265,44 @@ async function footerWithData(browser, origin, route, scheme, width) {
   await settle(page);
   await page.evaluate(() => document.fonts.ready);
   const text = await page.locator("footer").innerText();
-  if (!/Live data, data to \w{3}, \w{3} \d+, \d+ minutes? old/.test(text.replace(/\u00A0/g, " "))) problems.push(`footer does not show the data: ${JSON.stringify(text.slice(0, 160))}`);
+  if (!/Live data, data to \w{3}, \w{3} \d+, \d+ minutes? old/.test(text.replace(/\u00A0/g, " ")) || !/moves, Nov 4 to Dec 11, 2026\./.test(text.replace(/\u00A0/g, " "))) problems.push(`footer does not show the data: ${JSON.stringify(text.slice(0, 160))}`);
   problems.push(...(await page.evaluate(audit, { scalePx: SCALE_PX, families: FAMILIES })));
   await page.locator("footer").screenshot({ path: join(outDir, `${slug(route)}-${width}-${scheme}-footer-data.png`) });
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
   for (const v of results.violations) problems.push(`axe ${v.id}: ${v.help}`);
+  await context.close();
+  return problems;
+}
+
+// The chart gallery (/styleguide/charts): each chart on the real payload, once with a mark picked (by the keyboard, the
+// path every input method ends in) so its readout is showing, and once with the table view open.
+const CHARTS = ["ledger", "scoreboard", "running", "baseline"];
+async function chartStates(browser, origin, scheme, width) {
+  const problems = [];
+  const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  await page.goto(origin + "/styleguide/charts", { waitUntil: "load" });
+  await settle(page);
+  await page.evaluate(() => document.fonts.ready);
+  for (const id of CHARTS) {
+    const demo = page.locator(`[data-demo="${id}"]`);
+    await demo.scrollIntoViewIfNeeded();
+    const svg = demo.locator("svg[role=group]").first();
+    await svg.focus();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(150);
+    const readout = (await demo.locator("[role=status]").first().innerText()).trim();
+    if (!readout || /^Select a/.test(readout)) problems.push(`${id}: picking with the keyboard did not fill the readout`);
+    const box = await svg.boundingBox();
+    if (box && box.width > width + 1) problems.push(`${id}: the chart is wider than the screen (${Math.round(box.width)} > ${width})`);
+    await demo.screenshot({ path: join(outDir, `charts-${id}-${width}-${scheme}-picked.png`) });
+    await demo.getByRole("button", { name: "View as table" }).click();
+    await page.waitForTimeout(150);
+    if ((await demo.locator("table").count()) === 0) problems.push(`${id}: the table view did not open`);
+    await demo.screenshot({ path: join(outDir, `charts-${id}-${width}-${scheme}-table.png`) });
+    await demo.getByRole("button", { name: "View as table" }).click();
+  }
   await context.close();
   return problems;
 }
@@ -355,6 +389,18 @@ try {
         console.log(`${problems.length === 0 ? "ok  " : "FAIL"} ${route} ${width}px ${scheme} footer with data`);
         for (const p of problems) failures.push(`${route} ${width}px ${scheme} footer with data: ${p}`);
         captured += 1;
+      }
+    }
+  }
+
+  // The chart gallery with a mark picked and with the table view open, at every width.
+  if (routes.includes("/styleguide/charts")) {
+    for (const scheme of SCHEMES) {
+      for (const { width } of WIDTHS) {
+        const problems = await chartStates(browser, origin, scheme, width);
+        console.log(`${problems.length === 0 ? "ok  " : "FAIL"} /styleguide/charts ${width}px ${scheme} picked and table views`);
+        for (const p of problems) failures.push(`/styleguide/charts ${width}px ${scheme} picked and table views: ${p}`);
+        captured += CHARTS.length * 2;
       }
     }
   }

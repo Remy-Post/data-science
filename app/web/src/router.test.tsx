@@ -123,8 +123,9 @@ describe("routes", () => {
     consoleError.mockRestore();
   });
 
-  it("includes the styleguide route in dev builds only", () => {
+  it("includes the styleguide routes (the type and colour guide and the chart gallery) in dev builds only", () => {
     const children = routes[0]?.children?.[0]?.children ?? [];
     expect(children.some((r) => r.path === "styleguide")).toBe(__STYLEGUIDE__);
+    expect(children.some((r) => r.path === "styleguide/charts")).toBe(__STYLEGUIDE__);
   });
 });

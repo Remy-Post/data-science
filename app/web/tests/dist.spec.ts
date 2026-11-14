@@ -91,11 +91,13 @@ describe("dist/", () => {
       expect(text, file).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
     }
   });
-  it("does not ship the /styleguide route", () => {
+  it("does not ship the /styleguide routes, the chart gallery or the chart fixtures", () => {
     for (const file of walk(join(dist, "assets")).filter((f) => f.endsWith(".js"))) {
       const text = readFileSync(file, "utf8");
       expect(text, file).not.toContain("tokens.css has no rule for");
       expect(text, file).not.toContain("Shape repeats colour");
+      expect(text, file).not.toContain("Nothing scored yet");
+      expect(text, file).not.toContain("Twenty or more reports");
     }
   });
   it("keeps first-load JavaScript within the 180 kB gzip budget", async () => {
