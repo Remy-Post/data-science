@@ -47,6 +47,7 @@ UPCOMING_LIMIT = 40             # V0 shows the next 40 calendar reports
 
 
 # ------------------------------------------------------------------------------------ filings
+DAMAGED_MIN, DAMAGED_SHARE = 5, 0.10       # damaged rows among the recent filings: more than max(5, 10 %) fails the build
 RECENT_FILINGS_DAYS = 60       # filings this recent (before the newest one) must never disappear from the file
 SKIPPED_LIMIT = 0.05            # more malformed filing rows than this share of the file = the file is unusable
 
@@ -329,8 +330,15 @@ def build_live_pending(now_utc: datetime | None = None, source: str = "live"):
     recent_acc = list(filings.loc[filings["accepted"] >= filings["accepted"].max() - pd.Timedelta(days=RECENT_FILINGS_DAYS),
                                   "accession"]) if len(filings) else []
     all_acc = filings.attrs["accessions"]
-    sources.guard_rows("predictions", len(pred_ids), pred_ids)      # append-only inputs never lose an id
-    sources.guard_rows("filings", len(all_acc), all_acc)
+    record = sources.load_record()                                   # loaded (and, if unusable, logged) once per build
+    sources.guard_rows("predictions", len(pred_ids), pred_ids, record)      # append-only inputs never lose an id
+    sources.guard_rows("filings", len(all_acc), all_acc, record)
+    damaged = (sources.recorded_ids("filings", record) & all_acc) - set(filings["accession"])
+    recent_known = sources.recorded_ids("filings", record) & all_acc
+    cap = max(DAMAGED_MIN, DAMAGED_SHARE * len(recent_known))
+    if len(damaged) > cap:                                           # one bad row is skipped; a wave of them is a bad file
+        raise ValueError(f"filings: {len(damaged)} of the {len(recent_known)} filings of the last {RECENT_FILINGS_DAYS} days "
+                         f"are damaged (at most {int(cap)} tolerated). {sources.RESET_HINT}")
     market = data.market_last()
     if market is None:
         raise FileNotFoundError("QQQ price file")
@@ -354,6 +362,6 @@ def build_live_pending(now_utc: datetime | None = None, source: str = "live"):
         "running_error": running_error(reports, keys), "upcoming": upcoming})
     # A recorded filing whose row is damaged right now (present in the file, not among the readable rows)
     # stays in the record: forgetting it would let the next build lose it unnoticed.
-    carried = (sources.recorded_ids("filings") & all_acc) - set(filings["accession"])
+    carried = damaged
     return payload, {"predictions": (len(pred_ids), pred_ids),
                      "filings": (len(all_acc), sorted(set(recent_acc) | carried))}
