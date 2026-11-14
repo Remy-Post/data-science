@@ -27,9 +27,9 @@ describe("tokens.css against design/book/palette.json", () => {
   it("dark values under [data-theme=dark] are the Vault palette", () => {
     expect(tokens.dark).toEqual(hexes("dark"));
   });
-  it("defines exactly the fifteen tokens of DESIGN.md section 3", () => {
+  it("defines exactly the sixteen tokens of DESIGN.md section 3", () => {
     expect(Object.keys(tokens.light).sort()).toEqual(
-      ["alert", "b0", "bg", "gilt", "gilt-ink", "hair", "hair-strong", "implied", "ink", "ink-2", "ink-3", "raised", "real", "surface", "v0"],
+      ["alert", "b0", "bg", "control", "gilt", "gilt-ink", "hair", "hair-strong", "implied", "ink", "ink-2", "ink-3", "raised", "real", "surface", "v0"],
     );
   });
   it("guards the system dark block so a forced light theme wins", () => {

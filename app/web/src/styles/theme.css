@@ -65,10 +65,9 @@
   --spacing-gutter: 1.25rem;
   --spacing-touch: 2.75rem;
 
-  /* One reading column, wide plates for graphics and tables. */
-  --container-column: 44rem;
+  /* One page grid: a plate of at most 72rem; running text keeps a 34rem measure (about 66 characters). */
   --container-plate: 72rem;
-  --container-measure: 66ch;
+  --container-measure: 34rem;
 
   --breakpoint-md: 48rem;
   --breakpoint-lg: 64rem;
@@ -92,6 +91,7 @@
   --color-raised: var(--raised);
   --color-hair: var(--hair);
   --color-hair-strong: var(--hair-strong);
+  --color-control: var(--control);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
   --color-ink-3: var(--ink-3);
