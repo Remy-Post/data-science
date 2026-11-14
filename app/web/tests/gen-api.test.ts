@@ -33,10 +33,12 @@ describe("npm run gen:api", () => {
     expect(() => readFileSync(out)).toThrow();
   });
 
-  it("points at app/api/v1/openapi.json by default (not in this branch)", () => {
+  it("reads app/api/v1/openapi.json and writes src/api/schema.d.ts by default, and the checked-in schema is current", () => {
     const text = readFileSync(join(root, "scripts/gen-api.mjs"), "utf8");
     expect(text).toContain('"../api/v1/openapi.json"');
     expect(text).toContain('"src/api/schema.d.ts"');
+    const result = gen("--check");
+    expect(result.status, result.stderr).toBe(0);
   });
 
   it("generates types from a document and --check notices when they go stale", () => {

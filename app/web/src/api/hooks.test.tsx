@@ -3,6 +3,7 @@ import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient, useApiResource } from "./hooks";
+import { payload } from "./testing";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -20,15 +21,15 @@ const jsonResponse = (body: unknown) => new Response(JSON.stringify(body), { hea
 
 describe("useApiResource", () => {
   it("returns the data with its source and the payload's times", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(jsonResponse({ generated_at_utc: "2026-11-14T14:56:00Z", data_as_of: "2026-11-14", rows: [1, 2] }))));
-    const { result } = renderHook(() => useApiResource<{ rows: number[] }>("live"), { wrapper: makeWrapper() });
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(jsonResponse(payload("live", { generated_at_utc: "2026-11-14T14:56:00Z", data_as_of: "2026-11-14", reports: [1, 2] })))));
+    const { result } = renderHook(() => useApiResource("live"), { wrapper: makeWrapper() });
     await waitFor(() => {
       expect(result.current.isSuccess).toBe(true);
     });
     expect(result.current.data?.source).toBe("live");
     expect(result.current.data?.generatedAt).toBe("2026-11-14T14:56:00Z");
     expect(result.current.data?.dataAsOf).toBe("2026-11-14");
-    expect(result.current.data?.data.rows).toEqual([1, 2]);
+    expect(result.current.data?.data.reports).toEqual([1, 2]);
   });
 
   it("does not fetch while disabled", () => {
@@ -41,15 +42,19 @@ describe("useApiResource", () => {
   it("starts empty and loading when the key changes: one resource's data is never shown for another", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn((url: string) => (url.includes("NVDA") ? Promise.resolve(jsonResponse({ ticker: "NVDA" })) : new Promise<Response>(() => undefined))),
+      vi.fn((url: string) => (url.includes("NVDA") ? Promise.resolve(jsonResponse(payload("companies/NVDA", { ticker: "NVDA" }))) : new Promise<Response>(() => undefined))),
     );
-    const { result, rerender } = renderHook(({ name }) => useApiResource<{ ticker: string }>(name), { wrapper: makeWrapper(), initialProps: { name: "companies/NVDA" } });
+    const { result, rerender } = renderHook(({ name }) => useApiResource(name), { wrapper: makeWrapper(), initialProps: { name: "companies/NVDA" as const } });
     await waitFor(() => {
       expect(result.current.data?.data.ticker).toBe("NVDA");
     });
-    rerender({ name: "companies/AAPL" });
+    rerender({ name: "companies/AAPL" as never });
     expect(result.current.data).toBeUndefined();
     expect(result.current.isLoading).toBe(true);
+  });
+
+  it("asks again every minute, so a tab left open stops saying live after the API goes down", () => {
+    expect(createQueryClient().getDefaultOptions().queries?.refetchInterval).toBe(60_000);
   });
 
   it("does not retry a failure: one attempt is the live API and then the offline copy", async () => {
@@ -65,8 +70,8 @@ describe("useApiResource", () => {
 
   it("keeps the data on screen after a failed refetch and no longer calls it live", async () => {
     let fail = false;
-    vi.stubGlobal("fetch", vi.fn(() => (fail ? Promise.reject(new TypeError("down")) : Promise.resolve(jsonResponse({ data_as_of: "2026-11-14", n: 1 })))));
-    const { result } = renderHook(() => useApiResource<{ n: number }>("live"), { wrapper: makeWrapper() });
+    vi.stubGlobal("fetch", vi.fn(() => (fail ? Promise.reject(new TypeError("down")) : Promise.resolve(jsonResponse(payload("live", { data_as_of: "2026-11-14", provisional: true }))))));
+    const { result } = renderHook(() => useApiResource("live"), { wrapper: makeWrapper() });
     await waitFor(() => {
       expect(result.current.data?.source).toBe("live");
     });
@@ -75,7 +80,7 @@ describe("useApiResource", () => {
     await waitFor(() => {
       expect(result.current.data?.source).toBe("last-live");
     });
-    expect(result.current.data?.data.n).toBe(1);
+    expect(result.current.data?.data.provisional).toBe(true);
     expect(result.current.isError).toBe(false);
   });
 });

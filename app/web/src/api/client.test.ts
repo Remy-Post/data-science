@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { payload } from "./testing";
 import { ApiError, fetchResource, keepAfterFailure, livePath, offlinePath, preferNewer, type ApiResult } from "./client";
 
 function json(body: unknown, init: { status?: number; headers?: Record<string, string> } = {}): Response {
@@ -10,32 +11,32 @@ function json(body: unknown, init: { status?: number; headers?: Record<string, s
 
 describe("fetchResource", () => {
   it("reads the live API first and takes the times from the payload", async () => {
-    const body = { generated_at_utc: "2026-11-14T14:56:00Z", data_as_of: "2026-11-14T14:50:00Z", n: 1 };
+    const body = payload("meta", { generated_at_utc: "2026-11-14T14:56:00Z", data_as_of: "2026-11-14" });
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(json(body));
-    const result = await fetchResource<{ n: number }>("meta", { fetchImpl });
+    const result = await fetchResource("meta", { fetchImpl });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(fetchImpl.mock.calls[0]?.[0]).toBe("/api/v1/meta");
-    expect(result).toEqual({ data: body, source: "live", generatedAt: "2026-11-14T14:56:00Z", dataAsOf: "2026-11-14T14:50:00Z" });
+    expect(result).toEqual({ data: body, source: "live", generatedAt: "2026-11-14T14:56:00Z", dataAsOf: "2026-11-14" });
   });
 
   it("falls back to the offline copy when the live API is asleep (502)", async () => {
     const fetchImpl = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(new Response("bad gateway", { status: 502 }))
-      .mockResolvedValueOnce(json({ n: 2, data_as_of: "2026-11-12" }));
-    const result = await fetchResource<{ n: number }>("live", { fetchImpl });
+      .mockResolvedValueOnce(json(payload("live", { generated_at_utc: "2026-11-12T01:42:43Z", source: "static", data_as_of: "2026-11-12" })));
+    const result = await fetchResource("live", { fetchImpl });
     expect(fetchImpl.mock.calls.map((c) => c[0])).toEqual([livePath("live"), offlinePath("live")]);
     expect(result.source).toBe("offline");
-    expect(result.data).toEqual({ n: 2, data_as_of: "2026-11-12" });
+    expect(result.data.source).toBe("static");
     expect(result.dataAsOf).toBe("2026-11-12");
-    expect(result.generatedAt).toBeNull();
+    expect(result.generatedAt).toBe("2026-11-12T01:42:43Z");
   });
 
   it("falls back on a network error", async () => {
     const fetchImpl = vi
       .fn<typeof fetch>()
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-      .mockResolvedValueOnce(json({ ok: true }));
+      .mockResolvedValueOnce(json(payload("meta")));
     expect((await fetchResource("meta", { fetchImpl })).source).toBe("offline");
   });
 
@@ -48,14 +49,15 @@ describe("fetchResource", () => {
   it("never takes a time from an HTTP header: no payload time means no time", async () => {
     const fetchImpl = vi
       .fn<typeof fetch>()
-      .mockResolvedValue(json({ n: 1 }, { headers: { date: "Sat, 14 Nov 2026 15:00:00 GMT", "last-modified": "Thu, 12 Nov 2026 01:42:43 GMT" } }));
+      .mockResolvedValue(json(payload("meta", { generated_at_utc: "not a time" }), { headers: { date: "Sat, 14 Nov 2026 15:00:00 GMT", "last-modified": "Thu, 12 Nov 2026 01:42:43 GMT" } }));
     const result = await fetchResource("meta", { fetchImpl });
     expect(result.generatedAt).toBeNull();
     expect(result.dataAsOf).toBeNull();
   });
 
   it("ignores a payload time that is not an ISO date or an ISO timestamp with a zone", async () => {
-    for (const body of [{ generated_at_utc: "soon", data_as_of: 5 }, { generated_at_utc: "2026-11-12T01:42:43", data_as_of: "Nov 12" }, { generated_at_utc: "1", data_as_of: "" }]) {
+    for (const over of [{ generated_at_utc: "soon", data_as_of: 5 }, { generated_at_utc: "2026-11-12T01:42:43", data_as_of: "Nov 12" }, { generated_at_utc: "1", data_as_of: "" }]) {
+      const body = payload("meta", over);
       const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(json(body));
       const result = await fetchResource("meta", { fetchImpl });
       expect([result.generatedAt, result.dataAsOf]).toEqual([null, null]);
@@ -70,7 +72,7 @@ describe("fetchResource", () => {
               reject(new DOMException("aborted", "AbortError"));
             });
           })
-        : Promise.resolve(json({ n: 3 })),
+        : Promise.resolve(json(payload("meta"))),
     );
     const result = await fetchResource("meta", { fetchImpl, liveTimeoutMs: 20 });
     expect(result.source).toBe("offline");
@@ -90,7 +92,7 @@ describe("fetchResource", () => {
 
   it("does not need AbortSignal.any or AbortSignal.timeout (older Safari)", async () => {
     vi.stubGlobal("AbortSignal", class extends EventTarget {});
-    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(json({ n: 1 }));
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(json(payload("meta")));
     expect((await fetchResource("meta", { fetchImpl })).source).toBe("live");
     vi.unstubAllGlobals();
   });
@@ -113,12 +115,42 @@ describe("fetchResource", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it("does not trust a payload that lacks what the API's response model requires, and falls back", async () => {
+    const incomplete = { generated_at_utc: "2026-11-14T15:00:00Z", source: "live" };
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(json(incomplete)).mockResolvedValueOnce(json(payload("live")));
+    const result = await fetchResource("live", { fetchImpl });
+    expect(result.source).toBe("offline");
+    await expect(fetchResource("live", { fetchImpl: vi.fn<typeof fetch>().mockImplementation(() => Promise.resolve(json(incomplete))) })).rejects.toThrow(/did not answer a live payload/);
+  });
+
+  it("reads one company by its ticker", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(json(payload("companies/NVDA", { ticker: "NVDA" })));
+    const result = await fetchResource("companies/NVDA", { fetchImpl });
+    expect(result.data.ticker).toBe("NVDA");
+  });
+
   it("refuses names that could leave /api/v1", async () => {
     const fetchImpl = vi.fn<typeof fetch>();
     for (const name of ["../secret", "a/../b", "a b", "", "/meta", "meta?x=1"]) {
-      await expect(fetchResource(name, { fetchImpl })).rejects.toThrow(/Not a resource name/);
+      await expect(fetchResource(name as "meta", { fetchImpl })).rejects.toThrow(/Not a resource name/);
     }
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe("preferNewer (older offline copies)", () => {
+  const r = (source: ApiResult<number>["source"], dataAsOf: string | null, generatedAt: string | null): ApiResult<number> => ({ data: 1, source, dataAsOf, generatedAt });
+  it("an older offline copy never replaces a newer offline copy", () => {
+    const newer = r("offline", "2026-11-14", "2026-11-14T15:00:00Z");
+    expect(preferNewer(newer, r("offline", "2026-11-13", "2026-11-13T15:00:00Z"))).toBe(newer);
+    expect(preferNewer(newer, r("offline", "2026-11-14", "2026-11-14T14:00:00Z"))).toBe(newer);
+  });
+  it("a newer or same-age offline copy does replace it", () => {
+    const old = r("offline", "2026-11-13", "2026-11-13T15:00:00Z");
+    const fresher = r("offline", "2026-11-14", "2026-11-14T15:00:00Z");
+    expect(preferNewer(old, fresher)).toBe(fresher);
+    const same = r("offline", "2026-11-13", "2026-11-13T15:00:00Z");
+    expect(preferNewer(old, same)).toBe(same);
   });
 });
 
@@ -159,8 +191,8 @@ describe("preferNewer", () => {
     const kept = result("last-live", "2026-11-14", "2026-11-14T15:00:00Z");
     expect(preferNewer(kept, result("offline", "2026-11-12"))).toBe(kept);
   });
-  it("replaces one offline copy with another", () => {
-    const next = result("offline", "2026-11-12");
+  it("replaces one offline copy with a newer one", () => {
+    const next = result("offline", "2026-11-15");
     expect(preferNewer(result("offline", "2026-11-14"), next)).toBe(next);
   });
 });

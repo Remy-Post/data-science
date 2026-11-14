@@ -11,10 +11,11 @@
     "lint": "node --import ./scripts/ts6.mjs ./node_modules/eslint/bin/eslint.js .",
     "test": "vitest run",
     "test:dist": "vitest run --config vitest.dist.config.ts",
-    "check": "npm run typecheck && npm run lint && npm run test && npm run build && npm run test:dist",
+    "check": "npm run typecheck && npm run check:schema && npm run lint && npm run test && npm run build && npm run test:dist",
     "gen:api": "node scripts/gen-api.mjs",
     "shots": "node scripts/shots.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "check:schema": "node scripts/gen-api.mjs --check"
   },
   "dependencies": {
     "@fontsource-variable/hanken-grotesk": "5.3.0",
