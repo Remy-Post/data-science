@@ -1,0 +1,396 @@
+{
+ "generated_at_utc": "2026-11-14T22:00:00Z",
+ "source": "static",
+ "data_as_of": "2023-12-21",
+ "split": "validation (2022-2023); the test set is never read here",
+ "regression": [
+  {
+   "model": "b0",
+   "family": "b0",
+   "feature_set": "history",
+   "n": 735,
+   "mae": 0.0336,
+   "rmse": 0.05,
+   "r2": 0.1,
+   "pct_mae_vs_b0": 0.0,
+   "share_beats_b0": 0.5,
+   "t_p": null
+  },
+  {
+   "model": "linear_v0",
+   "family": "linear",
+   "feature_set": "v0",
+   "n": 735,
+   "mae": 0.0333,
+   "rmse": 0.05,
+   "r2": 0.1,
+   "pct_mae_vs_b0": -1.0,
+   "share_beats_b0": 0.5,
+   "t_p": 0.43
+  },
+  {
+   "model": "mlp_full",
+   "family": "mlp",
+   "feature_set": "full",
+   "n": 735,
+   "mae": 0.0345,
+   "rmse": 0.05,
+   "r2": 0.1,
+   "pct_mae_vs_b0": 2.7,
+   "share_beats_b0": 0.5,
+   "t_p": 0.16
+  }
+ ],
+ "classification": [
+  {
+   "model": "majority",
+   "family": "majority",
+   "feature_set": "none",
+   "n": 735,
+   "accuracy": 0.529252,
+   "precision": 0.529252,
+   "recall": 1.0,
+   "f1": 0.692171,
+   "roc_auc": 0.5
+  },
+  {
+   "model": "b0_rule",
+   "family": "b0_rule",
+   "feature_set": "history",
+   "n": 735,
+   "accuracy": 0.642177,
+   "precision": 0.647196,
+   "recall": 0.712082,
+   "f1": 0.678091,
+   "roc_auc": 0.681643
+  },
+  {
+   "model": "logistic_v0",
+   "family": "logistic",
+   "feature_set": "v0",
+   "n": 735,
+   "accuracy": 0.632653,
+   "precision": 0.703072,
+   "recall": 0.529563,
+   "f1": 0.604106,
+   "roc_auc": 0.685075
+  },
+  {
+   "model": "logistic_full",
+   "family": "logistic",
+   "feature_set": "full",
+   "n": 735,
+   "accuracy": 0.619048,
+   "precision": 0.69258,
+   "recall": 0.503856,
+   "f1": 0.583333,
+   "roc_auc": 0.675795
+  },
+  {
+   "model": "knn_clf_v0",
+   "family": "knn_clf",
+   "feature_set": "v0",
+   "n": 735,
+   "accuracy": 0.591837,
+   "precision": 0.616798,
+   "recall": 0.604113,
+   "f1": 0.61039,
+   "roc_auc": 0.629946
+  },
+  {
+   "model": "knn_clf_full",
+   "family": "knn_clf",
+   "feature_set": "full",
+   "n": 735,
+   "accuracy": 0.565986,
+   "precision": 0.586207,
+   "recall": 0.611825,
+   "f1": 0.598742,
+   "roc_auc": 0.576415
+  },
+  {
+   "model": "gnb_v0",
+   "family": "gnb",
+   "feature_set": "v0",
+   "n": 735,
+   "accuracy": 0.605442,
+   "precision": 0.629921,
+   "recall": 0.616967,
+   "f1": 0.623377,
+   "roc_auc": 0.643112
+  },
+  {
+   "model": "gnb_full",
+   "family": "gnb",
+   "feature_set": "full",
+   "n": 735,
+   "accuracy": 0.579592,
+   "precision": 0.606952,
+   "recall": 0.583548,
+   "f1": 0.59502,
+   "roc_auc": 0.610027
+  }
+ ],
+ "tests": [
+  {
+   "family": "H1",
+   "test": "paired t-test (scipy.stats.ttest_rel)",
+   "comparison": "linear_v0 vs b0 (|error|)",
+   "n": 735,
+   "mean_diff": -0.00033,
+   "p_value": 0.43,
+   "p_holm": 1.0,
+   "effect_size_name": "cohens_dz",
+   "effect_size": 0.0,
+   "note": null,
+   "ci95_low": null,
+   "ci95_high": null
+  },
+  {
+   "family": "H1",
+   "test": "paired t-test (scipy.stats.ttest_rel)",
+   "comparison": "mlp_full vs b0 (|error|)",
+   "n": 735,
+   "mean_diff": 0.0009,
+   "p_value": 0.16,
+   "p_holm": 1.0,
+   "effect_size_name": "cohens_dz",
+   "effect_size": 0.0,
+   "note": null,
+   "ci95_low": null,
+   "ci95_high": null
+  }
+ ],
+ "class_balance": [
+  {
+   "split": "train",
+   "tech": "all",
+   "n": 4762,
+   "big_move_rate": 0.51764
+  },
+  {
+   "split": "train",
+   "tech": "0",
+   "n": 3013,
+   "big_move_rate": 0.509459
+  },
+  {
+   "split": "train",
+   "tech": "1",
+   "n": 1749,
+   "big_move_rate": 0.531732
+  },
+  {
+   "split": "val",
+   "tech": "all",
+   "n": 735,
+   "big_move_rate": 0.529252
+  },
+  {
+   "split": "val",
+   "tech": "0",
+   "n": 439,
+   "big_move_rate": 0.535308
+  },
+  {
+   "split": "val",
+   "tech": "1",
+   "n": 296,
+   "big_move_rate": 0.52027
+  }
+ ],
+ "selected": {
+  "regression": {
+   "linear_v0": {
+    "family": "linear",
+    "feature_set": "v0",
+    "params": {},
+    "target": "abs_move",
+    "winsorize": false,
+    "log_target": false,
+    "pca": null
+   },
+   "linear_full": {
+    "family": "linear",
+    "feature_set": "full",
+    "params": {},
+    "target": "abs_move",
+    "winsorize": false,
+    "log_target": false,
+    "pca": null
+   },
+   "linear_full+pca": {
+    "family": "linear",
+    "feature_set": "full",
+    "params": {},
+    "target": "abs_move",
+    "winsorize": false,
+    "log_target": false,
+    "pca": 0.9
+   },
+   "knn_v0": {
+    "family": "knn",
+    "feature_set": "v0",
+    "params": {
+     "n_neighbors": 25,
+     "weights": "uniform"
+    },
+    "target": "abs_move",
+    "winsorize": false,
+    "log_target": false,
+    "pca": null
+   },
+   "knn_full": {
+    "family": "knn",
+    "feature_set": "full",
+    "params": {
+     "n_neighbors": 25,
+     "weights": "distance"
+    },
+    "target": "abs_move",
+    "winsorize": false,
+    "log_target": false,
+    "pca": null
+   },
+   "mlp_v0": {
+    "family": "mlp",
+    "feature_set": "v0",
+    "params": {
+     "hidden_layer_sizes": [
+      32,
+      16
+     ],
+     "alpha": 0.1
+    },
+    "target": "abs_move",
+    "winsorize": false,
+    "log_target": false,
+    "pca": null
+   },
+   "mlp_full": {
+    "family": "mlp",
+    "feature_set": "full",
+    "params": {
+     "hidden_layer_sizes": [
+      16
+     ],
+     "alpha": 0.1
+    },
+    "target": "abs_move",
+    "winsorize": false,
+    "log_target": false,
+    "pca": null
+   }
+  },
+  "classification": {
+   "logistic_v0": {
+    "family": "logistic",
+    "feature_set": "v0",
+    "params": {
+     "C": 1,
+     "class_weight": "balanced"
+    },
+    "target": "big_move",
+    "winsorize": false,
+    "log_target": false,
+    "pca": null
+   },
+   "logistic_full": {
+    "family": "logistic",
+    "feature_set": "full",
+    "params": {
+     "C": 0.01,
+     "class_weight": "balanced"
+    },
+    "target": "big_move",
+    "winsorize": false,
+    "log_target": false,
+    "pca": null
+   },
+   "knn_clf_v0": {
+    "family": "knn_clf",
+    "feature_set": "v0",
+    "params": {
+     "n_neighbors": 25,
+     "weights": "distance"
+    },
+    "target": "big_move",
+    "winsorize": false,
+    "log_target": false,
+    "pca": null
+   },
+   "knn_clf_full": {
+    "family": "knn_clf",
+    "feature_set": "full",
+    "params": {
+     "n_neighbors": 25,
+     "weights": "distance"
+    },
+    "target": "big_move",
+    "winsorize": false,
+    "log_target": false,
+    "pca": null
+   },
+   "gnb_v0": {
+    "family": "gnb",
+    "feature_set": "v0",
+    "params": {},
+    "target": "big_move",
+    "winsorize": false,
+    "log_target": false,
+    "pca": null
+   },
+   "gnb_full": {
+    "family": "gnb",
+    "feature_set": "full",
+    "params": {},
+    "target": "big_move",
+    "winsorize": false,
+    "log_target": false,
+    "pca": null
+   }
+  },
+  "best_regression": "linear_v0",
+  "best_classification": "logistic_v0",
+  "n_train": 5129,
+  "n_val": 752
+ },
+ "figures": [
+  {
+   "name": "validation_pred_vs_actual",
+   "title": "Predicted vs actual move, validation",
+   "file": "validation_pred_vs_actual.png"
+  },
+  {
+   "name": "validation_error_distributions",
+   "title": "Absolute error by model, validation",
+   "file": "validation_error_distributions.png"
+  },
+  {
+   "name": "validation_roc",
+   "title": "Big-move ROC curves, validation",
+   "file": "validation_roc.png"
+  },
+  {
+   "name": "validation_confusion_matrix",
+   "title": "Big-move confusion matrix, validation",
+   "file": "validation_confusion_matrix.png"
+  },
+  {
+   "name": "tech_vs_nontech",
+   "title": "Earnings-day moves, tech vs non-tech",
+   "file": "tech_vs_nontech.png"
+  },
+  {
+   "name": "kmeans_elbow",
+   "title": "k-means elbow",
+   "file": "kmeans_elbow.png"
+  },
+  {
+   "name": "kmeans_cluster_profiles",
+   "title": "k-means cluster profiles",
+   "file": "kmeans_cluster_profiles.png"
+  }
+ ],
+ "per_report_predictions_available": false
+}

@@ -1,0 +1,735 @@
+{
+ "generated_at_utc": "2026-11-14T22:00:00Z",
+ "source": "static",
+ "data_as_of": "2026-11-13",
+ "provisional": true,
+ "warnings": [],
+ "reports": [
+  {
+   "ticker": "T00",
+   "company": "Test Company 0",
+   "report_date": "2026-11-04",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.052000000000000005,
+    "v0": 0.034
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.06,
+   "notes": "",
+   "reaction_day_expected": "2026-11-05",
+   "reaction_day_filed": "2026-11-05",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-05",
+   "realized": 0.05,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  },
+  {
+   "ticker": "T01",
+   "company": "Test Company 1",
+   "report_date": "2026-11-04",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.054000000000000006,
+    "v0": 0.039
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.062,
+   "notes": "",
+   "reaction_day_expected": "2026-11-06",
+   "reaction_day_filed": "2026-11-06",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-06",
+   "realized": 0.036000000000000004,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  },
+  {
+   "ticker": "T02",
+   "company": "Test Company 2",
+   "report_date": "2026-11-04",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.055999999999999994,
+    "v0": 0.044
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.064,
+   "notes": "",
+   "reaction_day_expected": "2026-11-09",
+   "reaction_day_filed": "2026-11-09",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-09",
+   "realized": 0.038,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  },
+  {
+   "ticker": "T03",
+   "company": "Test Company 3",
+   "report_date": "2026-11-04",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.057999999999999996,
+    "v0": 0.049
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.066,
+   "notes": "",
+   "reaction_day_expected": "2026-11-10",
+   "reaction_day_filed": "2026-11-10",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-10",
+   "realized": 0.056,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  },
+  {
+   "ticker": "T04",
+   "company": "Test Company 4",
+   "report_date": "2026-11-04",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.06,
+    "v0": 0.054
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.068,
+   "notes": "",
+   "reaction_day_expected": "2026-11-11",
+   "reaction_day_filed": "2026-11-11",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-11",
+   "realized": 0.042,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  },
+  {
+   "ticker": "T05",
+   "company": "Test Company 5",
+   "report_date": "2026-11-04",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.062,
+    "v0": 0.044000000000000004
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.07,
+   "notes": "",
+   "reaction_day_expected": "2026-11-12",
+   "reaction_day_filed": "2026-11-12",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-12",
+   "realized": 0.044000000000000004,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  },
+  {
+   "ticker": "T06",
+   "company": "Test Company 6",
+   "report_date": "2026-11-04",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.064,
+    "v0": 0.049
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.07200000000000001,
+   "notes": "",
+   "reaction_day_expected": "2026-11-13",
+   "reaction_day_filed": "2026-11-13",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-13",
+   "realized": 0.062000000000000006,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  },
+  {
+   "ticker": "T07",
+   "company": "Test Company 7",
+   "report_date": "2026-11-04",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.052000000000000005,
+    "v0": 0.04
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.06,
+   "notes": "",
+   "reaction_day_expected": "2026-11-16",
+   "reaction_day_filed": "2026-11-16",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-16",
+   "realized": 0.034,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  },
+  {
+   "ticker": "T08",
+   "company": "Test Company 8",
+   "report_date": "2026-11-04",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.054000000000000006,
+    "v0": 0.045000000000000005
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.062,
+   "notes": "",
+   "reaction_day_expected": "2026-11-05",
+   "reaction_day_filed": "2026-11-05",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-05",
+   "realized": 0.036000000000000004,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  },
+  {
+   "ticker": "T09",
+   "company": "Test Company 9",
+   "report_date": "2026-11-04",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.055999999999999994,
+    "v0": 0.049999999999999996
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.064,
+   "notes": "",
+   "reaction_day_expected": "2026-11-06",
+   "reaction_day_filed": "2026-11-06",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-06",
+   "realized": 0.054,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  },
+  {
+   "ticker": "T10",
+   "company": "Test Company 10",
+   "report_date": "2026-11-04",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.057999999999999996,
+    "v0": 0.04
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.066,
+   "notes": "",
+   "reaction_day_expected": "2026-11-09",
+   "reaction_day_filed": "2026-11-09",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-09",
+   "realized": 0.04,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  },
+  {
+   "ticker": "T11",
+   "company": "Test Company 11",
+   "report_date": "2026-11-04",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.06,
+    "v0": 0.045
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.068,
+   "notes": "",
+   "reaction_day_expected": "2026-11-10",
+   "reaction_day_filed": "2026-11-10",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-10",
+   "realized": 0.042,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  },
+  {
+   "ticker": "T12",
+   "company": "Test Company 12",
+   "report_date": "2026-11-04",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.062,
+    "v0": 0.05
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.07,
+   "notes": "",
+   "reaction_day_expected": "2026-11-11",
+   "reaction_day_filed": "2026-11-11",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-11",
+   "realized": 0.060000000000000005,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  },
+  {
+   "ticker": "T13",
+   "company": "Test Company 13",
+   "report_date": "2026-11-04",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.064,
+    "v0": 0.05500000000000001
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.07200000000000001,
+   "notes": "",
+   "reaction_day_expected": "2026-11-12",
+   "reaction_day_filed": "2026-11-12",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-12",
+   "realized": 0.046000000000000006,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  },
+  {
+   "ticker": "T14",
+   "company": "Test Company 14",
+   "report_date": "2026-11-04",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.052000000000000005,
+    "v0": 0.046
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.06,
+   "notes": "",
+   "reaction_day_expected": "2026-11-13",
+   "reaction_day_filed": "2026-11-13",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-13",
+   "realized": 0.034,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  },
+  {
+   "ticker": "T15",
+   "company": "Test Company 15",
+   "report_date": "2026-11-04",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.054000000000000006,
+    "v0": 0.036000000000000004
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.062,
+   "notes": "",
+   "reaction_day_expected": "2026-11-16",
+   "reaction_day_filed": "2026-11-16",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-16",
+   "realized": 0.052000000000000005,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  },
+  {
+   "ticker": "T16",
+   "company": "Test Company 16",
+   "report_date": "2026-11-04",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.055999999999999994,
+    "v0": 0.040999999999999995
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.064,
+   "notes": "",
+   "reaction_day_expected": "2026-11-05",
+   "reaction_day_filed": "2026-11-05",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-05",
+   "realized": 0.038,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  },
+  {
+   "ticker": "T17",
+   "company": "Test Company 17",
+   "report_date": "2026-11-04",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.057999999999999996,
+    "v0": 0.046
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.066,
+   "notes": "",
+   "reaction_day_expected": "2026-11-06",
+   "reaction_day_filed": "2026-11-06",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-06",
+   "realized": 0.04,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  },
+  {
+   "ticker": "T18",
+   "company": "Test Company 18",
+   "report_date": "2026-11-04",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.06,
+    "v0": 0.051000000000000004
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.068,
+   "notes": "",
+   "reaction_day_expected": "2026-11-09",
+   "reaction_day_filed": "2026-11-09",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-09",
+   "realized": 0.058,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  },
+  {
+   "ticker": "T19",
+   "company": "Test Company 19",
+   "report_date": "2026-11-04",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.062,
+    "v0": 0.056
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.07,
+   "notes": "",
+   "reaction_day_expected": "2026-11-10",
+   "reaction_day_filed": "2026-11-10",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-10",
+   "realized": 0.044000000000000004,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  },
+  {
+   "ticker": "T20",
+   "company": "Test Company 20",
+   "report_date": "2026-11-04",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.064,
+    "v0": 0.046000000000000006
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.07200000000000001,
+   "notes": "",
+   "reaction_day_expected": "2026-11-11",
+   "reaction_day_filed": "2026-11-11",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-11",
+   "realized": 0.046000000000000006,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  },
+  {
+   "ticker": "T21",
+   "company": "Test Company 21",
+   "report_date": "2026-11-04",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.052000000000000005,
+    "v0": 0.037
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.06,
+   "notes": "",
+   "reaction_day_expected": "2026-11-12",
+   "reaction_day_filed": "2026-11-12",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-12",
+   "realized": 0.05,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  }
+ ],
+ "scoreboard": {
+  "keys": [
+   "B0",
+   "v0",
+   "implied"
+  ],
+  "common": {
+   "n": 22,
+   "n_unconfirmed": 0,
+   "n_scored": 22,
+   "excluded": [],
+   "mae": {
+    "B0": 0.01218181818181818,
+    "v0": 0.00759090909090909,
+    "implied": 0.020181818181818183
+   }
+  },
+  "own": {
+   "B0": {
+    "n": 22,
+    "n_unconfirmed": 0,
+    "mae": 0.01218181818181818
+   },
+   "v0": {
+    "n": 22,
+    "n_unconfirmed": 0,
+    "mae": 0.00759090909090909
+   },
+   "implied": {
+    "n": 22,
+    "n_unconfirmed": 0,
+    "mae": 0.020181818181818183
+   }
+  }
+ },
+ "running_error": [
+  {
+   "reaction_day": "2026-11-05",
+   "n": 3,
+   "mae": {
+    "B0": 0.012666666666666666,
+    "v0": 0.009333333333333332,
+    "implied": 0.020666666666666663
+   }
+  },
+  {
+   "reaction_day": "2026-11-06",
+   "n": 6,
+   "mae": {
+    "B0": 0.012666666666666665,
+    "v0": 0.006833333333333333,
+    "implied": 0.020666666666666667
+   }
+  },
+  {
+   "reaction_day": "2026-11-09",
+   "n": 9,
+   "mae": {
+    "B0": 0.012666666666666665,
+    "v0": 0.005999999999999999,
+    "implied": 0.020666666666666667
+   }
+  },
+  {
+   "reaction_day": "2026-11-10",
+   "n": 12,
+   "mae": {
+    "B0": 0.012666666666666665,
+    "v0": 0.006333333333333332,
+    "implied": 0.020666666666666667
+   }
+  },
+  {
+   "reaction_day": "2026-11-11",
+   "n": 15,
+   "mae": {
+    "B0": 0.012666666666666663,
+    "v0": 0.006533333333333332,
+    "implied": 0.020666666666666667
+   }
+  },
+  {
+   "reaction_day": "2026-11-12",
+   "n": 18,
+   "mae": {
+    "B0": 0.012666666666666663,
+    "v0": 0.006666666666666666,
+    "implied": 0.020666666666666667
+   }
+  },
+  {
+   "reaction_day": "2026-11-13",
+   "n": 20,
+   "mae": {
+    "B0": 0.012399999999999998,
+    "v0": 0.0072499999999999995,
+    "implied": 0.0204
+   }
+  },
+  {
+   "reaction_day": "2026-11-16",
+   "n": 22,
+   "mae": {
+    "B0": 0.01218181818181818,
+    "v0": 0.00759090909090909,
+    "implied": 0.020181818181818183
+   }
+  }
+ ],
+ "upcoming": []
+}
