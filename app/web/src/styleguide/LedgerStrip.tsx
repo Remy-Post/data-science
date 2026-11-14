@@ -28,7 +28,7 @@ export function LedgerStrip({ rows }: { rows: readonly LedgerRow[] }) {
 
   return (
     <div>
-      <ul className="flex flex-wrap gap-x-6 gap-y-1 text-13 text-ink-2">
+      <ul className="grid grid-cols-2 gap-x-6 gap-y-1 text-13 text-ink-2 md:flex md:flex-wrap">
         <li className="flex items-center gap-2"><Mark kind="b0" />Baseline B0</li>
         <li className="flex items-center gap-2"><Mark kind="v0" />Model v0</li>
         <li className="flex items-center gap-2"><Mark kind="implied" />Options</li>
@@ -50,10 +50,10 @@ export function LedgerStrip({ rows }: { rows: readonly LedgerRow[] }) {
                       {r.ticker}
                     </text>
                     <line x1={x(Math.min(...values))} x2={x(Math.max(...values))} y1={cy} y2={cy} className="stroke-hair-strong" strokeWidth={1} />
-                    <circle cx={x(r.b0)} cy={cy} r={5} className="fill-b0" />
-                    <rect x={x(r.v0) - 4.5} y={cy - 4.5} width={9} height={9} className="fill-v0" />
-                    <path d={`M${x(r.options)} ${cy - 6}L${x(r.options) + 6} ${cy}L${x(r.options)} ${cy + 6}L${x(r.options) - 6} ${cy}Z`} className="fill-implied" />
-                    <rect x={x(r.realized) - 1.5} y={cy - 10} width={3} height={20} className="fill-real" />
+                    <circle cx={x(r.b0)} cy={cy} r={5} className="fill-b0 stroke-bg" strokeWidth={1} />
+                    <rect x={x(r.v0) - 4.5} y={cy - 4.5} width={9} height={9} className="fill-v0 stroke-bg" strokeWidth={1} />
+                    <path d={`M${x(r.options)} ${cy - 6}L${x(r.options) + 6} ${cy}L${x(r.options)} ${cy + 6}L${x(r.options) - 6} ${cy}Z`} className="fill-implied stroke-bg" strokeWidth={1} />
+                    <rect x={x(r.realized) - 1.5} y={cy - 10} width={3} height={20} className="fill-real stroke-bg" strokeWidth={1} />
                     <title>{`${r.ticker}, ${formatDay(r.date)}, ${r.session}`}</title>
                   </Group>
                 );

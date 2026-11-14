@@ -3,7 +3,7 @@ import { LEDGER_ROWS, axisMax, ledgerFinding } from "./ledger";
 
 describe("ledger sample", () => {
   it("states the finding it computed from the rows", () => {
-    // NBIS 16.8 > 13.2 and CRWV 24.7 > 18.1; AMAT 2.7 < 7.4 and CSCO 1.2 < 8.9.
+    // NBIS 16.8 > 13.2 and CRWV 24.7 > 18.1; AMAT 2.7 < 7.4 and CSCO 6.2 < 8.9.
     expect(ledgerFinding(LEDGER_ROWS)).toBe("In 2 of these 4 reports the stock moved more than options had priced.");
   });
   it("counts only strictly larger realized moves", () => {
