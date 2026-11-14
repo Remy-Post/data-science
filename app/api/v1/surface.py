@@ -1,0 +1,279 @@
+"""`/api/v1/surface`: the implied-move grid, ticker x session, from the Cboe snapshots.
+
+A port of design/3d/surface/build_grid.py (same rules, no printing, no file written). Read-only on
+the repository data. The grid is expensive to build, so the router rebuilds it only when the set of
+snapshot files (or the other inputs) changes: see `fingerprint`.
+
+Height definition (one value per ticker per trading session, as of that session's close):
+  h_raw  = ATM straddle mid / put-call-parity forward (src.live.implied_move: the project's own
+           arithmetic and quote-quality rules) for the FRONT expiry that is at least one trading
+           session after the snapshot's session (an option expiring on the snapshot day has
+           already expired by the post-close runs, and is skipped for in-session runs too so
+           every cell means "the move priced in from this close onward").
+  dte    = trading sessions from the snapshot's session to that expiry (1 = expires next session).
+  h_norm = h_raw / sqrt(dte): the implied move per trading day. Weekly expiries make h_raw a
+           sawtooth; dividing by sqrt(dte) removes it for ordinary diffusion. An earnings jump
+           inside the expiry window does not scale with time, so h_norm still rises as a report
+           approaches and falls back once it is out.
+Snapshot choice per (ticker, session): the session's newest snapshot whose chain passes
+src.live._snapshot_problems (status ok, not stale, not a chain Cboe regenerated before the open);
+older snapshots of the same session are fallbacks (the "last good snapshot per session").
+
+Two quality tiers, recorded per cell in `quality`:
+  "quotes"  the project's rule: the ATM strike has two-sided quotes with a spread <= 50% of mid on
+            both legs, and the strike used is within 1.5% of the forward.
+  "theo"    the scheduled runs arrive hours after the close, when many quotes have widened past the
+            spread limit. Then Cboe's own theoretical values (`theo`) for the call and the put at
+            the strike closest to the spot are used instead, with the same arithmetic.
+Nothing is interpolated: a cell with neither is null, with the reason in `null_reason`.
+
+Ordering of `tickers`: reported in the grid's span (by report date and session), then upcoming in the
+live window, then the rest by mean h_norm, high to low.
+
+The report date and session of a ticker come from its locked prediction, else the newest Alpha
+Vantage calendar; where an Item 2.02 8-K qualifies (`app.api.v1.live.filed_release`) its acceptance
+time replaces the calendar's date and session.
+"""
+from __future__ import annotations
+
+import math
+from datetime import date, datetime, timezone
+
+import pandas as pd
+
+from src.config import CONFIG, PROCESSED
+from src.events import build_av_events
+from src.live import (LIVE_END, LIVE_START, PREDICTIONS, _snapshot_problems, implied_move,
+                      list_snapshots, live_calendar, snapshot_spot)
+from src.tradingcal import TradingCalendar
+
+from .. import data
+from . import live as live_mod
+from . import sources
+from .models import SurfacePayload
+
+FAR_FUTURE = datetime(2100, 1, 1, tzinfo=timezone.utc)   # "no release yet" for the contamination test
+MAX_STRIKE_GAP = 0.015            # "quotes" tier: strike used must be within 1.5% of the forward
+SESSION_ORDER = {"pre_market": 0, "intraday": 1, "after_close": 2}
+TICKER_KEYS = ("report_date", "session", "reaction_day", "last_pre_session", "source", "implied_at_prediction",
+               "release_utc", "calendar_report_date", "calendar_session")
+
+
+def theo_move(chain: pd.DataFrame, target: date, spot: float, ticker: str) -> dict:
+    """ATM straddle / forward from Cboe's theoretical values, first expiry on or after `target`."""
+    if not (spot == spot and spot > 0):
+        return {"note": "no valid spot price"}
+    roots = chain["root"].value_counts()
+    root = ticker if ticker in roots.index else (roots.index[0] if len(roots) else None)
+    c = chain[chain["root"] == root].copy()
+    c["expiry"] = pd.to_datetime(c["expiry"]).dt.date
+    c = c[c["expiry"] >= target]
+    if c.empty:
+        return {"note": "no expiry on/after the next session"}
+    expiry = c["expiry"].min()
+    c = c[c["expiry"] == expiry]
+    calls = c[c["cp"] == "C"].drop_duplicates("strike", keep="last").set_index("strike")["theo"]
+    puts = c[c["cp"] == "P"].drop_duplicates("strike", keep="last").set_index("strike")["theo"]
+    for k in sorted(set(calls.index) & set(puts.index), key=lambda k: (abs(k - spot), k))[:1]:
+        cv, pv = float(calls.at[k]), float(puts.at[k])
+        forward = k + cv - pv
+        if cv > 0 and pv > 0 and forward > 0 and abs(k / forward - 1) <= MAX_STRIKE_GAP:
+            return {"implied_move": (cv + pv) / forward, "expiry": expiry, "strike": k}
+    return {"expiry": expiry, "note": "no theoretical value at the ATM strike"}
+
+
+# ------------------------------------------------------------------------------------ report dates
+def reports(cal: TradingCalendar, uni: pd.DataFrame, pred: pd.DataFrame | None = None,
+            filings: pd.DataFrame | None = None) -> dict[str, dict]:
+    """One live-window report per ticker: registered predictions first, then the AV calendar."""
+    out: dict[str, dict] = {}
+    locks: dict[str, pd.Timestamp] = {}
+    if pred is None:
+        pred = data.read_csv(PREDICTIONS)
+    if pred is not None and len(pred):
+        pred = pred.sort_values("created_at_utc").drop_duplicates(["ticker", "report_date"])
+        for _, r in pred.iterrows():
+            if r["ticker"] in out:
+                continue
+            out[r["ticker"]] = {"report_date": str(r["report_date"]), "session": r["expected_session"],
+                                "reaction_day": str(r["expected_reaction_day"]), "source": "predictions.csv",
+                                "implied_at_prediction": None if pd.isna(r["implied_move_at_prediction"])
+                                else float(r["implied_move_at_prediction"])}
+            ts = pd.Timestamp(r["created_at_utc"])
+            locks[r["ticker"]] = ts.tz_localize("UTC") if ts.tzinfo is None else ts.tz_convert("UTC")
+    try:
+        events = pd.read_csv(PROCESSED / "events.csv")
+        no_8k = sorted(set(uni["ticker"]) - set(events["ticker"]))
+        c = live_calendar(cal, events, build_av_events(no_8k, cal))
+    except (FileNotFoundError, ValueError):
+        c = pd.DataFrame()           # calendar unavailable: predictions only
+    for _, r in c.iterrows():
+        out.setdefault(r["ticker"], {"report_date": r["report_date"].isoformat(), "session": r["expected_session"],
+                                     "reaction_day": r["expected_reaction_day"].isoformat(),
+                                     "source": r["calendar_file"], "implied_at_prediction": None})
+    # The SEC acceptance time of the Item 2.02 8-K is the authoritative release time (the project's
+    # own rule): where a qualifying filing is on file it replaces the calendar's date and session.
+    # Example: the calendar had CSCO on Nov 11, the 8-K came on Nov 12 at 21:06 UTC.
+    filings = live_mod.load_filings() if filings is None else filings
+    for t, r in out.items():
+        f = live_mod.filed_release(filings, t, date.fromisoformat(r["report_date"]), locks.get(t), cal)
+        if f is None:
+            continue
+        if f["report_date"].isoformat() != r["report_date"] or f["session"] != r["session"]:
+            r["calendar_report_date"], r["calendar_session"] = r["report_date"], r["session"]
+        r.update(report_date=f["report_date"].isoformat(), session=f["session"],
+                 reaction_day=f["reaction_day"].isoformat(), release_utc=f["accepted_utc"],
+                 source=r["source"] + " + SEC 8-K time")
+    for t, r in out.items():
+        rd = date.fromisoformat(r["report_date"])
+        # Last session whose close comes before the release: the last "pre-report" column.
+        r["last_pre_session"] = (cal.session_on_or_after(rd) if r["session"] == "after_close" and cal.is_session(rd)
+                                 else cal.prev_session(date.fromisoformat(r["reaction_day"]))).isoformat()
+    return out
+
+
+# ------------------------------------------------------------------------------------ the grid
+def build_grid(cal: TradingCalendar | None = None, uni: pd.DataFrame | None = None,
+               now_utc: datetime | None = None) -> dict:
+    """The grid as a plain dict: {"meta": ..., "tickers": [...]} (the shape of design/3d/surface/grid.json)."""
+    cal = cal or TradingCalendar.from_prices()
+    uni = sources.universe() if uni is None else uni
+    tickers = sorted(uni["ticker"])
+    tech = dict(zip(uni["ticker"], uni["tech"].astype(int)))
+    company = dict(zip(uni["ticker"], uni["company"]))
+
+    by_day: dict[date, list] = {}
+    for s in list_snapshots():
+        if cal.is_session(s.trading_day):
+            by_day.setdefault(s.trading_day, []).append(s)
+    sessions = sorted(by_day)
+
+    cells: dict[str, list[dict]] = {t: [] for t in tickers}
+    used: list[dict] = []
+    for day in sessions:
+        cands = sorted(by_day[day], reverse=True)                     # newest first
+        target = cal.next_session(day)                                # front expiry must be >= this
+        loaded: dict = {}
+
+        def load(snap, loaded=loaded):
+            if snap not in loaded:
+                log = pd.read_csv(snap.log).drop_duplicates("ticker", keep="last").set_index("ticker")
+                chains = pd.read_csv(snap.chains, usecols=["ticker", "root", "expiry", "cp", "strike", "bid", "ask", "theo"])
+                loaded[snap] = (log, dict(tuple(chains.groupby("ticker"))))
+            return loaded[snap]
+
+        counts: dict[str, int] = {}
+        for t in tickers:
+            cell = {"h_raw": None, "h_norm": None, "dte": None, "expiry": None, "iv30": None,
+                    "quality": None, "snapshot": None, "null_reason": None}
+            reasons = []
+            # Every usable snapshot is tried with the quote rule first; Cboe's theoretical values
+            # are the second tier, again newest snapshot first.
+            for tier in ("quotes", "theo"):
+                for snap in cands:
+                    log, chains = load(snap)
+                    row = log.loc[t] if t in log.index else None
+                    problems = _snapshot_problems(snap, row, cal, FAR_FUTURE)
+                    chain = chains.get(t)
+                    if problems or chain is None:
+                        if tier == "quotes":
+                            reasons.append(f"{snap.chains.name[:7]}: {','.join(problems) or 'no chain rows'}")
+                        continue
+                    spot, _ = snapshot_spot(row, cal)
+                    if tier == "quotes":
+                        imp = implied_move(chain, target, spot, t)
+                        if "implied_move" in imp and abs(imp["strike"] / imp["forward"] - 1) > MAX_STRIKE_GAP:
+                            imp = {"note": f"only an off-the-money strike had usable quotes ({imp['strike']:g})"}
+                    else:
+                        imp = theo_move(chain, target, spot, t)
+                    if "implied_move" not in imp:
+                        reasons.append(f"{snap.chains.name[:7]} {tier}: {imp.get('note') or 'no implied move'}")
+                        continue
+                    dte = cal.distance(day, imp["expiry"])
+                    if dte < 1:
+                        continue
+                    iv30 = pd.to_numeric(row.get("iv30"), errors="coerce")
+                    cell.update(h_raw=round(float(imp["implied_move"]), 6),
+                                h_norm=round(float(imp["implied_move"]) / math.sqrt(dte), 6), dte=int(dte),
+                                expiry=imp["expiry"].isoformat(), snapshot=snap.label, quality=tier,
+                                iv30=None if pd.isna(iv30) else round(float(iv30), 3))
+                    counts[snap.label] = counts.get(snap.label, 0) + 1
+                    break
+                if cell["quality"]:
+                    break
+            if cell["quality"] is None:
+                cell["null_reason"] = "; ".join(reasons) or "no snapshot"
+            cells[t].append(cell)
+        used.append({"session": day.isoformat(), "snapshots": counts})
+
+    rep = reports(cal, uni)
+    last = sessions[-1].isoformat() if sessions else ""
+
+    def mean_norm(t: str) -> float:
+        v = [c["h_norm"] for c in cells[t] if c["h_norm"] is not None]
+        return sum(v) / len(v) if v else -1.0
+
+    def group(t: str) -> str:
+        r = rep.get(t)
+        if r is None:
+            return "none"
+        return "reported" if r["last_pre_session"] <= last else "upcoming"
+
+    def key(t: str):
+        r, g = rep.get(t), group(t)
+        if g == "none":
+            return (2, "", 0, -mean_norm(t), t)
+        return (0 if g == "reported" else 1, r["report_date"], SESSION_ORDER.get(r["session"], 1), -mean_norm(t), t)
+
+    n_cells = len(tickers) * len(sessions)
+    nulls = sum(c["h_norm"] is None for cs in cells.values() for c in cs)
+    n_theo = sum(c["quality"] == "theo" for cs in cells.values() for c in cs)
+    return {
+        "meta": {
+            "generated_at_utc": sources.now_utc_str(now_utc),
+            "height": "h_norm = (ATM straddle mid / parity forward, front expiry >= next session) / sqrt(trading days to expiry)",
+            "unit": "fraction of price per trading day (0.02 = 2% a day)",
+            "sessions": [d.isoformat() for d in sessions],
+            "live_window": [LIVE_START.isoformat(), LIVE_END.isoformat()],
+            "snapshots_used": used,
+            "order": "reported in the grid's span (by report date), then upcoming in the live window (by report date), then the rest by mean h_norm, high to low",
+            "cells": {"total": n_cells, "quotes": n_cells - nulls - n_theo, "theo": n_theo, "null": nulls},
+        },
+        "tickers": [{
+            "ticker": t, "company": company.get(t), "tech": int(tech.get(t, 0)), "group": group(t),
+            **({k: rep[t][k] for k in TICKER_KEYS if k in rep[t]} if t in rep else {}),
+            "h_norm": [c["h_norm"] for c in cells[t]], "h_raw": [c["h_raw"] for c in cells[t]],
+            "dte": [c["dte"] for c in cells[t]], "expiry": [c["expiry"] for c in cells[t]],
+            "iv30": [c["iv30"] for c in cells[t]], "quality": [c["quality"] for c in cells[t]],
+            "snapshot": [c["snapshot"] for c in cells[t]],
+            "null_reason": [c["null_reason"] for c in cells[t]],
+        } for t in sorted(tickers, key=key)],
+    }
+
+
+def build_surface(now_utc: datetime | None = None, source: str = "live") -> SurfacePayload:
+    grid = build_grid(now_utc=now_utc)
+    meta = {k: v for k, v in grid["meta"].items() if k != "generated_at_utc"}
+    rows = [{**{k: None for k in TICKER_KEYS}, **t} for t in grid["tickers"]]
+    # A report date outside the window's calendar keys is already in TICKER_KEYS; `session` is the
+    # ticker's expected session, `source` says where the date came from.
+    return SurfacePayload.model_validate({"generated_at_utc": grid["meta"]["generated_at_utc"], "source": source,
+                                          "meta": meta, "tickers": rows})
+
+
+def fingerprint() -> tuple:
+    """A cheap summary of every input of the grid: (path, size, mtime) of each snapshot file and of
+    the prediction, SEC, calendar and universe files. Unchanged fingerprint = unchanged grid."""
+    from src.config import AV_DIR, SEC_FILINGS
+    files = []
+    for s in list_snapshots():
+        files += [s.log, s.chains]
+    files += [PREDICTIONS, SEC_FILINGS, CONFIG / "universe.csv", PROCESSED / "events.csv", *sorted(AV_DIR.glob("calendar_*.csv"))]
+    out = []
+    for p in files:
+        try:
+            st = p.stat()
+            out.append((p.name, p.parent.name, st.st_size, st.st_mtime_ns))
+        except OSError:
+            out.append((p.name, p.parent.name, None, None))
+    return tuple(out)
