@@ -1,0 +1,40 @@
+import { useApiResource } from "../api";
+import { ChartSkeleton } from "../ui";
+import { BaselineChart } from "./BaselineChart";
+import { LedgerStrip } from "./LedgerStrip";
+import { RunningError } from "./RunningError";
+import { Scoreboard } from "./Scoreboard";
+import { figureState } from "./parts";
+import { BaselineSkeleton, RunningSkeleton, ScoreboardSkeleton } from "./skeletons";
+
+// Each chart wired to its API resource: a skeleton with the chart's real structure while it loads, an error that
+// replaces the title (with "Try again") when it failed, the chart otherwise.
+
+export function LiveLedger({ headingLevel }: { headingLevel?: 2 | 3 }) {
+  const live = useApiResource("live");
+  const early = figureState([live], <ChartSkeleton rows={8} label="Loading the ledger" />, "the ledger");
+  if (early) return early;
+  return live.data ? <LedgerStrip live={live.data.data} {...(headingLevel ? { headingLevel } : {})} /> : null;
+}
+
+export function LiveScoreboard({ headingLevel }: { headingLevel?: 2 | 3 }) {
+  const live = useApiResource("live");
+  const early = figureState([live], <ScoreboardSkeleton />, "the scoreboard");
+  if (early) return early;
+  return live.data ? <Scoreboard live={live.data.data} {...(headingLevel ? { headingLevel } : {})} /> : null;
+}
+
+export function LiveRunningError({ headingLevel }: { headingLevel?: 2 | 3 }) {
+  const live = useApiResource("live");
+  const meta = useApiResource("meta");
+  const early = figureState([live, meta], <RunningSkeleton />, "the running error");
+  if (early) return early;
+  return live.data && meta.data ? <RunningError live={live.data.data} meta={meta.data.data} {...(headingLevel ? { headingLevel } : {})} /> : null;
+}
+
+export function ValidationBaseline({ headingLevel }: { headingLevel?: 2 | 3 }) {
+  const validation = useApiResource("validation");
+  const early = figureState([validation], <BaselineSkeleton />, "the comparison with the baseline");
+  if (early) return early;
+  return validation.data ? <BaselineChart validation={validation.data.data} {...(headingLevel ? { headingLevel } : {})} /> : null;
+}

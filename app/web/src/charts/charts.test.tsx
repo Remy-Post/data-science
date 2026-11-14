@@ -1,0 +1,403 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createQueryClient } from "../api";
+import { BaselineChart } from "./BaselineChart";
+import { LedgerStrip } from "./LedgerStrip";
+import { RunningError } from "./RunningError";
+import { Scoreboard } from "./Scoreboard";
+import { FIXTURES } from "./fixtures";
+import { LiveLedger, LiveRunningError, LiveScoreboard, ValidationBaseline } from "./loaders";
+import { baselineRows } from "./baseline";
+import { ledgerRows } from "./ledger";
+import { scoreItems } from "./scores";
+
+// The charts draw at the container's width, which jsdom cannot measure: fix it at 300px (the unit tests of layout do
+// the pixel work; these check what reaches the DOM).
+vi.mock("./useChartWidth", () => ({ useChartWidth: () => [{ current: null }, 300] }));
+
+const { live, meta, validation, liveEdge, validationEdge } = FIXTURES;
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const svgOf = (container: HTMLElement) => {
+  const svg = container.querySelector("svg[role=group]");
+  if (!svg) throw new Error("no chart svg");
+  return svg;
+};
+
+describe("no chart writes a style string (the production CSP forbids it)", () => {
+  it("has no style attribute anywhere in any chart on any fixture", () => {
+    const all = [
+      ...[live, ...Object.values(liveEdge)].flatMap((p) => [<LedgerStrip key="a" live={p} />, <Scoreboard key="b" live={p} />, <RunningError key="c" live={p} meta={meta} />]),
+      ...[validation, ...Object.values(validationEdge)].map((v) => <BaselineChart key="d" validation={v} />),
+    ];
+    for (const node of all) {
+      const { container, unmount } = render(node);
+      expect(container.querySelectorAll("[style]")).toHaveLength(0);
+      unmount();
+    }
+  });
+});
+
+describe("LedgerStrip", () => {
+  it("states the finding as the title, and names the chart by it", () => {
+    render(<LedgerStrip live={live} />);
+    expect(screen.getByRole("figure", { name: /In 11 of 19 scored reports the stock moved more than options had priced/ })).toBeInTheDocument();
+  });
+
+  describe("one report, every mark at its hand-worked pixel (300px wide)", () => {
+    // AAA: B0 5.0, v0 6.0, options 7.0, realized 6.5; axis 0 to 10 over x 60 to 248; row centre y = 70.
+    const { container } = render(<LedgerStrip live={liveEdge["One report"]} />);
+    const svg = svgOf(container);
+    const num = (el: Element | null, name: string) => Number(el?.getAttribute(name));
+    it("draws the B0 circle 8px above the centre line, 8px across", () => {
+      const circle = svg.querySelector("circle.fill-b0");
+      expect(num(circle, "cx")).toBeCloseTo(154, 6);
+      expect(num(circle, "cy")).toBe(62);
+      expect(num(circle, "r")).toBe(4);
+      expect(circle).toHaveAttribute("stroke-width", "1");
+      expect(circle).toHaveClass("stroke-bg");
+    });
+    it("draws the v0 square on the centre line, with a ground outline", () => {
+      const rect = svg.querySelector("rect.fill-v0");
+      expect(num(rect, "x")).toBeCloseTo(60 + 0.6 * 188 - 4, 6);
+      expect(num(rect, "y")).toBe(66);
+      expect(num(rect, "width")).toBe(8);
+      expect(num(rect, "height")).toBe(8);
+      expect(rect).toHaveClass("stroke-bg");
+    });
+    it("draws the options diamond 8px below the centre line", () => {
+      const d = svg.querySelector("path.fill-implied")?.getAttribute("d") ?? "";
+      expect(d).toBe("M191.6 74L195.6 78L191.6 82L187.6 78Z");
+    });
+    it("draws the realized bar 2px wide over all three lanes, with no outline", () => {
+      const bar = svg.querySelector("rect.fill-real");
+      expect(num(bar, "x")).toBeCloseTo(60 + 0.65 * 188 - 1, 6);
+      expect(num(bar, "y")).toBe(58);
+      expect(num(bar, "width")).toBe(2);
+      expect(num(bar, "height")).toBe(24);
+      expect(bar).not.toHaveClass("stroke-bg");
+      expect(bar).not.toHaveAttribute("stroke");
+    });
+    it("prints the realized value in bold at the right edge", () => {
+      const value = [...svg.querySelectorAll("text")].find((t) => t.textContent === "6.5");
+      expect(value).toHaveAttribute("text-anchor", "end");
+      expect(value).toHaveAttribute("x", "300");
+      expect(value).toHaveClass("font-bold");
+    });
+    it("draws the bar last in its row, over the claims", () => {
+      const row = svg.querySelector("rect.fill-real")?.parentElement;
+      const kids = [...(row?.children ?? [])];
+      const bar = kids.findIndex((k) => k.matches("rect.fill-real"));
+      const claims = kids.map((k, i) => (k.matches("circle.fill-b0, rect.fill-v0, path.fill-implied") ? i : -1)).filter((i) => i >= 0);
+      expect(claims.every((i) => i < bar)).toBe(true);
+    });
+  });
+
+  it("draws a mark for every prediction there is and a bar for every scored report on the real payload", () => {
+    const { container } = render(<LedgerStrip live={live} />);
+    const svg = svgOf(container);
+    const rows = ledgerRows(live.reports);
+    const predicted = rows.reduce((n, r) => n + [r.values.B0, r.values.v0, r.values.implied].filter((v) => v !== null).length, 0);
+    expect(svg.querySelectorAll("circle.fill-b0, rect.fill-v0, path.fill-implied")).toHaveLength(predicted);
+    expect(svg.querySelectorAll("rect.fill-real, rect.stroke-real")).toHaveLength(live.reports.length);
+    // NBIS and ARM are not confirmed by a filing: their bars are outlines.
+    expect(svg.querySelectorAll("rect.stroke-real")).toHaveLength(2);
+    expect(svg.querySelectorAll("rect.fill-real")).toHaveLength(17);
+  });
+
+  it("shows a pending prediction: claims, a dash, no bar, at full contrast", () => {
+    const { container } = render(<LedgerStrip live={liveEdge["Nothing scored yet"]} />);
+    const svg = svgOf(container);
+    expect(svg.querySelectorAll("rect.fill-real, rect.stroke-real")).toHaveLength(0);
+    expect(svg.querySelectorAll("circle.fill-b0")).toHaveLength(3);
+    const dashes = [...svg.querySelectorAll("text")].filter((t) => t.textContent === "–");
+    expect(dashes).toHaveLength(3);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("3 predictions are locked. None has been scored yet.");
+  });
+
+  it("leaves the lane empty for a missing prediction", () => {
+    const { container } = render(<LedgerStrip live={liveEdge["A missing model prediction"]} />);
+    expect(svgOf(container).querySelectorAll("rect.fill-v0")).toHaveLength(2);
+  });
+
+  it("replaces the title with an empty state when there is nothing", () => {
+    render(<LedgerStrip live={{ ...live, reports: [] }} />);
+    expect(screen.getByRole("figure", { name: "0 predictions are locked. None has been scored yet." })).toBeInTheDocument();
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+  });
+
+  it("reads a picked row from the keyboard in the readout under the title", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<LedgerStrip live={live} />);
+    expect(screen.getByRole("status")).toHaveTextContent(/Select a row/);
+    svgOf(container).dispatchEvent(new FocusEvent("focus"));
+    (svgOf(container) as SVGSVGElement).focus();
+    await user.keyboard("{ArrowDown}");
+    const readout = screen.getByRole("status");
+    // The newest reaction day first, AMAT before CSCO.
+    expect(readout).toHaveTextContent("AMAT");
+    expect(readout).toHaveTextContent(/B0 6\.5/);
+    expect(readout).toHaveTextContent(/Realized 2\.7/);
+    expect(readout).toHaveTextContent(/Locked .*UTC/);
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("status")).toHaveTextContent("CSCO");
+  });
+
+  it("shows the unconfirmed note only for an unconfirmed report", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<LedgerStrip live={liveEdge["An unconfirmed report"]} />);
+    (svgOf(container) as SVGSVGElement).focus();
+    await user.keyboard("{ArrowDown}");
+    // The unconfirmed report is one of the two rows: step through both.
+    const text = () => screen.getByRole("status").textContent;
+    const seen = [text()];
+    await user.keyboard("{ArrowDown}");
+    seen.push(text());
+    expect(seen.some((t) => t.includes("not confirmed by a filing"))).toBe(true);
+    expect(seen.some((t) => !t.includes("not confirmed by a filing"))).toBe(true);
+  });
+
+  describe("the table view", () => {
+    it("is the same rows: one per report, with the same figures", async () => {
+      const user = userEvent.setup();
+      render(<LedgerStrip live={live} />);
+      await user.click(screen.getByRole("button", { name: "View as table" }));
+      const table = screen.getByRole("table", { name: /Predictions and outcomes/ });
+      const body = within(table).getAllByRole("row").slice(1);
+      expect(body).toHaveLength(live.reports.length);
+      const rows = ledgerRows(live.reports);
+      body.forEach((tr, i) => {
+        const r = rows[i]!;
+        const cells = within(tr).getAllByRole("cell");
+        expect(within(tr).getByRole("rowheader")).toHaveTextContent(r.report.ticker);
+        expect(cells[0]).toHaveTextContent(r.realized === null ? "–" : r.realized.toFixed(1));
+        expect(cells[1]).toHaveTextContent(r.values.B0 === null ? "–" : r.values.B0.toFixed(1));
+        expect(cells[2]).toHaveTextContent(r.values.v0 === null ? "–" : r.values.v0.toFixed(1));
+        expect(cells[3]).toHaveTextContent(r.values.implied === null ? "–" : r.values.implied.toFixed(1));
+      });
+    });
+    it("carries the lock time as a seal and the basis note of an unconfirmed report", async () => {
+      const user = userEvent.setup();
+      render(<LedgerStrip live={liveEdge["An unconfirmed report"]} />);
+      await user.click(screen.getByRole("button", { name: "View as table" }));
+      const table = screen.getByRole("table");
+      expect(within(table).getAllByText(/^Locked /)).toHaveLength(2);
+      expect(within(table).getByText(/holds no 8-K for this company/)).toBeInTheDocument();
+    });
+  });
+
+  it("puts the finding sentence in the title for ties without counting a tie as more", () => {
+    render(<LedgerStrip live={liveEdge.Ties} />);
+    // AAA realized = options (not more), BBB realized < options, CCC realized = options.
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("In 0 of 3 scored reports the stock moved more than options had priced.");
+  });
+});
+
+describe("Scoreboard", () => {
+  it("shows the common-set means to two decimals, in the fixed order under twenty reports, with none flagged best", () => {
+    render(<Scoreboard live={live} />);
+    const figures = screen.getAllByRole("definition").map((d) => d.textContent);
+    expect(figures).toEqual([`3.44pts`, `3.78pts`, `3.91pts`]);
+    expect(screen.getAllByRole("definition").every((d) => !d.classList.contains("text-ink-2"))).toBe(true);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Too few to rank: 15 of the 20 reports needed. On those 15, each stock’s own history (B0) is closest.");
+  });
+  it("matches the API's means exactly (they are what a recomputation gives; see scores.test.ts)", () => {
+    const items = scoreItems(live.scoreboard);
+    render(<Scoreboard live={live} />);
+    for (const i of items) expect(screen.getByText((i.mae ?? 0).toFixed(2), { exact: false, selector: "dd" })).toBeInTheDocument();
+  });
+  it("always shows n, the left-out reports and the unconfirmed count", () => {
+    render(<Scoreboard live={live} />);
+    expect(screen.getByText(/Averaged over the 15 reports all three called/)).toBeInTheDocument();
+    expect(screen.getByText(/4 reports are left out/)).toBeInTheDocument();
+    expect(screen.getByText(/1 of the 15 is not confirmed by a filing/)).toBeInTheDocument();
+  });
+  it("sorts best first and mutes the others from twenty common reports on", () => {
+    render(<Scoreboard live={liveEdge["Twenty or more reports (ranked)"]} />);
+    const defs = screen.getAllByRole("definition");
+    expect(defs[0]).toHaveTextContent("0.76");
+    expect(defs[0]).not.toHaveClass("text-ink-2");
+    expect(defs[1]).toHaveClass("text-ink-2");
+    expect(defs[2]).toHaveClass("text-ink-2");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("On the 22 reports all three called, the linear model (v0) has the smallest average miss.");
+  });
+  it("puts the three marks on one axis from zero at their true positions", () => {
+    const { container } = render(<Scoreboard live={live} />);
+    const svg = svgOf(container);
+    // 300px: inset 8, axis 0 to 4 over 8..292 (284px).
+    const cx = (sel: string) => Number(svg.querySelector(sel)?.getAttribute("cx"));
+    expect(cx("circle.fill-b0")).toBeCloseTo(8 + (3.4436 / 4) * 284, 1);
+    expect(Number(svg.querySelector("rect.fill-v0")?.getAttribute("x")) + 4).toBeCloseTo(8 + (3.784 / 4) * 284, 1);
+  });
+  it("replaces the title with an empty state when no report was called by all three", () => {
+    render(<Scoreboard live={liveEdge["Nothing scored yet"]} />);
+    expect(screen.getByRole("figure", { name: "No report has been called by all three yet." })).toBeInTheDocument();
+  });
+  it("reads a mark's own-set figures from the keyboard", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Scoreboard live={live} />);
+    (svgOf(container) as SVGSVGElement).focus();
+    await user.keyboard("{ArrowRight}{ArrowRight}");
+    expect(screen.getByRole("status")).toHaveTextContent(/v0: 3\.78 points on the 15 reports all three called/);
+    expect(screen.getByRole("status")).toHaveTextContent(/On every report it predicted: 3\.78 points over 15 reports, 1 not confirmed/);
+  });
+  it("shows the table view with both sets and, by name, the reports left out", async () => {
+    const user = userEvent.setup();
+    render(<Scoreboard live={live} />);
+    await user.click(screen.getByRole("button", { name: "View as table" }));
+    const tables = screen.getAllByRole("table");
+    expect(tables).toHaveLength(2);
+    expect(within(tables[0]!).getAllByRole("row")).toHaveLength(4);
+    const left = within(tables[1]!);
+    for (const t of ["QCOM", "MELI", "ARM", "APP"]) expect(left.getByRole("rowheader", { name: t })).toBeInTheDocument();
+    expect(within(tables[0]!).getAllByRole("cell").map((c) => c.textContent)).toContain("19");
+  });
+});
+
+describe("RunningError", () => {
+  it("names each line at its end with its current score, and draws a mark for every day that added a report", () => {
+    const { container } = render(<RunningError live={live} meta={meta} />);
+    const svg = svgOf(container);
+    const labels = [...svg.querySelectorAll("text")].map((t) => t.textContent);
+    expect(labels).toEqual(expect.arrayContaining(["B0 3.44", "v0 3.78", "Options 3.91"]));
+    expect(svg.querySelectorAll("circle.fill-b0")).toHaveLength(live.running_error.length);
+    expect(svg.querySelectorAll("path[fill=none]")).toHaveLength(3);
+  });
+  it("states the leader and since when", () => {
+    render(<RunningError live={live} meta={meta} />);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Each stock’s own history (B0) has had the smallest average miss since Thu, Nov 5.");
+  });
+  it("says the stretch before twenty reports is too few to rank", () => {
+    const { container } = render(<RunningError live={live} meta={meta} />);
+    expect(within(svgOf(container) as unknown as HTMLElement).getByText("Fewer than 20 reports: too few to rank")).toBeInTheDocument();
+    expect(svgOf(container).querySelector("rect.fill-surface")).not.toBeNull();
+  });
+  it("still draws the axes, with no lines, before any report is scored", () => {
+    const { container } = render(<RunningError live={liveEdge["Nothing scored yet"]} meta={meta} />);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Scores begin after the first reports are in.");
+    expect(svgOf(container).querySelectorAll("circle.fill-b0")).toHaveLength(0);
+    expect(svgOf(container).querySelectorAll("line").length).toBeGreaterThan(3);
+  });
+  it("reads a picked day from the keyboard", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<RunningError live={live} meta={meta} />);
+    (svgOf(container) as SVGSVGElement).focus();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("status")).toHaveTextContent(`Thu, Nov 5, 1 report`);
+    await user.keyboard("{End}");
+    expect(screen.getByRole("status")).toHaveTextContent(/Fri, Nov 13, 15 reports/);
+    expect(screen.getByRole("status")).toHaveTextContent(/B0 3\.44/);
+  });
+  it("has a table view that is the payload's rows", async () => {
+    const user = userEvent.setup();
+    render(<RunningError live={live} meta={meta} />);
+    await user.click(screen.getByRole("button", { name: "View as table" }));
+    const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(live.running_error.length);
+    live.running_error.forEach((p, i) => {
+      const cells = within(rows[i]!).getAllByRole("cell");
+      expect(cells[0]).toHaveTextContent(String(p.n));
+      expect(cells[1]).toHaveTextContent(((p.mae["B0"] ?? 0) * 100).toFixed(2));
+      expect(cells[3]).toHaveTextContent(((p.mae["implied"] ?? 0) * 100).toFixed(2));
+    });
+  });
+});
+
+describe("BaselineChart", () => {
+  it("states the finding as the title", () => {
+    render(<BaselineChart validation={validation} />);
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("No model beats the baseline on validation. The closest, Linear, v0 features, is 1.0% better (p = 0.43).");
+  });
+  it("draws a dot for every model, an interval for each that has one, and the p-value at the right", () => {
+    const { container } = render(<BaselineChart validation={validation} />);
+    const svg = svgOf(container);
+    expect(svg.querySelectorAll("circle.fill-ink")).toHaveLength(7);
+    expect(svg.querySelectorAll("g.stroke-ink")).toHaveLength(7);
+    const ps = [...svg.querySelectorAll("text")].filter((t) => /^p\u00A0[=<]/.test(t.textContent));
+    expect(ps).toHaveLength(7);
+    for (const p of ps) expect(p).toHaveAttribute("text-anchor", "end");
+  });
+  it("labels the zero line and the frozen model's row, once each", () => {
+    const { container } = render(<BaselineChart validation={validation} />);
+    const texts = [...svgOf(container).querySelectorAll("text")].map((t) => t.textContent);
+    expect(texts.filter((t) => t === "Same as baseline")).toHaveLength(1);
+    expect(texts.filter((t) => t === "frozen for the live test")).toHaveLength(1);
+    expect(texts).toEqual(expect.arrayContaining(["Better", "Worse"]));
+  });
+  it("draws the dot alone when the API supplies no interval, and still prints p", () => {
+    const { container } = render(<BaselineChart validation={validationEdge["No interval from the API"]} />);
+    expect(svgOf(container).querySelectorAll("g.stroke-ink")).toHaveLength(0);
+    expect(svgOf(container).querySelectorAll("circle.fill-ink")).toHaveLength(2);
+  });
+  it("names the model whose interval lies left of zero", () => {
+    render(<BaselineChart validation={validationEdge["One model beats the baseline"]} />);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Linear, v0 features beats the baseline on validation: its 95% interval lies left of zero.");
+  });
+  it("replaces the title with an empty state when no model was validated", () => {
+    render(<BaselineChart validation={validationEdge["No models yet"]} />);
+    expect(screen.getByRole("figure", { name: "No model has been validated against the baseline yet." })).toBeInTheDocument();
+  });
+  it("reads a picked model from the keyboard", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<BaselineChart validation={validation} />);
+    (svgOf(container) as SVGSVGElement).focus();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("status")).toHaveTextContent("Linear, v0 features, frozen for the live test");
+    expect(screen.getByRole("status")).toHaveTextContent(/95% interval/);
+  });
+  it("has a table view that is the models' rows with the same figures", async () => {
+    const user = userEvent.setup();
+    render(<BaselineChart validation={validation} />);
+    await user.click(screen.getByRole("button", { name: "View as table" }));
+    const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
+    const models = baselineRows(validation);
+    expect(rows).toHaveLength(models.length);
+    models.forEach((m, i) => {
+      expect(within(rows[i]!).getByRole("rowheader")).toHaveTextContent(m.label);
+      expect(within(rows[i]!).getAllByRole("cell")[0]).toHaveTextContent((m.diff < 0 ? "−" : "+") + Math.abs(m.diff).toFixed(3));
+    });
+  });
+});
+
+describe("the charts wired to the API", () => {
+  const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+  const wrap = (node: React.ReactNode) => <QueryClientProvider client={createQueryClient()}>{node}</QueryClientProvider>;
+
+  it("show their own skeleton while loading (a status, no title) and the chart once the data is in", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json(live))));
+    render(wrap(<LiveLedger headingLevel={3} />));
+    expect(screen.getByRole("status")).toHaveTextContent("Loading the ledger");
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 3 })).toHaveTextContent("In 11 of 19 scored reports");
+  });
+  it("show an error that replaces the title, with Try again", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("down"))));
+    render(wrap(<LiveScoreboard />));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the scoreboard.");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+  });
+  it("show an error, not a throw, when a payload is malformed", async () => {
+    const bad = structuredClone(live) as unknown as { reports: unknown };
+    bad.reports = [null];
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json(bad))));
+    render(wrap(<LiveLedger />));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the ledger.");
+  });
+  it("load the running error from live and meta together", async () => {
+    vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(json(url.includes("meta") ? meta : live))));
+    render(wrap(<LiveRunningError />));
+    expect(await screen.findByRole("heading", { level: 2 })).toHaveTextContent("has had the smallest average miss since Thu, Nov 5");
+  });
+  it("load the baseline comparison from validation", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json(validation))));
+    render(wrap(<ValidationBaseline />));
+    expect(await screen.findByRole("heading", { level: 2 })).toHaveTextContent("No model beats the baseline on validation");
+  });
+});
+
