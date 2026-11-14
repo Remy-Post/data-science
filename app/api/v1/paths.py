@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import stat
 import sys
 from pathlib import Path
 
@@ -50,13 +51,33 @@ def touch(root: Path | None = None) -> Path:
     return folder
 
 
+def _gone(root: Path) -> bool:
+    """True only when `root` is certainly deleted: it does not exist while its parent directory does.
+
+    A root that merely cannot be checked right now (permission error, an unmounted volume whose mount point
+    is missing, a vanished parent) is unknown, not gone, and its cache is kept."""
+    try:
+        os.stat(root)
+        return False                                         # it exists
+    except (FileNotFoundError, NotADirectoryError):
+        pass
+    except OSError:
+        return False                                         # cannot tell
+    try:
+        return stat.S_ISDIR(os.stat(root.parent).st_mode)    # parent is there and readable, the checkout is not
+    except OSError:
+        return False                                         # parent missing too: probably an unmounted volume
+
+
 def prune(base: Path | None = None) -> list[Path]:
     """Delete the cache folders of checkouts that no longer exist; returns what was removed.
 
-    A folder is only touched when it carries a `root.txt` naming a path that is no longer a directory.
-    Folders without the marker, this checkout's own folder and anything else under the base are left
-    alone. About 2.4 MB per checkout (the grid, the last-good copy and the record); to clear one by hand,
-    delete its folder (`python -m app.api.v1.paths` prints this checkout's)."""
+    A folder is only deleted when ALL hold: it carries a `root.txt` naming an absolute path, its name is
+    exactly the folder `cache_dir` computes for that path (so a stray or edited marker cannot point at a
+    folder it does not own), and that checkout is certainly gone (`_gone`). Folders without a valid
+    marker, this checkout's own folder and anything else under the base are left alone. About 2.4 MB per
+    checkout (the grid, the last-good copy and the record); to clear one by hand, delete its folder
+    (`python -m app.api.v1.paths` prints this checkout's)."""
     import shutil
     base = base or cache_base()
     own = cache_dir()
@@ -67,11 +88,12 @@ def prune(base: Path | None = None) -> list[Path]:
         return removed
     for folder in folders:
         try:
-            root = (folder / MARKER).read_text().strip()
-            if root and not Path(root).is_dir():
+            text = (folder / MARKER).read_text().strip()
+            root = Path(text)
+            if (text and root.is_absolute() and cache_dir(root).name == folder.name and _gone(root)):
                 shutil.rmtree(folder)
                 removed.append(folder)
-        except OSError:
+        except (OSError, ValueError):
             continue
     return removed
 
