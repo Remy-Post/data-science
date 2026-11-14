@@ -588,7 +588,7 @@ export interface components {
             provisional: true;
             /**
              * Warnings
-             * @description Input problems that did not stop the payload, e.g. malformed SEC filing rows that were skipped. Empty when there are none.
+             * @description Input problems that did not stop the payload, e.g. malformed SEC filing rows that were skipped, with the companies they name. Empty when there are none.
              */
             warnings: string[];
             /**
@@ -725,7 +725,7 @@ export interface components {
             confirmed: boolean;
             /**
              * Basis Note
-             * @description Why the day is not confirmed (null when confirmed): a 6-K filer (documented in the project's notes), no 8-K for the company in the project's data, an 8-K that predates the lock and so cannot count, or an 8-K not on file yet.
+             * @description Why the day is not confirmed (null when confirmed): a documented 6-K filer with no Item 2.02 data, no 8-K for the company in the project's data, an 8-K that predates the lock and so cannot count, an unreadable filing row that may be the company's, or an 8-K not on file yet.
              */
             basis_note: string | null;
             /**
@@ -1162,7 +1162,7 @@ export interface components {
             tech: number;
             /**
              * Group
-             * @description reported = the last close before its report is inside the grid's sessions; soon = it reports later in the live window; rest = no report in the window.
+             * @description reported = the report's reaction session is a column of the grid (cells before and after the release exist); soon = it reports in the live window but its reaction session is after the last column; rest = no report in the window.
              * @enum {string}
              */
             group: "reported" | "soon" | "rest";
