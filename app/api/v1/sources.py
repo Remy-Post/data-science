@@ -6,6 +6,7 @@ request value.
 from __future__ import annotations
 
 import json
+import logging
 import re
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -102,10 +103,11 @@ def read_strict(path: Path, required: list[str], *, not_null: list[str] | None =
     return df
 
 
-ROW_DROP_LIMIT = 0.9      # an append-only list that shrinks below this share of its last good size is broken
+ROW_DROP_LIMIT = 0.9      # an append-only list with fewer unique ids than this share of the last good count is broken
 RECORD = "row-counts.json"
-RESET_HINT = (f"If the loss is intended, delete {RECORD} in this checkout's cache folder "
-              "(`python -m app.api.v1.paths` prints it) and rebuild.")
+RESET_HINT = ("Repair the input file first (git history has its last good copy). Only if the loss is intended, "
+              f"delete {RECORD} in this checkout's cache folder (`python -m app.api.v1.paths` prints it) and rebuild.")
+log = logging.getLogger(__name__)
 
 
 def _record_path() -> Path:
@@ -114,45 +116,67 @@ def _record_path() -> Path:
 
 
 def _read_record() -> dict:
+    """The record of the last good build, or {} when there is none or it cannot be used (logged: with
+    no record the guard has nothing to compare with, and the next good build writes a new one)."""
+    path = _record_path()
     try:
-        rec = json.loads(_record_path().read_text())
-        return rec if isinstance(rec, dict) else {}
-    except (OSError, ValueError):
+        text = path.read_text()
+    except OSError:
+        return {}                                           # first run: no record yet
+    try:
+        rec = json.loads(text)
+        if isinstance(rec, dict):
+            return rec
+        raise ValueError("not a JSON object")
+    except ValueError as e:
+        log.warning("%s is unusable (%s): the row guard is off until the next good build rewrites it", RECORD, e)
         return {}
+
+
+def recorded_ids(name: str) -> set[str]:
+    """The ids of `name` in the last good record (empty when there is none or it is unusable)."""
+    try:
+        return set(map(str, _read_record()[name]["ids"]))
+    except (KeyError, TypeError, AttributeError):
+        return set()
 
 
 def guard_rows(name: str, n: int, ids=()) -> None:
     """Raise when the append-only input `name` (predictions, filings) has lost rows since the last good
-    payload, whatever its header says. Two checks against the record of the last good build:
+    payload, whatever its header says. `n` is the number of UNIQUE ids in the input (duplicate rows do
+    not count twice) and `ids` the ids present. Two checks against the record of the last good build:
       * every recorded id (a prediction id, a recent filing's accession number) must still be present,
-        so slow losses (34 -> 31 -> 30 -> 29 rows) are caught at the first missing row;
-      * the row count must not fall below 90 % of the recorded count.
-    Growth always passes. The record belongs to this checkout (`paths.cache_dir`); without one (first
-    run, unreadable record) nothing is checked. The message names the record file and how to reset it.
+        so slow losses (34 -> 31 -> 30 -> 29) are caught at the first missing id;
+      * the unique-id count must not fall below 90 % of the recorded count.
+    Growth always passes. The record belongs to this checkout (`paths.cache_dir`). A record entry that
+    cannot be read is logged and ignored. Errors say how to repair and, if intended, reset.
     """
     rec = _read_record().get(name)
     if rec is None:
         return
-    if isinstance(rec, int):                                # an older record: a bare count
+    if isinstance(rec, int) and not isinstance(rec, bool):   # an older record: a bare count
         rec = {"n": rec, "ids": []}
-    if not isinstance(rec, dict):
+    try:
+        last = int(rec["n"])
+        recorded = set(map(str, rec.get("ids") or []))
+    except (TypeError, ValueError, KeyError, AttributeError):
+        log.warning("%s has an unusable entry for %s: ignored until the next good build", RECORD, name)
         return
-    present = set(map(str, ids))
-    missing = sorted(set(map(str, rec.get("ids") or [])) - present)
+    missing = sorted(recorded - set(map(str, ids)))
     if missing:
-        raise ValueError(f"{name}: {len(missing)} row(s) of the last good payload are gone (e.g. "
+        raise ValueError(f"{name}: {len(missing)} id(s) of the last good payload are gone (e.g. "
                          f"{', '.join(missing[:3])}). {RESET_HINT}")
-    last = int(rec.get("n") or 0)
     if last and n < ROW_DROP_LIMIT * last:
-        raise ValueError(f"{name} has {n} rows, down from {last} at the last good payload. {RESET_HINT}")
+        raise ValueError(f"{name} has {n} unique ids, down from {last} at the last good payload. {RESET_HINT}")
 
 
 def record_rows(counts: dict[str, tuple[int, list[str]]]) -> None:
-    """Remember, per input, its row count and the ids to keep (best effort; a cache problem is no failure)."""
+    """Remember, per input, its unique-id count and the ids to keep (best effort: a cache problem is no failure)."""
+    from . import paths
     path = _record_path()
     try:
         old = _read_record()
-        path.parent.mkdir(parents=True, exist_ok=True)
+        paths.touch()
         tmp = path.with_name(path.name + ".tmp")
         tmp.write_text(json.dumps({**old, **{k: {"n": int(n), "ids": sorted(set(map(str, ids)))}
                                               for k, (n, ids) in counts.items()}}))

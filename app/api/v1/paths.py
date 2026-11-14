@@ -34,5 +34,47 @@ def cache_dir(root: Path | None = None) -> Path:
     return cache_base() / f"{root.name}-{hashlib.sha256(str(root).encode()).hexdigest()[:12]}"
 
 
+
+MARKER = "root.txt"
+
+
+def touch(root: Path | None = None) -> Path:
+    """Create this checkout's cache folder and note which checkout it belongs to (`root.txt`), so
+    `prune` can tell when that checkout is gone. Called by every writer; cheap and idempotent."""
+    root = Path(root or ROOT).resolve()
+    folder = cache_dir(root)
+    folder.mkdir(parents=True, exist_ok=True)
+    marker = folder / MARKER
+    if not marker.exists():
+        marker.write_text(str(root) + "\n")
+    return folder
+
+
+def prune(base: Path | None = None) -> list[Path]:
+    """Delete the cache folders of checkouts that no longer exist; returns what was removed.
+
+    A folder is only touched when it carries a `root.txt` naming a path that is no longer a directory.
+    Folders without the marker, this checkout's own folder and anything else under the base are left
+    alone. About 2.4 MB per checkout (the grid, the last-good copy and the record); to clear one by hand,
+    delete its folder (`python -m app.api.v1.paths` prints this checkout's)."""
+    import shutil
+    base = base or cache_base()
+    own = cache_dir()
+    removed = []
+    try:
+        folders = [p for p in base.iterdir() if p.is_dir() and p != own]
+    except OSError:
+        return removed
+    for folder in folders:
+        try:
+            root = (folder / MARKER).read_text().strip()
+            if root and not Path(root).is_dir():
+                shutil.rmtree(folder)
+                removed.append(folder)
+        except OSError:
+            continue
+    return removed
+
+
 if __name__ == "__main__":
     print(cache_dir())
