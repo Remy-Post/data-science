@@ -1,0 +1,135 @@
+# V1 design rules
+
+The house rules for the site. They come from the approved design book (`design/book/index.html`) and
+the decisions made on it: master the fundamentals first, make it feel like a website, charts must be right
+before they are pretty, and nothing is added that does not carry meaning. Where a habit or a library
+default disagrees with this file, this file wins.
+
+## 1. What the site is
+A research publication you scroll through: the experiment (can free data predict a Nasdaq-100 stock's
+earnings-day move better than its own history and the options market?) told in chapters, each led by
+one graphic, plus working pages (Live, Company, Data, Runs). First reader: the COMP-4112 grader.
+Every screen answers "what is this and what does it show" in its first sentence.
+
+## 2. Order of work
+1. Type, colour, spacing and layout correct at 360, 390, 768, 1024, 1440 and 1920 px, light and dark.
+2. Charts that are accurate, legible and good-looking with real data.
+3. Interaction and scroll behaviour.
+4. 3D, only for graphics whose third dimension is data.
+Never start a later step on a screen whose earlier steps are not done.
+
+## 3. Colour (tokens only; no literal colours in components)
+Tokens live in `src/styles/tokens.css`, generated from `design/book/palette.json` (OKLCH source,
+contrast-checked by `design/book/palette.py`).
+
+| Token | Light (Porcelain) | Dark (Vault) | Use |
+|---|---|---|---|
+| `--bg` | #F8FAFD | #070E1B | page ground |
+| `--surface` | #F0F3F7 | #0E1727 | bands, table header |
+| `--raised` | #FFFFFF | #172032 | popovers, dialogs |
+| `--hair` | #DBE0E8 | #232D3E | hairlines, gridlines |
+| `--hair-strong` | #BDC5D0 | #3B4558 | axis lines, control borders |
+| `--ink` | #0F192C | #EDF0F6 | text, the realized move |
+| `--ink-2` | #455063 | #ACB5C3 | secondary text |
+| `--ink-3` | #646E7F | #7F8A9B | tertiary text, axis labels |
+| `--gilt` | #C09840 | #DDB45E | locked/sealed marks, focus ring (fills and lines) |
+| `--gilt-ink` | #7F5C15 | #E4BF72 | gilt as text |
+| `--b0` | #006EAE | #61B2F4 | baseline B0 (circle) |
+| `--v0` | #BC4D03 | #F78955 | model v0 (square) |
+| `--implied` | #017F60 | #57D1A8 | options-implied (diamond) |
+| `--real` | = ink | #F8FAFD | realized move (bar/tick) |
+| `--alert` | #AF283D | #FB8087 | errors, late jobs (always with a word) |
+
+Rules
+- Neutrals carry about nine tenths of any screen. Dark is ink navy, never black.
+- Gilt means "locked" and nothing else. It never colours data and never fills large areas.
+- Colour follows the entity everywhere: blue = B0, vermillion = v0, green = options, ink = realized.
+  Shape repeats colour (circle, square, diamond, bar) so nothing depends on hue alone.
+- The three claim colours have equal visual weight. The outcome is always the strongest mark.
+- No gradients on text or marks, no glow, no glass, no coloured shadows.
+- Theme: follow `prefers-color-scheme`, with a manual toggle stored locally. Both themes are first class.
+
+## 4. Type
+Families (self-hosted, variable): **Source Serif 4** (verdict sentences, large figures, chapter titles),
+**Hanken Grotesk** (interface, body, tables, chart text), **JetBrains Mono** (tickers, hashes,
+timestamps only).
+
+- Scale, in rem only: 0.75, 0.8125, 0.9375, 1.0625, 1.25, 1.5, 2, 2.75, 4, 4.75. Nothing in between.
+- Body 1.0625rem / 1.6, at most 66ch. Small text never below 0.75rem.
+- Source Serif 4 uses its optical-size axis (`font-optical-sizing: auto`); display sizes regular
+  weight, tracking -0.018em to -0.022em, `text-wrap: balance`.
+- Figures in columns: `font-variant-numeric: lining-nums tabular-nums`, right-aligned, fixed decimals.
+  Standalone figures: proportional lining. Negative numbers use U+2212. Percent values show one
+  decimal in tables, two in headline scores.
+- Sentence case everywhere. No tracked capitals, no eyebrow labels above headings.
+- Hierarchy by weight and space before size. More space above a heading than below it.
+
+## 5. Layout
+- Phone first. One reading column (max 44rem) with wide plates (max 72rem) for graphics and tables.
+- Spacing scale in rem: 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4.5, 7. Side gutter at least 20px.
+- Hairlines separate; cards are not used for layout. Radius 2px on controls, 0 on plates.
+- Touch targets at least 44px. Nothing depends on hover. Safe-area insets respected.
+- No horizontal page scroll at any width; wide tables scroll inside their own container.
+- Every data region has loading (skeleton that matches the final layout), empty, error and full states.
+  On refetch keep the previous render; never flash a skeleton over data.
+
+## 6. Charts (the core of the site)
+Accuracy
+- One scale per axis; every mark, tick and label is positioned by that scale. Unit-test the scale and
+  the mark positions against known values.
+- Magnitude axes start at zero. If an axis cannot, the title says so.
+- Compare like with like. A score across models uses only the reports every model predicted, and the
+  count is shown. Never average different sets side by side.
+- Missing data is shown as missing (gap, hatch or dash), never interpolated silently.
+- State what was measured, in which unit, on which date, from which source, under every chart.
+
+Legibility
+- The title is the finding, computed from the data (for example "In 11 of 19 reports the stock moved
+  more than options had priced"). A plain subtitle says how to read the chart.
+- Label marks directly where there is room; use a legend only when direct labels cannot fit.
+- Three to five gridlines, hairline weight. Axis text in `--ink-3`, 0.75rem minimum on screen.
+- Chart text is real text sized in CSS pixels: draw at the container's width (ResizeObserver), never
+  scale a fixed viewBox down on phones.
+- Marks at least 7px; hit targets at least 24px with nearest-point picking. Press-and-hold scrubs on
+  touch.
+- Every chart has an accessible name that states the finding and a "view as table" alternative.
+
+Form (pick by the question, after the FT Visual Vocabulary)
+- Deviation between claims and outcome per report: dot strip with range line (the ledger chart).
+- Change over time: line. Distribution: dot/strip or histogram. Correlation: square scatter with the
+  identity line. Ranking against a reference: dot with interval around a zero line.
+- No pies, gauges, 3D bars, dual axes or sparklines standing in for content.
+
+## 7. 3D
+A 3D graphic exists only if its third dimension is data and a flat chart shows it worse. Each one has a
+flat twin (the same data as a 2D chart) that is the default on small screens, under reduced motion,
+with Save-Data, and when WebGL is missing. Approved so far: the implied-move surface (companies x
+sessions x implied move per day) and the opening cut (the step is the realized move, with the three
+predictions marked on the cut face). No decorative models.
+
+## 8. Motion
+- The reader's hand leads: things move because of scroll, drag, tap or a data change.
+- Scroll maps directly to state and is reversible. Never take over scroll speed. No pinned section
+  longer than 1.5 viewports.
+- Durations: 120-180 ms for press/select, 450-600 ms for chart changes, 700-900 ms for camera moves.
+  Ease out with `cubic-bezier(0.23, 1, 0.32, 1)`. Animate transform and opacity only.
+- No entrance animation on page load, no staggered fade-ups, no looping or pulsing indicators.
+- `prefers-reduced-motion`: movement becomes a cross-fade of at most 150 ms.
+
+## 9. Words
+- Plain sentences from the reader's side. Lead with the conclusion, then the evidence.
+- Say what is uncertain plainly (sample size, provisional scoring, a null result).
+- Dates as "Thu, Nov 12"; times with their zone; sessions as "before open" / "after close".
+- No marketing words, no exclamation marks, no emoji, no arrows on links.
+
+## 10. Banned (the usual tells of a generated interface)
+Eyebrow labels and tracked caps; KPI-tile walls; identical rounded cards in a grid; icon tiles above
+headings; coloured left borders on cards; gradient text; purple/blue gradients; glass; glow; pulsing
+"live" dots; mono type as decoration; middle-dot meta strings longer than two items; `transition: all`;
+bounce easing; centred everything; placeholder or invented numbers.
+
+## 11. Definition of done for a screen
+Screenshots at 360, 390, 768, 1024, 1440 and 1920 px in both themes show no overflow, no clipped text
+and no orphaned headings; axe reports no violations; keyboard order is sensible with a visible focus
+ring; every figure matches the API value it came from; the code and the design have each
+been reviewed.

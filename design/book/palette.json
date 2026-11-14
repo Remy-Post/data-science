@@ -1,0 +1,126 @@
+{
+ "light": {
+  "bg": {
+   "oklch": "oklch(0.985 0.004 255)",
+   "hex": "#F8FAFD"
+  },
+  "surface": {
+   "oklch": "oklch(0.962 0.007 258)",
+   "hex": "#F0F3F7"
+  },
+  "raised": {
+   "oklch": "oklch(1.0 0 0)",
+   "hex": "#FFFFFF"
+  },
+  "hair": {
+   "oklch": "oklch(0.905 0.012 260)",
+   "hex": "#DBE0E8"
+  },
+  "hair-strong": {
+   "oklch": "oklch(0.82 0.018 260)",
+   "hex": "#BDC5D0"
+  },
+  "ink": {
+   "oklch": "oklch(0.215 0.04 262)",
+   "hex": "#0F192C"
+  },
+  "ink-2": {
+   "oklch": "oklch(0.43 0.035 262)",
+   "hex": "#455063"
+  },
+  "ink-3": {
+   "oklch": "oklch(0.535 0.03 262)",
+   "hex": "#646E7F"
+  },
+  "gilt": {
+   "oklch": "oklch(0.7 0.115 84)",
+   "hex": "#C09840"
+  },
+  "gilt-ink": {
+   "oklch": "oklch(0.5 0.095 80)",
+   "hex": "#7F5C15"
+  },
+  "b0": {
+   "oklch": "oklch(0.52 0.131 245)",
+   "hex": "#006EAE"
+  },
+  "v0": {
+   "oklch": "oklch(0.56 0.159 45)",
+   "hex": "#BC4D03"
+  },
+  "implied": {
+   "oklch": "oklch(0.53 0.107 168)",
+   "hex": "#017F60"
+  },
+  "real": {
+   "oklch": "oklch(0.215 0.04 262)",
+   "hex": "#0F192C"
+  },
+  "alert": {
+   "oklch": "oklch(0.5 0.17 18)",
+   "hex": "#AF283D"
+  }
+ },
+ "dark": {
+  "bg": {
+   "oklch": "oklch(0.165 0.03 262)",
+   "hex": "#070E1B"
+  },
+  "surface": {
+   "oklch": "oklch(0.205 0.034 262)",
+   "hex": "#0E1727"
+  },
+  "raised": {
+   "oklch": "oklch(0.245 0.036 262)",
+   "hex": "#172032"
+  },
+  "hair": {
+   "oklch": "oklch(0.295 0.034 262)",
+   "hex": "#232D3E"
+  },
+  "hair-strong": {
+   "oklch": "oklch(0.39 0.034 262)",
+   "hex": "#3B4558"
+  },
+  "ink": {
+   "oklch": "oklch(0.955 0.008 255)",
+   "hex": "#EDF0F6"
+  },
+  "ink-2": {
+   "oklch": "oklch(0.77 0.022 258)",
+   "hex": "#ACB5C3"
+  },
+  "ink-3": {
+   "oklch": "oklch(0.63 0.028 260)",
+   "hex": "#7F8A9B"
+  },
+  "gilt": {
+   "oklch": "oklch(0.79 0.115 84)",
+   "hex": "#DDB45E"
+  },
+  "gilt-ink": {
+   "oklch": "oklch(0.82 0.105 84)",
+   "hex": "#E4BF72"
+  },
+  "b0": {
+   "oklch": "oklch(0.74 0.125 245)",
+   "hex": "#61B2F4"
+  },
+  "v0": {
+   "oklch": "oklch(0.74 0.15 45)",
+   "hex": "#F78955"
+  },
+  "implied": {
+   "oklch": "oklch(0.78 0.125 168)",
+   "hex": "#57D1A8"
+  },
+  "real": {
+   "oklch": "oklch(0.985 0.004 255)",
+   "hex": "#F8FAFD"
+  },
+  "alert": {
+   "oklch": "oklch(0.74 0.15 18)",
+   "hex": "#FB8087"
+  }
+ }
+}
