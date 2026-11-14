@@ -40,6 +40,7 @@ contrast-checked by `design/book/palette.py`).
 | `--implied` | #017F60 | #57D1A8 | options-implied (diamond) |
 | `--real` | = ink | #F8FAFD | realized move (bar/tick) |
 | `--alert` | #AF283D | #FB8087 | errors, late jobs (always with a word) |
+| `--seq-0` .. `--seq-4` | #DCF1E8 #A8D7C4 #6CB69A #268E6E #006249 | #142C23 #1A503E #227D61 #37B08A #6CE5BB | sequential ramp, low to high, for the implied-move heatmap only |
 
 Rules
 - Neutrals carry about nine tenths of any screen. Dark is ink navy, never black.

@@ -58,6 +58,11 @@ T = {
   "real": (0.985, 0.004, 255), "alert": (0.74, 0.15, 18),
  },
 }
+# Sequential ramp for the implied-move heatmap (single hue, lightness-led, 5 steps from low to high).
+RAMP = {
+ "light": [(0.94, 0.025, IMP), (0.84, 0.055, IMP), (0.72, 0.085, IMP), (0.58, 0.105, IMP), (0.44, 0.095, IMP)],
+ "dark":  [(0.27, 0.035, IMP), (0.39, 0.065, IMP), (0.53, 0.095, IMP), (0.68, 0.12, IMP), (0.84, 0.125, IMP)],
+}
 out = {}
 for theme, toks in T.items():
     out[theme] = {}
@@ -67,4 +72,10 @@ for theme, toks in T.items():
         hx, c = hexof(L, C, h)
         out[theme][name] = {"oklch": f"oklch({L} {c} {h})", "hex": hx}
         print(f"  {name:12s} {hx}  oklch({L} {c} {h})   on bg {contrast(hx, bg):5.2f}  on surface {contrast(hx, sf):5.2f}")
+for theme, steps in RAMP.items():
+    print(f"\n{theme} ramp")
+    for i, (L, C, h) in enumerate(steps):
+        hx, c = hexof(L, C, h)
+        out[theme][f"seq-{i}"] = {"oklch": f"oklch({L} {c} {h})", "hex": hx}
+        print(f"  seq-{i}  {hx}")
 json.dump(out, open("design/book/palette.json", "w"), indent=1)
