@@ -11,7 +11,13 @@
 //   - horizontal page scroll, or an element sticking out of the viewport (outside a table's own scroller),
 //   - text at a size that is not on the DESIGN.md scale, or in a family other than the three,
 //   - a console error, failed request or CSP violation,
-//   - a layout shift above 0.02 after load.
+//   - a layout shift above 0.02 after load,
+//   - a nav link or button smaller than 44 x 44 px,
+//   - the wordmark, the page title and the footer text not starting on the same left edge,
+//   - on a page shorter than the screen, a footer that is not at the bottom of the viewport,
+//   - running text wider than its 34rem measure.
+// It also saves every sideways-scrolling table scrolled to the right (…-table-N-scrolled.png), so the frozen
+// first column can be judged as painted.
 import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "@playwright/test";
 import { mkdir, rm } from "node:fs/promises";
@@ -77,6 +83,34 @@ function audit({ scalePx, families }) {
     if (!inScroller && rect.right > vw + 1) problems.push(`text sticks out of the viewport: "${node.textContent.trim().slice(0, 40)}" (right edge ${Math.round(rect.right)} > ${vw})`);
     if (rect.left < -1) problems.push(`text starts left of the viewport: "${node.textContent.trim().slice(0, 40)}"`);
   }
+  // Touch targets: every nav link and every enabled button is at least 44 x 44.
+  for (const el of document.querySelectorAll("header a, header button, main button:not([disabled])")) {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) continue;
+    if (r.width < 43.5 || r.height < 43.5) problems.push(`target ${Math.round(r.width)}x${Math.round(r.height)} px: ${(el.textContent || el.getAttribute("title") || el.tagName).trim().slice(0, 30)}`);
+  }
+  // One page grid: the wordmark, the page title and the footer text start on the same left edge.
+  const edge = (selector) => {
+    const el = document.querySelector(selector);
+    if (!el) return null;
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return Math.round(range.getBoundingClientRect().left);
+  };
+  const lefts = { wordmark: edge("header nav a"), title: edge("main h1"), footer: edge("footer p") };
+  const values = Object.values(lefts).filter((v) => v !== null);
+  if (values.length > 1 && Math.max(...values) - Math.min(...values) > 1) problems.push(`left edges differ: ${JSON.stringify(lefts)}`);
+  // A short page still ends with its footer at the bottom of the screen.
+  const footer = document.querySelector("footer");
+  if (footer && document.documentElement.scrollHeight <= window.innerHeight + 1) {
+    const bottom = Math.round(footer.getBoundingClientRect().bottom);
+    if (Math.abs(bottom - window.innerHeight) > 1) problems.push(`footer ends at ${bottom}px, not at the bottom of the ${window.innerHeight}px viewport`);
+  }
+  // Running text keeps its measure (34rem = 544px).
+  for (const p of document.querySelectorAll("main p")) {
+    if (p.closest(".table-scroll, svg, #__react_svg_text_measurement_id")) continue;
+    if ((p.textContent || "").length > 80 && p.getBoundingClientRect().width > 546) problems.push(`running text is ${Math.round(p.getBoundingClientRect().width)}px wide (measure is 544px): "${(p.textContent || "").slice(0, 30)}"`);
+  }
   for (const [size, n] of seenSizes) problems.push(`off-scale font size ${size}px on ${n} element(s)`);
   for (const f of seenFamilies) if (!families.includes(f)) problems.push(`font family outside the three: ${f}`);
   // A face that no text on the page uses is never fetched (the mono face on most pages): only check the ones in use.
@@ -128,6 +162,18 @@ try {
         for (let y = 0, i = 1; y < total; y += TILE, i += 1) {
           const file = join(outDir, `${slug(route)}-${width}-${scheme}-${String(i).padStart(2, "0")}.png`);
           await page.screenshot({ path: file, fullPage: true, clip: { x: 0, y, width, height: Math.min(TILE, total - y) } });
+          captured += 1;
+        }
+        const tables = page.locator(".table-scroll");
+        for (let t = 0, count = Math.min(await tables.count(), 4); t < count; t += 1) {
+          const table = tables.nth(t);
+          const overflows = await table.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+          if (!overflows) continue;
+          await table.evaluate((el) => {
+            el.scrollLeft = Math.min(120, el.scrollWidth - el.clientWidth);
+          });
+          await page.waitForTimeout(100);
+          await table.screenshot({ path: join(outDir, `${slug(route)}-${width}-${scheme}-table-${t + 1}-scrolled.png`) });
           captured += 1;
         }
         console.log(`${problems.length === 0 ? "ok  " : "FAIL"} ${label}${cls ? `  (layout shift ${cls.toFixed(4)})` : ""}`);

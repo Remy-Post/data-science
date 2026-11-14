@@ -48,3 +48,10 @@ jobs:
 
       - name: Typecheck, lint, unit tests, build, checks on dist/
         run: npm run check
+
+      # The built site under the production CSP, in a real browser: any console or CSP error on any route fails.
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Smoke test under the production CSP
+        run: npm run smoke
