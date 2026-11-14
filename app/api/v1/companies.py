@@ -123,7 +123,7 @@ def build_company(ticker: str, live, surface, events: pd.DataFrame, now_utc: dat
              "split": r["split"]} for _, r in mine.iterrows()]
     closes = sh.closes.get(ticker)
     paths = [{"report_date": r["release_date_et"], "reaction_day": r["reaction_day"], "session": r["session"],
-              "closes": price_path(closes, sh.cal, date.fromisoformat(r["reaction_day"]))}
+              "sigma20": data.clean(r["sigma20"]), "closes": price_path(closes, sh.cal, date.fromisoformat(r["reaction_day"]))}
              for _, r in mine.head(PATH_EVENTS).iterrows()]
     today = now_utc.astimezone(data.ET).date()
     locked = [r for r in live.reports if r.ticker == ticker]

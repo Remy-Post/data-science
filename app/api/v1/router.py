@@ -50,7 +50,7 @@ class V1:
             self.live.get().model, events=self.events.get()[0], shared=self.shared.get())), ttl)
         self.company = CachedByKey(self._company, ttl)
         self.events_payload = Cached(lambda: render(tables.build_events(*self.events.get())), ttl)
-        self.validation = Cached(lambda: render(tables.build_validation()), ttl)
+        self.validation = Cached(lambda: render(tables.build_validation(events=self.events.get()[0])), ttl)
         self.health = Cached(lambda: render(tables.build_health()), ttl)
         self.tickers = Cached(lambda: frozenset(sources.universe()["ticker"]), ttl)
 

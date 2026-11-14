@@ -5,8 +5,8 @@ Conventions
   * Every move, error and implied move is a fraction of the price: 0.062 = 6.2 %.
   * Dates are `YYYY-MM-DD`; timestamps are UTC ISO strings ending in `Z`.
   * Every payload has `generated_at_utc` (when this response was assembled or last checked against its
-    inputs) and `data_as_of` (the newest input it reflects; what that is is said per payload), so a
-    stale copy can be told from a fresh one.
+    inputs) and `data_as_of` (the last trading session, as a New York date, that its data covers: the same
+    meaning in every payload), so a stale copy can be told from a fresh one.
   * Nothing has a default value, so every field is present in every payload; a value that can be
     missing is typed `X | None` and is `null` then.
   * The outcome-derived fields (realized moves, errors) of the live test are display values and
@@ -71,7 +71,7 @@ class LiveProgress(Base):
 class Meta(Base):
     generated_at_utc: str = Field(description="When this payload was built (UTC).")
     source: Source = Field(description="'live' from the API, 'static' from the offline copy.")
-    data_as_of: date | None = Field(description="Date of the newest price bar (same as `data_through`).")
+    data_as_of: date | None = Field(description="Last trading session (New York date) the data in this payload covers: the newest price bar.")
     commit: Commit | None = Field(description="Commit the data was built from; null when git is unavailable.")
     data_through: date | None = Field(description="Date of the newest price bar (QQQ).")
     live_window: LiveWindow
@@ -99,7 +99,7 @@ class LiveReport(Base):
     realized: float | None = Field(description="Absolute adjusted close-to-close move on `reaction_day`; fraction of price. Null until the bar exists. Provisional.")
     realized_basis: Basis = Field(description="'filing' when `reaction_day` comes from the SEC filing, 'calendar' when it is the expected day.")
     confirmed: bool = Field(description="True when `reaction_day` is confirmed by the company's SEC filing (`realized_basis` = 'filing'); false when it is the calendar's day.")
-    basis_note: str | None = Field(description="Why the day is not confirmed (null when confirmed): either no 8-K can ever confirm it (the company has no 8-K history in the project's data) or its 8-K is not on file yet.")
+    basis_note: str | None = Field(description="Why the day is not confirmed (null when confirmed): a 6-K filer (documented in the project's notes), no 8-K for the company in the project's data, an 8-K that predates the lock and so cannot count, or an 8-K not on file yet.")
     status: Status = Field(description="scored = realized move known; bar missing = the market closed that day but the price file lags; pending = the reaction day has not happened.")
 
 
@@ -148,8 +148,9 @@ class UpcomingReport(Base):
 class LivePayload(Base):
     generated_at_utc: str
     source: Source
-    data_as_of: date | None = Field(description="Newest of: the last price bar, the newest locked prediction, the newest Item 2.02 filing.")
+    data_as_of: date | None = Field(description="Last trading session (New York date) the data in this payload covers: the newest price bar or the newest close a locked prediction saw.")
     provisional: Literal[True] = Field(description="Always true: the site shows display values; the official scorer is separate.")
+    warnings: list[str] = Field(description="Input problems that did not stop the payload, e.g. malformed SEC filing rows that were skipped. Empty when there are none.")
     reports: list[LiveReport] = Field(description="One record per locked report, newest report date first.")
     scoreboard: Scoreboard
     running_error: list[RunningPoint] = Field(description="One point per reaction day that scored a common-set report, in date order.")
@@ -178,7 +179,7 @@ class Company(Base):
 class CompaniesPayload(Base):
     generated_at_utc: str
     source: Source
-    data_as_of: date | None = Field(description="Newest of: the last event reaction day and the live payload's data_as_of.")
+    data_as_of: date | None = Field(description="Last trading session (New York date) the data in this payload covers: the newest of the events' reaction days and the live payload's.")
     clusters: list[ClusterProfile]
     companies: list[Company]
 
@@ -197,6 +198,7 @@ class PricePath(Base):
     report_date: date
     reaction_day: date
     session: Session
+    sigma20: float | None = Field(description="Standard deviation of daily returns over the 20 sessions before this report (labels.csv); fraction of price.")
     closes: list[float | None] = Field(description="Adjusted close for each entry of `PricePaths.days`, indexed to the pre-report close = 100; null where a bar is missing.")
 
 
@@ -217,7 +219,7 @@ class ImpliedHistory(Base):
 class CompanyPayload(Base):
     generated_at_utc: str
     source: Source
-    data_as_of: date | None = Field(description="Newest of: this company's last event reaction day, its last price bar and the live payload's data_as_of.")
+    data_as_of: date | None = Field(description="Last trading session (New York date) the data in this payload covers: the newest of this company's last event reaction day, its last price bar and the live payload's.")
     ticker: str
     company: str
     tech: bool
@@ -235,7 +237,7 @@ class CompanyPayload(Base):
 class EventsPayload(Base):
     generated_at_utc: str
     source: Source
-    data_as_of: Date | None = Field(description="Release date of the newest event.")
+    data_as_of: Date | None = Field(description="Last trading session (New York date) the data in this payload covers: the newest event's reaction day.")
     tickers: list[str] = Field(description="Ticker lookup for `ticker_index`.")
     n: int = Field(description="Number of events (length of every array below).")
     date: list[Date] = Field(description="Release date in New York.")
@@ -284,6 +286,8 @@ class HypothesisTest(Base):
     effect_size_name: str | None
     effect_size: float | None
     note: str | None
+    ci95_low: float | None = Field(description="Lower end of the 95 % confidence interval of `mean_diff` (paired t-tests only; fraction of price). Derived from mean_diff, p_value and n with Student t on n-1 degrees of freedom; null where it cannot be derived.")
+    ci95_high: float | None = Field(description="Upper end of that interval; null with ci95_low.")
 
 
 class ClassBalanceRow(Base):
@@ -321,7 +325,7 @@ class Figure(Base):
 class ValidationPayload(Base):
     generated_at_utc: str
     source: Source
-    data_as_of: date | None = Field(description="Commit date of the validation tables.")
+    data_as_of: date | None = Field(description="Last trading session (New York date) the data in this payload covers: the newest reaction day among the validation-split events the tables score.")
     split: str = Field(description="Which split the tables score: validation (2022-2023). The test set is never read.")
     regression: list[RegressionRow]
     classification: list[ClassificationRow]
@@ -348,7 +352,9 @@ class SurfaceTicker(Base):
     ticker: str
     company: str | None
     tech: int
-    group: Literal["reported", "upcoming", "none"] = Field(description="reported = its report date is inside the grid's sessions, upcoming = later in the live window, none = no report in the window.")
+    group: Literal["reported", "soon", "rest"] = Field(description="reported = the last close before its report is inside the grid's sessions; soon = it reports later in the live window; rest = no report in the window.")
+    report_session_index: int | None = Field(description="Index into `meta.sessions` of the session the release falls in (its report date, also for an after-close release); null when the report date is not a column of the grid or there is no report.")
+    last_pre_session_index: int | None = Field(description="Index into `meta.sessions` of the last close before the release; null when that session is not a column of the grid.")
     report_date: date | None
     session: Session | None
     reaction_day: date | None
@@ -371,7 +377,7 @@ class SurfaceTicker(Base):
 class SurfacePayload(Base):
     generated_at_utc: str
     source: Source
-    data_as_of: date | None = Field(description="UTC date of the newest snapshot used by any cell.")
+    data_as_of: date | None = Field(description="Last trading session (New York date) the data in this payload covers: the last session column of the grid.")
     meta: SurfaceMeta
     tickers: list[SurfaceTicker]
 
@@ -434,7 +440,7 @@ class Provenance(Base):
 class HealthPayload(Base):
     generated_at_utc: str
     source: Source
-    data_as_of: date | None = Field(description="Newest of: the last price bar, the newest option-snapshot run, the newest provenance record.")
+    data_as_of: date | None = Field(description="Last trading session (New York date) the data in this payload covers: the newest price bar.")
     events: EventsSummary
     prices: PriceFreshness
     alpha_vantage: AlphaVantage

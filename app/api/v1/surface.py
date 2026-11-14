@@ -60,6 +60,7 @@ from .paths import cache_dir
 
 FAR_FUTURE = datetime(2100, 1, 1, tzinfo=timezone.utc)   # "no release yet" for the contamination test
 MAX_STRIKE_GAP = 0.015            # "quotes" tier: strike used must be within 1.5% of the forward
+GROUP_NAMES = {"reported": "reported", "upcoming": "soon", "none": "rest"}      # grid.json names -> payload names
 SESSION_ORDER = {"pre_market": 0, "intraday": 1, "after_close": 2}
 TICKER_KEYS = ("report_date", "session", "reaction_day", "last_pre_session", "source", "implied_at_prediction",
                "release_utc", "calendar_report_date", "calendar_session")
@@ -269,10 +270,18 @@ def build_surface(now_utc: datetime | None = None, source: str = "live", cache_f
     from .models import SurfacePayload
     grid = cached_grid(cache_folder=cache_folder)
     meta = {k: v for k, v in grid["meta"].items() if k != "generated_at_utc"}
-    rows = [{**{k: None for k in TICKER_KEYS}, **t} for t in grid["tickers"]]
+    sessions = meta["sessions"]
+    index = {d: i for i, d in enumerate(sessions)}
+    rows = []
+    for t in grid["tickers"]:
+        row = {**{k: None for k in TICKER_KEYS}, **t}
+        row["group"] = GROUP_NAMES[t["group"]]
+        row["report_session_index"] = index.get(row["report_date"])
+        row["last_pre_session_index"] = index.get(row["last_pre_session"])
+        rows.append(row)
     return SurfacePayload.model_validate({
         "generated_at_utc": sources.now_utc_str(now_utc), "source": source,
-        "data_as_of": sources.as_date(grid["meta"].get("newest_snapshot_utc")), "meta": meta, "tickers": rows})
+        "data_as_of": sessions[-1] if sessions else None, "meta": meta, "tickers": rows})
 
 
 # ------------------------------------------------------------------------------------ caching
@@ -286,6 +295,7 @@ def fingerprint() -> tuple:
         files += [s.log, s.chains]
     files += [PREDICTIONS, SEC_FILINGS, CONFIG / "universe.csv", PROCESSED / "events.csv",
               PRICES_DIR / "QQQ.csv.gz", PRICES_DIR / "SPY.csv.gz", *sorted(AV_DIR.glob("calendar_*.csv"))]
+    files += sorted(AV_DIR.glob("*.json"))              # the per-company Alpha Vantage histories (no-8-K calendar rows)
     out = []
     for p in files:
         try:
@@ -294,7 +304,9 @@ def fingerprint() -> tuple:
         except OSError:
             out.append((p.name, p.parent.name, None, None))
     code = hashlib.sha256()
-    for p in (ROOT / "src" / "live.py", ROOT / "src" / "events.py", ROOT / "src" / "tradingcal.py", Path(__file__)):
+    here = Path(__file__).parent                        # the v1 code that decides the numbers: this file, the filing rule, the readers
+    for p in (ROOT / "src" / "live.py", ROOT / "src" / "events.py", ROOT / "src" / "tradingcal.py",
+              here / "surface.py", here / "live.py", here / "sources.py"):
         code.update(p.read_bytes())
     return (tuple(out), code.hexdigest())
 
