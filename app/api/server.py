@@ -46,7 +46,6 @@ from src.config import FIGURES, ROOT
 
 from . import data
 from .jobs import JOBS, Runner, public_jobs
-from .v1.router import V1, create_router as create_v1_router
 
 MIN_TOKEN = 32
 SNAPSHOT_TTL = COMMIT_TTL = 30.0
@@ -162,17 +161,33 @@ class TtlValue:
             return self.value
 
 
+def mount_v1(app: FastAPI):
+    """Mount the v1 router at /api/v1 and return its cache holder, or log and return None.
+
+    The import is here, not at module level, and guarded: a broken or missing v1 package (an import error,
+    a pydantic problem) leaves /api/snapshot, /api/jobs and the runs endpoints running as before; only
+    /api/v1/* is then absent (404)."""
+    try:
+        from .v1.router import V1, create_router
+        v1 = V1()
+        app.include_router(create_router(v1), prefix="/api/v1")
+        return v1
+    except Exception:       # noqa: BLE001 - whatever is wrong with v1 must not take V0 down
+        log.exception("API v1 is unavailable; V0 keeps running")
+        return None
+
+
 def create_app(token: str | None = None, runner: Runner | None = None) -> FastAPI:
     auth = Auth(token if token is not None else load_env().get("APP_RUN_TOKEN"))
     runner = runner or Runner()
     cache = SnapshotCache()
-    v1 = V1()
     runner.listeners.append(lambda run: cache.invalidate())     # a finished job may have changed the files
-    runner.listeners.append(lambda run: v1.invalidate())
     commit = TtlValue(lambda: data.git("log", "-1", "--format=%h"), COMMIT_TTL)
     app = FastAPI(title="earnings", docs_url=None, redoc_url=None, openapi_url=None)
     need_token = Depends(auth.check)
-    app.include_router(create_v1_router(v1), prefix="/api/v1")       # read-only API v1 (app/api/v1)
+    v1 = mount_v1(app)                                              # read-only API v1 (app/api/v1); V0 never depends on it
+    if v1 is not None:
+        runner.listeners.append(lambda run: v1.invalidate())
 
     @app.middleware("http")
     async def no_store(request: Request, call_next):
@@ -215,7 +230,8 @@ def create_app(token: str | None = None, runner: Runner | None = None) -> FastAP
         except RuntimeError as e:
             raise HTTPException(409, str(e)) from None
         cache.invalidate()      # the job may change what the snapshot shows
-        v1.invalidate()
+        if v1 is not None:
+            v1.invalidate()
         return run.public()
 
     @app.post("/api/runs/{run_id}/cancel", dependencies=[need_token])
