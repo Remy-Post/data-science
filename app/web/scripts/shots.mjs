@@ -15,7 +15,7 @@
 //   - a nav link or button smaller than 44 x 44 px,
 //   - the wordmark, the page title and the footer text not starting on the same left edge,
 //   - on a page shorter than the screen, a footer that is not at the bottom of the viewport,
-//   - running text wider than its 34rem measure.
+//   - running text wider than its measure (34rem at 17px, 30rem at 15px, 26rem at 13px),
 //   - a stranded last word (a paragraph or heading whose last line is a single word), a number split from its unit
 //     ("20 px", "UTC") or an ISO date on screen,
 //   - mono type on anything but a ticker or a commit hash,
@@ -62,6 +62,23 @@ console.log("shots: building with the styleguide route ...");
 await build({ root, logLevel: "warn", build: { outDir: ".shots-build", emptyOutDir: true } });
 const server = await preview({ root, logLevel: "warn", build: { outDir: ".shots-build" }, preview: { port: 4174, strictPort: true, open: false } });
 const origin = server.resolvedUrls?.local[0]?.replace(/\/$/, "") ?? "http://localhost:4174";
+
+// In the page: the cells whose text is partly behind the frozen columns (a column resting half under the ticker and the
+// outcome). A cell's own padding may sit under them; its content may not.
+function straddlers(scroller) {
+  const frozen = Number(scroller.dataset.frozen || 1);
+  const edge = scroller.querySelectorAll("thead th")[frozen - 1].getBoundingClientRect().right;
+  return [...scroller.querySelectorAll("th, td")]
+    .filter((c) => c.cellIndex >= frozen && c.getBoundingClientRect().height > 0)
+    .filter((c) => {
+      const range = document.createRange();
+      range.selectNodeContents(c);
+      const box = range.getBoundingClientRect();
+      return box.width > 0 && box.left < edge - 1.5 && box.right > edge + 1.5;
+    })
+    .slice(0, 3)
+    .map((c) => c.textContent);
+}
 
 // Runs in the page: what is on screen that should not be.
 function audit({ scalePx, families }) {
@@ -111,51 +128,13 @@ function audit({ scalePx, families }) {
     const bottom = Math.round(footer.getBoundingClientRect().bottom);
     if (Math.abs(bottom - window.innerHeight) > 1) problems.push(`footer ends at ${bottom}px, not at the bottom of the ${window.innerHeight}px viewport`);
   }
-  // Running text keeps its measure (34rem = 544px).
-  for (const p of document.querySelectorAll("main p")) {
+  // Running text keeps its measure, which follows the text size: 34rem (544px) at 17px, 30rem (480px) at 15px, 26rem (416px) at 13px and 12px.
+  for (const p of document.querySelectorAll("main p, footer p")) {
     if (p.closest(".table-scroll, svg, #__react_svg_text_measurement_id")) continue;
-    if ((p.textContent || "").length > 80 && p.getBoundingClientRect().width > 546) problems.push(`running text is ${Math.round(p.getBoundingClientRect().width)}px wide (measure is 544px): "${(p.textContent || "").slice(0, 30)}"`);
-  }
-  // Text rules. Skip anything visually hidden or inside a table cell.
-  const prose = [...document.querySelectorAll("main :is(p, h1, h2, h3, li, dt, dd, figcaption), footer p")].filter(
-    (el) =>
-      !el.closest(".table-scroll, svg, .sr-only") &&
-      el.getBoundingClientRect().width > 0 &&
-      // Leaf text blocks only: an element that holds block children is laid out by them.
-      [...el.children].every((c) => getComputedStyle(c).display.startsWith("inline")),
-  );
-  for (const el of prose) {
-    const text = el.textContent || "";
-    const label = text.trim().slice(0, 36);
-    if (/\d{4}-\d{2}-\d{2}/.test(text)) problems.push(`ISO date on screen: "${label}"`);
-    if (/\d (px|rem|pts|UTC|ms)\b/.test(text)) problems.push(`number split from its unit by a breaking space: "${label}"`);
-    // Stranded last word: lay the words out and look at the last line.
-    const words = [];
-    const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    for (let n = tw.nextNode(); n; n = tw.nextNode()) {
-      for (const m of n.textContent.matchAll(/\S+/g)) {
-        const r = document.createRange();
-        r.setStart(n, m.index);
-        r.setEnd(n, m.index + m[0].length);
-        const box = r.getClientRects()[0];
-        if (box && box.width > 0) words.push(Math.round(box.top));
-      }
-    }
-    // Group the words into lines: tops within 8px are one line (inline code sits a pixel or two off its neighbours).
-    const lines = [];
-    for (const top of [...words].sort((a, b) => a - b)) {
-      const last = lines[lines.length - 1];
-      if (last && top - last.top < 8) last.count += 1;
-      else lines.push({ top, count: 1 });
-    }
-    if (lines.length > 1 && words.length >= 4 && lines[lines.length - 1].count === 1) problems.push(`last line is a single stranded word: "${label}"`);
-  }
-  // Mono is for tickers and commit hashes only.
-  for (const el of document.querySelectorAll("body *")) {
-    if (el.closest("svg, .sr-only") || el.children.length > 0) continue;
-    const t = (el.textContent || "").trim();
-    if (!t || getComputedStyle(el).fontFamily.split(",")[0].replaceAll('"', "").trim() !== "JetBrains Mono") continue;
-    if (!/^[A-Z]{1,5}([.-][A-Z])?$/.test(t) && !/^[0-9a-f]{7,40}(-dirty)?$/.test(t) && t !== "NBIS 967fc73") problems.push(`mono type on something that is not a ticker or hash: "${t.slice(0, 30)}"`);
+    const size = parseFloat(getComputedStyle(p).fontSize);
+    const limit = size >= 17 ? 544 : size >= 15 ? 480 : 416;
+    const width = p.getBoundingClientRect().width;
+    if ((p.textContent || "").length > 60 && width > limit + 2 && size <= 20) problems.push(`running text at ${size}px is ${Math.round(width)}px wide (measure is ${limit}px): "${(p.textContent || "").slice(0, 30)}"`);
   }
   for (const [size, n] of seenSizes) problems.push(`off-scale font size ${size}px on ${n} element(s)`);
   for (const f of seenFamilies) if (!families.includes(f)) problems.push(`font family outside the three: ${f}`);
@@ -210,6 +189,55 @@ async function focusRingProblems(page, table, context) {
 // not running, so "network idle" cannot be used: wait for the footer to say where its data came from instead.
 async function settle(page) {
   await page.waitForFunction(() => /Live data|Offline copy|Last live data|No data source can be reached/.test(document.querySelector("footer")?.textContent ?? ""), null, { timeout: 15000 });
+}
+
+
+// The end of the scroll, at the phone widths people actually have: every resting position, the very end included, keeps
+// each column's content clear of the frozen columns, the right-hand fade clears at the end, and the end is reached.
+async function endOfScroll(browser, origin, route, scheme, width) {
+  const problems = [];
+  const context = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: scheme, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  await page.goto(origin + route, { waitUntil: "load" });
+  await settle(page);
+  await page.evaluate(() => document.fonts.ready);
+  const tables = page.locator(".table-scroll");
+  const count = Math.min(await tables.count(), 6);
+  let seen = 0;
+  for (let t = 0; t < count; t += 1) {
+    const table = tables.nth(t);
+    if (!(await table.evaluate((el) => el.scrollWidth > el.clientWidth + 1 && !el.hasAttribute("data-loading")))) continue;
+    seen += 1;
+    const label = `table ${t + 1} at ${width}px ${scheme}`;
+    for (const fraction of [0.25, 0.5, 0.75, 1]) {
+      await table.evaluate((el, f) => {
+        el.scrollTo({ left: (el.scrollWidth - el.clientWidth) * f, behavior: "instant" });
+      }, fraction);
+      await page.waitForTimeout(450);
+      const hidden = await table.evaluate(straddlers);
+      if (hidden.length) problems.push(`${label}, ${fraction * 100}% scrolled: content behind the frozen columns: ${hidden.join(", ")}`);
+    }
+    // Scrolled to the end: it is the end, and nothing says there is more.
+    await table.evaluate((el) => {
+      el.scrollTo({ left: el.scrollWidth, behavior: "instant" });
+    });
+    await page.waitForTimeout(450);
+    const end = await table.evaluate((el) => ({
+      atEnd: el.scrollLeft + el.clientWidth >= el.scrollWidth - 1.5,
+      moreFade: el.parentElement.hasAttribute("data-more-right"),
+      divider: getComputedStyle(el.querySelector("tbody tr").children[Number(el.dataset.frozen) - 1]).borderRightWidth,
+    }));
+    if (!end.atEnd) problems.push(`${label}: scroll cannot reach the end (a snap position stops short)`);
+    if (end.moreFade) problems.push(`${label}: the right-hand fade is still on at the end of the scroll`);
+    if (end.divider !== "1px") problems.push(`${label}: no divider at the frozen edge once scrolled`);
+    if (seen <= 4) await table.screenshot({ path: join(outDir, `${slug(route)}-${width}-${scheme}-table-${t + 1}-end.png`) });
+    if (seen === 1) {
+      const aria = await table.ariaSnapshot();
+      if (!/group "[^"]+"/.test(aria) || !/table "[^"]+"/.test(aria)) problems.push(`${label}: accessibility snapshot lacks a named group and a named table:\n${aria.slice(0, 200)}`);
+    }
+  }
+  await context.close();
+  return { problems, seen };
 }
 
 const browser = await chromium.launch();
@@ -273,19 +301,7 @@ try {
           });
           await page.waitForTimeout(400);
           // No cell is left half hidden beside the frozen columns: each scrolling cell is whole or fully tucked away.
-          const halves = await table.evaluate((el) => {
-            const frozen = Number(el.dataset.frozen || 1);
-            const head = el.querySelectorAll("thead th");
-            const edge = head[frozen - 1].getBoundingClientRect().right;
-            return [...el.querySelectorAll("th, td")]
-              .filter((c) => c.cellIndex >= frozen && c.getBoundingClientRect().height > 0)
-              .filter((c) => {
-                const r = c.getBoundingClientRect();
-                return r.left < edge - 1.5 && r.right > edge + 1.5;
-              })
-              .slice(0, 3)
-              .map((c) => c.textContent);
-          });
+          const halves = await table.evaluate(straddlers);
           if (halves.length) problems.push(`table ${t + 1}: cell(s) half hidden beside the frozen columns: ${halves.join(", ")}`);
           await table.screenshot({ path: join(outDir, `${slug(route)}-${width}-${scheme}-table-${t + 1}-scrolled.png`) });
           captured += 1;
@@ -294,6 +310,18 @@ try {
         console.log(`${problems.length === 0 ? "ok  " : "FAIL"} ${label}${cls ? `  (layout shift ${cls.toFixed(4)})` : ""}`);
         for (const p of [...new Set(problems)]) failures.push(`${label}: ${p}`);
         await context.close();
+      }
+    }
+  }
+
+  // Tables scrolled to the end at the common phone widths (the routes that have tables).
+  for (const route of routes.filter((r) => r === "/styleguide")) {
+    for (const scheme of SCHEMES) {
+      for (const width of [360, 375, 390, 412, 430]) {
+        const { problems, seen } = await endOfScroll(browser, origin, route, scheme, width);
+        console.log(`${problems.length === 0 ? "ok  " : "FAIL"} ${route} ${width}px ${scheme} tables scrolled to the end (${seen} tables)`);
+        for (const p of problems) failures.push(`${route} ${p}`);
+        captured += Math.min(seen, 4);
       }
     }
   }

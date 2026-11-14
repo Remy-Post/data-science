@@ -7,10 +7,12 @@ import { Mark } from "../ui";
 import { axisMax, type LedgerRow } from "./ledger";
 
 const MARGIN = { top: 8, right: 16, bottom: 56, left: 56 };
-// Row height and the three claim lanes (docs/v1/CHARTS.md section 1): B0 sits 5px above the row's centre line, v0 on
-// it, options 5px below, at every width, so the claims can never hide one another.
-const ROW = 32;
-const LANE = 5;
+// Row height and the three claim lanes (docs/v1/CHARTS.md section 1): rows are 36px; B0 sits 8px above the row's
+// centre line, v0 on it, options 8px below, at every width. The marks are 8px, so the lanes never touch and the
+// claims can never hide one another. The realized bar is drawn last, with no outline: a claim that ties it shows on
+// both sides of the bar.
+const ROW = 36;
+const LANE = 8;
 
 /** x position of a value: the one scale the strip's marks, ticks and gridlines all use. */
 export function ledgerScale(rows: readonly LedgerRow[], innerWidth: number) {
@@ -56,12 +58,12 @@ export function LedgerStrip({ rows }: { rows: readonly LedgerRow[] }) {
                     <circle cx={x(r.b0)} cy={cy - LANE} r={4} className="fill-b0 stroke-bg" strokeWidth={1} />
                     <rect x={x(r.v0) - 4} y={cy - 4} width={8} height={8} className="fill-v0 stroke-bg" strokeWidth={1} />
                     <path
-                      d={`M${x(r.options)} ${cy + LANE - 5}L${x(r.options) + 5} ${cy + LANE}L${x(r.options)} ${cy + LANE + 5}L${x(r.options) - 5} ${cy + LANE}Z`}
+                      d={`M${x(r.options)} ${cy + LANE - 4}L${x(r.options) + 4} ${cy + LANE}L${x(r.options)} ${cy + LANE + 4}L${x(r.options) - 4} ${cy + LANE}Z`}
                       className="fill-implied stroke-bg"
                       strokeWidth={1}
                     />
-                    {/* The outcome spans the three lanes and is drawn last. */}
-                    <rect x={x(r.realized) - 1.5} y={cy - 10} width={3} height={20} className="fill-real stroke-bg" strokeWidth={1} />
+                    {/* The outcome spans the three lanes and is drawn last, with no outline. */}
+                    <rect x={x(r.realized) - 1.5} y={cy - 12} width={3} height={24} className="fill-real" />
                     <title>{`${r.ticker}, ${formatDay(r.date)}, ${r.session}`}</title>
                   </Group>
                 );

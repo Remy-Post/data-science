@@ -19,7 +19,7 @@ import {
   SourceBadge,
   Stat,
   Table,
-  ThemeToggle,
+  ThemeIcon,
   type Column,
 } from "../ui";
 import { LedgerStrip } from "./LedgerStrip";
@@ -58,7 +58,7 @@ const SCALE: readonly { px: number; rem: string; lineHeight: string; role: strin
   { px: 44, rem: "2.75", lineHeight: "1.08", role: "Page title, verdict", cls: "font-serif text-44", sample: "On the 15 reports all three called, each stock’s own history is ahead." },
   { px: 32, rem: "2", lineHeight: "1.15", role: "Section title", cls: "font-serif text-32", sample: "What options had priced in" },
   { px: 24, rem: "1.5", lineHeight: "1.3", role: "Figure title", cls: "font-serif text-24", sample: "Locked before, scored after" },
-  { px: 20, rem: "1.25", lineHeight: "1.45", role: "Lead", cls: "font-serif text-20", sample: "Average miss in percentage points on the 15 reports that all three predicted." },
+  { px: 20, rem: "1.25", lineHeight: "1.45", role: "Lead", cls: "font-serif text-20 max-w-measure", sample: "Average miss in percentage points on the 15 reports that all three predicted." },
   { px: 17, rem: "1.0625", lineHeight: "1.6", role: "Body", cls: "font-sans text-17 max-w-measure", sample: "Four early reports have no model prediction and are left out, so the comparison is like for like. Nothing is ranked until 20 reports are in." },
   { px: 15, rem: "0.9375", lineHeight: "1.5", role: "Tables, interface", cls: "font-sans text-15", sample: "Thu, Nov 12, after close" },
   { px: 13, rem: "0.8125", lineHeight: "1.5", role: "Captions, source notes", cls: "font-sans text-13", sample: "SEC and Alpha Vantage agree on timing 92.6% of the time." },
@@ -77,23 +77,23 @@ function TypeSection() {
       {/* Three specimens on one grid: the names share a baseline, the notes sit under them. */}
       <div className="grid items-baseline gap-x-8 gap-y-2 md:grid-flow-col md:grid-cols-3 md:grid-rows-2">
         <p className="border-t border-hair pt-4 font-serif text-24">Source Serif 4</p>
-        <p className="text-13 text-pretty text-ink-2">Verdict sentences, large figures, chapter titles. Regular weight; optical size follows the font size.</p>
+        <p className="max-w-measure-13 text-13 text-pretty text-ink-2">Verdict sentences, large figures, chapter titles. Regular weight; optical size follows the font size.</p>
         <p className="mt-6 border-t border-hair pt-4 font-sans text-24 md:mt-0">Hanken Grotesk</p>
-        <p className="text-13 text-pretty text-ink-2">Interface, body text, tables, chart text, dates and times.</p>
+        <p className="max-w-measure-13 text-13 text-pretty text-ink-2">Interface, body text, tables, chart text, dates and times.</p>
         <p className="mt-6 border-t border-hair pt-4 font-mono text-24 font-medium md:mt-0">NBIS 967fc73</p>
-        <p className="text-13 text-pretty text-ink-2">Tickers, commit hashes and file identifiers only.</p>
+        <p className="max-w-measure-13 text-13 text-pretty text-ink-2">Tickers, commit hashes and file identifiers only.</p>
       </div>
 
       <ul className="mt-12 border-t border-ink">
         {SCALE.map((s) => (
-          <li key={s.px} className="grid gap-x-8 gap-y-2 border-b border-hair py-6 md:grid-cols-5">
-            <p className="text-13 text-ink-2 md:col-span-2">
+          <li key={s.px} className="grid gap-x-8 gap-y-2 border-b border-hair py-6 md:grid-cols-3">
+            <p className="text-13 text-ink-2">
               <span className="block font-semibold text-ink">
                 {s.px}&nbsp;px, {s.rem}&nbsp;rem
               </span>
               {s.role}, line height {s.lineHeight}
             </p>
-            <p className={`${s.cls} min-w-0 md:col-span-3`}>{s.sample}</p>
+            <p className={`${s.cls} min-w-0 md:col-span-2`}>{s.sample}</p>
           </li>
         ))}
       </ul>
@@ -101,7 +101,7 @@ function TypeSection() {
       <div className="mt-12 grid gap-x-8 gap-y-8 md:grid-cols-3">
         <div>
           <h3 className="text-17 font-semibold">Standalone figures are proportional</h3>
-          <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 font-serif text-44 pnum">
+          <div className="mt-4 grid gap-y-1 font-serif text-32 pnum">
             <span>3.77</span>
             <span>4.12</span>
             <span>4.24</span>
@@ -169,7 +169,7 @@ function ThemePanel({ theme }: { theme: "light" | "dark" }) {
           <li className="flex items-center gap-2"><Mark kind="real" />Realized</li>
         </ul>
       </div>
-      <p className="mt-8 text-13 text-pretty text-alert">Alert text always comes with words: Could not load the ledger.</p>
+      <p className="mt-8 max-w-measure-13 text-13 text-pretty text-alert">Alert text always comes with words: Could not load the ledger.</p>
     </section>
   );
 }
@@ -238,8 +238,9 @@ const columns: readonly Column<LedgerRow>[] = [
 
 const wideColumns: readonly Column<LedgerRow>[] = [
   ...columns,
-  { id: "gap", header: "Gap to options", kind: "num", sample: "+3.6", cell: (r) => signed(r.realized - r.options) },
-  { id: "gap0", header: "Gap to B0", kind: "num", sample: "+6.4", cell: (r) => signed(r.realized - r.b0) },
+  { id: "gap", header: <>Gap to<br />options</>, kind: "num", sample: "+3.6", cell: (r) => signed(r.realized - r.options) },
+  { id: "gap0", header: <>Gap to<br />B0</>, kind: "num", sample: "+6.4", cell: (r) => signed(r.realized - r.b0) },
+  { id: "gap1", header: <>Gap to<br />v0</>, kind: "num", sample: "+4.6", cell: (r) => signed(r.realized - r.v0) },
 ];
 
 const FIGURE_SOURCE = (
@@ -251,10 +252,27 @@ const FIGURE_SOURCE = (
 
 const THEME_STATES: readonly ThemePreference[] = ["system", "light", "dark"];
 
-/** A toggle that only demonstrates its own state; the live one is in the top bar. */
-function DemoToggle({ initial }: { initial: ThemePreference }) {
-  const [value, setValue] = useState(initial);
-  return <ThemeToggle labelled value={value} onChange={setValue} />;
+/** The three theme states side by side, the selected one marked (pressed). The live toggle in the top bar cycles through them. */
+function ThemeChoices() {
+  const [value, setValue] = useState<ThemePreference>("system");
+  const label: Record<ThemePreference, string> = { system: "System", light: "Light", dark: "Dark" };
+  return (
+    <div role="group" aria-label="Theme" className="flex flex-col items-start gap-2">
+      {THEME_STATES.map((state) => (
+        <Button
+          key={state}
+          aria-pressed={value === state}
+          className="gap-2"
+          onClick={() => {
+            setValue(state);
+          }}
+        >
+          <ThemeIcon preference={state} />
+          {label[state]}
+        </Button>
+      ))}
+    </div>
+  );
 }
 
 function PrimitivesSection() {
@@ -281,12 +299,8 @@ function PrimitivesSection() {
           </State>
           </div>
           <State title="Theme toggle">
-            <div className="flex flex-wrap items-center gap-4">
-              {THEME_STATES.map((s) => (
-                <DemoToggle key={s} initial={s} />
-              ))}
-            </div>
-            <p className="mt-2 text-13 text-pretty text-ink-2">System, light and dark; each icon shows its own state. The one in the top bar is live and remembers your choice on this device.</p>
+            <ThemeChoices />
+            <p className="mt-4 max-w-measure-13 text-13 text-pretty text-ink-2">The selected state is pressed. The toggle in the top bar steps through the three and remembers your choice on this device.</p>
           </State>
         </div>
       </Section>
@@ -306,11 +320,11 @@ function PrimitivesSection() {
           <div className="md:col-span-2">
             <State title="Source badge">
               <div className="space-y-3">
-                <SourceBadge source="live" dataAsOf="2026-11-14T14:56:00Z" now={NOW} />
-                <SourceBadge source="live" dataAsOf="2026-11-14T12:30:00Z" now={NOW} />
-                <SourceBadge source="last-live" dataAsOf="2026-11-14T14:56:00Z" now={NOW} />
-                <SourceBadge source="offline" dataAsOf="2026-11-12T01:42:43Z" now={NOW} />
-                <SourceBadge source="live" dataAsOf="2026-11-12" now={NOW} />
+                <SourceBadge source="live" dataAsOf="2026-11-13" generatedAt="2026-11-14T14:56:00Z" now={NOW} />
+                <SourceBadge source="live" dataAsOf="2026-11-13" generatedAt="2026-11-14T12:30:00Z" now={NOW} />
+                <SourceBadge source="last-live" dataAsOf="2026-11-13" generatedAt="2026-11-14T14:56:00Z" now={NOW} />
+                <SourceBadge source="offline" dataAsOf="2026-11-12" generatedAt="2026-11-14T14:55:00Z" now={NOW} />
+                <SourceBadge source="offline" dataAsOf="2026-11-12" generatedAt="2026-11-11T15:00:00Z" now={NOW} />
                 <SourceBadge source="offline" dataAsOf={null} now={NOW} />
               </div>
             </State>
@@ -361,7 +375,7 @@ function PrimitivesSection() {
           <State title="Full">
             <Table caption="Predicted and realized moves in percentage points" columns={columns} rows={LEDGER_ROWS} rowKey={(r) => r.ticker} frozen={2} />
           </State>
-          <State title="More columns than fit: scroll sideways, the ticker and the outcome stay">
+          <State title="Many columns: where they do not fit, scroll sideways; the ticker and the outcome stay">
             <Table caption="Predicted and realized moves with differences, in percentage points" columns={wideColumns} rows={LEDGER_ROWS} rowKey={(r) => r.ticker} frozen={2} />
           </State>
           <State title="Loading">
