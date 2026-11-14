@@ -1,0 +1,422 @@
+"""Response models of API v1. They are the contract: `python -m app.api.v1.schema` turns them into
+`openapi.json`, and the web app generates its TypeScript types from that file.
+
+Conventions
+  * Every move, error and implied move is a fraction of the price: 0.062 = 6.2 %.
+  * Dates are `YYYY-MM-DD`; timestamps are UTC ISO strings ending in `Z`.
+  * Nothing has a default value, so every field is present in every payload; a value that can be
+    missing is typed `X | None` and is `null` then.
+  * The outcome-derived fields (realized moves, errors) of the live test are display values and
+    are marked `provisional`; the official scorer is separate.
+"""
+from __future__ import annotations
+
+from datetime import date
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+Source = Literal["live", "static"]
+Session = Literal["pre_market", "intraday", "after_close"]
+Status = Literal["scored", "bar missing", "pending"]
+Basis = Literal["filing", "calendar"]
+Split = Literal["train", "val", "test"]
+Date = date      # alias: EventsPayload has a field called `date`
+
+
+class Base(BaseModel):
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True, extra="forbid")
+
+
+# ------------------------------------------------------------------------------------ meta
+class Commit(Base):
+    sha: str = Field(description="Short git hash of the checkout the API runs from.")
+    committed: str = Field(description="Commit time, ISO 8601 with offset.")
+    subject: str = Field(description="First line of the commit message.")
+
+
+class ModelInfo(Base):
+    key: str = Field(description="Key used in every `predictions`, `mae` and `scoreboard` object: 'B0', 'v0', 'implied'.")
+    label: str = Field(description="Short plain name for the interface.")
+    description: str = Field(description="One plain-language line saying what the number is.")
+    kind: Literal["baseline", "model", "market"] = Field(description="baseline = a stock's own history, model = a fitted model, market = the options market.")
+    version: str | None = Field(description="Version tag written with each locked prediction; null for the options market.")
+    frozen_on: date | None = Field(description="Day the model was frozen, before the live test started; null for the options market.")
+
+
+class LiveWindow(Base):
+    start: date = Field(description="First report date of the live test.")
+    end: date = Field(description="Last report date of the live test.")
+    today: date = Field(description="Today in New York.")
+    sessions: int = Field(description="Trading sessions in the window.")
+    sessions_done: int = Field(description="Trading sessions before today.")
+
+
+class LiveProgress(Base):
+    reports_locked: int = Field(description="Reports with a locked prediction.")
+    reports_scored: int = Field(description="Reports whose reaction-day move is known.")
+    reports_pending: int = Field(description="Locked reports still waiting for their outcome.")
+    reports_upcoming: int = Field(description="Calendar reports from today to the end of the window.")
+
+
+class Meta(Base):
+    generated_at_utc: str = Field(description="When this payload was built (UTC).")
+    source: Source = Field(description="'live' from the API, 'static' from the offline copy.")
+    commit: Commit | None = Field(description="Commit the data was built from; null when git is unavailable.")
+    data_through: date | None = Field(description="Date of the newest price bar (QQQ).")
+    live_window: LiveWindow
+    progress: LiveProgress
+    models: list[ModelInfo] = Field(description="The predictors compared in the live test, in display order.")
+
+
+# ------------------------------------------------------------------------------------ live
+class LiveReport(Base):
+    ticker: str
+    company: str | None = Field(description="Company name from config/universe.csv.")
+    report_date: date = Field(description="Report date as expected when the prediction was locked.")
+    session: Session = Field(description="Expected session of the release: pre_market, intraday or after_close.")
+    session_source: str | None = Field(description="Where the session came from: 'av_calendar' or 'history'.")
+    locked_at_utc: str = Field(description="Earliest `created_at_utc` of the report's predictions: the moment it was locked.")
+    asof_close_date: date | None = Field(description="Last close the predictions could see.")
+    predictions: dict[str, float | None] = Field(description="Predicted absolute move per model key ('B0', 'v0'); fraction of price. A model that did not predict this report is null.")
+    big_move: dict[str, int | None] = Field(description="Each model's big-move flag (1 = predicts a big move).")
+    implied: float | None = Field(description="Move priced into options at prediction time; fraction of price.")
+    notes: str
+    reaction_day_expected: date = Field(description="Reaction day implied by the expected date and session.")
+    reaction_day_filed: date | None = Field(description="Reaction day implied by the Item 2.02 8-K acceptance time, when such a filing is on file after the lock and within 4 days of the expected date; else null.")
+    filing_accepted_utc: str | None = Field(description="Acceptance time of that 8-K (UTC); null when reaction_day_filed is null.")
+    reaction_day: date = Field(description="The reaction day the realized move is measured on: reaction_day_filed when known, else reaction_day_expected.")
+    realized: float | None = Field(description="Absolute adjusted close-to-close move on `reaction_day`; fraction of price. Null until the bar exists. Provisional.")
+    realized_basis: Basis = Field(description="'filing' when `reaction_day` comes from the SEC filing, 'calendar' when it is the expected day.")
+    status: Status = Field(description="scored = realized move known; bar missing = the market closed that day but the price file lags; pending = the reaction day has not happened.")
+
+
+class ExcludedReport(Base):
+    ticker: str
+    report_date: date
+    missing: list[str] = Field(description="Model keys without a prediction for this report.")
+
+
+class CommonScore(Base):
+    n: int = Field(description="Scored reports that every model and the implied move predicted.")
+    n_scored: int = Field(description="All scored reports.")
+    excluded: list[ExcludedReport] = Field(description="Scored reports left out because at least one predictor is missing.")
+    mae: dict[str, float | None] = Field(description="Mean absolute error per key on the common set; fraction of price. Null when n = 0.")
+
+
+class OwnScore(Base):
+    n: int = Field(description="Scored reports this predictor predicted.")
+    mae: float | None = Field(description="Mean absolute error on those reports; fraction of price.")
+
+
+class Scoreboard(Base):
+    keys: list[str] = Field(description="Predictor keys in display order: the models, then 'implied'.")
+    common: CommonScore
+    own: dict[str, OwnScore] = Field(description="Per key, on every scored report that predictor has.")
+
+
+class RunningPoint(Base):
+    reaction_day: date
+    n: int = Field(description="Common-set reports scored up to and including this day.")
+    mae: dict[str, float] = Field(description="Cumulative mean absolute error per key on the common set so far; fraction of price.")
+
+
+class UpcomingReport(Base):
+    ticker: str
+    company: str | None
+    report_date: date
+    session: Session
+    session_source: str
+    reaction_day_expected: date
+    registered: bool = Field(description="True when a prediction is already locked.")
+
+
+class LivePayload(Base):
+    generated_at_utc: str
+    source: Source
+    provisional: Literal[True] = Field(description="Always true: the site shows display values; the official scorer is separate.")
+    reports: list[LiveReport] = Field(description="One record per locked report, newest report date first.")
+    scoreboard: Scoreboard
+    running_error: list[RunningPoint] = Field(description="One point per reaction day that scored a common-set report, in date order.")
+    upcoming: list[UpcomingReport]
+
+
+# ------------------------------------------------------------------------------------ companies
+class ClusterProfile(Base):
+    cluster: int
+    n_companies: int
+    tech_share: float = Field(description="Share of tech companies, 0 to 1.")
+    mean_abs_move: float = Field(description="Cluster mean of the companies' mean absolute earnings-day move; fraction of price.")
+    mean_sigma20: float = Field(description="Cluster mean of the 20-day daily volatility before the report; fraction of price.")
+
+
+class Company(Base):
+    ticker: str
+    company: str
+    tech: bool = Field(description="Member of the Nasdaq-100 Technology index (config/universe.csv).")
+    cluster: int | None = Field(description="k-means profile id (see `clusters`); null for companies without enough history.")
+    n_events: int = Field(description="Past earnings events with a measured move (all splits; moves are descriptive).")
+    mean_abs_move: float | None = Field(description="Mean absolute earnings-day move over those events; fraction of price.")
+    in_live_window: bool = Field(description="Has a locked prediction or a calendar report inside the live window.")
+
+
+class CompaniesPayload(Base):
+    generated_at_utc: str
+    source: Source
+    clusters: list[ClusterProfile]
+    companies: list[Company]
+
+
+class PastEvent(Base):
+    report_date: date = Field(description="Release date in New York.")
+    reaction_day: date
+    session: Session
+    move: float = Field(description="Signed adjusted close-to-close move; fraction of price (-0.04 = down 4 %).")
+    abs_move: float = Field(description="Absolute move; fraction of price.")
+    sigma20: float | None = Field(description="Standard deviation of daily returns over the 20 sessions before the report; fraction of price.")
+    split: Split
+
+
+class PricePath(Base):
+    report_date: date
+    reaction_day: date
+    session: Session
+    closes: list[float | None] = Field(description="Adjusted close for each entry of `PricePaths.days`, indexed to the pre-report close = 100; null where a bar is missing.")
+
+
+class PricePaths(Base):
+    days: list[int] = Field(description="Trading-day offsets from the reaction day: -20 .. +5. Day -1 is the pre-report close (= 100); day 0 is the reaction day.")
+    paths: list[PricePath] = Field(description="The most recent events, newest first.")
+
+
+class ImpliedHistory(Base):
+    sessions: list[date] = Field(description="Snapshot sessions covered.")
+    h_norm: list[float | None] = Field(description="Implied move per trading day on each session; fraction of price per day.")
+    h_raw: list[float | None] = Field(description="Implied move to the front expiry; fraction of price.")
+    dte: list[int | None] = Field(description="Trading sessions to that expiry.")
+    quality: list[Literal["quotes", "theo"] | None]
+    null_reason: list[str | None]
+
+
+class CompanyPayload(Base):
+    generated_at_utc: str
+    source: Source
+    ticker: str
+    company: str
+    tech: bool
+    cluster: int | None
+    n_events: int
+    mean_abs_move: float | None = Field(description="Fraction of price.")
+    events: list[PastEvent] = Field(description="Past earnings events with a measured move, newest first.")
+    price_paths: PricePaths
+    live: list[LiveReport] = Field(description="This company's locked live reports, newest first.")
+    upcoming: list[UpcomingReport]
+    implied_history: ImpliedHistory | None = Field(description="This company's row of the surface grid; null when the grid has none.")
+
+
+# ------------------------------------------------------------------------------------ events
+class EventsPayload(Base):
+    generated_at_utc: str
+    source: Source
+    tickers: list[str] = Field(description="Ticker lookup for `ticker_index`.")
+    n: int = Field(description="Number of events (length of every array below).")
+    date: list[Date] = Field(description="Release date in New York.")
+    ticker_index: list[int] = Field(description="Index into `tickers`.")
+    abs_move: list[float] = Field(description="Absolute adjusted close-to-close earnings-day move; fraction of price.")
+    tech: list[int] = Field(description="1 for a Nasdaq-100 Technology company, else 0.")
+    split: list[Split] = Field(description="Chronological split by release date: train <= 2021-12-31, val <= 2023-12-31, test after.")
+    session: list[Session]
+    unmeasured: int = Field(description="Events left out because no clean move could be measured.")
+
+
+# ------------------------------------------------------------------------------------ validation
+class RegressionRow(Base):
+    model: str
+    family: str
+    feature_set: str
+    n: int
+    mae: float | None = Field(description="Mean absolute error on the validation split (2022-2023); fraction of price.")
+    rmse: float | None = Field(description="Fraction of price.")
+    r2: float | None
+    pct_mae_vs_b0: float | None = Field(description="Percentage change of MAE against the baseline B0 (negative = better).")
+    share_beats_b0: float | None = Field(description="Share of events where this model's error is below B0's, 0 to 1.")
+    t_p: float | None = Field(description="p-value of the paired t-test against B0.")
+
+
+class ClassificationRow(Base):
+    model: str
+    family: str
+    feature_set: str
+    n: int
+    accuracy: float | None
+    precision: float | None
+    recall: float | None
+    f1: float | None
+    roc_auc: float | None
+
+
+class HypothesisTest(Base):
+    family: str
+    test: str
+    comparison: str
+    n: int | None
+    mean_diff: float | None
+    p_value: float | None
+    p_holm: float | None
+    effect_size_name: str | None
+    effect_size: float | None
+    note: str | None
+
+
+class ClassBalanceRow(Base):
+    split: str
+    tech: str
+    n: int
+    big_move_rate: float | None
+
+
+class SelectedSpec(Base):
+    family: str
+    feature_set: str
+    params: dict[str, Any]
+    target: str
+    winsorize: bool
+    log_target: bool
+    pca: float | None
+
+
+class SelectedSpecs(Base):
+    regression: dict[str, SelectedSpec]
+    classification: dict[str, SelectedSpec]
+    best_regression: str | None
+    best_classification: str | None
+    n_train: int | None
+    n_val: int | None
+
+
+class Figure(Base):
+    name: str
+    title: str
+    file: str = Field(description="File name; served at /api/figures/{name}.png.")
+
+
+class ValidationPayload(Base):
+    generated_at_utc: str
+    source: Source
+    split: str = Field(description="Which split the tables score: validation (2022-2023). The test set is never read.")
+    regression: list[RegressionRow]
+    classification: list[ClassificationRow]
+    tests: list[HypothesisTest]
+    class_balance: list[ClassBalanceRow]
+    selected: SelectedSpecs | None
+    figures: list[Figure]
+    per_report_predictions_available: bool = Field(description="False: src.evaluate writes summary tables only, so no per-report validation predictions exist to show.")
+
+
+# ------------------------------------------------------------------------------------ surface
+class SurfaceMeta(Base):
+    height: str
+    unit: str
+    sessions: list[date]
+    live_window: list[date]
+    order: str
+    snapshots_used: list[dict[str, Any]] = Field(description="Per session, how many cells came from each snapshot file.")
+    cells: dict[str, int]
+
+
+class SurfaceTicker(Base):
+    ticker: str
+    company: str | None
+    tech: int
+    group: Literal["reported", "upcoming", "none"] = Field(description="reported = its report date is inside the grid's sessions, upcoming = later in the live window, none = no report in the window.")
+    report_date: date | None
+    session: Session | None
+    reaction_day: date | None
+    last_pre_session: date | None = Field(description="Last session whose close comes before the release.")
+    source: str | None
+    implied_at_prediction: float | None = Field(description="Implied move locked with the prediction; fraction of price.")
+    release_utc: str | None
+    calendar_report_date: date | None = Field(description="Calendar's date when the SEC filing moved it.")
+    calendar_session: Session | None
+    h_norm: list[float | None] = Field(description="Implied move per trading day, one value per session; fraction of price per day.")
+    h_raw: list[float | None] = Field(description="Implied move to the front expiry; fraction of price.")
+    dte: list[int | None]
+    expiry: list[date | None]
+    iv30: list[float | None] = Field(description="Cboe 30-day implied volatility, annualised fraction.")
+    quality: list[Literal["quotes", "theo"] | None]
+    snapshot: list[str | None]
+    null_reason: list[str | None]
+
+
+class SurfacePayload(Base):
+    generated_at_utc: str
+    source: Source
+    meta: SurfaceMeta
+    tickers: list[SurfaceTicker]
+
+
+# ------------------------------------------------------------------------------------ health
+class EventsSummary(Base):
+    filings: int | None
+    events: int | None
+    companies: int | None
+    timing_agree_rate: float | None
+    session_counts: dict[str, int] | None
+
+
+class PriceLast(Base):
+    ticker: str
+    last: date
+
+
+class PriceFreshness(Base):
+    files: int
+    market_last: date | None
+    by_last_date: dict[str, int] = Field(description="Number of price files per last-bar date.")
+    old: list[PriceLast] = Field(description="Files more than 5 sessions behind.")
+
+
+class AlphaVantage(Base):
+    have: int
+    universe: int
+    missing: list[str]
+    newest_calendar: str | None
+
+
+class SnapshotRun(Base):
+    run_id: str
+    trigger: str
+    started_utc: str
+    ok: int
+    total: int
+    folder: str
+
+
+class BotRun(Base):
+    sha: str
+    committed: str
+    subject: str
+
+
+class Processed(Base):
+    rebuild_needed: bool
+    stale_tickers: list[str]
+
+
+class Provenance(Base):
+    dataset: str
+    retrieved_at_utc: str
+    source: str | None
+    rows: int | None
+
+
+class HealthPayload(Base):
+    generated_at_utc: str
+    source: Source
+    events: EventsSummary
+    prices: PriceFreshness
+    alpha_vantage: AlphaVantage
+    snapshots: list[SnapshotRun]
+    jobs: dict[str, BotRun] = Field(description="Newest commit of each scheduled job, keyed by job name.")
+    processed: Processed
+    provenance: list[Provenance]
