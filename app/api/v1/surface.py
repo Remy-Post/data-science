@@ -333,11 +333,14 @@ GRID_ARRAYS = ("h_norm", "h_raw", "dte", "expiry", "iv30", "quality", "snapshot"
 
 
 def _is(value, kind, *, none=False) -> bool:
-    """isinstance that refuses bool for numbers and allows None when `none`."""
+    """isinstance for the grid's JSON values: None only when `none`; an int is an int (never a bool or a
+    float such as 1.0); a float accepts ints but only finite numbers (NaN and infinities are rejected)."""
     if value is None:
         return none
-    if kind in (int, float):
-        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if kind is int:
+        return isinstance(value, int) and not isinstance(value, bool)
+    if kind is float:
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
     return isinstance(value, kind)
 
 
