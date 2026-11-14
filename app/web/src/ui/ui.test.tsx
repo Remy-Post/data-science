@@ -2,7 +2,8 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
-import { Button, EmptyState, ErrorState, Figure, Mark, Nav, Page, Skeleton, SourceBadge, Stat, Table, ThemeToggle, type Column } from ".";
+import { act } from "react";
+import { Button, ChartSkeleton, EmptyState, ErrorState, Figure, Footer, Mark, Nav, Page, Seal, Skeleton, SourceBadge, Stat, Table, ThemeToggle, type Column } from ".";
 
 type Row = { t: string; v: number };
 const rows: Row[] = [
@@ -44,36 +45,67 @@ describe("Mark", () => {
   });
 });
 
+function setScrollMetrics(el: HTMLElement, m: { scrollWidth: number; clientWidth: number; scrollLeft: number }) {
+  for (const [key, value] of Object.entries(m)) Object.defineProperty(el, key, { configurable: true, value });
+  act(() => {
+    el.dispatchEvent(new Event("scroll", { bubbles: true }));
+  });
+}
+
 describe("Table", () => {
-  it("names the table and aligns numbers right with the outcome in bold", () => {
+  it("is named once, by its caption, and its first column is the row header", () => {
     render(<Table caption="Realized moves" columns={columns} rows={rows} rowKey={(r) => r.t} />);
-    expect(screen.getByRole("region", { name: "Realized moves" })).toHaveAttribute("tabindex", "0");
-    expect(screen.getByRole("table", { name: "Realized moves" })).toBeInTheDocument();
+    const table = screen.getByRole("table", { name: "Realized moves" });
+    expect(table).toBeInTheDocument();
+    expect(table.querySelectorAll("[aria-label]")).toHaveLength(0);
+    expect(document.querySelector(".table-scroll")).not.toHaveAttribute("aria-label");
+    const header = screen.getByRole("rowheader", { name: "NBIS" });
+    expect(header).toHaveAttribute("scope", "row");
+    expect(header).toHaveAttribute("data-kind", "id");
     const cell = screen.getByText("16.8");
     expect(cell).toHaveAttribute("data-kind", "num");
     expect(cell).toHaveAttribute("data-strong");
-    expect(screen.getByText("NBIS")).toHaveAttribute("data-kind", "id");
     expect(screen.getByRole("columnheader", { name: "Realized" })).toHaveAttribute("data-kind", "num");
   });
-  it("shows placeholder rows while loading and marks the table busy", () => {
-    render(<Table caption="Ledger" columns={columns} rows={[]} rowKey={(r) => r.t} loadingRows={3} />);
-    expect(screen.getByRole("table", { name: "Ledger" })).toHaveAttribute("aria-busy", "true");
-    expect(document.querySelectorAll("tbody tr")).toHaveLength(3);
+
+  it("is not a focusable region while it fits", () => {
+    render(<Table caption="Realized moves" columns={columns} rows={rows} rowKey={(r) => r.t} />);
+    const scroller = document.querySelector<HTMLElement>(".table-scroll");
+    expect(scroller).not.toHaveAttribute("tabindex");
+    expect(scroller).not.toHaveAttribute("role");
   });
+
+  it("becomes a focusable, named region only when it really scrolls, and shows which way there is more", () => {
+    render(<Table caption="Realized moves" columns={columns} rows={rows} rowKey={(r) => r.t} />);
+    const scroller = document.querySelector<HTMLElement>(".table-scroll");
+    if (!scroller) throw new Error("no scroller");
+    setScrollMetrics(scroller, { scrollWidth: 600, clientWidth: 300, scrollLeft: 0 });
+    expect(screen.getByRole("region", { name: "Realized moves" })).toHaveAttribute("tabindex", "0");
+    expect(scroller).toHaveAttribute("data-more-right");
+    expect(scroller).not.toHaveAttribute("data-scrolled");
+    setScrollMetrics(scroller, { scrollWidth: 600, clientWidth: 300, scrollLeft: 300 });
+    expect(scroller).toHaveAttribute("data-scrolled");
+    expect(scroller).not.toHaveAttribute("data-more-right");
+  });
+
+  it("shows placeholder rows while loading with no rows, announces it, and marks the table busy", () => {
+    render(<Table caption="the ledger" columns={columns} rows={[]} rowKey={(r) => r.t} loadingRows={3} />);
+    expect(screen.getByRole("table", { name: "the ledger" })).toHaveAttribute("aria-busy", "true");
+    expect(document.querySelectorAll("tbody tr")).toHaveLength(3);
+    expect(screen.getByRole("status")).toHaveTextContent("Loading the ledger");
+  });
+
+  it("never draws a skeleton over rows it already has", () => {
+    render(<Table caption="Ledger" columns={columns} rows={rows} rowKey={(r) => r.t} loadingRows={3} />);
+    expect(document.querySelectorAll("tbody tr")).toHaveLength(2);
+    expect(document.querySelector(".skeleton-bar")).toBeNull();
+    expect(screen.getByRole("table")).not.toHaveAttribute("aria-busy");
+  });
+
   it("says so when there are no rows", () => {
     render(<Table caption="Ledger" columns={columns} rows={[]} rowKey={(r) => r.t} empty={<EmptyState title="No reports in this view." />} />);
     expect(screen.getByText("No reports in this view.")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-  });
-  it("marks the scroller once it has scrolled sideways", () => {
-    render(<Table caption="Realized moves" columns={columns} rows={rows} rowKey={(r) => r.t} />);
-    const region = screen.getByRole("region", { name: "Realized moves" });
-    expect(region).not.toHaveAttribute("data-scrolled");
-    region.scrollLeft = 20;
-    region.dispatchEvent(new Event("scroll", { bubbles: true }));
-    return screen.findByRole("region", { name: "Realized moves" }).then((el) => {
-      expect(el).toHaveAttribute("data-scrolled");
-    });
   });
 });
 
@@ -107,6 +139,25 @@ describe("Figure", () => {
   });
 });
 
+describe("Figure states", () => {
+  it("an empty or error state replaces the title instead of repeating it", () => {
+    render(<Figure state={<EmptyState title="No reports have been scored yet." />} />);
+    const figure = screen.getByRole("figure", { name: "No reports have been scored yet." });
+    expect(within(figure).queryByRole("heading")).not.toBeInTheDocument();
+    expect(within(figure).getAllByText("No reports have been scored yet.")).toHaveLength(1);
+  });
+  it("loading shows flat bars for the title and the skeleton body, and no table toggle", () => {
+    render(
+      <Figure loading table={<p>t</p>}>
+        <ChartSkeleton rows={2} label="Loading the chart" />
+      </Figure>,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Loading the chart");
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+});
+
 describe("states", () => {
   it("Skeleton announces what is loading and hides its bars", () => {
     render(<Skeleton lines={2} label="Loading the ledger" />);
@@ -135,7 +186,7 @@ describe("Button", () => {
     render(<Button disabled onClick={onClick}>Save</Button>);
     const button = screen.getByRole("button", { name: "Save" });
     expect(button).toHaveAttribute("type", "button");
-    expect(button).toHaveClass("min-h-touch");
+    expect(button).toHaveClass("min-h-touch", "border-control", "disabled:border-transparent", "disabled:bg-surface");
     await user.click(button);
     expect(onClick).not.toHaveBeenCalled();
   });
@@ -143,25 +194,56 @@ describe("Button", () => {
 
 describe("SourceBadge", () => {
   const now = Date.parse("2026-11-14T15:00:00Z");
-  it("says live and how long ago", () => {
-    render(<SourceBadge source="live" generatedAt="2026-11-14T14:56:00Z" now={now} />);
+  it("says live and how old the data is, from its as-of time", () => {
+    render(<SourceBadge source="live" dataAsOf="2026-11-14T14:56:00Z" now={now} />);
     expect(screen.getByText("Live data")).toBeInTheDocument();
     expect(screen.getByText("4 minutes ago")).toHaveAttribute("datetime", "2026-11-14T14:56:00.000Z");
   });
-  it("says offline copy, when it was saved and how old it is", () => {
-    render(<SourceBadge source="offline" generatedAt="2026-11-12T01:42:43Z" now={now} />);
+  it("says offline copy, the as-of time and how old it is", () => {
+    render(<SourceBadge source="offline" dataAsOf="2026-11-12T01:42:43Z" now={now} />);
     expect(screen.getByText("Offline copy")).toBeInTheDocument();
     expect(screen.getByText("2026-11-12 01:42 UTC")).toBeInTheDocument();
-    expect(screen.getByText(/2 days old/)).toBeInTheDocument();
+    expect(screen.getByText("(2 days old)")).toHaveClass("whitespace-nowrap");
   });
-  it("admits when the time is not known", () => {
-    render(<SourceBadge source="offline" generatedAt={null} now={now} />);
-    expect(screen.getByText(/time not known/)).toBeInTheDocument();
+  it("shows a calendar-date as-of as a day, with no invented age", () => {
+    render(<SourceBadge source="live" dataAsOf="2026-11-12" now={now} />);
+    expect(screen.getByText(/data as of Thu, Nov 12/)).toBeInTheDocument();
+    expect(screen.queryByText(/ago|old/)).not.toBeInTheDocument();
+  });
+  it("says only live or offline when the data has no as-of time: nothing is guessed", () => {
+    const { container, rerender } = render(<SourceBadge source="offline" dataAsOf={null} now={now} />);
+    expect(container).toHaveTextContent(/^Offline copy$/);
+    rerender(<SourceBadge source="live" dataAsOf="not a time" now={now} />);
+    expect(container).toHaveTextContent(/^Live data$/);
+  });
+});
+
+describe("Seal", () => {
+  it("names the lock moment in UTC", () => {
+    render(<Seal lockedAt="2026-11-12T01:42:43Z" />);
+    expect(screen.getByText(/Locked Thu, Nov 12,/)).toHaveTextContent("Locked Thu, Nov 12, 01:42 UTC");
+  });
+  it("shows a dash rather than a made-up time", () => {
+    render(<Seal lockedAt="soon" />);
+    expect(screen.getByText(/Locked/)).toHaveTextContent("Locked \u2013, \u2013");
+  });
+});
+
+describe("Footer", () => {
+  it("says what the project is and the build commit; no source line until a page reports one", () => {
+    render(<Footer commit="967fc73" />);
+    expect(screen.getByRole("contentinfo")).toHaveTextContent(/COMP-4112 term project/);
+    expect(screen.getByText("967fc73")).toHaveClass("font-mono");
+    expect(screen.queryByText(/Live data|Offline copy/)).not.toBeInTheDocument();
+  });
+  it("leaves the commit out when it is unknown", () => {
+    render(<Footer commit={null} />);
+    expect(screen.queryByText(/Build/)).not.toBeInTheDocument();
   });
 });
 
 describe("Nav and ThemeToggle", () => {
-  it("links Story, Live and Data and marks the current page", () => {
+  it("links Story, Live and Data (at /health) and marks the current page", () => {
     render(
       <MemoryRouter initialEntries={["/live"]}>
         <Nav />
@@ -171,8 +253,20 @@ describe("Nav and ThemeToggle", () => {
     expect(within(nav).getByRole("link", { name: "Earnings" })).toHaveAttribute("href", "/");
     expect(within(nav).getByRole("link", { name: "Story" })).toHaveAttribute("href", "/");
     expect(within(nav).getByRole("link", { name: "Live" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("link", { name: "Data" })).toHaveAttribute("href", "/health");
     expect(within(nav).getByRole("link", { name: "Data" })).not.toHaveAttribute("aria-current");
     expect(within(nav).queryByRole("link", { name: "Runs" })).not.toBeInTheDocument();
+  });
+  it("gives every nav link a 44 by 44 px minimum", () => {
+    render(
+      <MemoryRouter>
+        <Nav />
+      </MemoryRouter>,
+    );
+    for (const name of ["Story", "Live", "Data"]) {
+      expect(screen.getByRole("link", { name })).toHaveClass("min-h-touch", "min-w-touch");
+    }
+    expect(screen.getByRole("button", { name: /Theme/ })).toHaveClass("min-h-touch", "min-w-touch");
   });
   it("steps system, light, dark and announces the change (controlled)", async () => {
     const onChange = vi.fn();
@@ -182,5 +276,14 @@ describe("Nav and ThemeToggle", () => {
     await user.click(button);
     expect(onChange).toHaveBeenCalledWith("light");
     expect(screen.getByRole("status")).toHaveTextContent("Theme set to Light");
+  });
+  it("shows a different icon for each state", () => {
+    const shapes = (["system", "light", "dark"] as const).map((value) => {
+      const { container, unmount } = render(<ThemeToggle value={value} />);
+      const html = container.querySelector("svg")?.innerHTML ?? "";
+      unmount();
+      return html;
+    });
+    expect(new Set(shapes).size).toBe(3);
   });
 });

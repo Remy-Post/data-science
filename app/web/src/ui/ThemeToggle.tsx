@@ -3,13 +3,14 @@ import { nextPreference, useThemePreference, type ThemePreference } from "../lib
 
 const LABEL: Record<ThemePreference, string> = { system: "System", light: "Light", dark: "Dark" };
 
+/** One icon per state, each a different shape: a monitor (system), a sun (light), a moon (dark). */
 function Icon({ preference }: { preference: ThemePreference }) {
   return (
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
       {preference === "system" && (
         <>
-          <circle cx="12" cy="12" r="8" />
-          <path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" />
+          <rect x="3" y="4" width="18" height="12" rx="1" />
+          <path d="M9 20h6M12 16v4" />
         </>
       )}
       {preference === "light" && (
@@ -29,7 +30,10 @@ type ThemeToggleProps = {
   onChange?: (next: ThemePreference) => void;
 };
 
-/** System, light or dark: one 44 px button that steps through the three. The choice is stored locally. */
+/**
+ * System, light or dark: one 44 px button that steps through the three; its icon is the current state and its
+ * accessible name says so ("Theme: System"). The choice is stored locally.
+ */
 export function ThemeToggle({ value, onChange }: ThemeToggleProps) {
   const [stored, setStored] = useThemePreference();
   const [announce, setAnnounce] = useState("");
@@ -39,6 +43,7 @@ export function ThemeToggle({ value, onChange }: ThemeToggleProps) {
     <>
       <button
         type="button"
+        title={`Theme: ${LABEL[preference]}. Select to change.`}
         className="inline-flex min-h-touch min-w-touch cursor-pointer items-center justify-center gap-2 rounded-control px-2 text-15 font-medium transition-colors hover:bg-surface active:bg-hair"
         onClick={() => {
           const next = nextPreference(preference);

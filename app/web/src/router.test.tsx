@@ -1,11 +1,15 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createMemoryRouter, RouterProvider } from "react-router";
-import { describe, expect, it } from "vitest";
-import { routes } from "./router";
+import { createMemoryRouter, RouterProvider, type RouteObject } from "react-router";
+import { describe, expect, it, vi } from "vitest";
+import { buildRoutes, routes } from "./router";
 
-function renderAt(path: string) {
-  const router = createMemoryRouter(routes, { initialEntries: [path] });
+function Boom(): never {
+  throw new Error("boom");
+}
+
+function renderAt(path: string, tree: RouteObject[] = routes) {
+  const router = createMemoryRouter(tree, { initialEntries: [path] });
   render(<RouterProvider router={router} />);
   return router;
 }
@@ -14,7 +18,7 @@ describe("routes", () => {
   it.each([
     ["/", "Can free data predict a Nasdaq-100 stock’s earnings-day move?"],
     ["/live", "Live test"],
-    ["/data", "Data"],
+    ["/health", "Data"],
     ["/runs", "Runs"],
   ])("%s shows its real title and says it is not built yet", async (path, title) => {
     renderAt(path);
@@ -48,7 +52,7 @@ describe("routes", () => {
   });
 
   it("links /runs from /data but not from the main nav", async () => {
-    renderAt("/data");
+    renderAt("/health");
     await screen.findByRole("heading", { level: 1, name: "Data" });
     expect(screen.getByRole("link", { name: "Runs" })).toHaveAttribute("href", "/runs");
     expect(within(screen.getByRole("navigation", { name: "Main" })).queryByRole("link", { name: "Runs" })).not.toBeInTheDocument();
@@ -64,8 +68,31 @@ describe("routes", () => {
     expect(screen.getByRole("main")).toHaveFocus();
   });
 
+  it("keeps app routes out of /data, which Caddy serves the offline copy from", async () => {
+    renderAt("/data");
+    expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
+  });
+
+  it("puts a footer on every page", async () => {
+    renderAt("/live");
+    await screen.findByRole("heading", { level: 1, name: "Live test" });
+    expect(screen.getByRole("contentinfo")).toHaveTextContent("COMP-4112 term project");
+  });
+
+  it("shows a page that throws as an error state inside the shell, with the nav and a retry", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    renderAt("/boom", buildRoutes([{ path: "boom", element: <Boom /> }]));
+    expect(await screen.findByRole("alert")).toHaveTextContent("This page could not be shown.");
+    expect(screen.getByRole("alert")).toHaveTextContent("boom");
+    expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Skip to content" })).toBeInTheDocument();
+    expect(screen.getByRole("contentinfo")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    consoleError.mockRestore();
+  });
+
   it("includes the styleguide route in dev builds only", () => {
-    const children = routes[0]?.children ?? [];
+    const children = routes[0]?.children?.[0]?.children ?? [];
     expect(children.some((r) => r.path === "styleguide")).toBe(__STYLEGUIDE__);
   });
 });

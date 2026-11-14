@@ -6,16 +6,19 @@ type ButtonProps = ComponentProps<"button"> & {
   variant?: "outline" | "quiet";
 };
 
-/** A 44 px control with a hairline border. Pressed state is `aria-pressed`; disabled is stated by colour, not opacity. */
+/**
+ * A 44 px control with a `--control` border. Pressed is `aria-pressed`. Disabled differs from the default by
+ * more than tone: no border, a filled band, a not-allowed cursor.
+ */
 export function Button({ variant = "outline", className, type = "button", ...rest }: ButtonProps) {
   return (
     <button
       type={type}
       className={cx(
         "inline-flex min-h-touch cursor-pointer items-center justify-center rounded-control border px-4 text-15 font-medium transition-colors",
-        variant === "outline" ? "border-hair-strong" : "border-transparent",
+        variant === "outline" ? "border-control" : "border-transparent",
         "hover:bg-surface active:bg-hair aria-pressed:border-ink aria-pressed:bg-surface",
-        "disabled:cursor-not-allowed disabled:border-hair disabled:bg-transparent disabled:text-ink-3",
+        "disabled:cursor-not-allowed disabled:border-transparent disabled:bg-surface disabled:text-ink-3 disabled:hover:bg-surface",
         className,
       )}
       {...rest}

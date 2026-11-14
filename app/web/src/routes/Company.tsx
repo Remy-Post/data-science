@@ -11,12 +11,11 @@ export function Company() {
 
   return (
     <Page
-      wide
       title={<span className="font-mono font-medium tracking-normal">{symbol}</span>}
       documentTitle={symbol}
       lead="Its past earnings-day moves, its live predictions and the move options priced in."
     >
-      <Plate className="mt-12">
+      <Plate>
         <EmptyState title="This page is not built yet.">
           It will show how {symbol} has moved on past earnings days and what each model predicted for it in the live window.
         </EmptyState>
