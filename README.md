@@ -78,8 +78,10 @@ A read-only dashboard of the live test, the validation results and the data's he
 - `app/api`: FastAPI. Public reads (`/api/snapshot`, assembled from the committed files by
   `app/api/data.py`). It can also run a fixed set of quota-free jobs (tests, dry runs) behind a bearer
   token (`APP_RUN_TOKEN` in `.env`). It never pre-registers a prediction.
-- `app/web`: React + TypeScript (Vite). There are five stylesheets, one per viewport class: phone, tablet,
-  laptop, desktop, TV.
+- `app/web`: React + TypeScript (Vite, React Router, Tailwind CSS 4 over the design tokens in
+  `src/styles/tokens.css`). Rules: [app/web/DESIGN.md](app/web/DESIGN.md). `npm run check` runs types, lint,
+  tests, the build and the checks on `dist/`; `npm run shots -- /styleguide /live` takes screenshots at six
+  widths in both themes and runs axe (see `app/web/scripts/shots.mjs`).
 - `deploy/`: the site is built and served on the Oracle box. The API runs on the project Mac, which the box
   reaches through a reverse SSH tunnel. While the Mac is offline the site shows a static copy pushed every
   5 minutes. See [deploy/README.md](deploy/README.md).
