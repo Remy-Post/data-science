@@ -265,6 +265,60 @@ def test_a_truncated_filing_list_makes_the_whole_live_build_fail_so_the_last_goo
 
 
 @web
+def test_duplicate_prediction_rows_do_not_make_the_guard_think_rows_were_lost(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    real = live.PREDICTIONS.read_text().splitlines(keepends=True)
+    padded = tmp_path / "predictions.csv"
+    padded.write_text("".join(real + real[1:5]))                         # 34 ids in 38 rows
+    monkeypatch.setattr(live, "PREDICTIONS", padded)
+    first = live.build_live(NOW)
+    padded.write_text("".join(real))                                     # the same 34 ids in 34 rows: nothing is lost
+    second = live.build_live(NOW)
+    assert [r.ticker for r in first.reports] == [r.ticker for r in second.reports] and len(second.reports) == 19
+
+
+@web
+def test_in_steady_state_a_damaged_recent_filing_row_is_skipped_with_a_warning_not_a_frozen_payload(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    good = live.build_live(NOW)                                          # records the last good build
+    csco = next(r for r in good.reports if r.ticker == "CSCO")
+    assert csco.confirmed and csco.reaction_day == date(2026, 11, 13)
+    f = pd.read_csv(live.SEC_FILINGS, dtype=str)
+    row = f["tickers"].fillna("").str.contains("CSCO") & f["acceptance_utc"].eq("2026-11-12T21:06:24Z")
+    assert row.sum() == 1
+    damaged = tmp_path / "item202_filings.csv"
+    f.loc[row, "acceptance_utc"] = None                                  # the acceptance time of CSCO's filing is blank
+    f.to_csv(damaged, index=False)
+    monkeypatch.setattr(live, "SEC_FILINGS", damaged)
+    lv = live.build_live(NOW)                                            # builds: the row keeps its accession number
+    c = next(r for r in lv.reports if r.ticker == "CSCO")
+    assert c.confirmed is False and c.basis_note == live.SKIPPED_ROW and c.reaction_day == date(2026, 11, 12)
+    assert len(lv.warnings) == 1 and "CSCO" in lv.warnings[0] and "1 of" in lv.warnings[0]
+    assert next(r for r in lv.reports if r.ticker == "AMAT").confirmed                  # other reports are untouched
+    # the same row losing its accession number too is a lost id: that is the hard failure, with the repair hint
+    f.loc[row, "accession"] = None
+    f.to_csv(damaged, index=False)
+    with pytest.raises(ValueError, match="gone") as e:
+        live.build_live(NOW)
+    assert "Repair the input file first" in str(e.value)
+
+
+@web
+def test_the_live_build_for_publish_does_not_write_the_record_until_asked(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    calls = []
+    monkeypatch.setattr(sources, "record_rows", lambda rec: calls.append(rec))
+    payload, record = live.build_live_pending(NOW)
+    live.build_live(NOW, record=False)
+    assert calls == [] and set(record) == {"predictions", "filings"} and record["predictions"][0] == 34
+    live.build_live(NOW)
+    assert len(calls) == 1 and calls[0]["predictions"] == record["predictions"]
+    files = publish.build_v1(NOW)
+    assert len(calls) == 1 and files.record["predictions"] == record["predictions"]     # build_v1 recorded nothing either
+    assert isinstance(files, publish.V1Files)
+
+
+@web
 def test_a_truncated_or_missing_predictions_file_makes_the_live_build_fail(tmp_path, monkeypatch):
     path = tmp_path / "predictions.csv"
     path.write_text("prediction_id,created_at_utc,model,ticker\nA_B0,2026-11-04T18:04:34Z,B0,AAA")     # cut off
@@ -603,6 +657,10 @@ def test_a_grid_with_a_ragged_ticker_array_is_not_well_formed():
     lambda g: g["meta"].update(live_window=["2026-11-04"]),
     lambda g: g["meta"].update(cells={"total": "1"}),
     lambda g: g["meta"].update(snapshots_used=[1]),
+    lambda g: g["meta"].update(snapshots_used=[{"session": 1, "snapshots": {}}]),
+    lambda g: g["meta"].update(snapshots_used=[{"session": "2026-11-13"}]),
+    lambda g: g["meta"].update(snapshots_used=[{"session": "2026-11-13", "snapshots": {"x": "1"}}]),
+    lambda g: g["meta"].update(snapshots_used=[{"session": "2026-11-13", "snapshots": []}]),
     lambda g: g["meta"].update(height=None),
     lambda g: g["meta"].pop("order"),
     lambda g: g["tickers"].append("AAA"),
@@ -647,6 +705,117 @@ def test_the_cache_dir_is_a_user_folder_outside_the_repository_keyed_by_this_che
     assert ROOT not in d.parents and d.parent.name == "earnings" and d.name.startswith(ROOT.name + "-")
     monkeypatch.setenv("EARNINGS_CACHE_DIR", "/somewhere/else")
     assert paths.cache_dir().parent == Path("/somewhere/else") and paths.cache_base() == Path("/somewhere/else")
+
+
+def test_report_group_is_membership_in_the_grids_sessions_not_a_date_comparison():
+    grid = {"2026-11-10", "2026-11-12", "2026-11-13"}                    # 2026-11-11 is missing from the grid
+    assert surface.report_group(None, grid) == "none"
+    assert surface.report_group({"reaction_day": "2026-11-12"}, grid) == "reported"
+    assert surface.report_group({"reaction_day": "2026-11-11"}, grid) == "upcoming"     # earlier than the last column, yet no column
+    assert surface.report_group({"reaction_day": "2026-11-16"}, grid) == "upcoming"     # after the last column
+
+
+# ======================================================================== 3a. the row guard, the cache folders
+def test_the_guard_counts_unique_ids_not_rows(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path))
+    ids = [f"P{i}" for i in range(34)]
+    sources.record_rows({"predictions": (34, ids)})          # 38 rows holding 34 ids are recorded as 34
+    sources.guard_rows("predictions", len(set(ids)), ids)     # the same 34 ids in 34 rows: nothing lost
+    with pytest.raises(ValueError):
+        sources.guard_rows("predictions", 30, ids[:30])
+
+
+def test_the_reset_hint_says_to_repair_the_file_first():
+    assert sources.RESET_HINT.startswith("Repair the input file first")
+    assert sources.RECORD in sources.RESET_HINT and "python -m app.api.v1.paths" in sources.RESET_HINT
+    assert sources.RESET_HINT.index("Repair") < sources.RESET_HINT.index("delete")
+
+
+def test_an_unusable_record_is_logged_and_ignored_never_a_bare_error_or_a_silent_pass(tmp_path, monkeypatch, caplog):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path))
+    folder = paths.cache_dir()
+    folder.mkdir(parents=True)
+    record = folder / sources.RECORD
+    for text in ('{"filings": {"n": "many", "ids": []}}', '{"filings": {"n": null}}', '{"filings": "x"}', '{"filings": {"n": 5, "ids": 3}}'):
+        record.write_text(text)
+        caplog.clear()
+        with caplog.at_level("WARNING"):
+            sources.guard_rows("filings", 1, ["a"])           # no exception
+        assert "unusable entry" in caplog.text and sources.RECORD in caplog.text, text
+    for text in ("{broken", "[1, 2]"):
+        record.write_text(text)
+        caplog.clear()
+        with caplog.at_level("WARNING"):
+            sources.guard_rows("filings", 1, ["a"])
+        assert "unusable" in caplog.text and "guard is off" in caplog.text, text
+    record.unlink()
+    caplog.clear()
+    with caplog.at_level("WARNING"):
+        sources.guard_rows("filings", 1, ["a"])               # no record at all: the normal first run, nothing logged
+    assert caplog.text == ""
+
+
+def test_touch_marks_a_cache_folder_with_its_checkout_and_prune_removes_only_dead_ones(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "base"))
+    alive, gone = tmp_path / "alive" / "repo", tmp_path / "gone" / "repo"
+    alive.mkdir(parents=True)
+    gone.mkdir(parents=True)
+    own = paths.touch(alive)
+    dead = paths.touch(gone)
+    assert (own / paths.MARKER).read_text().strip() == str(alive.resolve()) and own != dead
+    unmarked = paths.cache_base() / "unmarked"
+    unmarked.mkdir()
+    (unmarked / "keep.txt").write_text("x")
+    (paths.cache_base() / "stray-file.txt").write_text("x")
+    monkeypatch.setattr(paths, "ROOT", alive)
+    (dead / "surface-grid.json").write_text("{}")
+    import shutil
+    shutil.rmtree(gone)                                       # that checkout is deleted
+    assert paths.prune() == [dead]
+    assert not dead.exists() and own.exists() and unmarked.exists() and (paths.cache_base() / "stray-file.txt").exists()
+    assert paths.prune() == []                                # nothing more to do
+    assert paths.prune(tmp_path / "does-not-exist") == []      # a missing base is not an error
+    monkeypatch.setattr(paths, "ROOT", gone)                  # even if this checkout's root vanished, its own folder stays
+    own2 = paths.touch(alive)
+    assert own2.exists() and paths.prune() == []
+
+
+def test_urls_in_any_case_become_url_without_losing_the_quote_or_leaving_one():
+    assert publish.error_summary(RuntimeError('GET "HTTPS://example.com/a?b=1" failed')) == 'RuntimeError: GET "<url>" failed'
+    assert publish.error_summary(RuntimeError("see (Http://h/p) and 'ftp://h/x'")) == "RuntimeError: see (<url>) and '<url>'"
+    assert publish.error_summary(RuntimeError("HTTP://a/b/c")) == "RuntimeError: <url>"
+    assert "https:" not in publish.error_summary(RuntimeError("x https://h/p/q y"))
+
+
+def test_the_row_guard_record_is_written_only_after_the_copy_is_written_and_kept(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    events = []
+    files = publish.V1Files({"meta.json": "{}"})
+    files.record = {"predictions": (2, ["a", "b"])}
+    monkeypatch.setattr(publish, "build_v1", lambda now_utc=None: files)
+    monkeypatch.setattr(sources, "record_rows", lambda rec: events.append(("record", rec)))
+    real_remember = publish._remember
+    monkeypatch.setattr(publish, "_remember", lambda v1, keep: (events.append(("remember", None)), real_remember(v1, keep)))
+    assert publish.write_v1(tmp_path / "ok", NOW) is True
+    assert [e[0] for e in events] == ["remember", "record"] and events[1][1] == files.record
+    # a failure while writing the files (after the build) leaves no record
+    events.clear()
+    real = publish.write_atomic
+    monkeypatch.setattr(publish, "write_atomic", lambda path, text: (_ for _ in ()).throw(OSError("full")) if path.name == "meta.json" else real(path, text))
+    assert publish.write_v1(tmp_path / "bad", NOW) is False
+    assert events == []
+
+
+def test_a_good_publish_prunes_the_cache_folders_of_deleted_checkouts(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setattr(publish, "build_v1", lambda now_utc=None: {"meta.json": "{}"})
+    gone = tmp_path / "gone"
+    gone.mkdir()
+    dead = paths.touch(gone)
+    gone.rmdir()
+    assert dead.exists()
+    assert publish.write_v1(tmp_path / "out", NOW) is True
+    assert not dead.exists() and paths.cache_dir().exists()
 
 
 # ======================================================================== 3b. confidence intervals
