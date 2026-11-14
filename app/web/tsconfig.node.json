@@ -4,16 +4,17 @@
     "target": "ES2023",
     "lib": ["ES2023"],
     "module": "ESNext",
+    "moduleResolution": "bundler",
     "types": ["node"],
     "skipLibCheck": true,
-    "moduleResolution": "bundler",
-    "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
     "moduleDetection": "force",
     "noEmit": true,
     "strict": true,
+    "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["vite.config.ts"]
+  "include": ["vite.config.ts", "vitest.dist.config.ts", "csp.ts", "tests"]
 }

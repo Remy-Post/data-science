@@ -1,0 +1,384 @@
+// Screenshots and checks of the built site.
+//
+//   npm run shots -- /styleguide /live            both routes, every width, light and dark
+//   npm run shots -- /live --name before --no-axe
+//
+// It builds the site with the /styleguide route included (VITE_STYLEGUIDE=1) into .shots-build, serves it
+// with `vite preview` under the production Content-Security-Policy, and loads each route at 320, 360, 390, 768,
+// 1024, 1440 and 1920 px in light and dark. PNGs go to .shots/<name>/ (git-ignored), cut into tiles of at
+// most 2400 px so they can be read. It fails (exit 1) on:
+//   - an axe violation (WCAG 2.2 A/AA and best practice),
+//   - horizontal page scroll, or an element sticking out of the viewport (outside a table's own scroller),
+//   - text at a size that is not on the DESIGN.md scale, or in a family other than the three,
+//   - a console error, failed request or CSP violation,
+//   - a layout shift above 0.02 after load,
+//   - a nav link or button smaller than 44 x 44 px,
+//   - the wordmark, the page title and the footer text not starting on the same left edge,
+//   - on a page shorter than the screen, a footer that is not at the bottom of the viewport,
+//   - running text wider than its measure (34rem at 17px, 30rem at 15px, 26rem at 13px),
+//   - a stranded last word (a paragraph or heading whose last line is a single word), a number split from its unit
+//     ("20 px", "UTC") or an ISO date on screen,
+//   - mono type on anything but a ticker or a commit hash,
+//   - the focus ring of a scrolling table clipped (the pixels above its right end are read and must be ink),
+//   - a table cell left half hidden beside the frozen columns.
+// It also saves every sideways-scrolling table scrolled to the right (…-table-N-scrolled.png), so the frozen
+// first column can be judged as painted.
+import AxeBuilder from "@axe-core/playwright";
+import { chromium } from "@playwright/test";
+import { mkdir, rm } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { build, preview } from "vite";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const args = process.argv.slice(2);
+const name = args.includes("--name") ? args[args.indexOf("--name") + 1] : "latest";
+const runAxe = !args.includes("--no-axe");
+const skip = new Set(args.includes("--name") ? [args.indexOf("--name"), args.indexOf("--name") + 1] : []);
+const routes = args.filter((a, i) => !a.startsWith("--") && !skip.has(i));
+if (routes.length === 0) routes.push("/styleguide", "/live");
+
+const WIDTHS = [
+  { width: 320, height: 640 },
+  { width: 360, height: 800 },
+  { width: 390, height: 844 },
+  { width: 768, height: 1024 },
+  { width: 1024, height: 768 },
+  { width: 1440, height: 900 },
+  { width: 1920, height: 1080 },
+];
+const SCHEMES = ["light", "dark"];
+// Widths for the end-of-scroll check: the floor (320) and the common phones.
+const END_WIDTHS = [320, 360, 375, 390, 412, 430];
+const SCALE_PX = [12, 13, 15, 17, 20, 24, 32, 44, 64, 76];
+const FAMILIES = ["Source Serif 4", "Hanken Grotesk", "JetBrains Mono"];
+const TILE = 2400;
+const CLS_BUDGET = 0.02;
+
+const slug = (route) => (route === "/" ? "home" : route.replace(/^\//, "").replace(/[^A-Za-z0-9]+/g, "-"));
+const outDir = join(root, ".shots", name);
+await rm(outDir, { recursive: true, force: true });
+await mkdir(outDir, { recursive: true });
+
+process.env.VITE_STYLEGUIDE = "1";
+console.log("shots: building with the styleguide route ...");
+await build({ root, logLevel: "warn", build: { outDir: ".shots-build", emptyOutDir: true } });
+const server = await preview({ root, logLevel: "warn", build: { outDir: ".shots-build" }, preview: { port: 4174, strictPort: true, open: false } });
+const origin = server.resolvedUrls?.local[0]?.replace(/\/$/, "") ?? "http://localhost:4174";
+
+// In the page: the cells whose text is partly behind the frozen columns (a column resting half under the ticker and the
+// outcome). A cell's own padding may sit under them; its content may not.
+function straddlers(scroller) {
+  const frozen = Number(scroller.dataset.frozen || 1);
+  const edge = scroller.querySelectorAll("thead th")[frozen - 1].getBoundingClientRect().right;
+  return [...scroller.querySelectorAll("th, td")]
+    .filter((c) => c.cellIndex >= frozen && c.getBoundingClientRect().height > 0)
+    .filter((c) => {
+      const range = document.createRange();
+      range.selectNodeContents(c);
+      const box = range.getBoundingClientRect();
+      return box.width > 0 && box.left < edge - 1.5 && box.right > edge + 1.5;
+    })
+    .slice(0, 3)
+    .map((c) => c.textContent);
+}
+
+// Runs in the page: what is on screen that should not be.
+function audit({ scalePx, families }) {
+  const problems = [];
+  const vw = window.innerWidth;
+  if (document.documentElement.scrollWidth > vw) problems.push(`page scrolls sideways (${document.documentElement.scrollWidth} > ${vw})`);
+  const seenSizes = new Map();
+  const seenFamilies = new Set();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.textContent || !node.textContent.trim()) continue;
+    const el = node.parentElement;
+    if (!el) continue;
+    // visx keeps an invisible, off-screen <svg> in the body to measure label text; it is not content.
+    if (el.closest("#__react_svg_text_measurement_id")) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) continue;
+    const style = getComputedStyle(el);
+    const size = parseFloat(style.fontSize);
+    if (!scalePx.includes(size)) seenSizes.set(size, (seenSizes.get(size) ?? 0) + 1);
+    const first = style.fontFamily.split(",")[0].replaceAll('"', "").trim();
+    seenFamilies.add(first);
+    const inScroller = el.closest(".table-scroll");
+    if (!inScroller && rect.right > vw + 1) problems.push(`text sticks out of the viewport: "${node.textContent.trim().slice(0, 40)}" (right edge ${Math.round(rect.right)} > ${vw})`);
+    if (rect.left < -1) problems.push(`text starts left of the viewport: "${node.textContent.trim().slice(0, 40)}"`);
+  }
+  // Touch targets: every nav link and every enabled button is at least 44 x 44.
+  for (const el of document.querySelectorAll("#root > header a, #root > header button, main button:not([disabled])")) {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) continue;
+    if (r.width < 43.5 || r.height < 43.5) problems.push(`target ${Math.round(r.width)}x${Math.round(r.height)} px: ${(el.textContent || el.getAttribute("title") || el.tagName).trim().slice(0, 30)}`);
+  }
+  // One page grid: the wordmark, the page title and the footer text start on the same left edge.
+  const edge = (selector) => {
+    const el = document.querySelector(selector);
+    if (!el) return null;
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return Math.round(range.getBoundingClientRect().left);
+  };
+  const lefts = { wordmark: edge("header nav a"), title: edge("main h1"), footer: edge("footer p") };
+  const values = Object.values(lefts).filter((v) => v !== null);
+  if (values.length > 1 && Math.max(...values) - Math.min(...values) > 1) problems.push(`left edges differ: ${JSON.stringify(lefts)}`);
+  // A short page still ends with its footer at the bottom of the screen.
+  const footer = document.querySelector("footer");
+  if (footer && document.documentElement.scrollHeight <= window.innerHeight + 1) {
+    const bottom = Math.round(footer.getBoundingClientRect().bottom);
+    if (Math.abs(bottom - window.innerHeight) > 1) problems.push(`footer ends at ${bottom}px, not at the bottom of the ${window.innerHeight}px viewport`);
+  }
+  // Running text keeps its measure, which follows the text size: 34rem (544px) at 17px, 30rem (480px) at 15px, 26rem (416px) at 13px and 12px.
+  for (const p of document.querySelectorAll("main p, footer p")) {
+    if (p.closest(".table-scroll, svg, #__react_svg_text_measurement_id")) continue;
+    const size = parseFloat(getComputedStyle(p).fontSize);
+    const limit = size >= 17 ? 544 : size >= 15 ? 480 : 416;
+    const width = p.getBoundingClientRect().width;
+    if ((p.textContent || "").length > 60 && width > limit + 2 && size <= 20) problems.push(`running text at ${size}px is ${Math.round(width)}px wide (measure is ${limit}px): "${(p.textContent || "").slice(0, 30)}"`);
+  }
+  for (const [size, n] of seenSizes) problems.push(`off-scale font size ${size}px on ${n} element(s)`);
+  for (const f of seenFamilies) if (!families.includes(f)) problems.push(`font family outside the three: ${f}`);
+  // A face that no text on the page uses is never fetched (the mono face on most pages): only check the ones in use.
+  for (const f of seenFamilies) if (families.includes(f) && !document.fonts.check(`1em "${f}"`)) problems.push(`font not loaded: ${f}`);
+  return problems;
+}
+
+// Focus a scrolling table and read the pixels just above its right end, where its edge fade sits: the focus ring
+// (2px ink, offset 2px) must be whole there. The screenshot is decoded in a blank page (no CSP) with a canvas.
+async function focusRingProblems(page, table, context) {
+  await table.focus();
+  const info = await table.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const ink = getComputedStyle(document.documentElement).getPropertyValue("--ink").trim();
+    return { focused: el.matches(":focus-visible"), left: r.left, top: r.top, right: r.right, vw: window.innerWidth, ink };
+  });
+  if (!info.focused) return ["a scrolling table is not :focus-visible when focused"];
+  const x0 = Math.max(0, Math.floor(Math.min(info.right, info.vw) - 48));
+  const x1 = Math.floor(Math.min(info.right, info.vw) - 8);
+  const clip = { x: x0, y: Math.max(0, Math.floor(info.top) - 6), width: x1 - x0, height: 10 };
+  const png = await page.screenshot({ clip });
+  const probe = await context.newPage();
+  const lit = await probe.evaluate(
+    async ({ b64, ink }) => {
+      const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(bitmap, 0, 0);
+      const data = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(ink.slice(i, i + 2), 16));
+      // The ring is 2px, 2px above the table: rows 2..4 of the clip. A row counts when most of its pixels are ink.
+      let best = 0;
+      for (let y = 0; y < bitmap.height; y += 1) {
+        let hits = 0;
+        for (let x = 0; x < bitmap.width; x += 1) {
+          const i = (y * bitmap.width + x) * 4;
+          if (Math.abs(data[i] - r) < 12 && Math.abs(data[i + 1] - g) < 12 && Math.abs(data[i + 2] - b) < 12) hits += 1;
+        }
+        best = Math.max(best, hits / bitmap.width);
+      }
+      return best;
+    },
+    { b64: png.toString("base64"), ink: info.ink },
+  );
+  await probe.close();
+  await table.evaluate((el) => el.blur());
+  return lit > 0.9 ? [] : [`the focus ring of a scrolling table is clipped above its right end (ink on ${(lit * 100).toFixed(0)}% of the best row)`];
+}
+
+// The footer reads /api/v1/meta on every route. `vite preview` never finishes its 404 for a proxied API that is
+// not running, so "network idle" cannot be used: wait for the footer to say where its data came from instead.
+async function settle(page) {
+  await page.waitForFunction(() => /Live data|Offline copy|Last live data|No data source can be reached/.test(document.querySelector("footer")?.textContent ?? ""), null, { timeout: 15000 });
+}
+
+
+// The end of the scroll, at the phone widths people actually have: every resting position, the very end included, keeps
+// each column's content clear of the frozen columns, the right-hand fade clears at the end, and the end is reached.
+async function endOfScroll(browser, origin, route, scheme, width) {
+  const problems = [];
+  const context = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: scheme, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  await page.goto(origin + route, { waitUntil: "load" });
+  await settle(page);
+  await page.evaluate(() => document.fonts.ready);
+  const tables = page.locator(".table-scroll");
+  const count = Math.min(await tables.count(), 8);
+  let seen = 0;
+  for (let t = 0; t < count; t += 1) {
+    const table = tables.nth(t);
+    if (!(await table.evaluate((el) => el.scrollWidth > el.clientWidth + 1 && !el.hasAttribute("data-loading")))) continue;
+    seen += 1;
+    const label = `table ${t + 1} at ${width}px ${scheme}`;
+    for (const fraction of [0.25, 0.5, 0.75, 1]) {
+      await table.evaluate((el, f) => {
+        el.scrollTo({ left: (el.scrollWidth - el.clientWidth) * f, behavior: "instant" });
+      }, fraction);
+      await page.waitForTimeout(450);
+      const hidden = await table.evaluate(straddlers);
+      if (hidden.length) problems.push(`${label}, ${fraction * 100}% scrolled: content behind the frozen columns: ${hidden.join(", ")}`);
+    }
+    // Scrolled to the end: it is the end, and nothing says there is more.
+    await table.evaluate((el) => {
+      el.scrollTo({ left: el.scrollWidth, behavior: "instant" });
+    });
+    await page.waitForTimeout(450);
+    const end = await table.evaluate((el) => ({
+      atEnd: el.scrollLeft + el.clientWidth >= el.scrollWidth - 1.5,
+      moreFade: el.parentElement.hasAttribute("data-more-right"),
+      divider: getComputedStyle(el.querySelector("tbody tr").children[Number(el.dataset.frozen) - 1]).borderRightWidth,
+    }));
+    if (!end.atEnd) problems.push(`${label}: scroll cannot reach the end (a snap position stops short)`);
+    if (end.moreFade) problems.push(`${label}: the right-hand fade is still on at the end of the scroll`);
+    if (end.divider !== "1px") problems.push(`${label}: no divider at the frozen edge once scrolled`);
+    if (seen <= 5) await table.screenshot({ path: join(outDir, `${slug(route)}-${width}-${scheme}-table-${t + 1}-end.png`) });
+    if (seen === 1) {
+      const aria = await table.ariaSnapshot();
+      const group = /group "([^"]+)"/.exec(aria)?.[1];
+      const named = /table "([^"]+)"/.exec(aria)?.[1];
+      if (group !== "Scrolls sideways" || !named || named === group) problems.push(`${label}: accessibility snapshot needs a group labelled "Scrolls sideways" around a table with its own name:\n${aria.slice(0, 200)}`);
+    }
+  }
+  await context.close();
+  return { problems, seen };
+}
+
+// The footer with data: /api/v1/meta is answered (mocked: no API runs here) so the footer reads "Live data, data to <day>,
+// <age> old". Every other shot shows the no-API state.
+async function footerWithData(browser, origin, route, scheme, width) {
+  const problems = [];
+  const context = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: scheme, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+  await page.route("**/api/v1/meta", (r) =>
+    r.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ generated_at_utc: new Date(Date.now() - 5 * 60_000).toISOString(), source: "live", data_as_of: day, commit: null, data_through: null, live_window: null, progress: null, models: [] }),
+    }),
+  );
+  page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
+  await page.goto(origin + route, { waitUntil: "load" });
+  await settle(page);
+  await page.evaluate(() => document.fonts.ready);
+  const text = await page.locator("footer").innerText();
+  if (!/Live data, data to \w{3}, \w{3} \d+, \d+ minutes? old/.test(text.replace(/\u00A0/g, " "))) problems.push(`footer does not show the data: ${JSON.stringify(text.slice(0, 160))}`);
+  problems.push(...(await page.evaluate(audit, { scalePx: SCALE_PX, families: FAMILIES })));
+  await page.locator("footer").screenshot({ path: join(outDir, `${slug(route)}-${width}-${scheme}-footer-data.png`) });
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
+  for (const v of results.violations) problems.push(`axe ${v.id}: ${v.help}`);
+  await context.close();
+  return problems;
+}
+
+const browser = await chromium.launch();
+const failures = [];
+let captured = 0;
+
+try {
+  for (const route of routes) {
+    for (const scheme of SCHEMES) {
+      for (const { width, height } of WIDTHS) {
+        const label = `${route} ${width}px ${scheme}`;
+        const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, deviceScaleFactor: 1 });
+        const page = await context.newPage();
+        const problems = [];
+        // No API runs here: /api/v1 and /data/v1 may fail (that is the offline path); nothing else may.
+        const expected = (url) => /\/(api|data)\/v1\//.test(url);
+        page.on("console", (m) => {
+          if (m.type() === "error" && !expected(m.location().url ?? "")) problems.push(`console error: ${m.text()}`);
+        });
+        page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
+        page.on("requestfailed", (r) => {
+          if (!expected(r.url())) problems.push(`request failed: ${r.url()}`);
+        });
+        page.on("response", (r) => {
+          if (r.status() >= 400 && !expected(r.url())) problems.push(`HTTP ${r.status()}: ${r.url()}`);
+        });
+        await page.addInitScript(() => {
+          window.__cls = 0;
+          new PerformanceObserver((list) => {
+            for (const e of list.getEntries()) if (!e.hadRecentInput) window.__cls += e.value;
+          }).observe({ type: "layout-shift", buffered: true });
+        });
+        await page.goto(origin + route, { waitUntil: "load" });
+        await settle(page);
+        await page.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(400);
+        const title = await page.title();
+        if (!title || title === "Earnings" && route !== "/") problems.push(`tab title was not set (got "${title}")`);
+        problems.push(...(await page.evaluate(audit, { scalePx: SCALE_PX, families: FAMILIES })));
+        const cls = await page.evaluate(() => window.__cls);
+        if (cls > CLS_BUDGET) problems.push(`layout shift ${cls.toFixed(3)} > ${CLS_BUDGET}`);
+        if (runAxe) {
+          const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
+          for (const v of results.violations) {
+            problems.push(`axe ${v.id} (${v.impact}): ${v.help} – ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join("; ")}`);
+          }
+        }
+        const total = await page.evaluate(() => document.documentElement.scrollHeight);
+        for (let y = 0, i = 1; y < total; y += TILE, i += 1) {
+          const file = join(outDir, `${slug(route)}-${width}-${scheme}-${String(i).padStart(2, "0")}.png`);
+          await page.screenshot({ path: file, fullPage: true, clip: { x: 0, y, width, height: Math.min(TILE, total - y) } });
+          captured += 1;
+        }
+        const tables = page.locator(".table-scroll");
+        for (let t = 0, count = Math.min(await tables.count(), 4); t < count; t += 1) {
+          const table = tables.nth(t);
+          const overflows = await table.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+          if (!overflows) continue;
+          await table.evaluate((el) => {
+            el.scrollLeft = Math.min(120, el.scrollWidth - el.clientWidth);
+          });
+          await page.waitForTimeout(400);
+          // No cell is left half hidden beside the frozen columns: each scrolling cell is whole or fully tucked away.
+          const halves = await table.evaluate(straddlers);
+          if (halves.length) problems.push(`table ${t + 1}: cell(s) half hidden beside the frozen columns: ${halves.join(", ")}`);
+          await table.screenshot({ path: join(outDir, `${slug(route)}-${width}-${scheme}-table-${t + 1}-scrolled.png`) });
+          captured += 1;
+          if (t === 0) problems.push(...(await focusRingProblems(page, table, context)));
+        }
+        console.log(`${problems.length === 0 ? "ok  " : "FAIL"} ${label}${cls ? `  (layout shift ${cls.toFixed(4)})` : ""}`);
+        for (const p of [...new Set(problems)]) failures.push(`${label}: ${p}`);
+        await context.close();
+      }
+    }
+  }
+
+  // The footer with data, on the live page and the home page, at the floor, a phone, a tablet and a desktop.
+  for (const route of routes.filter((r) => r === "/live" || r === "/")) {
+    for (const scheme of SCHEMES) {
+      for (const width of [320, 390, 768, 1440]) {
+        const problems = await footerWithData(browser, origin, route, scheme, width);
+        console.log(`${problems.length === 0 ? "ok  " : "FAIL"} ${route} ${width}px ${scheme} footer with data`);
+        for (const p of problems) failures.push(`${route} ${width}px ${scheme} footer with data: ${p}`);
+        captured += 1;
+      }
+    }
+  }
+
+  // Tables scrolled to the end at the common phone widths (the routes that have tables).
+  for (const route of routes.filter((r) => r === "/styleguide")) {
+    for (const scheme of SCHEMES) {
+      for (const width of END_WIDTHS) {
+        const { problems, seen } = await endOfScroll(browser, origin, route, scheme, width);
+        console.log(`${problems.length === 0 ? "ok  " : "FAIL"} ${route} ${width}px ${scheme} tables scrolled to the end (${seen} tables)`);
+        for (const p of problems) failures.push(`${route} ${p}`);
+        captured += Math.min(seen, 4);
+      }
+    }
+  }
+} finally {
+  await browser.close();
+  await new Promise((done) => server.httpServer.close(done));
+}
+
+console.log(`\nshots: ${captured} image(s) in ${outDir}`);
+if (failures.length > 0) {
+  console.error(`\nshots: ${failures.length} problem(s):`);
+  for (const f of failures) console.error(`  - ${f}`);
+  process.exit(1);
+}
+console.log("shots: no axe violations, no overflow, no off-scale type, no console or CSP errors.");
