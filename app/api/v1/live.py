@@ -17,9 +17,18 @@ Filed reaction day (the rule, in full)
   holiday release rolls to the next session). `realized` is then measured on that day
   (`realized_basis = "filing"`); without such a filing it is measured on the expected day
   (`realized_basis = "calendar"`).
+
+A report without such a filing is `confirmed: false`, with a note saying which case it is: the company
+has no 8-K history in the project's data (it appears in neither data/processed/events.csv nor the
+Item 2.02 list, so no 8-K will ever confirm its day) or its 8-K is simply not on file yet. Both stay
+in the scores.
+
+This module and everything it calls need only pandas (no FastAPI, no pydantic): the pydantic
+models are imported inside `build_live`, so the logic is tested in CI.
 """
 from __future__ import annotations
 
+import math
 import re
 from datetime import date, datetime
 
@@ -31,7 +40,6 @@ from src.tradingcal import TradingCalendar, to_et
 
 from .. import data
 from . import sources
-from .models import LivePayload
 
 FILING_WINDOW_DAYS = 4          # |acceptance date (ET) - expected report date| must not exceed this
 IMPLIED = "implied"
@@ -39,17 +47,20 @@ UPCOMING_LIMIT = 40             # V0 shows the next 40 calendar reports
 
 
 # ------------------------------------------------------------------------------------ filings
-def load_filings(path=SEC_FILINGS) -> pd.DataFrame:
-    """Item 2.02 8-Ks: columns tickers (frozenset), accession, acceptance_utc (str), accepted (UTC timestamp)."""
+def load_filings(path=None) -> pd.DataFrame:
+    """Item 2.02 8-Ks: columns tickers (frozenset), accession, acceptance_utc (str), accepted (UTC timestamp).
+
+    A missing, empty, truncated or unparseable file raises (`sources.read_strict`): serving an empty
+    list would silently move every filed report back to its calendar day.
+    """
+    path = path or SEC_FILINGS
     cols = ["tickers", "form", "accession", "acceptance_utc", "items"]
-    f = data.read_csv(path, dtype=str, usecols=lambda c: c in cols)
-    empty = pd.DataFrame({"tickers": [], "accession": [], "acceptance_utc": [],
-                          "accepted": pd.Series(dtype="datetime64[ns, UTC]")})
-    if f is None or not set(cols) <= set(f.columns):
-        return empty
+    f = sources.read_strict(path, cols, not_null=cols, dtype=str, usecols=lambda c: c in cols)
     has_202 = f["items"].fillna("").str.split(",").apply(lambda xs: "2.02" in [x.strip() for x in xs])
     f = f[f["form"].eq("8-K") & has_202].copy()
     f["accepted"] = pd.to_datetime(f["acceptance_utc"], utc=True, errors="coerce")
+    if f["accepted"].isna().any():
+        raise ValueError(f"{path.name} has an unparseable acceptance time")
     f = f.dropna(subset=["accepted", "tickers"])
     f["tickers"] = f["tickers"].apply(lambda s: frozenset(re.split(r"[\s,;]+", s.strip())))
     return f[["tickers", "accession", "acceptance_utc", "accepted"]].reset_index(drop=True)
@@ -77,6 +88,21 @@ def filed_release(filings: pd.DataFrame, ticker: str, report_date: date, locked_
 
 
 # ------------------------------------------------------------------------------------ reports
+NOT_ON_FILE = "No qualifying 8-K is on file yet; the reaction day is the earnings calendar's."
+NO_8K_HISTORY = ("This company has no 8-K history in the project's data, so no SEC 8-K will confirm "
+                 "its report day; the reaction day is the earnings calendar's.")
+
+
+def finite_move(ticker: str, day: str, cal: TradingCalendar, closes: data.Closes) -> float | None:
+    """The realized move on `day`, or None when it cannot be measured.
+
+    `data.realized_move` (V0, unchanged) returns NaN when a bar exists but holds no price; here that
+    counts as a missing bar, never as a scored report.
+    """
+    v = data.realized_move(ticker, day, cal, closes)
+    return v if v is not None and math.isfinite(v) else None
+
+
 def model_keys(pred: pd.DataFrame) -> list[str]:
     """Models in display order: the frozen set first, then any other model found in the file."""
     known = [m for m, _ in LIVE_MODELS]
@@ -85,18 +111,24 @@ def model_keys(pred: pd.DataFrame) -> list[str]:
 
 
 def build_reports(pred: pd.DataFrame, cal: TradingCalendar, closes: data.Closes, filings: pd.DataFrame,
-                  names: dict[str, str], market: date | None, keys: list[str]) -> list[dict]:
-    """One dict per locked report (`pred` is deduped to one row per prediction_id)."""
+                  names: dict[str, str], market: date | None, keys: list[str],
+                  filers: set[str] | None = None) -> list[dict]:
+    """One dict per locked report.
+
+    `pred` should be deduped to one row per prediction_id (`data.dedupe_predictions`); rows that are
+    not are still resolved to the earliest one. `filers` = tickers with 8-K history (None: all).
+    """
     out = []
     group_keys = ["ticker", "report_date", "expected_session", "expected_reaction_day"]
     for k, g in pred.groupby(group_keys, sort=False):
         ticker, report_date, session, expected = k
-        first = g.sort_values("created_at_utc", kind="stable").iloc[0]
+        g = g.sort_values("created_at_utc", kind="stable")       # earliest first: it is the locked one
+        first = g.iloc[0]
         locked = pd.Timestamp(first["created_at_utc"])
         locked = locked.tz_localize("UTC") if locked.tzinfo is None else locked.tz_convert("UTC")
         filed = filed_release(filings, ticker, date.fromisoformat(str(report_date)), locked, cal)
         used = filed["reaction_day"].isoformat() if filed else str(expected)
-        realized = data.realized_move(ticker, used, cal, closes)
+        realized = finite_move(ticker, used, cal, closes)
         if realized is not None:
             status = "scored"
         elif market and used <= market.isoformat():
@@ -117,7 +149,9 @@ def build_reports(pred: pd.DataFrame, cal: TradingCalendar, closes: data.Closes,
             "reaction_day_filed": filed["reaction_day"].isoformat() if filed else None,
             "filing_accepted_utc": filed["accepted_utc"] if filed else None,
             "reaction_day": used, "realized": realized,
-            "realized_basis": "filing" if filed else "calendar", "status": status,
+            "realized_basis": "filing" if filed else "calendar", "confirmed": filed is not None,
+            "basis_note": None if filed else (NOT_ON_FILE if filers is None or ticker in filers else NO_8K_HISTORY),
+            "status": status,
         })
     return sorted(out, key=lambda r: (r["report_date"], r["ticker"]), reverse=True)
 
@@ -148,13 +182,16 @@ def scoreboard(reports: list[dict], keys: list[str]) -> dict:
         errs = [abs(predicted(r, key) - r["realized"]) for r in rows if predicted(r, key) is not None]
         return sum(errs) / len(errs) if errs else None
 
+    def unconfirmed(rows: list[dict]) -> int:
+        return sum(not r["confirmed"] for r in rows)
+
     own = {}
     for k in all_keys:
         have = [r for r in scored if predicted(r, k) is not None]
-        own[k] = {"n": len(have), "mae": mae(have, k)}
+        own[k] = {"n": len(have), "n_unconfirmed": unconfirmed(have), "mae": mae(have, k)}
     return {"keys": all_keys,
-            "common": {"n": len(common), "n_scored": len(scored), "excluded": excluded,
-                       "mae": {k: mae(common, k) for k in all_keys}},
+            "common": {"n": len(common), "n_unconfirmed": unconfirmed(common), "n_scored": len(scored),
+                       "excluded": excluded, "mae": {k: mae(common, k) for k in all_keys}},
             "own": own}
 
 
@@ -199,23 +236,33 @@ def upcoming_reports(cal: TradingCalendar, today: date, registered: set[tuple[st
              "reaction_day_expected": u["expected_reaction_day"], "registered": u["registered"]} for u in rows]
 
 
-def build_live(now_utc: datetime | None = None, source: str = "live") -> LivePayload:
+def build_live(now_utc: datetime | None = None, source: str = "live"):
+    """The `/live` payload (a `models.LivePayload`). Raises when predictions.csv, the filing list or
+    the price calendar cannot be read, so the cache keeps the last good payload."""
+    from .models import LivePayload
     now_utc = now_utc or datetime.now(data.timezone.utc)
     cal = TradingCalendar.from_prices()
     today = now_utc.astimezone(data.ET).date()
     names = sources.names()
-    raw = data.read_csv(PREDICTIONS)
-    if raw is None or raw.empty:
-        pred = pd.DataFrame(columns=["prediction_id", "created_at_utc", "model", "ticker", "report_date",
-                                     "expected_session", "expected_reaction_day"])
-    else:
-        pred = data.dedupe_predictions(raw)
+    raw = sources.read_strict(
+        PREDICTIONS, ["prediction_id", "created_at_utc", "model", "ticker", "report_date", "expected_session",
+                      "session_source", "expected_reaction_day", "asof_close_date", "predicted_abs_move",
+                      "predicted_big_move", "implied_move_at_prediction", "notes"],
+        not_null=["prediction_id", "created_at_utc", "model", "ticker", "report_date", "expected_session",
+                  "expected_reaction_day"])
+    pred = data.dedupe_predictions(raw) if len(raw) else raw
+    filings = load_filings()
+    market = data.market_last()
+    if market is None:
+        raise FileNotFoundError("QQQ price file")
     keys = model_keys(pred)
-    reports = (build_reports(pred, cal, data.Closes(), load_filings(), names, data.market_last(), keys)
-               if len(pred) else [])
+    reports = (build_reports(pred, cal, data.Closes(), filings, names, market, keys,
+                             filers=sources.tickers_with_8k_history()) if len(pred) else [])
     registered = {(r["ticker"], r["report_date"]) for r in reports}
     upcoming = upcoming_reports(cal, today, registered, names, limit=UPCOMING_LIMIT)
+    as_of = sources.newest(market, pred["created_at_utc"].max() if len(pred) else None,
+                           filings["accepted"].max() if len(filings) else None)
     return LivePayload.model_validate({
-        "generated_at_utc": sources.now_utc_str(now_utc), "source": source, "provisional": True,
-        "reports": reports, "scoreboard": scoreboard(reports, keys),
+        "generated_at_utc": sources.now_utc_str(now_utc), "source": source, "data_as_of": as_of,
+        "provisional": True, "reports": reports, "scoreboard": scoreboard(reports, keys),
         "running_error": running_error(reports, keys), "upcoming": upcoming})

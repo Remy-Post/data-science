@@ -6,7 +6,8 @@ request value.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from pathlib import Path
 
 import pandas as pd
 
@@ -68,3 +69,62 @@ def event_table() -> tuple[pd.DataFrame, int]:
 def model_version_date(version: str | None) -> str | None:
     m = re.search(r"(\d{4}-\d{2}-\d{2})$", version or "")
     return m.group(1) if m else None
+
+
+# ------------------------------------------------------------------------------------ strict reads
+def read_strict(path: Path, required: list[str], *, not_null: list[str] | None = None, **kw) -> pd.DataFrame:
+    """Read a CSV the live payload depends on, or raise.
+
+    V0 treats a missing or half-written file as an empty section; here that would silently change
+    the numbers (a truncated filings file turns Cisco back into its calendar day), so any problem
+    raises and the cache keeps serving the last good payload. A file is rejected when it is
+    missing, empty, not parseable, lacks a required column, does not end with a newline (cut off
+    mid-row), or has a null in a `not_null` column (a short, cut-off row).
+    """
+    raw = path.read_bytes()                       # FileNotFoundError / PermissionError propagate
+    if not raw.strip():
+        raise ValueError(f"{path.name} is empty")
+    if not raw.endswith(b"\n"):
+        raise ValueError(f"{path.name} does not end with a newline (cut off?)")
+    df = pd.read_csv(path, **kw)
+    missing = [c for c in required if c not in df.columns]
+    if missing:
+        raise ValueError(f"{path.name} lacks columns {missing}")
+    for c in not_null or []:
+        if df[c].isna().any():
+            raise ValueError(f"{path.name} has empty {c} values (cut off?)")
+    return df
+
+
+def tickers_with_8k_history() -> set[str]:
+    """Tickers that file 8-Ks according to the project's own data: they appear in
+    data/processed/events.csv or in the Item 2.02 filing list. Companies that never do (the
+    universe's foreign names) cannot be confirmed by an SEC 8-K."""
+    from src.config import SEC_FILINGS
+    out: set[str] = set()
+    ev = data.read_csv(PROCESSED / "events.csv", usecols=["ticker"])
+    if ev is not None:
+        out |= set(ev["ticker"])
+    f = data.read_csv(SEC_FILINGS, dtype=str, usecols=["tickers"])
+    if f is not None:
+        for s in f["tickers"].dropna():
+            out |= set(re.split(r"[\s,;]+", s.strip()))
+    return out
+
+
+def as_date(value) -> date | None:
+    """Leading YYYY-MM-DD of a date, timestamp or ISO string; None for anything else."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    m = re.match(r"\d{4}-\d{2}-\d{2}", str(value))
+    return date.fromisoformat(m.group(0)) if m else None
+
+
+def newest(*values) -> date | None:
+    """The latest of several dates/timestamps (None entries ignored)."""
+    ds = [d for d in (as_date(v) for v in values) if d is not None]
+    return max(ds) if ds else None
