@@ -1,8 +1,10 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it, vi } from "vitest";
-import { act } from "react";
+import { createQueryClient } from "../api";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { act, type ReactNode } from "react";
 import { Button, ChartSkeleton, EmptyState, ErrorState, Figure, Footer, Mark, Nav, Page, Seal, Skeleton, SourceBadge, Stat, Table, ThemeToggle, type Column } from ".";
 
 type Row = { t: string; v: number };
@@ -32,9 +34,16 @@ describe("Page", () => {
 describe("Stat", () => {
   it("pairs the label with the figure and unit", () => {
     render(<Stat value="3.77" unit="pts" label="Baseline B0" mark="b0" />);
-    expect(screen.getByText("Baseline B0").tagName).toBe("DT");
+    expect(screen.getByText("Baseline B0").closest("dt")).not.toBeNull();
     expect(screen.getByText("3.77", { exact: false }).tagName).toBe("DD");
     expect(screen.getByText("pts")).toBeInTheDocument();
+  });
+});
+
+describe("Stat percent", () => {
+  it("sets a percent sign as part of the figure, with no gap", () => {
+    render(<Stat value="92.6" unit="%" label="Agree" />);
+    expect(screen.getByText("92.6%").tagName).toBe("DD");
   });
 });
 
@@ -57,8 +66,6 @@ describe("Table", () => {
     render(<Table caption="Realized moves" columns={columns} rows={rows} rowKey={(r) => r.t} />);
     const table = screen.getByRole("table", { name: "Realized moves" });
     expect(table).toBeInTheDocument();
-    expect(table.querySelectorAll("[aria-label]")).toHaveLength(0);
-    expect(document.querySelector(".table-scroll")).not.toHaveAttribute("aria-label");
     const header = screen.getByRole("rowheader", { name: "NBIS" });
     expect(header).toHaveAttribute("scope", "row");
     expect(header).toHaveAttribute("data-kind", "id");
@@ -68,24 +75,51 @@ describe("Table", () => {
     expect(screen.getByRole("columnheader", { name: "Realized" })).toHaveAttribute("data-kind", "num");
   });
 
-  it("is not a focusable region while it fits", () => {
+  it("is not focusable while it fits", () => {
     render(<Table caption="Realized moves" columns={columns} rows={rows} rowKey={(r) => r.t} />);
-    const scroller = document.querySelector<HTMLElement>(".table-scroll");
-    expect(scroller).not.toHaveAttribute("tabindex");
-    expect(scroller).not.toHaveAttribute("role");
+    expect(document.querySelector(".table-scroll")).not.toHaveAttribute("tabindex");
   });
 
-  it("becomes a focusable, named region only when it really scrolls, and shows which way there is more", () => {
+  it("is focusable only when it really scrolls; it has no role or name of its own (the caption names the table once)", () => {
     render(<Table caption="Realized moves" columns={columns} rows={rows} rowKey={(r) => r.t} />);
     const scroller = document.querySelector<HTMLElement>(".table-scroll");
     if (!scroller) throw new Error("no scroller");
     setScrollMetrics(scroller, { scrollWidth: 600, clientWidth: 300, scrollLeft: 0 });
-    expect(screen.getByRole("region", { name: "Realized moves" })).toHaveAttribute("tabindex", "0");
-    expect(scroller).toHaveAttribute("data-more-right");
+    expect(scroller).toHaveAttribute("tabindex", "0");
+    expect(scroller).not.toHaveAttribute("role");
+    expect(scroller).not.toHaveAttribute("aria-label");
+    expect(scroller).not.toHaveAttribute("aria-labelledby");
+    expect(screen.queryByRole("region")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("table", { name: "Realized moves" })).toHaveLength(1);
+  });
+
+  it("shows which way there is more with a fade overlay (not a mask), and the edge of the frozen block once scrolled", () => {
+    render(<Table caption="Realized moves" columns={columns} rows={rows} rowKey={(r) => r.t} />);
+    const scroller = document.querySelector<HTMLElement>(".table-scroll");
+    const frame = document.querySelector<HTMLElement>(".table-frame");
+    if (!scroller || !frame) throw new Error("no scroller");
+    expect(frame.querySelector(".table-fade")).toHaveAttribute("aria-hidden", "true");
+    setScrollMetrics(scroller, { scrollWidth: 600, clientWidth: 300, scrollLeft: 0 });
+    expect(frame).toHaveAttribute("data-more-right");
     expect(scroller).not.toHaveAttribute("data-scrolled");
     setScrollMetrics(scroller, { scrollWidth: 600, clientWidth: 300, scrollLeft: 300 });
     expect(scroller).toHaveAttribute("data-scrolled");
-    expect(scroller).not.toHaveAttribute("data-more-right");
+    expect(frame).not.toHaveAttribute("data-more-right");
+  });
+
+  it("freezes one or two leading columns", () => {
+    const { rerender } = render(<Table caption="Ledger" columns={columns} rows={rows} rowKey={(r) => r.t} />);
+    expect(document.querySelector(".table-scroll")).toHaveAttribute("data-frozen", "1");
+    rerender(<Table caption="Ledger" columns={columns} rows={rows} rowKey={(r) => r.t} frozen={2} />);
+    expect(document.querySelector(".table-scroll")).toHaveAttribute("data-frozen", "2");
+  });
+
+  it("a loading placeholder is never a focusable scroll area", () => {
+    render(<Table caption="the ledger" columns={columns} rows={[]} rowKey={(r) => r.t} loadingRows={2} />);
+    const scroller = document.querySelector<HTMLElement>(".table-scroll");
+    if (!scroller) throw new Error("no scroller");
+    setScrollMetrics(scroller, { scrollWidth: 600, clientWidth: 300, scrollLeft: 0 });
+    expect(scroller).not.toHaveAttribute("tabindex");
   });
 
   it("shows placeholder rows while loading with no rows, announces it, and marks the table busy", () => {
@@ -197,47 +231,79 @@ describe("SourceBadge", () => {
   it("says live and how old the data is, from its as-of time", () => {
     render(<SourceBadge source="live" dataAsOf="2026-11-14T14:56:00Z" now={now} />);
     expect(screen.getByText("Live data")).toBeInTheDocument();
-    expect(screen.getByText("4 minutes ago")).toHaveAttribute("datetime", "2026-11-14T14:56:00.000Z");
+    // Testing Library folds a non-breaking space into a plain one when matching, so the exact text is read directly.
+    const time = document.querySelector("time");
+    expect(time?.textContent).toBe("4\u00A0minutes old");
+    expect(time).toHaveAttribute("datetime", "2026-11-14T14:56:00.000Z");
   });
-  it("says offline copy, the as-of time and how old it is", () => {
+  it("says offline copy, the moment the data is as of and its age", () => {
     render(<SourceBadge source="offline" dataAsOf="2026-11-12T01:42:43Z" now={now} />);
     expect(screen.getByText("Offline copy")).toBeInTheDocument();
-    expect(screen.getByText("2026-11-12 01:42 UTC")).toBeInTheDocument();
-    expect(screen.getByText("(2 days old)")).toHaveClass("whitespace-nowrap");
+    expect(document.querySelector("time")?.textContent).toBe("Nov 12, 01:42\u00A0UTC");
+    const age = screen.getByText(/days old/);
+    expect(age.textContent).toBe("(2\u00A0days old)");
+    expect(age).toHaveClass("whitespace-nowrap");
+  });
+  it("never says live once the API has stopped answering", () => {
+    const { container } = render(<SourceBadge source="last-live" dataAsOf="2026-11-14T14:56:00Z" now={now} />);
+    expect(screen.getByText("Last live data")).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/^Live data/);
   });
   it("shows a calendar-date as-of as a day, with no invented age", () => {
     render(<SourceBadge source="live" dataAsOf="2026-11-12" now={now} />);
     expect(screen.getByText(/data as of Thu, Nov 12/)).toBeInTheDocument();
     expect(screen.queryByText(/ago|old/)).not.toBeInTheDocument();
   });
-  it("says only live or offline when the data has no as-of time: nothing is guessed", () => {
+  it("says only where the data came from when the as-of is missing or not an ISO time: nothing is guessed", () => {
     const { container, rerender } = render(<SourceBadge source="offline" dataAsOf={null} now={now} />);
     expect(container).toHaveTextContent(/^Offline copy$/);
-    rerender(<SourceBadge source="live" dataAsOf="not a time" now={now} />);
-    expect(container).toHaveTextContent(/^Live data$/);
+    for (const bad of ["not a time", "1", "Nov 12", "2026-11-12T01:42:43"]) {
+      rerender(<SourceBadge source="live" dataAsOf={bad} now={now} />);
+      expect(container).toHaveTextContent(/^Live data$/);
+    }
+  });
+  it("shows no ISO date", () => {
+    const { container } = render(<SourceBadge source="offline" dataAsOf="2026-11-12T01:42:43Z" now={now} />);
+    expect(container.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
   });
 });
 
 describe("Seal", () => {
-  it("names the lock moment in UTC", () => {
+  it("names the lock moment with its UTC day and time, and the zone", () => {
     render(<Seal lockedAt="2026-11-12T01:42:43Z" />);
-    expect(screen.getByText(/Locked Thu, Nov 12,/)).toHaveTextContent("Locked Thu, Nov 12, 01:42 UTC");
+    expect(screen.getByText(/^Locked/).textContent).toBe("Locked Nov 12, 01:42\u00A0UTC");
   });
-  it("shows a dash rather than a made-up time", () => {
+  it("shows a dash rather than a made-up time when the value is not a timestamp", () => {
     render(<Seal lockedAt="soon" />);
-    expect(screen.getByText(/Locked/)).toHaveTextContent("Locked \u2013, \u2013");
+    expect(screen.getByText(/^Locked/)).toHaveTextContent("Locked \u2013");
   });
 });
 
+function withClient(node: ReactNode) {
+  return <QueryClientProvider client={createQueryClient()}>{node}</QueryClientProvider>;
+}
+
 describe("Footer", () => {
-  it("says what the project is and the build commit; no source line until a page reports one", () => {
-    render(<Footer commit="967fc73" />);
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+  it("says what the project is and the build commit", () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => undefined)));
+    render(withClient(<Footer commit="967fc73" />));
     expect(screen.getByRole("contentinfo")).toHaveTextContent(/COMP-4112 term project/);
     expect(screen.getByText("967fc73")).toHaveClass("font-mono");
-    expect(screen.queryByText(/Live data|Offline copy/)).not.toBeInTheDocument();
+    expect(screen.getByText("Checking the data source.")).toBeInTheDocument();
   });
-  it("leaves the commit out when it is unknown", () => {
-    render(<Footer commit={null} />);
+  it("shows where the data came from, read from meta", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify({ data_as_of: "2026-11-12" }), { headers: { "content-type": "application/json" } }))));
+    render(withClient(<Footer commit={null} />));
+    expect(await screen.findByText("Live data")).toBeInTheDocument();
+    expect(screen.getByText(/data as of Thu, Nov 12/)).toBeInTheDocument();
+  });
+  it("says so when no data source can be reached", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("down"))));
+    render(withClient(<Footer commit={null} />));
+    expect(await screen.findByText("No data source can be reached.")).toBeInTheDocument();
     expect(screen.queryByText(/Build/)).not.toBeInTheDocument();
   });
 });
@@ -276,6 +342,11 @@ describe("Nav and ThemeToggle", () => {
     await user.click(button);
     expect(onChange).toHaveBeenCalledWith("light");
     expect(screen.getByRole("status")).toHaveTextContent("Theme set to Light");
+  });
+  it("shows its word next to the icon when labelled", () => {
+    const { container } = render(<ThemeToggle labelled value="dark" />);
+    expect(container.querySelector("button span[aria-hidden]")).toHaveTextContent("Dark");
+    expect(container.querySelector("button span[aria-hidden]")).toHaveClass("inline");
   });
   it("shows a different icon for each state", () => {
     const shapes = (["system", "light", "dark"] as const).map((value) => {

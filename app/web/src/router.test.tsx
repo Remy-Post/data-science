@@ -1,16 +1,38 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider, type RouteObject } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { createQueryClient } from "./api";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildRoutes, routes } from "./router";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 function Boom(): never {
   throw new Error("boom");
 }
 
+function renderAtWithUnmount(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("no network in tests"))));
+  return render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+}
+
 function renderAt(path: string, tree: RouteObject[] = routes) {
   const router = createMemoryRouter(tree, { initialEntries: [path] });
-  render(<RouterProvider router={router} />);
+  // The footer reads /api/v1/meta; nothing answers in a test.
+  vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("no network in tests"))));
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
   return router;
 }
 
@@ -41,6 +63,8 @@ describe("routes", () => {
     renderAt("/nope/nothing");
     expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "story" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "live test" })).toHaveAttribute("href", "/live");
+    expect(screen.getByRole("link", { name: "data" })).toHaveAttribute("href", "/health");
   });
 
   it("puts the nav, a skip link and one main landmark on every page", async () => {
@@ -73,17 +97,23 @@ describe("routes", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
   });
 
-  it("puts a footer on every page", async () => {
-    renderAt("/live");
-    await screen.findByRole("heading", { level: 1, name: "Live test" });
-    expect(screen.getByRole("contentinfo")).toHaveTextContent("COMP-4112 term project");
+  it("puts the same footer on every page, with the data source line", async () => {
+    const texts: string[] = [];
+    for (const path of ["/", "/live", "/health", "/runs", "/company/NVDA", "/nowhere"]) {
+      const { unmount } = renderAtWithUnmount(path);
+      await screen.findByRole("heading", { level: 1 });
+      expect(await screen.findByText("No data source can be reached.")).toBeInTheDocument();
+      texts.push(screen.getByRole("contentinfo").textContent);
+      unmount();
+    }
+    expect(new Set(texts).size).toBe(1);
   });
 
   it("shows a page that throws as an error state inside the shell, with the nav and a retry", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     renderAt("/boom", buildRoutes([{ path: "boom", element: <Boom /> }]));
-    expect(await screen.findByRole("alert")).toHaveTextContent("This page could not be shown.");
-    expect(screen.getByRole("alert")).toHaveTextContent("boom");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The error was: boom.");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("This page could not be shown");
     expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Skip to content" })).toBeInTheDocument();
     expect(screen.getByRole("contentinfo")).toBeInTheDocument();

@@ -37,12 +37,13 @@
     border-radius: var(--radius-control);
   }
 
-  /* Headings, state titles and figure titles balance their lines; notes and captions avoid orphans. */
+  /* Headings, state titles and figure titles balance their lines. */
   h1, h2, h3, h4 {
     text-wrap: balance;
   }
 
-  figcaption {
+  /* No caption, subtitle, note or paragraph ends on a single stranded word. */
+  p, li, figcaption {
     text-wrap: pretty;
   }
 

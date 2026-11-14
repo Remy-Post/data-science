@@ -100,27 +100,59 @@
     text-decoration-line: underline;
   }
 
-  /* Table: its own scroller; the first column stays put while the rest scrolls. */
-  .table-scroll {
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
+  /* Table. The frame holds the scroller and the edge fade; on a phone it runs on to the screen edge, so a column cut
+     off there reads as "more this way". The left edge stays on the text edge, where the frozen columns stick. */
+  .table-frame {
+    position: relative;
   }
 
-  /* More content to the right: fade the right edge, so a scrollable table always shows it. */
-  .table-scroll[data-more-right] {
-    mask-image: linear-gradient(to right, black calc(100% - var(--spacing-12)), transparent);
-  }
-
-  /* On a phone the scroller runs on to the screen edge, so a column cut off there reads as "more this way"
-     instead of looking clipped. The left edge stays on the text edge, where the first column sticks. */
   @media (width < 48rem) {
-    .table-scroll {
+    .table-frame {
       margin-right: calc(-1 * max(var(--spacing-gutter), env(safe-area-inset-right, 0px)));
+    }
+
+    .table-scroll {
       padding-right: max(var(--spacing-gutter), env(safe-area-inset-right, 0px));
     }
   }
 
-  /* separate, not collapse: collapsed borders are dropped from sticky cells and scrolled text would butt against them. */
+  /* The scroller scrolls in whole columns: they snap to the frozen edge, so no cell is left half hidden next to it. */
+  .table-scroll {
+    --frozen: var(--spacing-18);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-left: var(--frozen);
+  }
+
+  .table-scroll[data-frozen="2"] {
+    --frozen: calc(var(--spacing-18) * 2);
+  }
+
+  /* A loading placeholder does not scroll (so it is not a scroll area that would need keyboard access). */
+  .table-scroll[data-loading] {
+    overflow-x: hidden;
+  }
+
+  /* More content to the right: an overlay fades the right edge. It is not a mask on the scroller, so the scroller's
+     focus ring (drawn outside its box) is never clipped. */
+  .table-fade {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: var(--spacing-12);
+    pointer-events: none;
+    background: linear-gradient(to right, transparent, var(--bg));
+    opacity: 0;
+    transition: opacity 150ms var(--ease-out);
+  }
+
+  .table-frame[data-more-right] .table-fade {
+    opacity: 1;
+  }
+
+  /* separate, not collapse: collapsed borders are dropped from sticky cells. */
   .data-table {
     width: 100%;
     border-collapse: separate;
@@ -137,6 +169,7 @@
     text-align: left;
     white-space: nowrap;
     font-weight: 400;
+    scroll-snap-align: start;
   }
 
   .data-table thead th {
@@ -154,11 +187,15 @@
     border-top: 0;
   }
 
-  /* Numeric columns share one width and right-align; their heads may wrap. */
+  /* Numeric columns share one width and right-align; their heads may wrap. The text column takes what is left. */
   .data-table [data-kind="num"] {
     width: var(--spacing-18);
     min-width: var(--spacing-18);
     text-align: right;
+  }
+
+  .data-table [data-kind="text"] {
+    width: 100%;
   }
 
   .data-table thead th[data-kind="num"] {
@@ -182,18 +219,32 @@
     color: var(--ink);
   }
 
+  /* Frozen columns: the first, or the first two. They are opaque, sit above the scrolling cells and do not snap. */
   .data-table th:first-child,
   .data-table td:first-child {
     position: sticky;
     left: 0;
     z-index: 1;
+    width: var(--spacing-18);
+    min-width: var(--spacing-18);
     padding-left: 0;
     padding-right: var(--spacing-4);
     background: var(--bg);
+    scroll-snap-align: none;
   }
 
-  .table-scroll[data-scrolled] .data-table th:first-child,
-  .table-scroll[data-scrolled] .data-table td:first-child {
+  .table-scroll[data-frozen="2"] .data-table th:nth-child(2),
+  .table-scroll[data-frozen="2"] .data-table td:nth-child(2) {
+    position: sticky;
+    left: var(--spacing-18);
+    z-index: 1;
+    background: var(--bg);
+    scroll-snap-align: none;
+  }
+
+  /* The edge of the frozen block shows once the table has scrolled. */
+  .table-scroll[data-scrolled][data-frozen="1"] .data-table :is(th, td):nth-child(1),
+  .table-scroll[data-scrolled][data-frozen="2"] .data-table :is(th, td):nth-child(2) {
     border-right: 1px solid var(--hair-strong);
   }
 

@@ -2,6 +2,8 @@
  * Colour tokens. The values come from design/book/palette.json (OKLCH source, contrast-checked by
  * design/book/palette.py); tests/tokens.test.ts compares every hex here with that file.
  *
+ * `--seq-0` to `--seq-4` are the sequential ramp for the implied-move heatmap only.
+ *
  * Light (Porcelain) is the default on :root. Dark (Vault) applies when the system prefers dark and the
  * reader has not forced light, and when the reader forces dark. `.scope-light` and `.scope-dark` pin one
  * palette on any element (the styleguide uses them to show both themes at once).
@@ -24,6 +26,11 @@
   --implied: #017F60;
   --real: #0F192C;
   --alert: #AF283D;
+  --seq-0: #DCF1E8;
+  --seq-1: #A8D7C4;
+  --seq-2: #6CB69A;
+  --seq-3: #268E6E;
+  --seq-4: #006249;
   color-scheme: light;
 }
 
@@ -45,6 +52,11 @@
     --implied: #57D1A8;
     --real: #F8FAFD;
     --alert: #FB8087;
+    --seq-0: #142C23;
+    --seq-1: #1A503E;
+    --seq-2: #227D61;
+    --seq-3: #37B08A;
+    --seq-4: #6CE5BB;
     color-scheme: dark;
   }
 }
@@ -67,5 +79,10 @@
   --implied: #57D1A8;
   --real: #F8FAFD;
   --alert: #FB8087;
+  --seq-0: #142C23;
+  --seq-1: #1A503E;
+  --seq-2: #227D61;
+  --seq-3: #37B08A;
+  --seq-4: #6CE5BB;
   color-scheme: dark;
 }

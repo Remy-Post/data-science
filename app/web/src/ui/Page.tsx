@@ -8,7 +8,7 @@ type PageProps = {
   documentTitle?: string;
   /** One plain sentence under the title: what this page is and what it shows. */
   lead?: ReactNode;
-  /** `display` is for the story's opening; every other page uses `page` (2.75rem, always larger than a section title). */
+  /** `display` is for the story's opening (2rem on a phone, where 2.75rem cannot set the title without a stranded line); every other page uses `page` (2.75rem, always larger than a section title). */
   size?: "page" | "display";
   children?: ReactNode;
 };
@@ -29,7 +29,7 @@ export function Page({ title, documentTitle, lead, size = "page", children }: Pa
     <main id="main" tabIndex={-1} className="gutters flex-1 outline-none">
       <div className="frame page-body">
         <header className="border-b border-hair pb-8">
-          <h1 className={cx("font-serif font-normal text-balance", size === "display" ? "text-44 md:text-64 xl:text-76" : "text-44")}>
+          <h1 className={cx("font-serif font-normal text-balance", size === "display" ? "text-32 md:text-44 lg:text-64 xl:text-76" : "text-44")}>
             {title}
           </h1>
           {lead ? <p className="mt-6 max-w-measure font-serif text-20 text-balance text-ink-2 md:text-24">{lead}</p> : null}

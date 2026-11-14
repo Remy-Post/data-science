@@ -1,19 +1,27 @@
-import { useReportedSource } from "../lib/source";
+import { useApiResource } from "../api";
+import { Nb } from "./Nb";
 import { SourceBadge } from "./SourceBadge";
 
 /**
- * The quiet footer on every page: what the project is in one line, where the data on this page came from and how
- * old it is (once a page has loaded some), and the build commit. The shell pushes it to the bottom of short pages.
+ * The quiet footer, identical on every route: what the project is in one line, where the data came from and how
+ * old it is (the source badge, read from the API's `meta`), and the build commit. The shell pushes it to the
+ * bottom of short pages.
  */
 export function Footer({ commit = __BUILD_COMMIT__ }: { commit?: string | null }) {
-  const source = useReportedSource();
+  const meta = useApiResource<unknown>("meta");
   return (
     <footer className="gutters border-t border-hair">
       <div className="frame flex flex-col gap-2 py-8 text-13 text-ink-2">
         <p className="max-w-measure text-pretty">
-          COMP-4112 term project: a pre-registered test of whether free data predicts Nasdaq-100 earnings-day moves, Nov 5 to Dec 11, 2026.
+          COMP-4112 term project: a pre-registered test of whether free data predicts <Nb>Nasdaq-100</Nb> <Nb>earnings-day</Nb> moves, Nov&nbsp;5 to Dec&nbsp;11, 2026.
         </p>
-        {source ? <SourceBadge source={source.source} dataAsOf={source.dataAsOf} /> : null}
+        {meta.data ? (
+          <SourceBadge source={meta.data.source} dataAsOf={meta.data.dataAsOf} />
+        ) : meta.isError ? (
+          <p>No data source can be reached.</p>
+        ) : (
+          <p>Checking the data source.</p>
+        )}
         {commit ? (
           <p>
             Build <span className="font-mono text-12">{commit}</span>

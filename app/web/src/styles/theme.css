@@ -102,4 +102,9 @@
   --color-implied: var(--implied);
   --color-real: var(--real);
   --color-alert: var(--alert);
+  --color-seq-0: var(--seq-0);
+  --color-seq-1: var(--seq-1);
+  --color-seq-2: var(--seq-2);
+  --color-seq-3: var(--seq-3);
+  --color-seq-4: var(--seq-4);
 }

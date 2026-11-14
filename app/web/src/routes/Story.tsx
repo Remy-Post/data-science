@@ -1,4 +1,4 @@
-import { EmptyState, Page, Plate } from "../ui";
+import { EmptyState, Nb, Page, Plate } from "../ui";
 
 export function Story() {
   return (
@@ -6,11 +6,15 @@ export function Story() {
       size="display"
       title={
         <>
-          Can free data predict a <span className="whitespace-nowrap">Nasdaq-100</span> stock’s <span className="whitespace-nowrap">earnings-day</span> move?
+          Can free data predict a <Nb>Nasdaq-100</Nb> stock’s <Nb>earnings-day</Nb> move?
         </>
       }
       documentTitle="Story"
-      lead="A pre-registered test against each stock’s own history and the options market."
+      lead={
+        <>
+          A <Nb>pre-registered</Nb> test against each stock’s own history and the options market.
+        </>
+      }
     >
       <Plate>
         <EmptyState title="The story is not built yet.">

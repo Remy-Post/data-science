@@ -28,13 +28,15 @@ type ThemeToggleProps = {
   /** Controlled use (the styleguide shows each state). By default the toggle reads and writes the stored choice. */
   value?: ThemePreference;
   onChange?: (next: ThemePreference) => void;
+  /** Always show the word next to the icon (the nav shows it from the md breakpoint up; at 360 px it is icon only). */
+  labelled?: boolean;
 };
 
 /**
  * System, light or dark: one 44 px button that steps through the three; its icon is the current state and its
  * accessible name says so ("Theme: System"). The choice is stored locally.
  */
-export function ThemeToggle({ value, onChange }: ThemeToggleProps) {
+export function ThemeToggle({ value, onChange, labelled = false }: ThemeToggleProps) {
   const [stored, setStored] = useThemePreference();
   const [announce, setAnnounce] = useState("");
   const preference = value ?? stored;
@@ -53,7 +55,7 @@ export function ThemeToggle({ value, onChange }: ThemeToggleProps) {
       >
         <Icon preference={preference} />
         <span className="sr-only">Theme: {LABEL[preference]}</span>
-        <span aria-hidden className="hidden md:inline">
+        <span aria-hidden className={labelled ? "inline" : "hidden md:inline"}>
           {LABEL[preference]}
         </span>
       </button>
