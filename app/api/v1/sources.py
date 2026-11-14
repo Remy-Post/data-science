@@ -1,0 +1,173 @@
+"""Shared readers for the v1 builders: universe, names, the event table, model descriptions.
+
+Read-only on the committed files. Paths are fixed constants; nothing here builds a path from a
+request value.
+"""
+from __future__ import annotations
+
+import json
+import re
+from datetime import date, datetime, timezone
+from pathlib import Path
+
+import pandas as pd
+
+from src.config import CONFIG, PROCESSED
+from src.features import assign_split
+
+from .. import data
+
+TABLES = data.TABLES
+
+# Plain names for the predictors (B0 = baseline, v0 = the frozen linear model, implied = options).
+MODEL_TEXT = {
+    "B0": ("Own history (B0)", "baseline",
+           "Each stock's own typical past earnings-day move: the average of its last 8 earnings-day moves."),
+    "v0": ("Linear model (v0)", "model",
+           "A linear model of past moves, volatility and report session, frozen on 2026-11-04."),
+    "implied": ("Options market", "market",
+                "The move priced into options before the report."),
+}
+
+
+def now_utc_str(now: datetime | None = None) -> str:
+    return (now or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def universe() -> pd.DataFrame:
+    """config/universe.csv with a boolean `tech` (Nasdaq-100 Technology member)."""
+    uni = data.read_csv(CONFIG / "universe.csv")
+    if uni is None:
+        raise FileNotFoundError("config/universe.csv")
+    uni = uni.copy()
+    uni["tech"] = uni["in_ndxt_2026_05_01"].fillna(0).astype(int).astype(bool)
+    return uni
+
+
+def names() -> dict[str, str]:
+    uni = universe()
+    return dict(zip(uni["ticker"], uni["company"]))
+
+
+def event_table() -> tuple[pd.DataFrame, int]:
+    """Events joined to their labels, clean moves only, with the chronological split.
+
+    Returns (table, unmeasured). Columns used: ticker, release_date_et, reaction_day, session,
+    move, abs_move, sigma20, split. Descriptive moves only: no model output of any kind.
+    """
+    ev = data.read_csv(PROCESSED / "events.csv", usecols=["event_id", "ticker", "release_date_et", "reaction_day", "session"])
+    lb = data.read_csv(PROCESSED / "labels.csv", usecols=["event_id", "label_status", "move", "abs_move", "sigma20"])
+    if ev is None or lb is None:
+        raise FileNotFoundError("data/processed/events.csv or labels.csv")
+    t = ev.merge(lb, on="event_id", how="left", validate="one_to_one")
+    ok = t["label_status"].eq("ok") & t["abs_move"].notna()
+    t = t[ok].copy()
+    t["split"] = assign_split(t["release_date_et"]).values
+    t = t.sort_values(["release_date_et", "ticker"], kind="stable").reset_index(drop=True)
+    return t, int((~ok).sum())
+
+
+def model_version_date(version: str | None) -> str | None:
+    m = re.search(r"(\d{4}-\d{2}-\d{2})$", version or "")
+    return m.group(1) if m else None
+
+
+# ------------------------------------------------------------------------------------ strict reads
+def read_strict(path: Path, required: list[str], *, not_null: list[str] | None = None, min_rows: int = 1,
+                **kw) -> pd.DataFrame:
+    """Read a CSV the live payload depends on, or raise.
+
+    V0 treats a missing or half-written file as an empty section; here that would silently change
+    the numbers (a truncated filings file turns Cisco back into its calendar day), so any problem
+    raises and the cache keeps serving the last good payload. A file is rejected when it is
+    missing, empty, not parseable, lacks a required column, does not end with a newline (cut off
+    mid-row), has fewer than `min_rows` data rows (a header-only file is not a valid list), or has a
+    null in a `not_null` column. Callers that can tolerate a few bad rows leave `not_null` empty
+    and drop them themselves (`live.load_filings`).
+    """
+    raw = path.read_bytes()                       # FileNotFoundError / PermissionError propagate
+    if not raw.strip():
+        raise ValueError(f"{path.name} is empty")
+    if not raw.endswith(b"\n"):
+        raise ValueError(f"{path.name} does not end with a newline (cut off?)")
+    df = pd.read_csv(path, **kw)
+    missing = [c for c in required if c not in df.columns]
+    if missing:
+        raise ValueError(f"{path.name} lacks columns {missing}")
+    if len(df) < min_rows:
+        raise ValueError(f"{path.name} has {len(df)} data rows (at least {min_rows} expected)")
+    for c in not_null or []:
+        if df[c].isna().any():
+            raise ValueError(f"{path.name} has empty {c} values (cut off?)")
+    return df
+
+
+ROW_DROP_LIMIT = 0.9      # an append-only list that shrinks below this share of its last good size is broken
+
+
+def _counts_path() -> Path:
+    from .paths import cache_dir
+    return cache_dir() / "row-counts.json"
+
+
+def guard_rows(name: str, n: int) -> None:
+    """Raise when the append-only input `name` (predictions, filings) has lost rows since the last
+    good payload: a sharp drop means a damaged or replaced file, whatever its header says. Without a
+    recorded count (first run, unreadable cache) nothing is checked."""
+    try:
+        last = int(json.loads(_counts_path().read_text()).get(name, 0))
+    except (OSError, ValueError, AttributeError, TypeError):
+        return
+    if last and n < ROW_DROP_LIMIT * last:
+        raise ValueError(f"{name} has {n} rows, down from {last} at the last good payload")
+
+
+def record_rows(counts: dict[str, int]) -> None:
+    """Remember the row counts of a payload that was built successfully (best effort)."""
+    path = _counts_path()
+    try:
+        try:
+            old = json.loads(path.read_text())
+            old = old if isinstance(old, dict) else {}
+        except (OSError, ValueError):
+            old = {}
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(json.dumps({**old, **counts}))
+        tmp.replace(path)
+    except OSError:
+        pass
+
+
+def tickers_with_8k_history() -> set[str]:
+    """Tickers that file 8-Ks according to the project's own data: they appear in
+    data/processed/events.csv or in the Item 2.02 filing list. Companies that never do (the
+    universe's foreign names) cannot be confirmed by an SEC 8-K."""
+    from src.config import SEC_FILINGS
+    out: set[str] = set()
+    ev = data.read_csv(PROCESSED / "events.csv", usecols=["ticker"])
+    if ev is not None:
+        out |= set(ev["ticker"])
+    f = data.read_csv(SEC_FILINGS, dtype=str, usecols=["tickers"])
+    if f is not None:
+        for s in f["tickers"].dropna():
+            out |= set(re.split(r"[\s,;]+", s.strip()))
+    return out
+
+
+def as_date(value) -> date | None:
+    """Leading YYYY-MM-DD of a date, timestamp or ISO string; None for anything else."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    m = re.match(r"\d{4}-\d{2}-\d{2}", str(value))
+    return date.fromisoformat(m.group(0)) if m else None
+
+
+def newest(*values) -> date | None:
+    """The latest of several dates/timestamps (None entries ignored)."""
+    ds = [d for d in (as_date(v) for v in values) if d is not None]
+    return max(ds) if ds else None

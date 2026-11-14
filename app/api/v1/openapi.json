@@ -1,0 +1,3221 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Earnings API v1",
+    "description": "Read-only data for the earnings-day site. Moves, errors and implied moves are fractions of the price: 0.062 = 6.2 %. Dates are YYYY-MM-DD, times UTC.",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/meta": {
+      "get": {
+        "summary": "Build time, commit, live-test progress, predictor names",
+        "operationId": "getMeta",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Meta"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The data could not be read and no earlier payload is cached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/live": {
+      "get": {
+        "summary": "Locked reports with outcomes, like-for-like scoreboard, running error, upcoming calendar",
+        "operationId": "getLive",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LivePayload"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The data could not be read and no earlier payload is cached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/companies": {
+      "get": {
+        "summary": "The universe",
+        "operationId": "getCompanies",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompaniesPayload"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The data could not be read and no earlier payload is cached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/companies/{ticker}": {
+      "get": {
+        "summary": "One company: past events, price paths, live predictions, implied-move history",
+        "operationId": "getCompany",
+        "parameters": [
+          {
+            "name": "ticker",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ticker"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyPayload"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ticker is not in the universe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The data could not be read and no earlier payload is cached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events": {
+      "get": {
+        "summary": "Every earnings event, columnar",
+        "operationId": "getEvents",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventsPayload"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The data could not be read and no earlier payload is cached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/validation": {
+      "get": {
+        "summary": "Validation-split tables (the test set is never read)",
+        "operationId": "getValidation",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationPayload"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The data could not be read and no earlier payload is cached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/surface": {
+      "get": {
+        "summary": "Implied-move grid, tickers x sessions",
+        "operationId": "getSurface",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SurfacePayload"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The data could not be read and no earlier payload is cached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "summary": "Pipeline freshness and coverage",
+        "operationId": "getHealth",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthPayload"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The data could not be read and no earlier payload is cached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AlphaVantage": {
+        "properties": {
+          "have": {
+            "type": "integer",
+            "title": "Have"
+          },
+          "universe": {
+            "type": "integer",
+            "title": "Universe"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing"
+          },
+          "newest_calendar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Newest Calendar"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "have",
+          "universe",
+          "missing",
+          "newest_calendar"
+        ],
+        "title": "AlphaVantage"
+      },
+      "BotRun": {
+        "properties": {
+          "sha": {
+            "type": "string",
+            "title": "Sha"
+          },
+          "committed": {
+            "type": "string",
+            "title": "Committed"
+          },
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sha",
+          "committed",
+          "subject"
+        ],
+        "title": "BotRun"
+      },
+      "ClassBalanceRow": {
+        "properties": {
+          "split": {
+            "type": "string",
+            "title": "Split"
+          },
+          "tech": {
+            "type": "string",
+            "title": "Tech"
+          },
+          "n": {
+            "type": "integer",
+            "title": "N"
+          },
+          "big_move_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Big Move Rate"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "split",
+          "tech",
+          "n",
+          "big_move_rate"
+        ],
+        "title": "ClassBalanceRow"
+      },
+      "ClassificationRow": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "family": {
+            "type": "string",
+            "title": "Family"
+          },
+          "feature_set": {
+            "type": "string",
+            "title": "Feature Set"
+          },
+          "n": {
+            "type": "integer",
+            "title": "N"
+          },
+          "accuracy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy"
+          },
+          "precision": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precision"
+          },
+          "recall": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recall"
+          },
+          "f1": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "F1"
+          },
+          "roc_auc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roc Auc"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "model",
+          "family",
+          "feature_set",
+          "n",
+          "accuracy",
+          "precision",
+          "recall",
+          "f1",
+          "roc_auc"
+        ],
+        "title": "ClassificationRow"
+      },
+      "ClusterProfile": {
+        "properties": {
+          "cluster": {
+            "type": "integer",
+            "title": "Cluster"
+          },
+          "n_companies": {
+            "type": "integer",
+            "title": "N Companies"
+          },
+          "tech_share": {
+            "type": "number",
+            "title": "Tech Share",
+            "description": "Share of tech companies, 0 to 1."
+          },
+          "mean_abs_move": {
+            "type": "number",
+            "title": "Mean Abs Move",
+            "description": "Cluster mean of the companies' mean absolute earnings-day move; fraction of price."
+          },
+          "mean_sigma20": {
+            "type": "number",
+            "title": "Mean Sigma20",
+            "description": "Cluster mean of the 20-day daily volatility before the report; fraction of price."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cluster",
+          "n_companies",
+          "tech_share",
+          "mean_abs_move",
+          "mean_sigma20"
+        ],
+        "title": "ClusterProfile"
+      },
+      "Commit": {
+        "properties": {
+          "sha": {
+            "type": "string",
+            "title": "Sha",
+            "description": "Short git hash of the checkout the API runs from."
+          },
+          "committed": {
+            "type": "string",
+            "title": "Committed",
+            "description": "Commit time, ISO 8601 with offset."
+          },
+          "subject": {
+            "type": "string",
+            "title": "Subject",
+            "description": "First line of the commit message."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sha",
+          "committed",
+          "subject"
+        ],
+        "title": "Commit"
+      },
+      "CommonScore": {
+        "properties": {
+          "n": {
+            "type": "integer",
+            "title": "N",
+            "description": "Scored reports that every model and the implied move predicted."
+          },
+          "n_unconfirmed": {
+            "type": "integer",
+            "title": "N Unconfirmed",
+            "description": "How many of those rest on the calendar's reaction day (no SEC filing confirms it). They are included in the scores."
+          },
+          "n_scored": {
+            "type": "integer",
+            "title": "N Scored",
+            "description": "All scored reports."
+          },
+          "excluded": {
+            "items": {
+              "$ref": "#/components/schemas/ExcludedReport"
+            },
+            "type": "array",
+            "title": "Excluded",
+            "description": "Scored reports left out because at least one predictor is missing."
+          },
+          "mae": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Mae",
+            "description": "Mean absolute error per key on the common set; fraction of price. Null when n = 0."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "n",
+          "n_unconfirmed",
+          "n_scored",
+          "excluded",
+          "mae"
+        ],
+        "title": "CommonScore"
+      },
+      "CompaniesPayload": {
+        "properties": {
+          "generated_at_utc": {
+            "type": "string",
+            "title": "Generated At Utc"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "live",
+              "static"
+            ],
+            "title": "Source"
+          },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data As Of",
+            "description": "Last trading session (New York date) the data in this payload covers: the newest of the events' reaction days and the live payload's."
+          },
+          "clusters": {
+            "items": {
+              "$ref": "#/components/schemas/ClusterProfile"
+            },
+            "type": "array",
+            "title": "Clusters"
+          },
+          "companies": {
+            "items": {
+              "$ref": "#/components/schemas/Company"
+            },
+            "type": "array",
+            "title": "Companies"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "generated_at_utc",
+          "source",
+          "data_as_of",
+          "clusters",
+          "companies"
+        ],
+        "title": "CompaniesPayload"
+      },
+      "Company": {
+        "properties": {
+          "ticker": {
+            "type": "string",
+            "title": "Ticker"
+          },
+          "company": {
+            "type": "string",
+            "title": "Company"
+          },
+          "tech": {
+            "type": "boolean",
+            "title": "Tech",
+            "description": "Member of the Nasdaq-100 Technology index (config/universe.csv)."
+          },
+          "cluster": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cluster",
+            "description": "k-means profile id (see `clusters`); null for companies without enough history."
+          },
+          "n_events": {
+            "type": "integer",
+            "title": "N Events",
+            "description": "Past earnings events with a measured move (all splits; moves are descriptive)."
+          },
+          "mean_abs_move": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Abs Move",
+            "description": "Mean absolute earnings-day move over those events; fraction of price."
+          },
+          "in_live_window": {
+            "type": "boolean",
+            "title": "In Live Window",
+            "description": "Has a locked prediction or a calendar report inside the live window."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ticker",
+          "company",
+          "tech",
+          "cluster",
+          "n_events",
+          "mean_abs_move",
+          "in_live_window"
+        ],
+        "title": "Company"
+      },
+      "CompanyPayload": {
+        "properties": {
+          "generated_at_utc": {
+            "type": "string",
+            "title": "Generated At Utc"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "live",
+              "static"
+            ],
+            "title": "Source"
+          },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data As Of",
+            "description": "Last trading session (New York date) the data in this payload covers: the newest of this company's last event reaction day, its last price bar and the live payload's."
+          },
+          "ticker": {
+            "type": "string",
+            "title": "Ticker"
+          },
+          "company": {
+            "type": "string",
+            "title": "Company"
+          },
+          "tech": {
+            "type": "boolean",
+            "title": "Tech"
+          },
+          "cluster": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cluster"
+          },
+          "n_events": {
+            "type": "integer",
+            "title": "N Events"
+          },
+          "mean_abs_move": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Abs Move",
+            "description": "Fraction of price."
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/PastEvent"
+            },
+            "type": "array",
+            "title": "Events",
+            "description": "Past earnings events with a measured move, newest first."
+          },
+          "price_paths": {
+            "$ref": "#/components/schemas/PricePaths"
+          },
+          "live": {
+            "items": {
+              "$ref": "#/components/schemas/LiveReport"
+            },
+            "type": "array",
+            "title": "Live",
+            "description": "This company's locked live reports, newest first."
+          },
+          "upcoming": {
+            "items": {
+              "$ref": "#/components/schemas/UpcomingReport"
+            },
+            "type": "array",
+            "title": "Upcoming"
+          },
+          "implied_history": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImpliedHistory"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "This company's row of the surface grid; null when the grid has none."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "generated_at_utc",
+          "source",
+          "data_as_of",
+          "ticker",
+          "company",
+          "tech",
+          "cluster",
+          "n_events",
+          "mean_abs_move",
+          "events",
+          "price_paths",
+          "live",
+          "upcoming",
+          "implied_history"
+        ],
+        "title": "CompanyPayload"
+      },
+      "ErrorBody": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "Plain-language reason; never a path or a stack trace."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "ErrorBody",
+        "description": "Body of every error response (FastAPI's default shape)."
+      },
+      "EventsPayload": {
+        "properties": {
+          "generated_at_utc": {
+            "type": "string",
+            "title": "Generated At Utc"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "live",
+              "static"
+            ],
+            "title": "Source"
+          },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data As Of",
+            "description": "Last trading session (New York date) the data in this payload covers: the newest event's reaction day."
+          },
+          "tickers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tickers",
+            "description": "Ticker lookup for `ticker_index`."
+          },
+          "n": {
+            "type": "integer",
+            "title": "N",
+            "description": "Number of events (length of every array below)."
+          },
+          "date": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Date",
+            "description": "Release date in New York."
+          },
+          "ticker_index": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Ticker Index",
+            "description": "Index into `tickers`."
+          },
+          "abs_move": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Abs Move",
+            "description": "Absolute adjusted close-to-close earnings-day move; fraction of price."
+          },
+          "tech": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Tech",
+            "description": "1 for a Nasdaq-100 Technology company, else 0."
+          },
+          "split": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "train",
+                "val",
+                "test"
+              ]
+            },
+            "type": "array",
+            "title": "Split",
+            "description": "Chronological split by release date: train <= 2021-12-31, val <= 2023-12-31, test after."
+          },
+          "session": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "pre_market",
+                "intraday",
+                "after_close"
+              ]
+            },
+            "type": "array",
+            "title": "Session"
+          },
+          "unmeasured": {
+            "type": "integer",
+            "title": "Unmeasured",
+            "description": "Events left out because no clean move could be measured."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "generated_at_utc",
+          "source",
+          "data_as_of",
+          "tickers",
+          "n",
+          "date",
+          "ticker_index",
+          "abs_move",
+          "tech",
+          "split",
+          "session",
+          "unmeasured"
+        ],
+        "title": "EventsPayload"
+      },
+      "EventsSummary": {
+        "properties": {
+          "filings": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filings"
+          },
+          "events": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Events"
+          },
+          "companies": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Companies"
+          },
+          "timing_agree_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timing Agree Rate"
+          },
+          "session_counts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Counts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "filings",
+          "events",
+          "companies",
+          "timing_agree_rate",
+          "session_counts"
+        ],
+        "title": "EventsSummary"
+      },
+      "ExcludedReport": {
+        "properties": {
+          "ticker": {
+            "type": "string",
+            "title": "Ticker"
+          },
+          "report_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Report Date"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing",
+            "description": "Model keys without a prediction for this report."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ticker",
+          "report_date",
+          "missing"
+        ],
+        "title": "ExcludedReport"
+      },
+      "Figure": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "file": {
+            "type": "string",
+            "title": "File",
+            "description": "File name; served at /api/figures/{name}.png."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "title",
+          "file"
+        ],
+        "title": "Figure"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthPayload": {
+        "properties": {
+          "generated_at_utc": {
+            "type": "string",
+            "title": "Generated At Utc"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "live",
+              "static"
+            ],
+            "title": "Source"
+          },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data As Of",
+            "description": "Last trading session (New York date) the data in this payload covers: the newest price bar."
+          },
+          "events": {
+            "$ref": "#/components/schemas/EventsSummary"
+          },
+          "prices": {
+            "$ref": "#/components/schemas/PriceFreshness"
+          },
+          "alpha_vantage": {
+            "$ref": "#/components/schemas/AlphaVantage"
+          },
+          "snapshots": {
+            "items": {
+              "$ref": "#/components/schemas/SnapshotRun"
+            },
+            "type": "array",
+            "title": "Snapshots"
+          },
+          "jobs": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/BotRun"
+            },
+            "type": "object",
+            "title": "Jobs",
+            "description": "Newest commit of each scheduled job, keyed by job name."
+          },
+          "processed": {
+            "$ref": "#/components/schemas/Processed"
+          },
+          "provenance": {
+            "items": {
+              "$ref": "#/components/schemas/Provenance"
+            },
+            "type": "array",
+            "title": "Provenance"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "generated_at_utc",
+          "source",
+          "data_as_of",
+          "events",
+          "prices",
+          "alpha_vantage",
+          "snapshots",
+          "jobs",
+          "processed",
+          "provenance"
+        ],
+        "title": "HealthPayload"
+      },
+      "HypothesisTest": {
+        "properties": {
+          "family": {
+            "type": "string",
+            "title": "Family"
+          },
+          "test": {
+            "type": "string",
+            "title": "Test"
+          },
+          "comparison": {
+            "type": "string",
+            "title": "Comparison"
+          },
+          "n": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N"
+          },
+          "mean_diff": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Diff"
+          },
+          "p_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P Value"
+          },
+          "p_holm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P Holm"
+          },
+          "effect_size_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effect Size Name"
+          },
+          "effect_size": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effect Size"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "ci95_low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ci95 Low",
+            "description": "Lower end of the 95 % confidence interval of `mean_diff` (paired t-tests only; fraction of price). Derived from mean_diff, p_value and n with Student t on n-1 degrees of freedom; null where it cannot be derived."
+          },
+          "ci95_high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ci95 High",
+            "description": "Upper end of that interval; null with ci95_low."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "family",
+          "test",
+          "comparison",
+          "n",
+          "mean_diff",
+          "p_value",
+          "p_holm",
+          "effect_size_name",
+          "effect_size",
+          "note",
+          "ci95_low",
+          "ci95_high"
+        ],
+        "title": "HypothesisTest"
+      },
+      "ImpliedHistory": {
+        "properties": {
+          "sessions": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Sessions",
+            "description": "Snapshot sessions covered."
+          },
+          "h_norm": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "H Norm",
+            "description": "Implied move per trading day on each session; fraction of price per day."
+          },
+          "h_raw": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "H Raw",
+            "description": "Implied move to the front expiry; fraction of price."
+          },
+          "dte": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Dte",
+            "description": "Trading sessions to that expiry."
+          },
+          "quality": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "quotes",
+                    "theo"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Quality"
+          },
+          "null_reason": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Null Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sessions",
+          "h_norm",
+          "h_raw",
+          "dte",
+          "quality",
+          "null_reason"
+        ],
+        "title": "ImpliedHistory"
+      },
+      "LivePayload": {
+        "properties": {
+          "generated_at_utc": {
+            "type": "string",
+            "title": "Generated At Utc"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "live",
+              "static"
+            ],
+            "title": "Source"
+          },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data As Of",
+            "description": "Last trading session (New York date) the data in this payload covers: the newest price bar or the newest close a locked prediction saw."
+          },
+          "provisional": {
+            "type": "boolean",
+            "const": true,
+            "title": "Provisional",
+            "description": "Always true: the site shows display values; the official scorer is separate."
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings",
+            "description": "Input problems that did not stop the payload, e.g. malformed SEC filing rows that were skipped. Empty when there are none."
+          },
+          "reports": {
+            "items": {
+              "$ref": "#/components/schemas/LiveReport"
+            },
+            "type": "array",
+            "title": "Reports",
+            "description": "One record per locked report, newest report date first."
+          },
+          "scoreboard": {
+            "$ref": "#/components/schemas/Scoreboard"
+          },
+          "running_error": {
+            "items": {
+              "$ref": "#/components/schemas/RunningPoint"
+            },
+            "type": "array",
+            "title": "Running Error",
+            "description": "One point per reaction day that scored a common-set report, in date order."
+          },
+          "upcoming": {
+            "items": {
+              "$ref": "#/components/schemas/UpcomingReport"
+            },
+            "type": "array",
+            "title": "Upcoming"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "generated_at_utc",
+          "source",
+          "data_as_of",
+          "provisional",
+          "warnings",
+          "reports",
+          "scoreboard",
+          "running_error",
+          "upcoming"
+        ],
+        "title": "LivePayload"
+      },
+      "LiveProgress": {
+        "properties": {
+          "reports_locked": {
+            "type": "integer",
+            "title": "Reports Locked",
+            "description": "Reports with a locked prediction."
+          },
+          "reports_scored": {
+            "type": "integer",
+            "title": "Reports Scored",
+            "description": "Reports whose reaction-day move is known."
+          },
+          "reports_pending": {
+            "type": "integer",
+            "title": "Reports Pending",
+            "description": "Locked reports still waiting for their outcome."
+          },
+          "reports_upcoming": {
+            "type": "integer",
+            "title": "Reports Upcoming",
+            "description": "Calendar reports from today to the end of the window."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reports_locked",
+          "reports_scored",
+          "reports_pending",
+          "reports_upcoming"
+        ],
+        "title": "LiveProgress"
+      },
+      "LiveReport": {
+        "properties": {
+          "ticker": {
+            "type": "string",
+            "title": "Ticker"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company",
+            "description": "Company name from config/universe.csv."
+          },
+          "report_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Report Date",
+            "description": "Report date as expected when the prediction was locked."
+          },
+          "session": {
+            "type": "string",
+            "enum": [
+              "pre_market",
+              "intraday",
+              "after_close"
+            ],
+            "title": "Session",
+            "description": "Expected session of the release: pre_market, intraday or after_close."
+          },
+          "session_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Source",
+            "description": "Where the session came from: 'av_calendar' or 'history'."
+          },
+          "locked_at_utc": {
+            "type": "string",
+            "title": "Locked At Utc",
+            "description": "Earliest `created_at_utc` of the report's predictions: the moment it was locked."
+          },
+          "asof_close_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asof Close Date",
+            "description": "Last close the predictions could see."
+          },
+          "predictions": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Predictions",
+            "description": "Predicted absolute move per model key ('B0', 'v0'); fraction of price. A model that did not predict this report is null."
+          },
+          "big_move": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Big Move",
+            "description": "Each model's big-move flag (1 = predicts a big move)."
+          },
+          "implied": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Implied",
+            "description": "Move priced into options at prediction time; fraction of price."
+          },
+          "notes": {
+            "type": "string",
+            "title": "Notes"
+          },
+          "reaction_day_expected": {
+            "type": "string",
+            "format": "date",
+            "title": "Reaction Day Expected",
+            "description": "Reaction day implied by the expected date and session."
+          },
+          "reaction_day_filed": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reaction Day Filed",
+            "description": "Reaction day implied by the Item 2.02 8-K acceptance time, when such a filing is on file after the lock and within 4 days of the expected date; else null."
+          },
+          "filing_accepted_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filing Accepted Utc",
+            "description": "Acceptance time of that 8-K (UTC); null when reaction_day_filed is null."
+          },
+          "reaction_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Reaction Day",
+            "description": "The reaction day the realized move is measured on: reaction_day_filed when known, else reaction_day_expected."
+          },
+          "realized": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Realized",
+            "description": "Absolute adjusted close-to-close move on `reaction_day`; fraction of price. Null until the bar exists. Provisional."
+          },
+          "realized_basis": {
+            "type": "string",
+            "enum": [
+              "filing",
+              "calendar"
+            ],
+            "title": "Realized Basis",
+            "description": "'filing' when `reaction_day` comes from the SEC filing, 'calendar' when it is the expected day."
+          },
+          "confirmed": {
+            "type": "boolean",
+            "title": "Confirmed",
+            "description": "True when `reaction_day` is confirmed by the company's SEC filing (`realized_basis` = 'filing'); false when it is the calendar's day."
+          },
+          "basis_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basis Note",
+            "description": "Why the day is not confirmed (null when confirmed): a 6-K filer (documented in the project's notes), no 8-K for the company in the project's data, an 8-K that predates the lock and so cannot count, or an 8-K not on file yet."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "scored",
+              "bar missing",
+              "pending"
+            ],
+            "title": "Status",
+            "description": "scored = realized move known; bar missing = the market closed that day but the price file lags; pending = the reaction day has not happened."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ticker",
+          "company",
+          "report_date",
+          "session",
+          "session_source",
+          "locked_at_utc",
+          "asof_close_date",
+          "predictions",
+          "big_move",
+          "implied",
+          "notes",
+          "reaction_day_expected",
+          "reaction_day_filed",
+          "filing_accepted_utc",
+          "reaction_day",
+          "realized",
+          "realized_basis",
+          "confirmed",
+          "basis_note",
+          "status"
+        ],
+        "title": "LiveReport"
+      },
+      "LiveWindow": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start",
+            "description": "First report date of the live test."
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End",
+            "description": "Last report date of the live test."
+          },
+          "today": {
+            "type": "string",
+            "format": "date",
+            "title": "Today",
+            "description": "Today in New York."
+          },
+          "sessions": {
+            "type": "integer",
+            "title": "Sessions",
+            "description": "Trading sessions in the window."
+          },
+          "sessions_done": {
+            "type": "integer",
+            "title": "Sessions Done",
+            "description": "Trading sessions before today."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "today",
+          "sessions",
+          "sessions_done"
+        ],
+        "title": "LiveWindow"
+      },
+      "Meta": {
+        "properties": {
+          "generated_at_utc": {
+            "type": "string",
+            "title": "Generated At Utc",
+            "description": "When this payload was built (UTC)."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "live",
+              "static"
+            ],
+            "title": "Source",
+            "description": "'live' from the API, 'static' from the offline copy."
+          },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data As Of",
+            "description": "Last trading session (New York date) the data in this payload covers: the newest price bar."
+          },
+          "commit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Commit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Commit the data was built from; null when git is unavailable."
+          },
+          "data_through": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Through",
+            "description": "Date of the newest price bar (QQQ)."
+          },
+          "live_window": {
+            "$ref": "#/components/schemas/LiveWindow"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/LiveProgress"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelInfo"
+            },
+            "type": "array",
+            "title": "Models",
+            "description": "The predictors compared in the live test, in display order."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "generated_at_utc",
+          "source",
+          "data_as_of",
+          "commit",
+          "data_through",
+          "live_window",
+          "progress",
+          "models"
+        ],
+        "title": "Meta"
+      },
+      "ModelInfo": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "Key used in every `predictions`, `mae` and `scoreboard` object: 'B0', 'v0', 'implied'."
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "Short plain name for the interface."
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "One plain-language line saying what the number is."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "baseline",
+              "model",
+              "market"
+            ],
+            "title": "Kind",
+            "description": "baseline = a stock's own history, model = a fitted model, market = the options market."
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version",
+            "description": "Version tag written with each locked prediction; null for the options market."
+          },
+          "frozen_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frozen On",
+            "description": "Day the model was frozen, before the live test started; null for the options market."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "description",
+          "kind",
+          "version",
+          "frozen_on"
+        ],
+        "title": "ModelInfo"
+      },
+      "OwnScore": {
+        "properties": {
+          "n": {
+            "type": "integer",
+            "title": "N",
+            "description": "Scored reports this predictor predicted."
+          },
+          "n_unconfirmed": {
+            "type": "integer",
+            "title": "N Unconfirmed",
+            "description": "How many of those rest on the calendar's reaction day. They are included in the score."
+          },
+          "mae": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mae",
+            "description": "Mean absolute error on those reports; fraction of price."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "n",
+          "n_unconfirmed",
+          "mae"
+        ],
+        "title": "OwnScore"
+      },
+      "PastEvent": {
+        "properties": {
+          "report_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Report Date",
+            "description": "Release date in New York."
+          },
+          "reaction_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Reaction Day"
+          },
+          "session": {
+            "type": "string",
+            "enum": [
+              "pre_market",
+              "intraday",
+              "after_close"
+            ],
+            "title": "Session"
+          },
+          "move": {
+            "type": "number",
+            "title": "Move",
+            "description": "Signed adjusted close-to-close move; fraction of price (-0.04 = down 4 %)."
+          },
+          "abs_move": {
+            "type": "number",
+            "title": "Abs Move",
+            "description": "Absolute move; fraction of price."
+          },
+          "sigma20": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sigma20",
+            "description": "Standard deviation of daily returns over the 20 sessions before the report; fraction of price."
+          },
+          "split": {
+            "type": "string",
+            "enum": [
+              "train",
+              "val",
+              "test"
+            ],
+            "title": "Split"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "report_date",
+          "reaction_day",
+          "session",
+          "move",
+          "abs_move",
+          "sigma20",
+          "split"
+        ],
+        "title": "PastEvent"
+      },
+      "PriceFreshness": {
+        "properties": {
+          "files": {
+            "type": "integer",
+            "title": "Files"
+          },
+          "market_last": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Market Last"
+          },
+          "by_last_date": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "By Last Date",
+            "description": "Number of price files per last-bar date."
+          },
+          "old": {
+            "items": {
+              "$ref": "#/components/schemas/PriceLast"
+            },
+            "type": "array",
+            "title": "Old",
+            "description": "Files more than 5 sessions behind."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "files",
+          "market_last",
+          "by_last_date",
+          "old"
+        ],
+        "title": "PriceFreshness"
+      },
+      "PriceLast": {
+        "properties": {
+          "ticker": {
+            "type": "string",
+            "title": "Ticker"
+          },
+          "last": {
+            "type": "string",
+            "format": "date",
+            "title": "Last"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ticker",
+          "last"
+        ],
+        "title": "PriceLast"
+      },
+      "PricePath": {
+        "properties": {
+          "report_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Report Date"
+          },
+          "reaction_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Reaction Day"
+          },
+          "session": {
+            "type": "string",
+            "enum": [
+              "pre_market",
+              "intraday",
+              "after_close"
+            ],
+            "title": "Session"
+          },
+          "sigma20": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sigma20",
+            "description": "Standard deviation of daily returns over the 20 sessions before this report (labels.csv); fraction of price."
+          },
+          "closes": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Closes",
+            "description": "Adjusted close for each entry of `PricePaths.days`, indexed to the pre-report close = 100; null where a bar is missing."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "report_date",
+          "reaction_day",
+          "session",
+          "sigma20",
+          "closes"
+        ],
+        "title": "PricePath"
+      },
+      "PricePaths": {
+        "properties": {
+          "days": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Days",
+            "description": "Trading-day offsets from the reaction day: -20 .. +5. Day -1 is the pre-report close (= 100); day 0 is the reaction day."
+          },
+          "paths": {
+            "items": {
+              "$ref": "#/components/schemas/PricePath"
+            },
+            "type": "array",
+            "title": "Paths",
+            "description": "The most recent events, newest first."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "days",
+          "paths"
+        ],
+        "title": "PricePaths"
+      },
+      "Processed": {
+        "properties": {
+          "rebuild_needed": {
+            "type": "boolean",
+            "title": "Rebuild Needed"
+          },
+          "stale_tickers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Stale Tickers"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rebuild_needed",
+          "stale_tickers"
+        ],
+        "title": "Processed"
+      },
+      "Provenance": {
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "title": "Dataset"
+          },
+          "retrieved_at_utc": {
+            "type": "string",
+            "title": "Retrieved At Utc"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rows"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dataset",
+          "retrieved_at_utc",
+          "source",
+          "rows"
+        ],
+        "title": "Provenance"
+      },
+      "RegressionRow": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "family": {
+            "type": "string",
+            "title": "Family"
+          },
+          "feature_set": {
+            "type": "string",
+            "title": "Feature Set"
+          },
+          "n": {
+            "type": "integer",
+            "title": "N"
+          },
+          "mae": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mae",
+            "description": "Mean absolute error on the validation split (2022-2023); fraction of price."
+          },
+          "rmse": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rmse",
+            "description": "Fraction of price."
+          },
+          "r2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R2"
+          },
+          "pct_mae_vs_b0": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pct Mae Vs B0",
+            "description": "Percentage change of MAE against the baseline B0 (negative = better)."
+          },
+          "share_beats_b0": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Beats B0",
+            "description": "Share of events where this model's error is below B0's, 0 to 1."
+          },
+          "t_p": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "T P",
+            "description": "p-value of the paired t-test against B0."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "model",
+          "family",
+          "feature_set",
+          "n",
+          "mae",
+          "rmse",
+          "r2",
+          "pct_mae_vs_b0",
+          "share_beats_b0",
+          "t_p"
+        ],
+        "title": "RegressionRow"
+      },
+      "RunningPoint": {
+        "properties": {
+          "reaction_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Reaction Day"
+          },
+          "n": {
+            "type": "integer",
+            "title": "N",
+            "description": "Common-set reports scored up to and including this day."
+          },
+          "mae": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Mae",
+            "description": "Cumulative mean absolute error per key on the common set so far; fraction of price."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reaction_day",
+          "n",
+          "mae"
+        ],
+        "title": "RunningPoint"
+      },
+      "Scoreboard": {
+        "properties": {
+          "keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Keys",
+            "description": "Predictor keys in display order: the models, then 'implied'."
+          },
+          "common": {
+            "$ref": "#/components/schemas/CommonScore"
+          },
+          "own": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/OwnScore"
+            },
+            "type": "object",
+            "title": "Own",
+            "description": "Per key, on every scored report that predictor has."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "keys",
+          "common",
+          "own"
+        ],
+        "title": "Scoreboard"
+      },
+      "SelectedSpec": {
+        "properties": {
+          "family": {
+            "type": "string",
+            "title": "Family"
+          },
+          "feature_set": {
+            "type": "string",
+            "title": "Feature Set"
+          },
+          "params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Params"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "winsorize": {
+            "type": "boolean",
+            "title": "Winsorize"
+          },
+          "log_target": {
+            "type": "boolean",
+            "title": "Log Target"
+          },
+          "pca": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pca"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "family",
+          "feature_set",
+          "params",
+          "target",
+          "winsorize",
+          "log_target",
+          "pca"
+        ],
+        "title": "SelectedSpec"
+      },
+      "SelectedSpecs": {
+        "properties": {
+          "regression": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SelectedSpec"
+            },
+            "type": "object",
+            "title": "Regression"
+          },
+          "classification": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SelectedSpec"
+            },
+            "type": "object",
+            "title": "Classification"
+          },
+          "best_regression": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Regression"
+          },
+          "best_classification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Classification"
+          },
+          "n_train": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Train"
+          },
+          "n_val": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Val"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "regression",
+          "classification",
+          "best_regression",
+          "best_classification",
+          "n_train",
+          "n_val"
+        ],
+        "title": "SelectedSpecs"
+      },
+      "SnapshotRun": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "trigger": {
+            "type": "string",
+            "title": "Trigger"
+          },
+          "started_utc": {
+            "type": "string",
+            "title": "Started Utc"
+          },
+          "ok": {
+            "type": "integer",
+            "title": "Ok"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "folder": {
+            "type": "string",
+            "title": "Folder"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id",
+          "trigger",
+          "started_utc",
+          "ok",
+          "total",
+          "folder"
+        ],
+        "title": "SnapshotRun"
+      },
+      "SurfaceMeta": {
+        "properties": {
+          "height": {
+            "type": "string",
+            "title": "Height"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "sessions": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Sessions"
+          },
+          "newest_snapshot_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Newest Snapshot Utc",
+            "description": "Start time (UTC) of the newest snapshot any cell uses; null when there is none."
+          },
+          "live_window": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Live Window"
+          },
+          "order": {
+            "type": "string",
+            "title": "Order"
+          },
+          "snapshots_used": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Snapshots Used",
+            "description": "Per session, how many cells came from each snapshot file."
+          },
+          "cells": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Cells"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "height",
+          "unit",
+          "sessions",
+          "newest_snapshot_utc",
+          "live_window",
+          "order",
+          "snapshots_used",
+          "cells"
+        ],
+        "title": "SurfaceMeta"
+      },
+      "SurfacePayload": {
+        "properties": {
+          "generated_at_utc": {
+            "type": "string",
+            "title": "Generated At Utc"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "live",
+              "static"
+            ],
+            "title": "Source"
+          },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data As Of",
+            "description": "Last trading session (New York date) the data in this payload covers: the last session column of the grid."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/SurfaceMeta"
+          },
+          "tickers": {
+            "items": {
+              "$ref": "#/components/schemas/SurfaceTicker"
+            },
+            "type": "array",
+            "title": "Tickers"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "generated_at_utc",
+          "source",
+          "data_as_of",
+          "meta",
+          "tickers"
+        ],
+        "title": "SurfacePayload"
+      },
+      "SurfaceTicker": {
+        "properties": {
+          "ticker": {
+            "type": "string",
+            "title": "Ticker"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company"
+          },
+          "tech": {
+            "type": "integer",
+            "title": "Tech"
+          },
+          "group": {
+            "type": "string",
+            "enum": [
+              "reported",
+              "soon",
+              "rest"
+            ],
+            "title": "Group",
+            "description": "reported = the last close before its report is inside the grid's sessions; soon = it reports later in the live window; rest = no report in the window."
+          },
+          "report_session_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Session Index",
+            "description": "Index into `meta.sessions` of the session the release falls in (its report date, also for an after-close release); null when the report date is not a column of the grid or there is no report."
+          },
+          "last_pre_session_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Pre Session Index",
+            "description": "Index into `meta.sessions` of the last close before the release; null when that session is not a column of the grid."
+          },
+          "report_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Date"
+          },
+          "session": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "pre_market",
+                  "intraday",
+                  "after_close"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session"
+          },
+          "reaction_day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reaction Day"
+          },
+          "last_pre_session": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Pre Session",
+            "description": "Last session whose close comes before the release."
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "implied_at_prediction": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Implied At Prediction",
+            "description": "Implied move locked with the prediction; fraction of price."
+          },
+          "release_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Utc"
+          },
+          "calendar_report_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calendar Report Date",
+            "description": "Calendar's date when the SEC filing moved it."
+          },
+          "calendar_session": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "pre_market",
+                  "intraday",
+                  "after_close"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calendar Session"
+          },
+          "h_norm": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "H Norm",
+            "description": "Implied move per trading day, one value per session; fraction of price per day."
+          },
+          "h_raw": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "H Raw",
+            "description": "Implied move to the front expiry; fraction of price."
+          },
+          "dte": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Dte"
+          },
+          "expiry": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Expiry"
+          },
+          "iv30": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Iv30",
+            "description": "Cboe 30-day implied volatility, annualised fraction."
+          },
+          "quality": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "quotes",
+                    "theo"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Quality"
+          },
+          "snapshot": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Snapshot"
+          },
+          "null_reason": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Null Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ticker",
+          "company",
+          "tech",
+          "group",
+          "report_session_index",
+          "last_pre_session_index",
+          "report_date",
+          "session",
+          "reaction_day",
+          "last_pre_session",
+          "source",
+          "implied_at_prediction",
+          "release_utc",
+          "calendar_report_date",
+          "calendar_session",
+          "h_norm",
+          "h_raw",
+          "dte",
+          "expiry",
+          "iv30",
+          "quality",
+          "snapshot",
+          "null_reason"
+        ],
+        "title": "SurfaceTicker"
+      },
+      "UpcomingReport": {
+        "properties": {
+          "ticker": {
+            "type": "string",
+            "title": "Ticker"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company"
+          },
+          "report_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Report Date"
+          },
+          "session": {
+            "type": "string",
+            "enum": [
+              "pre_market",
+              "intraday",
+              "after_close"
+            ],
+            "title": "Session"
+          },
+          "session_source": {
+            "type": "string",
+            "title": "Session Source"
+          },
+          "reaction_day_expected": {
+            "type": "string",
+            "format": "date",
+            "title": "Reaction Day Expected"
+          },
+          "registered": {
+            "type": "boolean",
+            "title": "Registered",
+            "description": "True when a prediction is already locked."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ticker",
+          "company",
+          "report_date",
+          "session",
+          "session_source",
+          "reaction_day_expected",
+          "registered"
+        ],
+        "title": "UpcomingReport"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "ValidationPayload": {
+        "properties": {
+          "generated_at_utc": {
+            "type": "string",
+            "title": "Generated At Utc"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "live",
+              "static"
+            ],
+            "title": "Source"
+          },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data As Of",
+            "description": "Last trading session (New York date) the data in this payload covers: the newest reaction day among the validation-split events the tables score."
+          },
+          "split": {
+            "type": "string",
+            "title": "Split",
+            "description": "Which split the tables score: validation (2022-2023). The test set is never read."
+          },
+          "regression": {
+            "items": {
+              "$ref": "#/components/schemas/RegressionRow"
+            },
+            "type": "array",
+            "title": "Regression"
+          },
+          "classification": {
+            "items": {
+              "$ref": "#/components/schemas/ClassificationRow"
+            },
+            "type": "array",
+            "title": "Classification"
+          },
+          "tests": {
+            "items": {
+              "$ref": "#/components/schemas/HypothesisTest"
+            },
+            "type": "array",
+            "title": "Tests"
+          },
+          "class_balance": {
+            "items": {
+              "$ref": "#/components/schemas/ClassBalanceRow"
+            },
+            "type": "array",
+            "title": "Class Balance"
+          },
+          "selected": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SelectedSpecs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "figures": {
+            "items": {
+              "$ref": "#/components/schemas/Figure"
+            },
+            "type": "array",
+            "title": "Figures"
+          },
+          "per_report_predictions_available": {
+            "type": "boolean",
+            "title": "Per Report Predictions Available",
+            "description": "False: src.evaluate writes summary tables only, so no per-report validation predictions exist to show."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "generated_at_utc",
+          "source",
+          "data_as_of",
+          "split",
+          "regression",
+          "classification",
+          "tests",
+          "class_balance",
+          "selected",
+          "figures",
+          "per_report_predictions_available"
+        ],
+        "title": "ValidationPayload"
+      }
+    }
+  }
+}

@@ -63,6 +63,8 @@ file identifiers only; dates and times are set in the grotesk with tabular figur
 - Scale, in rem only: 0.75, 0.8125, 0.9375, 1.0625, 1.25, 1.5, 2, 2.75, 4, 4.75. Nothing in between.
 - Body 1.0625rem / 1.6. Running text is at most about 66 characters a line as actually set: use
   `max-width: 34rem` for body text (not `66ch`, which runs to 80+ real characters in this face).
+  The measure follows the text size: 34rem at 1.0625rem, 30rem at 0.9375rem, 26rem for 0.8125rem
+  notes and captions, so small text does not run to 90 characters.
   Small text never below 0.75rem.
 - Page title 2.75rem, chapter/section title 2rem, figure title 1.5rem: a page title is always clearly
   larger than the section titles under it.
@@ -92,6 +94,8 @@ file identifiers only; dates and times are set in the grotesk with tabular figur
   scrollable table always shows it (an edge fade on the side with more content). In ledger tables the
   outcome column sits directly after the first column and both are frozen together, so the outcome is
   never scrolled away; scrolling cells are clipped at the frozen edge and never show through it.
+  At every resting scroll position, including the very end, no column is left partly behind the
+  frozen columns; a short fade at the frozen edge covers the moment of scrolling.
 - Grids of like things (stats, specimens) share one column grid across rows.
 - Every data region has loading (skeleton that matches the final layout), empty, error and full states.
   On refetch keep the previous render; never flash a skeleton over data.
@@ -113,8 +117,8 @@ Legibility
 - Three to five gridlines, hairline weight. Axis text in `--ink-3`, 0.75rem minimum on screen.
 - Chart text is real text sized in CSS pixels: draw at the container's width (ResizeObserver), never
   scale a fixed viewBox down on phones.
-- Marks at least 7px with a 1px outline in the ground colour so overlapping marks stay readable; the
-  outcome is drawn last. Hit targets at least 24px with nearest-point picking. Press-and-hold scrubs
+- Claim marks are 8px with a 1px outline in the ground colour so overlapping marks stay readable; the
+  outcome is drawn last, without an outline, so it never covers a claim that ties it. Hit targets at least 24px with nearest-point picking. Press-and-hold scrubs
   on touch.
 - A chart's loading skeleton shows its real structure (axis, rows), not a blank block. A state
   (empty, error) replaces the figure title rather than repeating it.

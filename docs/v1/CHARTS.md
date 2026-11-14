@@ -14,7 +14,8 @@ SVG at the container's real width (text in CSS pixels), wrapped in the `Figure` 
    tests for each branch (including the "too few to say" branch).
 2. **Subtitle**: one plain sentence on how to read it.
 3. **Marks**: colour and shape by entity (B0 blue circle, v0 vermillion square, options green
-   diamond, realized ink bar). 1px ground-colour outline on every mark. Outcome drawn last.
+   diamond, realized ink bar). 1px ground-colour outline on the claim marks, none on the realized
+   bar. Outcome drawn last.
 4. **Axes**: magnitude axes start at zero; 3-5 hairline gridlines; tick labels in `--ink-3`, 12px;
    units stated once in the axis title or subtitle, not on every tick.
 5. **Source note**: what was measured, the unit, the as-of date (`data_as_of`), provisional status.
@@ -39,10 +40,11 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
 - Data: `live.reports`. One row per report, newest reaction day first; a day label when the day
   changes.
 - x: size of the move, 0 to the next multiple of 5% above the largest value shown.
-- Per row (32px tall): a hairline range from the smallest to the largest of the values present; the
-  three claims each in its own fixed lane so they can never hide one another (B0 5px above the row's
-  centre line, v0 on it, options 5px below, at every width); the realized bar (3px wide, spanning all
-  three lanes) drawn last, and its value at the right in bold.
+- Per row (36px tall): a hairline range from the smallest to the largest of the values present; the
+  three claims each in its own fixed lane so they can never hide one another (B0 8px above the row's
+  centre line, v0 on it, options 8px below, at every width; marks 8px, so lanes never touch); the
+  realized bar (3px wide, spanning all three lanes) drawn last with no ground-colour outline, so a
+  claim that ties the outcome still shows on both sides of the bar; its value at the right in bold.
 - Not yet scored: claims only, value column shows a dash and the row is at full contrast (a pending
   prediction is the point of the test). Scored but unconfirmed (`confirmed: false`): the realized bar
   is outlined, not filled, and the row carries the basis note in the table view.
