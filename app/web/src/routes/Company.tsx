@@ -12,7 +12,7 @@ export function Company() {
   return (
     <Page
       wide
-      title={<span className="font-mono text-24 font-medium md:text-32">{symbol}</span>}
+      title={<span className="font-mono font-medium tracking-normal">{symbol}</span>}
       documentTitle={symbol}
       lead="Its past earnings-day moves, its live predictions and the move options priced in."
     >
