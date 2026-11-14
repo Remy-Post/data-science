@@ -1,8 +1,10 @@
 """`/api/v1/surface`: the implied-move grid, ticker x session, from the Cboe snapshots.
 
 A port of design/3d/surface/build_grid.py (same rules, no printing, no file written). Read-only on
-the repository data. The grid is expensive to build, so the router rebuilds it only when the set of
-snapshot files (or the other inputs) changes: see `fingerprint`.
+the repository data. The grid is expensive to build (about 4 s), so it is rebuilt only when its inputs
+change (`fingerprint`): the router keeps it in memory, and `cached_grid` also keeps the last one on
+disk under `cache_dir()` (never in the repository) so a restart or a publish run does not
+rebuild it either.
 
 Height definition (one value per ticker per trading session, as of that session's close):
   h_raw  = ATM straddle mid / put-call-parity forward (src.live.implied_move: the project's own
@@ -36,8 +38,12 @@ time replaces the calendar's date and session.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
+import os
 from datetime import date, datetime, timezone
+from pathlib import Path
 
 import pandas as pd
 
@@ -50,7 +56,7 @@ from src.tradingcal import TradingCalendar
 from .. import data
 from . import live as live_mod
 from . import sources
-from .models import SurfacePayload
+from .paths import cache_dir
 
 FAR_FUTURE = datetime(2100, 1, 1, tzinfo=timezone.utc)   # "no release yet" for the contamination test
 MAX_STRIKE_GAP = 0.015            # "quotes" tier: strike used must be within 1.5% of the forward
@@ -89,8 +95,10 @@ def reports(cal: TradingCalendar, uni: pd.DataFrame, pred: pd.DataFrame | None =
     out: dict[str, dict] = {}
     locks: dict[str, pd.Timestamp] = {}
     if pred is None:
-        pred = data.read_csv(PREDICTIONS)
-    if pred is not None and len(pred):
+        pred = sources.read_strict(PREDICTIONS, ["created_at_utc", "ticker", "report_date", "expected_session",
+                                                 "expected_reaction_day", "implied_move_at_prediction"],
+                                   not_null=["created_at_utc", "ticker", "report_date"])
+    if len(pred):
         pred = pred.sort_values("created_at_utc").drop_duplicates(["ticker", "report_date"])
         for _, r in pred.iterrows():
             if r["ticker"] in out:
@@ -143,9 +151,11 @@ def build_grid(cal: TradingCalendar | None = None, uni: pd.DataFrame | None = No
     company = dict(zip(uni["ticker"], uni["company"]))
 
     by_day: dict[date, list] = {}
+    started: dict[str, datetime] = {}
     for s in list_snapshots():
         if cal.is_session(s.trading_day):
             by_day.setdefault(s.trading_day, []).append(s)
+            started[s.label] = s.start_utc
     sessions = sorted(by_day)
 
     cells: dict[str, list[dict]] = {t: [] for t in tickers}
@@ -225,6 +235,7 @@ def build_grid(cal: TradingCalendar | None = None, uni: pd.DataFrame | None = No
             return (2, "", 0, -mean_norm(t), t)
         return (0 if g == "reported" else 1, r["report_date"], SESSION_ORDER.get(r["session"], 1), -mean_norm(t), t)
 
+    newest = max((started[label] for u in used for label in u["snapshots"]), default=None)
     n_cells = len(tickers) * len(sessions)
     nulls = sum(c["h_norm"] is None for cs in cells.values() for c in cs)
     n_theo = sum(c["quality"] == "theo" for cs in cells.values() for c in cs)
@@ -234,6 +245,7 @@ def build_grid(cal: TradingCalendar | None = None, uni: pd.DataFrame | None = No
             "height": "h_norm = (ATM straddle mid / parity forward, front expiry >= next session) / sqrt(trading days to expiry)",
             "unit": "fraction of price per trading day (0.02 = 2% a day)",
             "sessions": [d.isoformat() for d in sessions],
+            "newest_snapshot_utc": None if newest is None else newest.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "live_window": [LIVE_START.isoformat(), LIVE_END.isoformat()],
             "snapshots_used": used,
             "order": "reported in the grid's span (by report date), then upcoming in the live window (by report date), then the rest by mean h_norm, high to low",
@@ -251,24 +263,29 @@ def build_grid(cal: TradingCalendar | None = None, uni: pd.DataFrame | None = No
     }
 
 
-def build_surface(now_utc: datetime | None = None, source: str = "live") -> SurfacePayload:
-    grid = build_grid(now_utc=now_utc)
+def build_surface(now_utc: datetime | None = None, source: str = "live", cache_folder: Path | None = None):
+    """The `/surface` payload (a `models.SurfacePayload`). `generated_at_utc` is when this was assembled
+    or its inputs last checked; the grid itself comes from `cached_grid`."""
+    from .models import SurfacePayload
+    grid = cached_grid(cache_folder=cache_folder)
     meta = {k: v for k, v in grid["meta"].items() if k != "generated_at_utc"}
     rows = [{**{k: None for k in TICKER_KEYS}, **t} for t in grid["tickers"]]
-    # A report date outside the window's calendar keys is already in TICKER_KEYS; `session` is the
-    # ticker's expected session, `source` says where the date came from.
-    return SurfacePayload.model_validate({"generated_at_utc": grid["meta"]["generated_at_utc"], "source": source,
-                                          "meta": meta, "tickers": rows})
+    return SurfacePayload.model_validate({
+        "generated_at_utc": sources.now_utc_str(now_utc), "source": source,
+        "data_as_of": sources.as_date(grid["meta"].get("newest_snapshot_utc")), "meta": meta, "tickers": rows})
 
 
+# ------------------------------------------------------------------------------------ caching
 def fingerprint() -> tuple:
-    """A cheap summary of every input of the grid: (path, size, mtime) of each snapshot file and of
-    the prediction, SEC, calendar and universe files. Unchanged fingerprint = unchanged grid."""
-    from src.config import AV_DIR, SEC_FILINGS
+    """A cheap summary of every input of the grid: (name, folder, size, mtime) of each snapshot file
+    and of the prediction, SEC, calendar, event, universe and market-price files, plus a hash of the
+    code that decides the numbers. Unchanged fingerprint = unchanged grid."""
+    from src.config import AV_DIR, PRICES_DIR, SEC_FILINGS, ROOT
     files = []
     for s in list_snapshots():
         files += [s.log, s.chains]
-    files += [PREDICTIONS, SEC_FILINGS, CONFIG / "universe.csv", PROCESSED / "events.csv", *sorted(AV_DIR.glob("calendar_*.csv"))]
+    files += [PREDICTIONS, SEC_FILINGS, CONFIG / "universe.csv", PROCESSED / "events.csv",
+              PRICES_DIR / "QQQ.csv.gz", PRICES_DIR / "SPY.csv.gz", *sorted(AV_DIR.glob("calendar_*.csv"))]
     out = []
     for p in files:
         try:
@@ -276,4 +293,31 @@ def fingerprint() -> tuple:
             out.append((p.name, p.parent.name, st.st_size, st.st_mtime_ns))
         except OSError:
             out.append((p.name, p.parent.name, None, None))
-    return tuple(out)
+    code = hashlib.sha256()
+    for p in (ROOT / "src" / "live.py", ROOT / "src" / "events.py", ROOT / "src" / "tradingcal.py", Path(__file__)):
+        code.update(p.read_bytes())
+    return (tuple(out), code.hexdigest())
+
+
+def cached_grid(cache_folder: Path | None = None) -> dict:
+    """`build_grid()`, kept on disk keyed by `fingerprint()`: a run whose inputs did not change reads
+    the file instead of rebuilding (4 s -> milliseconds). Only the newest grid is kept. A missing,
+    unreadable or unwritable cache just means a rebuild; it never changes the result."""
+    folder = cache_folder or cache_dir()
+    key = hashlib.sha256(json.dumps(fingerprint(), default=str).encode()).hexdigest()
+    path = folder / "surface-grid.json"
+    try:
+        stored = json.loads(path.read_text())
+        if stored.get("key") == key and stored.get("grid", {}).get("tickers"):
+            return stored["grid"]
+    except (OSError, ValueError):
+        pass
+    grid = build_grid()
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + f".{os.getpid()}.tmp")
+        tmp.write_text(json.dumps({"key": key, "grid": grid}, separators=(",", ":")))
+        tmp.replace(path)
+    except OSError:
+        pass
+    return grid
