@@ -148,6 +148,7 @@ def test_load_filings_keeps_only_item_202_eight_ks_not_amendments(tmp_path):
     ("missing", None),
     ("empty", ""),
     ("header only cut off", "tickers,form,accession,acceptance_utc,items"),
+    ("header only", "tickers,form,accession,acceptance_utc,items\n"),
     ("cut mid-row", FILINGS_CSV.rstrip("\n")[:-12]),                     # no trailing newline
     ("short last row", FILINGS_CSV + "EEE,8-K,a5\n"),                    # row cut after three fields
     ("wrong columns", "a,b,c\n1,2,3\n"),
@@ -159,6 +160,34 @@ def test_an_unreadable_filing_list_raises_instead_of_returning_an_empty_one(tmp_
         path.write_text(content)
     with pytest.raises(Exception):
         live.load_filings(path)
+
+
+def test_a_few_malformed_filing_rows_are_skipped_and_counted_but_a_mostly_broken_file_fails(tmp_path):
+    header = "tickers,form,accession,acceptance_utc,items\n"
+    good = "".join(f"T{i},8-K,a{i},2026-11-05T21:00:00Z,\"2.02,9.01\"\n" for i in range(40))
+    bad_items = "XXX,8-K,b1,2026-11-05T21:00:00Z,\n"                  # empty items
+    bad_time = "YYY,8-K,b2,garbage,\"2.02\"\n"                       # unparseable time
+    path = tmp_path / "f.csv"
+    path.write_text(header + good + bad_items)
+    f = live.load_filings(path)
+    assert len(f) == 40 and f.attrs["skipped"] == 1 and f.attrs["rows"] == 41
+    assert "XXX" not in {t for ts in f["tickers"] for t in ts}
+    path.write_text(header + good + bad_items + bad_time + bad_items)       # 3 of 43 rows: more than 5 %
+    with pytest.raises(ValueError, match="malformed"):
+        live.load_filings(path)
+
+
+def test_row_count_guard_rejects_a_sharp_drop_of_an_append_only_input(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path))
+    sources.guard_rows("filings", 3)                                       # nothing recorded yet: nothing to compare
+    sources.record_rows({"filings": 100, "predictions": 34})
+    sources.guard_rows("filings", 100)
+    sources.guard_rows("filings", 95)                                      # a small loss is tolerated
+    with pytest.raises(ValueError, match="down from 100"):
+        sources.guard_rows("filings", 60)
+    sources.guard_rows("predictions", 34)
+    (tmp_path / "row-counts.json").write_text("{broken")
+    sources.guard_rows("filings", 1)                                       # unreadable record: no check, no crash
 
 
 @web
@@ -189,6 +218,11 @@ def test_a_truncated_or_missing_predictions_file_makes_the_live_build_fail(tmp_p
     path.write_text("prediction_id,created_at_utc,model,ticker\nA_B0,2026-11-04T18:04:34Z,B0,AAA")     # cut off
     monkeypatch.setattr(live, "PREDICTIONS", path)
     with pytest.raises(Exception):
+        live.build_live(NOW)
+    path.write_text("prediction_id,created_at_utc,model,ticker,report_date,expected_session,session_source,"
+                    "expected_reaction_day,asof_close_date,predicted_abs_move,predicted_big_move,"
+                    "implied_move_at_prediction,notes\n")                  # header only: not a valid list
+    with pytest.raises(ValueError, match="data rows"):
         live.build_live(NOW)
     path.unlink()
     with pytest.raises(FileNotFoundError):
@@ -247,12 +281,19 @@ def test_build_reports_without_a_filing_uses_the_calendar_day_and_pending_status
 
 
 def test_a_report_on_the_calendar_day_says_why_it_is_not_confirmed(cal):
-    pred = pred_frame(dict(prediction_id="a_b0"), dict(prediction_id="n_b0", ticker="NOF"))
-    rows = {r["ticker"]: r for r in live.build_reports(pred, cal, StubCloses({}), filings(), {}, None, ["B0"], filers={"AAA"})}
-    assert rows["AAA"]["confirmed"] is False and rows["AAA"]["basis_note"] == live.NOT_ON_FILE
-    assert rows["NOF"]["confirmed"] is False and rows["NOF"]["basis_note"] == live.NO_8K_HISTORY
-    assert "on file yet" in live.NOT_ON_FILE and "no 8-K history" in live.NO_8K_HISTORY
-    assert live.NOT_ON_FILE != live.NO_8K_HISTORY                        # two different situations, two different notes
+    pred = pred_frame(*(dict(prediction_id=f"{t}_b0", ticker=t) for t in ("AAA", "NOF", "ARM", "EARLY")))
+    early = filings(("EARLY", "2026-11-10T17:00:00Z"))                       # accepted before the 18:00 lock, in the window
+    rows = {r["ticker"]: r for r in live.build_reports(pred, cal, StubCloses({}), early, {}, None, ["B0"],
+                                                       filers={"AAA", "EARLY"})}
+    assert all(r["confirmed"] is False for r in rows.values())
+    assert rows["AAA"]["basis_note"] == live.NOT_ON_FILE
+    assert rows["NOF"]["basis_note"] == live.NO_8K_HISTORY
+    assert rows["ARM"]["basis_note"] == live.FOREIGN_FILER
+    assert rows["EARLY"]["basis_note"] == live.BEFORE_LOCK
+    notes = [live.NOT_ON_FILE, live.NO_8K_HISTORY, live.FOREIGN_FILER, live.BEFORE_LOCK]
+    assert len(set(notes)) == 4                                              # four situations, four notes
+    assert "on file yet" in live.NOT_ON_FILE and "6-K" in live.FOREIGN_FILER and "already on file" in live.BEFORE_LOCK
+    assert "never" not in live.NO_8K_HISTORY.lower() and "will confirm" not in live.NO_8K_HISTORY   # claims no more than known
 
 
 def test_duplicate_prediction_ids_resolve_to_the_earliest_one(cal):
@@ -442,7 +483,26 @@ def test_the_surface_fingerprint_covers_the_snapshots_and_the_rule_code():
     names = [f[0] for f in fp[0]]
     assert any(n.endswith("_chains.csv.gz") for n in names) and "predictions.csv" in names
     assert "item202_filings.csv" in names and "QQQ.csv.gz" in names
+    assert "AAPL.json" in names                                                # the Alpha Vantage histories
     assert len(fp[1]) == 64                                                    # hash of src/live.py & co.
+
+
+def test_the_surface_fingerprint_changes_with_the_v1_filing_rule_and_the_av_histories(monkeypatch):
+    base = surface.fingerprint()
+    real = Path.read_bytes
+    monkeypatch.setattr(Path, "read_bytes", lambda self: real(self) + (b"x" if self.parent.name == "v1" and self.name == "live.py" else b""))
+    assert surface.fingerprint()[1] != base[1]                                 # editing app/api/v1/live.py invalidates the grid
+    monkeypatch.undo()
+    real_stat = Path.stat
+
+    def stat(self, *a, **k):
+        r = real_stat(self, *a, **k)
+        if self.name == "AAPL.json":
+            return type("S", (), {"st_size": r.st_size + 1, "st_mtime_ns": r.st_mtime_ns})()
+        return r
+
+    monkeypatch.setattr(Path, "stat", stat)
+    assert surface.fingerprint()[0] != base[0]                                 # a changed AV history invalidates it
 
 
 def test_the_cache_dir_is_a_user_folder_outside_the_repository(monkeypatch):
@@ -450,6 +510,34 @@ def test_the_cache_dir_is_a_user_folder_outside_the_repository(monkeypatch):
     assert ROOT not in paths.cache_dir().parents and paths.cache_dir().name == "earnings"
     monkeypatch.setenv("EARNINGS_CACHE_DIR", "/somewhere/else")
     assert paths.cache_dir() == Path("/somewhere/else")
+
+
+# ======================================================================== 3b. confidence intervals
+def test_paired_ci95_matches_a_hand_calculation():
+    pytest.importorskip("scipy")
+    from app.api.v1 import tables
+    from scipy import stats
+    # n = 11 pairs, mean difference 0.5, standard error 0.2: t = 2.5 on 10 degrees of freedom; the 97.5 %
+    # point of t(10) is 2.228139 (table value), so the interval is 0.5 +- 2.228139 * 0.2 = [0.054372, 0.945628].
+    p = 2 * stats.t.sf(2.5, 10)
+    low, high = tables.paired_ci95(0.5, p, 11)
+    assert low == pytest.approx(0.5 - 2.228139 * 0.2, abs=1e-5) and high == pytest.approx(0.5 + 2.228139 * 0.2, abs=1e-5)
+    low2, high2 = tables.paired_ci95(-0.5, p, 11)                                  # the sign of the difference mirrors it
+    assert (low2, high2) == pytest.approx((-high, -low))
+    # from the p-value as it is published (6 digits): still within a hair
+    low3, high3 = tables.paired_ci95(0.5, round(p, 6), 11)
+    assert low3 == pytest.approx(low, abs=1e-4) and high3 == pytest.approx(high, abs=1e-4)
+    # p = 0.05 puts a bound exactly on zero
+    low4, high4 = tables.paired_ci95(0.3, 0.05, 30)
+    assert low4 == pytest.approx(0.0, abs=1e-9) and high4 > 0.5
+
+
+@pytest.mark.parametrize("args", [(None, 0.1, 10), (0.1, None, 10), (0.1, 0.1, None), (0.1, 0.1, 1), (0.1, 0.0, 10),
+                                  (0.1, 1.0, 10), (0.0, 0.5, 10), (float("nan"), 0.5, 10), ("x", 0.5, 10)])
+def test_paired_ci95_is_null_where_it_cannot_be_derived(args):
+    pytest.importorskip("scipy")
+    from app.api.v1 import tables
+    assert tables.paired_ci95(*args) == (None, None)
 
 
 # ======================================================================== 4. caches
@@ -561,6 +649,49 @@ def test_a_failed_v1_run_restores_the_last_good_copy_marked_stale_and_hides_path
     assert "v1 static copy not refreshed" in capsys.readouterr().err
 
 
+def test_a_corrupt_last_good_status_still_restores_the_files_and_writes_a_status(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    fake_v1(monkeypatch, {"meta.json": "{\"old\":1}"})
+    publish.write_v1(tmp_path / "first", NOW)
+    (tmp_path / "cache" / publish.LAST_GOOD / publish.STATUS).write_text("{not json")        # damaged record
+    monkeypatch.setattr(publish, "build_v1", lambda now_utc=None: (_ for _ in ()).throw(RuntimeError("boom")))
+    out = tmp_path / "second"
+    assert publish.write_v1(out, NOW) is False
+    assert (out / "v1" / "meta.json").read_text() == "{\"old\":1}"                           # the stale files are there
+    status = json.loads((out / "v1" / publish.STATUS).read_text())                          # and the new status replaced the damaged one
+    assert status["ok"] is False and status["stale"] is True and status["last_good_at_utc"] is None
+    assert status["error"] == "RuntimeError: boom"
+
+
+def test_a_status_that_cannot_be_written_does_not_stop_the_other_steps(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    fake_v1(monkeypatch, {"meta.json": "{}"})
+    publish.write_v1(tmp_path / "first", NOW)
+    monkeypatch.setattr(publish, "build_v1", lambda now_utc=None: (_ for _ in ()).throw(RuntimeError("boom")))
+    real = publish.write_atomic
+    monkeypatch.setattr(publish, "write_atomic", lambda path, text: (_ for _ in ()).throw(OSError("read-only")) if path.name == publish.STATUS else real(path, text))
+    out = tmp_path / "second"
+    assert publish.write_v1(out, NOW) is False
+    assert (out / "v1" / "meta.json").exists() and "v1 status not written" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("message", [
+    "cannot open {root}/data/raw/sec/item202_filings.csv: boom",
+    "bad file '{root}/a b/c d.csv' here",
+    "x {root}/a b/c d.csv end",
+    "cannot read /Users/remy/My Docs/secret file.csv and C:\\Users\\r\\Data Science\\y.csv",
+    "File \"{root}/app/api/x y.py\", line 3",
+    "needs data/raw/sec/item202_filings.csv now",
+])
+def test_no_path_fragment_reaches_the_public_status_text(message):
+    text = publish.error_summary(RuntimeError(message.format(root=ROOT)))
+    for fragment in (str(ROOT), "Science", "Data", "remy", "Users", "worktrees", "secret", "My Docs", "item202", "data/raw",
+                     "c d", "y.csv", "x y"):
+        assert fragment not in text, (fragment, text)
+    assert text.startswith("RuntimeError: ") and "<path>" in text
+    assert publish.error_summary(RuntimeError("5/6 columns")) == "RuntimeError: 5/6 columns"       # not a path
+
+
 def test_a_partly_written_v1_run_leaves_no_tmp_files(tmp_path, monkeypatch):
     monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
     fake_v1(monkeypatch, {"a.json": "{}", "b.json": "{}"})
@@ -667,16 +798,16 @@ def test_the_cisco_case_in_the_real_payload(bodies, models):
     assert csco.realized_basis == "filing" and csco.status == "scored" and csco.confirmed and csco.basis_note is None
     assert csco.realized == pytest.approx(0.0624, abs=0.002)            # 102.01 -> 95.64, not V0's 1.2 %
     assert "CISCO" in csco.company.upper()
-    assert lv.provisional is True
+    assert lv.provisional is True and lv.warnings == []
 
 
 @web
 def test_calendar_basis_reports_are_flagged_and_say_why(bodies, models):
     lv = models.LivePayload.model_validate_json(bodies["live"])
     by = {r.ticker: r for r in lv.reports}
-    for t in ("ARM", "NBIS"):                       # no 8-K history in the project's data: no 8-K will ever confirm
+    for t, note in (("ARM", live.FOREIGN_FILER), ("NBIS", live.NO_8K_HISTORY)):   # NBIS is not a documented 6-K filer
         assert by[t].realized_basis == "calendar" and by[t].confirmed is False
-        assert by[t].basis_note == live.NO_8K_HISTORY and by[t].status == "scored"      # still scored
+        assert by[t].basis_note == note and by[t].status == "scored"                # still scored
     assert all(r.confirmed == (r.realized_basis == "filing") for r in lv.reports)
     assert all((r.basis_note is None) == r.confirmed for r in lv.reports)
     scored = [r for r in lv.reports if r.status == "scored"]
@@ -716,6 +847,53 @@ def test_meta_names_the_predictors_in_plain_words(bodies, models):
 
 
 @web
+def test_data_as_of_is_the_last_trading_session_as_a_new_york_date_in_every_payload(bodies, client, models):
+    meta = models.Meta.model_validate_json(bodies["meta"])
+    last_bar = meta.data_through
+    surf = models.SurfacePayload.model_validate_json(bodies["surface"])
+    ev = json.loads(bodies["events"])
+    val = models.ValidationPayload.model_validate_json(bodies["validation"])
+    health = models.HealthPayload.model_validate_json(bodies["health"])
+    live_ = models.LivePayload.model_validate_json(bodies["live"])
+    assert meta.data_as_of == last_bar and health.data_as_of == last_bar
+    assert live_.data_as_of >= last_bar
+    assert surf.data_as_of == surf.meta.sessions[-1]                 # the Nov 13 close, not the UTC date of the snapshot
+    assert surf.data_as_of <= last_bar
+    events = sources.event_table()[0]
+    assert ev["data_as_of"] == events["reaction_day"].max()
+    assert val.data_as_of == date.fromisoformat(events[events["split"] == "val"]["reaction_day"].max())
+    assert val.data_as_of < date(2024, 1, 1)                          # the validation split ends in 2023
+    assert models.CompaniesPayload.model_validate_json(bodies["companies"]).data_as_of >= last_bar - __import__("datetime").timedelta(days=7)
+    for name in ("Meta", "LivePayload", "SurfacePayload", "HealthPayload", "EventsPayload", "ValidationPayload"):
+        assert "New York" in getattr(models, name).model_fields["data_as_of"].description, name
+
+
+@web
+def test_paired_t_tests_carry_a_95_percent_interval_and_other_tests_do_not(bodies, models):
+    v = models.ValidationPayload.model_validate_json(bodies["validation"])
+    paired = [t for t in v.tests if "paired t-test" in t.test]
+    assert paired and len(paired) < len(v.tests)
+    for t in paired:
+        if t.ci95_low is None:
+            assert t.ci95_high is None
+            continue
+        assert t.ci95_low < t.mean_diff < t.ci95_high
+        assert (t.ci95_low > 0 or t.ci95_high < 0) == (t.p_value < 0.05)          # excludes zero exactly when p < 0.05
+        half = (t.ci95_high - t.ci95_low) / 2
+        assert half == pytest.approx(abs(t.mean_diff) / abs(__import__("scipy.stats", fromlist=["t"]).t.isf(t.p_value / 2, t.n - 1))
+                                     * __import__("scipy.stats", fromlist=["t"]).t.ppf(0.975, t.n - 1), rel=1e-6)
+    assert any(t.ci95_low is not None for t in paired)
+    assert all(t.ci95_low is None and t.ci95_high is None for t in v.tests if "paired t-test" not in t.test)
+
+
+@web
+def test_price_paths_carry_the_sigma20_of_their_event(client, models):
+    m = models.CompanyPayload.model_validate_json(client.get("/api/v1/companies/AAPL").content)
+    assert [p.sigma20 for p in m.price_paths.paths] == [e.sigma20 for e in m.events[:8]]
+    assert all(p.sigma20 is not None and 0 < p.sigma20 < 0.2 for p in m.price_paths.paths)
+
+
+@web
 def test_surface_grid_shape_and_null_reasons(bodies, models):
     s = models.SurfacePayload.model_validate_json(bodies["surface"])
     n = len(s.meta.sessions)
@@ -731,8 +909,18 @@ def test_surface_grid_shape_and_null_reasons(bodies, models):
                 assert t.h_norm[i] == pytest.approx(t.h_raw[i] / t.dte[i] ** 0.5, abs=2e-6)
     assert s.meta.cells["total"] == len(s.tickers) * n
     groups = [t.group for t in s.tickers]
-    assert groups == sorted(groups, key=["reported", "upcoming", "none"].index)       # the grid's ordering
-    assert s.meta.newest_snapshot_utc and s.data_as_of == date.fromisoformat(s.meta.newest_snapshot_utc[:10])
+    assert groups == sorted(groups, key=["reported", "soon", "rest"].index)           # the grid's ordering
+    assert s.data_as_of == s.meta.sessions[-1] and s.meta.newest_snapshot_utc         # the last session column, a NY date
+    for t in s.tickers:
+        if t.group == "rest":
+            assert t.report_date is None and t.report_session_index is None and t.last_pre_session_index is None
+        if t.report_session_index is not None:
+            assert s.meta.sessions[t.report_session_index] == t.report_date
+        if t.last_pre_session_index is not None:
+            assert s.meta.sessions[t.last_pre_session_index] == t.last_pre_session
+        if t.group == "reported":
+            assert t.last_pre_session_index is not None
+    assert any(t.report_session_index is not None for t in s.tickers)
 
 
 @web
