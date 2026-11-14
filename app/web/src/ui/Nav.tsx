@@ -1,0 +1,39 @@
+import { Link, NavLink } from "react-router";
+import { ThemeToggle } from "./ThemeToggle";
+
+const LINKS = [
+  { to: "/", label: "Story", end: true },
+  { to: "/live", label: "Live", end: false },
+  { to: "/data", label: "Data", end: false },
+] as const;
+
+/** The slim top bar on every width: wordmark, Story, Live, Data, theme toggle. It fits at 360 px with no menu. */
+export function Nav() {
+  return (
+    <header className="border-b border-hair">
+      <nav aria-label="Main" className="gutters">
+        <div className="mx-auto flex max-w-plate items-center justify-between">
+          <Link to="/" className="inline-flex min-h-touch items-center font-serif text-20 font-semibold no-underline">
+            Earnings
+          </Link>
+          <div className="flex items-center">
+            <ul className="flex items-center">
+              {LINKS.map((l) => (
+                <li key={l.to}>
+                  <NavLink
+                    to={l.to}
+                    end={l.end}
+                    className="inline-flex min-h-touch items-center px-2 text-15 font-medium text-ink-2 no-underline transition-colors hover:text-ink aria-[current=page]:text-ink aria-[current=page]:underline aria-[current=page]:decoration-ink aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-8"
+                  >
+                    {l.label}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+            <ThemeToggle />
+          </div>
+        </div>
+      </nav>
+    </header>
+  );
+}
