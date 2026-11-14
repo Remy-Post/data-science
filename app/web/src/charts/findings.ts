@@ -1,0 +1,106 @@
+import { formatDay, formatFixed, formatPercent } from "../lib/format";
+import { beatsBaseline, type BaselineRow } from "./baseline";
+import { MODELS, MODEL_KEYS, RANKING_MINIMUM, type CommonScore, type LiveReport, type ModelKey, type RunningPoint } from "./types";
+
+// The title of each chart is its finding, computed from the data by one pure function here (docs/v1/CHARTS.md). Every
+// branch, the "too few to say" ones included, has a unit test.
+
+const plain = (key: string): string => (key in MODELS ? MODELS[key as ModelKey].plain : key);
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function join(names: readonly string[]): string {
+  return names.length <= 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1] ?? ""}`;
+}
+
+const LEVEL = 1e-9;
+
+/** The keys with the smallest miss, ties included. Entries without a number are left out. */
+export function leaders(mae: Readonly<Record<string, number | null | undefined>>, keys: readonly string[] = MODEL_KEYS): string[] {
+  const known = keys.flatMap((k) => {
+    const v = mae[k];
+    return typeof v === "number" ? [{ k, v }] : [];
+  });
+  if (known.length === 0) return [];
+  const best = Math.min(...known.map((e) => e.v));
+  return known.filter((e) => e.v - best <= LEVEL).map((e) => e.k);
+}
+
+/** A scored report that can be compared with the options market: it has an outcome and an implied move. */
+export function isComparable(r: LiveReport): boolean {
+  return r.status === "scored" && r.realized !== null && r.implied !== null;
+}
+
+/** Chart 1. "In {k} of {n} scored reports the stock moved more than options had priced." */
+export function ledgerFinding(reports: readonly LiveReport[]): string {
+  const scored = reports.filter(isComparable);
+  if (scored.length === 0) {
+    const m = reports.length;
+    return `${m === 1 ? "1 prediction is" : `${m} predictions are`} locked. None has been scored yet.`;
+  }
+  const more = scored.filter((r) => (r.realized ?? 0) > (r.implied ?? 0)).length;
+  return `In ${more} of ${scored.length} scored ${scored.length === 1 ? "report" : "reports"} the stock moved more than options had priced.`;
+}
+
+/** Chart 2. Nothing is ranked under {@link RANKING_MINIMUM} common reports. */
+export function scoreboardFinding(common: Pick<CommonScore, "n" | "mae">): string {
+  const n = common.n;
+  if (n === 0) return "No report has been called by all three yet.";
+  const names = leaders(common.mae).map(plain);
+  if (names.length === 0) return `No scores are available for the ${n} reports all three called.`;
+  const lead = join(names);
+  if (n < RANKING_MINIMUM) {
+    const on = n === 1 ? "On that report" : `On those ${n}`;
+    return `Too few to rank: ${n} of the ${RANKING_MINIMUM} reports needed. ${on}, ${lead} ${names.length > 1 ? "are level and closest" : "is closest"}.`;
+  }
+  return names.length > 1
+    ? `On the ${n} reports all three called, ${lead} are level for the smallest average miss.`
+    : `On the ${n} reports all three called, ${lead} has the smallest average miss.`;
+}
+
+/** Chart 3. Who has led, and since when. */
+export function runningFinding(points: readonly RunningPoint[]): string {
+  if (points.length < 2) return "Scores begin after the first reports are in.";
+  const days = [...points].sort((a, b) => a.reaction_day.localeCompare(b.reaction_day));
+  const lead = days.map((p) => leaders(p.mae));
+  const last = days[days.length - 1];
+  const now = lead[lead.length - 1] ?? [];
+  const before = lead[lead.length - 2] ?? [];
+  if (!last || now.length === 0) return "Scores begin after the first reports are in.";
+  const day = formatDay(last.reaction_day);
+  if (now.length > 1) return `${capitalize(join(now.map(plain)))} are level on ${day}.`;
+  const [who] = now;
+  const same = (a: readonly string[]) => a.length === 1 && a[0] === who;
+  if (!same(before)) return `${capitalize(plain(who ?? ""))} moved ahead on ${day}.`;
+  let from = lead.length - 1;
+  while (from > 0 && same(lead[from - 1] ?? [])) from -= 1;
+  return `${capitalize(plain(who ?? ""))} has had the smallest average miss since ${formatDay(days[from]?.reaction_day)}.`;
+}
+
+/**
+ * A p-value as a reader should see it: two decimals, three below 0.01 (so 0.004 is not "0.00"), "< 0.001" below that.
+ * Non-breaking spaces, so "p = 0.43" never splits across lines.
+ */
+export function formatP(p: number | null): string {
+  if (p === null) return "p not available";
+  if (p < 0.001) return "p\u00A0<\u00A00.001";
+  return `p\u00A0=\u00A0${formatFixed(p, p < 0.01 ? 3 : 2)}`;
+}
+
+/** Chart 7. Did any model beat the baseline on validation? */
+export function baselineFinding(rows: readonly BaselineRow[]): string {
+  const closest = [...rows].sort((a, b) => a.diff - b.diff)[0];
+  if (!closest) return "No model has been validated against the baseline yet.";
+  const winners = rows.filter(beatsBaseline);
+  if (winners.length > 0) {
+    const names = join(winners.map((r) => r.label));
+    return winners.length === 1
+      ? `${names} beats the baseline on validation: its 95% interval lies left of zero.`
+      : `${names} beat the baseline on validation: their 95% intervals lie left of zero.`;
+  }
+  const pct = closest.pctVsB0 === null ? null : formatPercent(Math.abs(closest.pctVsB0), 1);
+  const how = pct === null ? "is nearest" : `is ${pct} ${closest.diff < 0 ? "better" : "worse"}`;
+  return `No model beats the baseline on validation. The closest, ${closest.label}, ${how} (${formatP(closest.p)}).`;
+}

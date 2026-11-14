@@ -1,0 +1,162 @@
+import { describe, expect, it } from "vitest";
+import { baselineRows, type BaselineRow } from "./baseline";
+import { baselineFinding, formatP, isComparable, ledgerFinding, leaders, runningFinding, scoreboardFinding } from "./findings";
+import { FIXTURES } from "./fixtures";
+import type { LiveReport, RunningPoint } from "./types";
+
+const report = (over: Partial<LiveReport> = {}): LiveReport => ({ ...FIXTURES.live.reports[0]!, ...over });
+const scored = (realized: number, implied: number | null): LiveReport => report({ status: "scored", realized, implied });
+const pending = (): LiveReport => report({ status: "pending", realized: null });
+
+describe("leaders", () => {
+  it("returns the key with the smallest miss, ties included, ignoring missing numbers", () => {
+    expect(leaders({ B0: 0.03, v0: 0.04, implied: 0.05 })).toEqual(["B0"]);
+    expect(leaders({ B0: 0.04, v0: 0.04, implied: 0.05 })).toEqual(["B0", "v0"]);
+    expect(leaders({ B0: null, v0: 0.04, implied: undefined })).toEqual(["v0"]);
+    expect(leaders({})).toEqual([]);
+  });
+});
+
+describe("ledgerFinding", () => {
+  it("counts the scored reports where the stock moved more than options had priced", () => {
+    // 0.07 > 0.05 yes, 0.04 > 0.05 no, 0.06 > 0.05 yes.
+    const reports = [scored(0.07, 0.05), scored(0.04, 0.05), scored(0.06, 0.05)];
+    expect(ledgerFinding(reports)).toBe("In 2 of 3 scored reports the stock moved more than options had priced.");
+  });
+  it("does not count a tie as more", () => {
+    expect(ledgerFinding([scored(0.05, 0.05), scored(0.05, 0.05)])).toBe("In 0 of 2 scored reports the stock moved more than options had priced.");
+  });
+  it("says report, not reports, for one", () => {
+    expect(ledgerFinding([scored(0.06, 0.05)])).toBe("In 1 of 1 scored report the stock moved more than options had priced.");
+  });
+  it("leaves out scored reports that have no options figure to compare with", () => {
+    expect(ledgerFinding([scored(0.06, 0.05), scored(0.06, null)])).toBe("In 1 of 1 scored report the stock moved more than options had priced.");
+    expect(isComparable(scored(0.06, null))).toBe(false);
+  });
+  it("says how many predictions are locked when none has been scored", () => {
+    expect(ledgerFinding([pending(), pending(), pending()])).toBe("3 predictions are locked. None has been scored yet.");
+    expect(ledgerFinding([pending()])).toBe("1 prediction is locked. None has been scored yet.");
+    expect(ledgerFinding([])).toBe("0 predictions are locked. None has been scored yet.");
+  });
+  it("on the real live payload counts what a recomputation counts", () => {
+    const comparable = FIXTURES.live.reports.filter((r) => r.status === "scored" && r.realized !== null && r.implied !== null);
+    const more = comparable.filter((r) => r.realized! > r.implied!).length;
+    expect(ledgerFinding(FIXTURES.live.reports)).toBe(`In ${more} of ${comparable.length} scored reports the stock moved more than options had priced.`);
+  });
+});
+
+describe("scoreboardFinding", () => {
+  const mae = (b0: number | null, v0: number | null, implied: number | null) => ({ B0: b0, v0, implied });
+  it("has a branch for no common report", () => {
+    expect(scoreboardFinding({ n: 0, mae: mae(null, null, null) })).toBe("No report has been called by all three yet.");
+  });
+  it("ranks nothing under twenty reports", () => {
+    expect(scoreboardFinding({ n: 15, mae: mae(0.034, 0.038, 0.039) })).toBe(
+      "Too few to rank: 15 of the 20 reports needed. On those 15, each stock’s own history (B0) is closest.",
+    );
+    expect(scoreboardFinding({ n: 19, mae: mae(0.04, 0.03, 0.05) })).toContain("On those 19, the linear model (v0) is closest.");
+  });
+  it("says that report, not those 1, when there is one", () => {
+    expect(scoreboardFinding({ n: 1, mae: mae(0.03, 0.05, 0.06) })).toBe("Too few to rank: 1 of the 20 reports needed. On that report, each stock\u2019s own history (B0) is closest.");
+  });
+  it("says so when two are level under twenty", () => {
+    expect(scoreboardFinding({ n: 5, mae: mae(0.03, 0.03, 0.05) })).toBe(
+      "Too few to rank: 5 of the 20 reports needed. On those 5, each stock’s own history (B0) and the linear model (v0) are level and closest.",
+    );
+  });
+  it("names the leader from twenty reports on", () => {
+    expect(scoreboardFinding({ n: 20, mae: mae(0.04, 0.05, 0.03) })).toBe("On the 20 reports all three called, the options market has the smallest average miss.");
+    expect(scoreboardFinding({ n: 31, mae: mae(0.04, 0.05, 0.06) })).toBe("On the 31 reports all three called, each stock’s own history (B0) has the smallest average miss.");
+  });
+  it("says so when two are level from twenty on", () => {
+    expect(scoreboardFinding({ n: 22, mae: mae(0.03, 0.05, 0.03) })).toBe(
+      "On the 22 reports all three called, each stock’s own history (B0) and the options market are level for the smallest average miss.",
+    );
+  });
+  it("copes with scores that are missing", () => {
+    expect(scoreboardFinding({ n: 7, mae: mae(null, null, null) })).toBe("No scores are available for the 7 reports all three called.");
+  });
+  it("on the real payload, finds the leader a recomputation finds", () => {
+    const { common } = FIXTURES.live.scoreboard;
+    const best = Object.entries(common.mae).sort((a, b) => (a[1] ?? 9) - (b[1] ?? 9))[0]?.[0];
+    expect(best).toBe("B0");
+    expect(scoreboardFinding(common)).toContain("each stock’s own history (B0) is closest");
+  });
+});
+
+describe("runningFinding", () => {
+  const day = (reaction_day: string, n: number, b0: number, v0: number, implied: number): RunningPoint => ({ reaction_day, n, mae: { B0: b0, v0, implied } });
+  it("waits for two days", () => {
+    expect(runningFinding([])).toBe("Scores begin after the first reports are in.");
+    expect(runningFinding([day("2026-11-05", 1, 0.02, 0.03, 0.04)])).toBe("Scores begin after the first reports are in.");
+  });
+  it("names the leader and the day it has led since", () => {
+    const points = [day("2026-11-05", 1, 0.02, 0.03, 0.04), day("2026-11-06", 8, 0.025, 0.03, 0.037), day("2026-11-09", 9, 0.028, 0.032, 0.036)];
+    expect(runningFinding(points)).toBe("Each stock’s own history (B0) has had the smallest average miss since Thu, Nov 5.");
+  });
+  it("dates the lead from when it began, not from the start", () => {
+    const points = [day("2026-11-05", 1, 0.05, 0.02, 0.04), day("2026-11-06", 8, 0.025, 0.03, 0.037), day("2026-11-09", 9, 0.028, 0.032, 0.036), day("2026-11-10", 11, 0.027, 0.032, 0.036)];
+    expect(runningFinding(points)).toBe("Each stock’s own history (B0) has had the smallest average miss since Fri, Nov 6.");
+  });
+  it("says moved ahead when the lead changed on the last day", () => {
+    const points = [day("2026-11-05", 1, 0.02, 0.03, 0.04), day("2026-11-06", 8, 0.03, 0.028, 0.037)];
+    expect(runningFinding(points)).toBe("The linear model (v0) moved ahead on Fri, Nov 6.");
+  });
+  it("says level when the last day is a tie", () => {
+    const points = [day("2026-11-05", 1, 0.02, 0.03, 0.04), day("2026-11-06", 8, 0.03, 0.03, 0.037)];
+    expect(runningFinding(points)).toBe("Each stock’s own history (B0) and the linear model (v0) are level on Fri, Nov 6.");
+  });
+  it("does not trust the order of the points", () => {
+    const points = [day("2026-11-09", 9, 0.028, 0.032, 0.036), day("2026-11-05", 1, 0.02, 0.03, 0.04), day("2026-11-06", 8, 0.025, 0.03, 0.037)];
+    expect(runningFinding(points)).toContain("since Thu, Nov 5");
+  });
+  it("on the real payload, names B0 as the leader since the first day", () => {
+    expect(runningFinding(FIXTURES.live.running_error)).toBe("Each stock’s own history (B0) has had the smallest average miss since Thu, Nov 5.");
+  });
+});
+
+describe("baselineFinding", () => {
+  const row = (over: Partial<BaselineRow> = {}): BaselineRow => ({
+    model: "m", label: "Linear, v0 features", diff: -0.03, low: -0.1, high: 0.04, p: 0.43, n: 735, mae: 3.3, pctVsB0: -0.99, frozen: false, ...over,
+  });
+  it("has a branch for no models", () => {
+    expect(baselineFinding([])).toBe("No model has been validated against the baseline yet.");
+  });
+  it("says none beats the baseline when every interval crosses zero, and names the closest", () => {
+    expect(baselineFinding([row(), row({ model: "k", label: "Nearest neighbours, v0 features", diff: 0.04, pctVsB0: 1.1, p: 0.5 })])).toBe(
+      "No model beats the baseline on validation. The closest, Linear, v0 features, is 1.0% better (p\u00A0=\u00A00.43).",
+    );
+  });
+  it("says worse when even the closest is worse than the baseline", () => {
+    expect(baselineFinding([row({ diff: 0.02, low: -0.05, high: 0.09, pctVsB0: 0.6, p: 0.2 })])).toBe(
+      "No model beats the baseline on validation. The closest, Linear, v0 features, is 0.6% worse (p\u00A0=\u00A00.20).",
+    );
+  });
+  it("writes a p-value under 0.01 with three decimals, so 0.004 is not 0.00", () => {
+    expect(formatP(0.004)).toBe("p\u00A0=\u00A00.004");
+    expect(formatP(0.01)).toBe("p\u00A0=\u00A00.01");
+    expect(formatP(0.428)).toBe("p\u00A0=\u00A00.43");
+    expect(formatP(null)).toBe("p not available");
+  });
+  it("writes a tiny p-value as less than 0.001", () => {
+    expect(baselineFinding([row({ p: 0.0004 })])).toContain("(p\u00A0<\u00A00.001)");
+  });
+  it("names the one model whose interval lies left of zero", () => {
+    expect(baselineFinding([row({ high: -0.01, low: -0.2, p: 0.01 })])).toBe("Linear, v0 features beats the baseline on validation: its 95% interval lies left of zero.");
+  });
+  it("names several", () => {
+    const rows = [row({ high: -0.01 }), row({ model: "b", label: "Neural network, all features", high: -0.02 }), row({ model: "c", label: "Linear, all features", high: -0.03 })];
+    expect(baselineFinding(rows)).toBe(
+      "Linear, v0 features, Neural network, all features and Linear, all features beat the baseline on validation: their 95% intervals lie left of zero.",
+    );
+  });
+  it("without an interval, falls back to a p-value under 0.05 and a negative difference", () => {
+    expect(baselineFinding([row({ low: null, high: null, p: 0.01 })])).toContain("beats the baseline");
+    expect(baselineFinding([row({ low: null, high: null, p: 0.2 })])).toContain("No model beats the baseline");
+    expect(baselineFinding([row({ low: null, high: null, p: 0.01, diff: 0.02 })])).toContain("No model beats the baseline");
+  });
+  it("on the real payload says no model beats the baseline, naming the closest", () => {
+    const rows = baselineRows(FIXTURES.validation);
+    expect(baselineFinding(rows)).toBe("No model beats the baseline on validation. The closest, Linear, v0 features, is 1.0% better (p\u00A0=\u00A00.43).");
+  });
+});
