@@ -43,7 +43,7 @@ B0, V0, IMP = 245, 45, 168          # Okabe-Ito blue, vermillion, bluish green, 
 T = {
  "light": {
   "bg": (0.985, 0.004, 255), "surface": (0.962, 0.007, 258), "raised": (1.0, 0, 0),
-  "hair": (0.905, 0.012, 260), "hair-strong": (0.82, 0.018, 260),
+  "hair": (0.905, 0.012, 260), "hair-strong": (0.82, 0.018, 260), "control": (0.635, 0.026, NAVY),
   "ink": (0.215, 0.04, NAVY), "ink-2": (0.43, 0.035, NAVY), "ink-3": (0.535, 0.03, NAVY),
   "gilt": (0.70, 0.115, GILT), "gilt-ink": (0.50, 0.095, 80),
   "b0": (0.52, 0.135, B0), "v0": (0.56, 0.165, V0), "implied": (0.53, 0.115, IMP),
@@ -51,12 +51,17 @@ T = {
  },
  "dark": {
   "bg": (0.165, 0.030, NAVY), "surface": (0.205, 0.034, NAVY), "raised": (0.245, 0.036, NAVY),
-  "hair": (0.295, 0.034, NAVY), "hair-strong": (0.39, 0.034, NAVY),
+  "hair": (0.325, 0.034, NAVY), "hair-strong": (0.42, 0.034, NAVY), "control": (0.56, 0.032, NAVY),
   "ink": (0.955, 0.008, 255), "ink-2": (0.77, 0.022, 258), "ink-3": (0.63, 0.028, 260),
   "gilt": (0.79, 0.115, GILT), "gilt-ink": (0.82, 0.105, GILT),
   "b0": (0.74, 0.125, B0), "v0": (0.74, 0.15, V0), "implied": (0.78, 0.125, IMP),
   "real": (0.985, 0.004, 255), "alert": (0.74, 0.15, 18),
  },
+}
+# Sequential ramp for the implied-move heatmap (single hue, lightness-led, 5 steps from low to high).
+RAMP = {
+ "light": [(0.94, 0.025, IMP), (0.84, 0.055, IMP), (0.72, 0.085, IMP), (0.58, 0.105, IMP), (0.44, 0.095, IMP)],
+ "dark":  [(0.27, 0.035, IMP), (0.39, 0.065, IMP), (0.53, 0.095, IMP), (0.68, 0.12, IMP), (0.84, 0.125, IMP)],
 }
 out = {}
 for theme, toks in T.items():
@@ -67,4 +72,10 @@ for theme, toks in T.items():
         hx, c = hexof(L, C, h)
         out[theme][name] = {"oklch": f"oklch({L} {c} {h})", "hex": hx}
         print(f"  {name:12s} {hx}  oklch({L} {c} {h})   on bg {contrast(hx, bg):5.2f}  on surface {contrast(hx, sf):5.2f}")
+for theme, steps in RAMP.items():
+    print(f"\n{theme} ramp")
+    for i, (L, C, h) in enumerate(steps):
+        hx, c = hexof(L, C, h)
+        out[theme][f"seq-{i}"] = {"oklch": f"oklch({L} {c} {h})", "hex": hx}
+        print(f"  seq-{i}  {hx}")
 json.dump(out, open("design/book/palette.json", "w"), indent=1)
