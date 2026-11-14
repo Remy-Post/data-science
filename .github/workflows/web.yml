@@ -7,12 +7,14 @@ on:
     branches: [main, v1]
     paths:
       - "app/web/**"
+      - "app/api/v1/openapi.json"
       - "deploy/vm/Caddyfile.earnings"
       - "design/book/palette.json"
       - ".github/workflows/web.yml"
   pull_request:
     paths:
       - "app/web/**"
+      - "app/api/v1/openapi.json"
       - "deploy/vm/Caddyfile.earnings"
       - "design/book/palette.json"
       - ".github/workflows/web.yml"

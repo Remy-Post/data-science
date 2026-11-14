@@ -4,7 +4,7 @@
 //   npm run shots -- /live --name before --no-axe
 //
 // It builds the site with the /styleguide route included (VITE_STYLEGUIDE=1) into .shots-build, serves it
-// with `vite preview` under the production Content-Security-Policy, and loads each route at 360, 390, 768,
+// with `vite preview` under the production Content-Security-Policy, and loads each route at 320, 360, 390, 768,
 // 1024, 1440 and 1920 px in light and dark. PNGs go to .shots/<name>/ (git-ignored), cut into tiles of at
 // most 2400 px so they can be read. It fails (exit 1) on:
 //   - an axe violation (WCAG 2.2 A/AA and best practice),
@@ -39,6 +39,7 @@ const routes = args.filter((a, i) => !a.startsWith("--") && !skip.has(i));
 if (routes.length === 0) routes.push("/styleguide", "/live");
 
 const WIDTHS = [
+  { width: 320, height: 640 },
   { width: 360, height: 800 },
   { width: 390, height: 844 },
   { width: 768, height: 1024 },
@@ -47,6 +48,8 @@ const WIDTHS = [
   { width: 1920, height: 1080 },
 ];
 const SCHEMES = ["light", "dark"];
+// Widths for the end-of-scroll check: the floor (320) and the common phones.
+const END_WIDTHS = [320, 360, 375, 390, 412, 430];
 const SCALE_PX = [12, 13, 15, 17, 20, 24, 32, 44, 64, 76];
 const FAMILIES = ["Source Serif 4", "Hanken Grotesk", "JetBrains Mono"];
 const TILE = 2400;
@@ -202,7 +205,7 @@ async function endOfScroll(browser, origin, route, scheme, width) {
   await settle(page);
   await page.evaluate(() => document.fonts.ready);
   const tables = page.locator(".table-scroll");
-  const count = Math.min(await tables.count(), 6);
+  const count = Math.min(await tables.count(), 8);
   let seen = 0;
   for (let t = 0; t < count; t += 1) {
     const table = tables.nth(t);
@@ -230,14 +233,44 @@ async function endOfScroll(browser, origin, route, scheme, width) {
     if (!end.atEnd) problems.push(`${label}: scroll cannot reach the end (a snap position stops short)`);
     if (end.moreFade) problems.push(`${label}: the right-hand fade is still on at the end of the scroll`);
     if (end.divider !== "1px") problems.push(`${label}: no divider at the frozen edge once scrolled`);
-    if (seen <= 4) await table.screenshot({ path: join(outDir, `${slug(route)}-${width}-${scheme}-table-${t + 1}-end.png`) });
+    if (seen <= 5) await table.screenshot({ path: join(outDir, `${slug(route)}-${width}-${scheme}-table-${t + 1}-end.png`) });
     if (seen === 1) {
       const aria = await table.ariaSnapshot();
-      if (!/group "[^"]+"/.test(aria) || !/table "[^"]+"/.test(aria)) problems.push(`${label}: accessibility snapshot lacks a named group and a named table:\n${aria.slice(0, 200)}`);
+      const group = /group "([^"]+)"/.exec(aria)?.[1];
+      const named = /table "([^"]+)"/.exec(aria)?.[1];
+      if (group !== "Scrolls sideways" || !named || named === group) problems.push(`${label}: accessibility snapshot needs a group labelled "Scrolls sideways" around a table with its own name:\n${aria.slice(0, 200)}`);
     }
   }
   await context.close();
   return { problems, seen };
+}
+
+// The footer with data: /api/v1/meta is answered (mocked: no API runs here) so the footer reads "Live data, data to <day>,
+// <age> old". Every other shot shows the no-API state.
+async function footerWithData(browser, origin, route, scheme, width) {
+  const problems = [];
+  const context = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: scheme, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+  await page.route("**/api/v1/meta", (r) =>
+    r.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ generated_at_utc: new Date(Date.now() - 5 * 60_000).toISOString(), source: "live", data_as_of: day, commit: null, data_through: null, live_window: null, progress: null, models: [] }),
+    }),
+  );
+  page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
+  await page.goto(origin + route, { waitUntil: "load" });
+  await settle(page);
+  await page.evaluate(() => document.fonts.ready);
+  const text = await page.locator("footer").innerText();
+  if (!/Live data, data to \w{3}, \w{3} \d+, \d+ minutes? old/.test(text.replace(/\u00A0/g, " "))) problems.push(`footer does not show the data: ${JSON.stringify(text.slice(0, 160))}`);
+  problems.push(...(await page.evaluate(audit, { scalePx: SCALE_PX, families: FAMILIES })));
+  await page.locator("footer").screenshot({ path: join(outDir, `${slug(route)}-${width}-${scheme}-footer-data.png`) });
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
+  for (const v of results.violations) problems.push(`axe ${v.id}: ${v.help}`);
+  await context.close();
+  return problems;
 }
 
 const browser = await chromium.launch();
@@ -314,10 +347,22 @@ try {
     }
   }
 
+  // The footer with data, on the live page and the home page, at the floor, a phone, a tablet and a desktop.
+  for (const route of routes.filter((r) => r === "/live" || r === "/")) {
+    for (const scheme of SCHEMES) {
+      for (const width of [320, 390, 768, 1440]) {
+        const problems = await footerWithData(browser, origin, route, scheme, width);
+        console.log(`${problems.length === 0 ? "ok  " : "FAIL"} ${route} ${width}px ${scheme} footer with data`);
+        for (const p of problems) failures.push(`${route} ${width}px ${scheme} footer with data: ${p}`);
+        captured += 1;
+      }
+    }
+  }
+
   // Tables scrolled to the end at the common phone widths (the routes that have tables).
   for (const route of routes.filter((r) => r === "/styleguide")) {
     for (const scheme of SCHEMES) {
-      for (const width of [360, 375, 390, 412, 430]) {
+      for (const width of END_WIDTHS) {
         const { problems, seen } = await endOfScroll(browser, origin, route, scheme, width);
         console.log(`${problems.length === 0 ? "ok  " : "FAIL"} ${route} ${width}px ${scheme} tables scrolled to the end (${seen} tables)`);
         for (const p of problems) failures.push(`${route} ${p}`);
