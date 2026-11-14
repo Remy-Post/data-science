@@ -90,7 +90,7 @@ def _error_summary(e: BaseException) -> str:
         roots.add(str(cache_dir()))
     except Exception:                                       # noqa: BLE001
         pass
-    msg = re.sub(r"\b[a-z][a-z0-9+.\-]*://\S+", "<url>", msg)                                   # URLs are not paths
+    msg = re.sub(r"\b[a-z][a-z0-9+.\-]*://[^\s'\"<>)\]]+", "<url>", msg, flags=re.I)         # URLs (any case) are not paths; quotes stay
     for root in sorted(roots | {os.path.realpath(r) for r in roots if r}, key=len, reverse=True):
         if len(root) > 1:
             msg = msg.replace(root, "<path>")
@@ -108,12 +108,19 @@ def write_atomic(path: Path, text: str) -> None:
     tmp.replace(path)
 
 
-def build_v1(now_utc: datetime | None = None) -> dict[str, str]:
+class V1Files(dict):
+    """The v1 payloads (path under `v1/` -> JSON text) plus `record`, the row-guard record that goes with
+    them: it is written only after the whole copy has been written and kept (`write_v1`), never earlier,
+    so the record can never be ahead of the last-good copy."""
+    record: dict | None = None
+
+
+def build_v1(now_utc: datetime | None = None) -> V1Files:
     """Every v1 payload as JSON text keyed by its path under `v1/` ('meta.json', 'companies/AAPL.json', ...)."""
     from .v1 import companies, live, sources, surface, tables      # imported here: see the module docstring
     now_utc = now_utc or datetime.now(timezone.utc)
     kw = {"now_utc": now_utc, "source": "static"}
-    lv = live.build_live(**kw)
+    lv, record = live.build_live_pending(**kw)
     events, unmeasured = sources.event_table()
     sf = surface.build_surface(**kw)
     shared = companies.Shared()                                   # calendar, universe, prices: loaded once
@@ -128,18 +135,18 @@ def build_v1(now_utc: datetime | None = None) -> dict[str, str]:
     }
     for ticker in sorted(shared.uni.index):
         files[f"companies/{ticker}.json"] = companies.build_company(ticker, lv, sf, events, shared=shared, **kw)
-    return {name: model.model_dump_json() for name, model in files.items()}
+    out = V1Files({name: model.model_dump_json() for name, model in files.items()})
+    out.record = record
+    return out
 
 
-def publish_v1(out: Path, now_utc: datetime | None = None) -> list[Path]:
+def publish_v1(out: Path, now_utc: datetime | None = None) -> V1Files:
     """Build and write the v1 payloads under `out/v1/` (atomically per file); raises on any failure,
-    before the first byte is written if the failure is in the build. Returns the paths written."""
+    before the first byte is written if the failure is in the build. Returns the files (and their record)."""
     files = build_v1(now_utc)
-    written = []
     for name, text in files.items():
         write_atomic(out / "v1" / name, text)
-        written.append(out / "v1" / name)
-    return written
+    return files
 
 
 def write_v1(out: Path, now_utc: datetime | None = None) -> bool:
@@ -158,7 +165,7 @@ def write_v1(out: Path, now_utc: datetime | None = None) -> bool:
     except Exception:                                  # noqa: BLE001 - even this must not stop the V0 copy
         keep = None
     try:
-        publish_v1(out, now_utc)
+        files = publish_v1(out, now_utc)
     except Exception as e:                             # noqa: BLE001 - including ImportError of the v1 package
         status["error"] = error_summary(e)
         print(f"v1 static copy not refreshed: {status['error']}", file=sys.stderr)
@@ -166,6 +173,7 @@ def write_v1(out: Path, now_utc: datetime | None = None) -> bool:
         status.update(ok=True, last_good_at_utc=stamp)
         _write_status(out, status)
         _remember(out / "v1", keep)
+        _finish(getattr(files, "record", None))             # only now: the record is never ahead of the last-good copy
         return True
     for p in list((out / "v1").rglob("*.tmp")) if (out / "v1").exists() else []:
         p.unlink(missing_ok=True)
@@ -186,6 +194,19 @@ def write_v1(out: Path, now_utc: datetime | None = None) -> bool:
     return False
 
 
+def _finish(record: dict | None) -> None:
+    """After a fully written and kept copy: write its row-guard record and drop the cache folders of
+    checkouts that no longer exist. Best effort."""
+    try:
+        if record:
+            from .v1 import sources
+            sources.record_rows(record)
+        from .v1 import paths
+        paths.prune()
+    except Exception as e:                             # noqa: BLE001
+        print(f"v1 cache housekeeping skipped: {error_summary(e)}", file=sys.stderr)
+
+
 def _write_status(out: Path, status: dict) -> None:
     try:
         write_atomic(out / "v1" / STATUS, json.dumps(status, indent=1) + "\n")
@@ -198,6 +219,8 @@ def _remember(v1: Path, keep: Path | None) -> None:
     if keep is None:
         return
     try:
+        from .v1 import paths
+        paths.touch()                                       # marks the folder with its checkout, for pruning
         tmp = keep.with_name(keep.name + ".new")
         shutil.rmtree(tmp, ignore_errors=True)
         tmp.parent.mkdir(parents=True, exist_ok=True)
