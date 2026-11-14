@@ -96,11 +96,7 @@
     color: var(--ink-2);
   }
 
-  .prose a {
-    text-decoration-line: underline;
-  }
-
-  /* Table. The frame holds the scroller and the edge fade; on a phone it runs on to the screen edge, so a column cut
+  /* Table. The frame holds the scroller and the two fades; on a phone it runs on to the screen edge, so a column cut
      off there reads as "more this way". The left edge stays on the text edge, where the frozen columns stick. */
   .table-frame {
     position: relative;
@@ -116,17 +112,13 @@
     }
   }
 
-  /* The scroller scrolls in whole columns: they snap to the frozen edge, so no cell is left half hidden next to it. */
+  /* The scroller scrolls in whole columns: every column snaps to the frozen edge (--frozen-w is measured in the
+     component), and the track ends in a spacer that lets the last column reach that edge too. */
   .table-scroll {
-    --frozen: var(--spacing-18);
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
-    scroll-padding-left: var(--frozen);
-  }
-
-  .table-scroll[data-frozen="2"] {
-    --frozen: calc(var(--spacing-18) * 2);
+    scroll-padding-left: var(--frozen-w, var(--spacing-18));
   }
 
   /* A loading placeholder does not scroll (so it is not a scroll area that would need keyboard access). */
@@ -134,21 +126,46 @@
     overflow-x: hidden;
   }
 
-  /* More content to the right: an overlay fades the right edge. It is not a mask on the scroller, so the scroller's
-     focus ring (drawn outside its box) is never clipped. */
-  .table-fade {
+  .table-track {
+    display: flex;
+    min-width: 100%;
+  }
+
+  .table-track > .data-table {
+    flex: 1 0 auto;
+  }
+
+  .table-end {
+    flex: 0 0 var(--end-space, 0px);
+    scroll-snap-align: end;
+  }
+
+  /* Fades are overlays, not masks on the scroller, so the scroller's focus ring (drawn outside its box) is never clipped.
+     Right: more content this way. Frozen edge: a column in motion fades instead of being cut cleanly. */
+  .table-fade,
+  .table-edge {
     position: absolute;
     top: 0;
-    right: 0;
     bottom: 0;
-    width: var(--spacing-12);
     pointer-events: none;
-    background: linear-gradient(to right, transparent, var(--bg));
     opacity: 0;
     transition: opacity 150ms var(--ease-out);
   }
 
-  .table-frame[data-more-right] .table-fade {
+  .table-fade {
+    right: 0;
+    width: var(--spacing-12);
+    background: linear-gradient(to right, transparent, var(--bg));
+  }
+
+  .table-edge {
+    left: var(--frozen-w, var(--spacing-18));
+    width: var(--spacing-3);
+    background: linear-gradient(to right, var(--bg), transparent);
+  }
+
+  .table-frame[data-more-right] .table-fade,
+  .table-frame[data-scrolled] .table-edge {
     opacity: 1;
   }
 
@@ -233,11 +250,14 @@
     scroll-snap-align: none;
   }
 
+  /* The second frozen column starts exactly where the first one ends (measured), and keeps room on its right
+     so the divider never touches its digits. */
   .table-scroll[data-frozen="2"] .data-table th:nth-child(2),
   .table-scroll[data-frozen="2"] .data-table td:nth-child(2) {
     position: sticky;
-    left: var(--spacing-18);
+    left: var(--frozen-1, var(--spacing-18));
     z-index: 1;
+    padding-right: var(--spacing-3);
     background: var(--bg);
     scroll-snap-align: none;
   }

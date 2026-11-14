@@ -4,7 +4,7 @@ import { nextPreference, useThemePreference, type ThemePreference } from "../lib
 const LABEL: Record<ThemePreference, string> = { system: "System", light: "Light", dark: "Dark" };
 
 /** One icon per state, each a different shape: a monitor (system), a sun (light), a moon (dark). */
-function Icon({ preference }: { preference: ThemePreference }) {
+export function ThemeIcon({ preference }: { preference: ThemePreference }) {
   return (
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
       {preference === "system" && (
@@ -53,7 +53,7 @@ export function ThemeToggle({ value, onChange, labelled = false }: ThemeTogglePr
           setAnnounce(`Theme set to ${LABEL[next]}`);
         }}
       >
-        <Icon preference={preference} />
+        <ThemeIcon preference={preference} />
         <span className="sr-only">Theme: {LABEL[preference]}</span>
         <span aria-hidden className={labelled ? "inline" : "hidden md:inline"}>
           {LABEL[preference]}

@@ -20,7 +20,7 @@ export function Stat({ value, unit, label, mark, size = "lg" }: StatProps) {
     <dl className="flex flex-col">
       <dt className="order-2 mt-2 flex items-center gap-2 text-13 text-ink-2">
         {mark ? <Mark kind={mark} /> : null}
-        <span>{label}</span>
+        <span className="text-balance">{label}</span>
       </dt>
       <dd className={cx("order-1 font-serif font-normal pnum", size === "lg" ? "text-44 md:text-64 xl:text-76" : "text-32 md:text-44")}>
         {value}

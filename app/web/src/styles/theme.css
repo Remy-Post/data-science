@@ -65,9 +65,12 @@
   --spacing-gutter: 1.25rem;
   --spacing-touch: 2.75rem;
 
-  /* One page grid: a plate of at most 72rem; running text keeps a 34rem measure (about 66 characters). */
+  /* One page grid: a plate of at most 72rem. Running text keeps about 66 characters a line: the measure follows the
+     text size, 34rem at 1.0625rem, 30rem at 0.9375rem, 26rem at 0.8125rem. */
   --container-plate: 72rem;
   --container-measure: 34rem;
+  --container-measure-15: 30rem;
+  --container-measure-13: 26rem;
 
   --breakpoint-md: 48rem;
   --breakpoint-lg: 64rem;

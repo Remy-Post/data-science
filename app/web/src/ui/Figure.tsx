@@ -37,7 +37,7 @@ export function Figure({ title, subtitle, children, table, source, headingLevel 
         <div aria-hidden className="max-w-measure font-serif text-24">
           <span className="skeleton-bar w-3/4">&nbsp;</span>
         </div>
-        <p aria-hidden className="mt-2 max-w-measure text-15">
+        <p aria-hidden className="mt-2 max-w-measure-15 text-15">
           <span className="skeleton-bar w-1/2">&nbsp;</span>
         </p>
         <div className="mt-6">{children}</div>
@@ -50,7 +50,7 @@ export function Figure({ title, subtitle, children, table, source, headingLevel 
       <Heading id={titleId} className="max-w-measure font-serif text-24 font-normal text-balance">
         {title}
       </Heading>
-      {subtitle ? <p className="mt-2 max-w-measure text-15 text-pretty text-ink-2">{subtitle}</p> : null}
+      {subtitle ? <p className="mt-2 max-w-measure-15 text-15 text-pretty text-ink-2">{subtitle}</p> : null}
       <div className="mt-6">{showTable && table ? table : children}</div>
       {table ? (
         <div className="mt-4">
@@ -64,7 +64,7 @@ export function Figure({ title, subtitle, children, table, source, headingLevel 
           </Button>
         </div>
       ) : null}
-      {source ? <figcaption className="mt-4 max-w-measure text-13 text-pretty text-ink-2">{source}</figcaption> : null}
+      {source ? <figcaption className="mt-4 max-w-measure-13 text-13 text-pretty text-ink-2">{source}</figcaption> : null}
     </figure>
   );
 }

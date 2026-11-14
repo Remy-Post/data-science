@@ -32,7 +32,7 @@ export function Page({ title, documentTitle, lead, size = "page", children }: Pa
           <h1 className={cx("font-serif font-normal text-balance", size === "display" ? "text-32 md:text-44 lg:text-64 xl:text-76" : "text-44")}>
             {title}
           </h1>
-          {lead ? <p className="mt-6 max-w-measure font-serif text-20 text-balance text-ink-2 md:text-24">{lead}</p> : null}
+          {lead ? <p className="mt-6 max-w-measure font-serif text-20 text-pretty text-ink-2 md:text-24">{lead}</p> : null}
         </header>
         {children}
       </div>

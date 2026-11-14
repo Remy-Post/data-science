@@ -112,7 +112,9 @@ describe("routes", () => {
   it("shows a page that throws as an error state inside the shell, with the nav and a retry", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     renderAt("/boom", buildRoutes([{ path: "boom", element: <Boom /> }]));
-    expect(await screen.findByRole("alert")).toHaveTextContent("The error was: boom.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Try again, or use the links above.");
+    // A plain sentence: the error's own text never reaches the reader.
+    expect(screen.queryByText(/boom/)).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("This page could not be shown");
     expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Skip to content" })).toBeInTheDocument();

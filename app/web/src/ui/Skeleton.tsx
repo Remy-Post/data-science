@@ -30,7 +30,7 @@ export function Skeleton({ lines = 3, blockClassName, label = "Loading", classNa
 
 /**
  * The skeleton of a dot-strip chart: the same rows, the same axis and the same height as the finished chart
- * (8 px top, 32 px a row, 56 px for the axis), drawn in hairlines and flat bars.
+ * (8 px top, 36 px a row, 56 px for the axis), drawn in hairlines and flat bars.
  */
 export function ChartSkeleton({ rows = 4, label = "Loading the chart" }: { rows?: number; label?: string }) {
   return (
@@ -38,7 +38,7 @@ export function ChartSkeleton({ rows = 4, label = "Loading the chart" }: { rows?
       <span className="sr-only">{label}</span>
       <div aria-hidden className="pb-2 pt-2">
         {Array.from({ length: rows }, (_, i) => (
-          <div key={i} className="flex h-8 items-center gap-2 pr-4">
+          <div key={i} className="mb-1 flex h-8 items-center gap-2 pr-4">
             <span className="skeleton-bar h-3 w-12" />
             <span className="flex h-px flex-1 items-center justify-around bg-hair-strong">
               <span className="size-2 rounded-full bg-hair-strong" />

@@ -57,6 +57,19 @@
     text-decoration-color: currentColor;
   }
 
+  /* A link with no class of its own is a text link: underlined, wherever it sits (leads, states, prose). */
+  a:where(:not([class])) {
+    text-decoration-line: underline;
+  }
+
+  /* The line shown when JavaScript is off. This stylesheet loads without scripts, so the line gets the page gutter. */
+  noscript {
+    display: block;
+    padding: var(--spacing-4) max(var(--spacing-gutter), env(safe-area-inset-left, 0px));
+    font-size: var(--text-15);
+    color: var(--ink-2);
+  }
+
   h1, h2, h3, h4, p, ul, ol, dl, dd, figure, blockquote {
     margin: 0;
   }

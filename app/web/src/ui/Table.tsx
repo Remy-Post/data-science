@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { EmptyState } from "./EmptyState";
 
 export type Column<T> = {
@@ -30,30 +30,57 @@ type TableProps<T> = {
   frozen?: 1 | 2;
 };
 
-type ScrollState = { scrollable: boolean; scrolled: boolean; moreRight: boolean };
-const NO_SCROLL: ScrollState = { scrollable: false, scrolled: false, moreRight: false };
+/** What the table measures about itself: whether and where it scrolls, and the frozen columns' real widths. */
+type Layout = {
+  scrollable: boolean;
+  scrolled: boolean;
+  moreRight: boolean;
+  /** Width of the first column and of all frozen columns, in px (measured, not assumed). */
+  frozenOne: number;
+  frozenAll: number;
+  /** Room added after the last column so that it, too, can rest against the frozen edge. */
+  end: number;
+};
+const NO_LAYOUT: Layout = { scrollable: false, scrolled: false, moreRight: false, frozenOne: 0, frozenAll: 0, end: 0 };
 
-function readScroll(el: HTMLElement): ScrollState {
+function readLayout(scroller: HTMLElement, table: HTMLElement, frozen: number): Layout {
+  const heads = [...table.querySelectorAll<HTMLElement>("thead th")];
+  const widths = heads.map((th) => th.offsetWidth);
+  const frozenOne = widths[0] ?? 0;
+  const frozenAll = widths.slice(0, frozen).reduce((a, b) => a + b, 0);
+  const last = widths.length > frozen ? (widths[widths.length - 1] ?? 0) : 0;
+  const spacer = scroller.querySelector<HTMLElement>(".table-end");
+  const current = spacer?.offsetWidth ?? 0;
+  // Whatever the browser adds to the scroll extent besides the table and the spacer (padding, or nothing): measured, not assumed.
+  const extra = scroller.scrollWidth - table.offsetWidth - current;
+  const overflows = table.offsetWidth > scroller.clientWidth - Math.max(0, extra) + 1;
+  // The last column rests against the frozen edge when the scroll extent allows it, so the end of the scroll is a column boundary:
+  // add exactly the room the last column needs after it.
+  const end = overflows ? Math.max(0, Math.round(scroller.clientWidth - frozenAll - last - extra)) : 0;
   return {
-    scrollable: el.scrollWidth > el.clientWidth + 1,
-    scrolled: el.scrollLeft > 0,
-    moreRight: el.scrollLeft + el.clientWidth < el.scrollWidth - 1,
+    scrollable: scroller.scrollWidth > scroller.clientWidth + 1,
+    scrolled: scroller.scrollLeft > 0,
+    moreRight: scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 1,
+    frozenOne,
+    frozenAll,
+    end,
   };
 }
-
-const keep = (prev: ScrollState, next: ScrollState) =>
-  prev.scrollable === next.scrollable && prev.scrolled === next.scrolled && prev.moreRight === next.moreRight ? prev : next;
+const same = (a: Layout, b: Layout) =>
+  a.scrollable === b.scrollable && a.scrolled === b.scrolled && a.moreRight === b.moreRight && a.frozenOne === b.frozenOne && a.frozenAll === b.frozenAll && a.end === b.end;
 
 /**
- * A data table. The first column is the row header (a `th scope="row"`); the first one or two columns stay put
- * when the table is wider than its container. The container scrolls sideways in whole columns (they snap to the
- * frozen edge, so no cell is ever left half hidden), is keyboard-focusable only when it really scrolls and is
- * not loading, and fades its right edge (an overlay, so the focus ring stays whole) while there is more to see.
+ * A data table. The first column is the row header (a `th scope="row"`); the first one or two columns stay put when
+ * the table is wider than its container. The container scrolls in whole columns: at every resting position, the very
+ * end included, each column sits against the frozen edge, never partly behind it. A short fade at that edge covers
+ * the moment of scrolling, and another at the right edge shows there is more (both are overlays, so the scroller's
+ * focus ring is never clipped). The scroller is focusable only when it really scrolls and is not loading.
  */
 export function Table<T>({ caption, columns, rows, rowKey, loadingRows, empty, frozen = 1 }: TableProps<T>) {
+  const captionId = useId();
   const scroller = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLTableElement>(null);
-  const [scroll, setScroll] = useState<ScrollState>(NO_SCROLL);
+  const [layout, setLayout] = useState<Layout>(NO_LAYOUT);
   const loading = (loadingRows ?? 0) > 0 && rows.length === 0;
   const empty_ = !loading && rows.length === 0;
 
@@ -62,84 +89,105 @@ export function Table<T>({ caption, columns, rows, rowKey, loadingRows, empty, f
     const tbl = table.current;
     if (!el || !tbl) return;
     const observer = new ResizeObserver(() => {
-      setScroll((prev) => keep(prev, readScroll(el)));
+      setLayout((prev) => {
+        const next = readLayout(el, tbl, frozen);
+        return same(prev, next) ? prev : next;
+      });
     });
     observer.observe(el);
     observer.observe(tbl);
     return () => {
       observer.disconnect();
     };
-  }, [empty_]);
+  }, [empty_, frozen]);
 
   if (empty_) return <>{empty ?? <EmptyState title="Nothing to show." />}</>;
 
   const kind = (c: Column<T>) => c.kind ?? "text";
   const [first, ...rest] = columns;
+  // Measured sizes reach the stylesheet as custom properties (set through the CSSOM, which the CSP allows).
+  const vars = { "--frozen-1": `${layout.frozenOne}px`, "--frozen-w": `${layout.frozenAll}px`, "--end-space": `${layout.end}px` } as CSSProperties;
 
   return (
     <>
       <div role="status" className="sr-only">
         {loading ? `Loading ${caption}` : ""}
       </div>
-      <div className="table-frame" data-more-right={scroll.moreRight ? "" : undefined}>
+      <div
+        className="table-frame"
+        style={vars}
+        data-more-right={layout.moreRight ? "" : undefined}
+        data-scrolled={layout.scrolled ? "" : undefined}
+      >
         <div
           ref={scroller}
           className="table-scroll"
           data-frozen={frozen}
-          // Only a table that really scrolls, and is not a loading placeholder, is focusable (so a keyboard can scroll it).
-          // It has no role or name of its own: the table inside is named by its caption, once.
-          tabIndex={scroll.scrollable && !loading ? 0 : undefined}
-          data-scrolled={scroll.scrolled ? "" : undefined}
+          // A table that really scrolls (and is not a loading placeholder) is a focusable group, named by its caption,
+          // so a keyboard can scroll it. The table inside is the one named by the caption for reading its cells.
+          {...(layout.scrollable && !loading ? { role: "group", "aria-labelledby": captionId, tabIndex: 0 } : {})}
+          data-scrolled={layout.scrolled ? "" : undefined}
           data-loading={loading ? "" : undefined}
           onScroll={(event) => {
             const el = event.currentTarget;
-            setScroll((prev) => keep(prev, readScroll(el)));
+            const tbl = table.current;
+            if (tbl) setLayout((prev) => {
+              const next = readLayout(el, tbl, frozen);
+              return same(prev, next) ? prev : next;
+            });
           }}
         >
-          <table ref={table} className="data-table" aria-busy={loading || undefined}>
-            <caption className="sr-only">{caption}</caption>
-            <thead>
-              <tr>
-                {columns.map((c) => (
-                  <th key={c.id} scope="col" data-kind={kind(c)}>
-                    {c.header}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {loading
-                ? Array.from({ length: loadingRows ?? 0 }, (_, i) => (
-                    <tr key={i} aria-hidden>
-                      {first ? (
-                        <th scope="row" data-kind={kind(first)}>
-                          <span className="skeleton-bar">{first.sample ?? "0000"}</span>
-                        </th>
-                      ) : null}
-                      {rest.map((c) => (
-                        <td key={c.id} data-kind={kind(c)}>
-                          <span className="skeleton-bar">{c.sample ?? "0000"}</span>
-                        </td>
-                      ))}
-                    </tr>
-                  ))
-                : rows.map((row) => (
-                    <tr key={rowKey(row)}>
-                      {first ? (
-                        <th scope="row" data-kind={kind(first)} data-strong={first.strong ? "" : undefined}>
-                          {first.cell(row)}
-                        </th>
-                      ) : null}
-                      {rest.map((c) => (
-                        <td key={c.id} data-kind={kind(c)} data-strong={c.strong ? "" : undefined}>
-                          {c.cell(row)}
-                        </td>
-                      ))}
-                    </tr>
+          <div className="table-track">
+            <table ref={table} className="data-table" aria-busy={loading || undefined}>
+              <caption id={captionId} className="sr-only">
+                {caption}
+              </caption>
+              <thead>
+                <tr>
+                  {columns.map((c) => (
+                    <th key={c.id} scope="col" data-kind={kind(c)}>
+                      {c.header}
+                    </th>
                   ))}
-            </tbody>
-          </table>
+                </tr>
+              </thead>
+              <tbody>
+                {loading
+                  ? Array.from({ length: loadingRows ?? 0 }, (_, i) => (
+                      <tr key={i} aria-hidden>
+                        {first ? (
+                          <th scope="row" data-kind={kind(first)}>
+                            <span className="skeleton-bar">{first.sample ?? "0000"}</span>
+                          </th>
+                        ) : null}
+                        {rest.map((c) => (
+                          <td key={c.id} data-kind={kind(c)}>
+                            <span className="skeleton-bar">{c.sample ?? "0000"}</span>
+                          </td>
+                        ))}
+                      </tr>
+                    ))
+                  : rows.map((row) => (
+                      <tr key={rowKey(row)}>
+                        {first ? (
+                          <th scope="row" data-kind={kind(first)} data-strong={first.strong ? "" : undefined}>
+                            {first.cell(row)}
+                          </th>
+                        ) : null}
+                        {rest.map((c) => (
+                          <td key={c.id} data-kind={kind(c)} data-strong={c.strong ? "" : undefined}>
+                            {c.cell(row)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+              </tbody>
+            </table>
+            {/* After the last column: room for it to rest against the frozen edge, and a snap point at the very end. */}
+            <span aria-hidden className="table-end" />
+          </div>
         </div>
+        <span aria-hidden className="table-edge" />
         <span aria-hidden className="table-fade" />
       </div>
     </>

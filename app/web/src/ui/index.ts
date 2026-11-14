@@ -14,4 +14,4 @@ export { ChartSkeleton, Skeleton } from "./Skeleton";
 export { SourceBadge } from "./SourceBadge";
 export { Stat } from "./Stat";
 export { Table, type Column } from "./Table";
-export { ThemeToggle } from "./ThemeToggle";
+export { ThemeIcon, ThemeToggle } from "./ThemeToggle";

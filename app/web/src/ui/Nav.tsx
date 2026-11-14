@@ -16,7 +16,8 @@ export function Nav() {
           <Link to="/" className="inline-flex min-h-touch items-center font-serif text-20 font-semibold no-underline">
             Earnings
           </Link>
-          <div className="flex items-center">
+          {/* The toggle's padding is pulled back so its icon (at 360 px) or word ends flush with the plate's right edge. */}
+          <div className="-mr-3 flex items-center md:-mr-2">
             <ul className="flex items-center">
               {LINKS.map((l) => (
                 <li key={l.to}>
