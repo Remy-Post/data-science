@@ -6,7 +6,9 @@ Design rules: [app/web/DESIGN.md](../../app/web/DESIGN.md). Design book: `design
 ## Ground rules
 - **Never touch the live test.** Do not edit `collectors/`, `src/`, `.github/workflows/options-snapshot.yml`,
   `daily-data.yml`, `sec-collect.yml`, `data/`, `models/`, `config/` or `reports/`. V1 only reads them.
-  The site never registers a prediction and never reads the 2024-2026 test split.
+  The site never registers a prediction and never shows model predictions or errors for the 2024-2026
+  test split. The moves themselves (what each stock did) are descriptive data and may be shown for every
+  year.
 - Branch `v1` is the integration branch (main keeps V0 and the daily bot commits). Each workstream works on
   its own branch `v1-<name>` and opens a pull request into `v1`.
 - No secrets in code, logs or commits (`.env`, `APP_RUN_TOKEN`).
