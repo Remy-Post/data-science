@@ -35,6 +35,7 @@ from .models import LivePayload
 
 FILING_WINDOW_DAYS = 4          # |acceptance date (ET) - expected report date| must not exceed this
 IMPLIED = "implied"
+UPCOMING_LIMIT = 40             # V0 shows the next 40 calendar reports
 
 
 # ------------------------------------------------------------------------------------ filings
@@ -188,6 +189,16 @@ def live_window(cal: TradingCalendar, today: date) -> dict:
             "sessions": len(window), "sessions_done": sum(d < today for d in window)}
 
 
+def upcoming_reports(cal: TradingCalendar, today: date, registered: set[tuple[str, str]],
+                     names: dict[str, str], limit: int | None) -> list[dict]:
+    """Calendar reports from today to the end of the live window, as V0 computes them
+    (`app.api.data.upcoming`), with company names. `limit` None = all."""
+    rows = data.upcoming(cal, today, registered, limit=limit if limit is not None else 10_000)
+    return [{"ticker": u["ticker"], "company": names.get(u["ticker"]), "report_date": u["report_date"],
+             "session": u["expected_session"], "session_source": u["session_source"],
+             "reaction_day_expected": u["expected_reaction_day"], "registered": u["registered"]} for u in rows]
+
+
 def build_live(now_utc: datetime | None = None, source: str = "live") -> LivePayload:
     now_utc = now_utc or datetime.now(data.timezone.utc)
     cal = TradingCalendar.from_prices()
@@ -203,10 +214,7 @@ def build_live(now_utc: datetime | None = None, source: str = "live") -> LivePay
     reports = (build_reports(pred, cal, data.Closes(), load_filings(), names, data.market_last(), keys)
                if len(pred) else [])
     registered = {(r["ticker"], r["report_date"]) for r in reports}
-    upcoming = [{"ticker": u["ticker"], "company": names.get(u["ticker"]), "report_date": u["report_date"],
-                 "session": u["expected_session"], "session_source": u["session_source"],
-                 "reaction_day_expected": u["expected_reaction_day"], "registered": u["registered"]}
-                for u in data.upcoming(cal, today, registered)]
+    upcoming = upcoming_reports(cal, today, registered, names, limit=UPCOMING_LIMIT)
     return LivePayload.model_validate({
         "generated_at_utc": sources.now_utc_str(now_utc), "source": source, "provisional": True,
         "reports": reports, "scoreboard": scoreboard(reports, keys),
