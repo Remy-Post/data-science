@@ -11,8 +11,10 @@ Needs only pandas; the pydantic models are imported inside the builders.
 """
 from __future__ import annotations
 
+import math
 from datetime import datetime
 
+import numpy as np
 import pandas as pd
 
 from src.live import LIVE_MODELS
@@ -56,14 +58,16 @@ def paired_ci95(mean_diff, p_value, n) -> tuple[float, float] | tuple[None, None
     from scipy import stats
     try:
         mean_diff, p_value, n = float(mean_diff), float(p_value), int(n)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None, None
-    if not (n >= 2 and 0 < p_value < 1 and mean_diff == mean_diff and mean_diff != 0):
+    if not (n >= 2 and 0 < p_value < 1 and math.isfinite(mean_diff) and mean_diff != 0):
         return None, None
     df = n - 1
-    se = abs(mean_diff) / stats.t.isf(p_value / 2, df)
-    half = stats.t.ppf(0.975, df) * se
-    return mean_diff - half, mean_diff + half
+    with np.errstate(all="ignore"):                         # an enormous difference overflows to inf: caught below
+        se = abs(mean_diff) / stats.t.isf(p_value / 2, df)
+        half = stats.t.ppf(0.975, df) * se
+    low, high = mean_diff - half, mean_diff + half
+    return (low, high) if math.isfinite(low) and math.isfinite(high) else (None, None)
 
 
 def build_validation(now_utc: datetime | None = None, source: str = "live", events: pd.DataFrame | None = None):

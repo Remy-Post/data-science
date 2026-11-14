@@ -29,8 +29,8 @@ Two quality tiers, recorded per cell in `quality`:
             the strike closest to the spot are used instead, with the same arithmetic.
 Nothing is interpolated: a cell with neither is null, with the reason in `null_reason`.
 
-Ordering of `tickers`: reported in the grid's span (by report date and session), then upcoming in the
-live window, then the rest by mean h_norm, high to low.
+Ordering of `tickers`: reported (the reaction session of the report is inside the grid, by report date
+and session), then upcoming in the live window, then the rest by mean h_norm, high to low.
 
 The report date and session of a ticker come from its locked prediction, else the newest Alpha
 Vantage calendar; where an Item 2.02 8-K qualifies (`app.api.v1.live.filed_release`) its acceptance
@@ -228,7 +228,10 @@ def build_grid(cal: TradingCalendar | None = None, uni: pd.DataFrame | None = No
         r = rep.get(t)
         if r is None:
             return "none"
-        return "reported" if r["last_pre_session"] <= last else "upcoming"
+        # "reported" means what it says: the report's reaction session is a column of the grid, so the
+        # cells before and after the release both exist. A report whose reaction day lies beyond the last
+        # session (a Monday pre-market reporter on Friday evening) is still upcoming.
+        return "reported" if r["reaction_day"] <= last else "upcoming"
 
     def key(t: str):
         r, g = rep.get(t), group(t)
@@ -266,9 +269,17 @@ def build_grid(cal: TradingCalendar | None = None, uni: pd.DataFrame | None = No
 
 def build_surface(now_utc: datetime | None = None, source: str = "live", cache_folder: Path | None = None):
     """The `/surface` payload (a `models.SurfacePayload`). `generated_at_utc` is when this was assembled
-    or its inputs last checked; the grid itself comes from `cached_grid`."""
-    from .models import SurfacePayload
+    or its inputs last checked; the grid itself comes from `cached_grid`. A cached grid that passes
+    `well_formed` but still does not fit the payload model is rebuilt once and the cache overwritten."""
     grid = cached_grid(cache_folder=cache_folder)
+    try:
+        return surface_payload(grid, now_utc, source)
+    except (ValueError, KeyError, TypeError):      # includes pydantic's ValidationError
+        return surface_payload(cached_grid(cache_folder=cache_folder, refresh=True), now_utc, source)
+
+
+def surface_payload(grid: dict, now_utc: datetime | None, source: str):
+    from .models import SurfacePayload
     meta = {k: v for k, v in grid["meta"].items() if k != "generated_at_utc"}
     sessions = meta["sessions"]
     index = {d: i for i, d in enumerate(sessions)}
@@ -315,26 +326,60 @@ GRID_META_KEYS = ("sessions", "height", "unit", "live_window", "order", "snapsho
 GRID_ARRAYS = ("h_norm", "h_raw", "dte", "expiry", "iv30", "quality", "snapshot", "null_reason")
 
 
+def _is(value, kind, *, none=False) -> bool:
+    """isinstance that refuses bool for numbers and allows None when `none`."""
+    if value is None:
+        return none
+    if kind in (int, float):
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    return isinstance(value, kind)
+
+
 def well_formed(stored, key: str) -> bool:
-    """True when a cache file holds a usable grid for `key`: a dict with that key whose `grid` has the
-    meta fields and, per ticker, one array of the right length for every session. Anything else
-    (valid JSON of the wrong shape included) is a miss: the grid is rebuilt and the file overwritten."""
+    """True when a cache file holds a grid `build_surface` can use for `key`: a dict with that key whose
+    `grid` has a well-typed meta, and per ticker the scalar fields the payload needs (`ticker`, `company`,
+    `tech`, a known `group`, the optional report fields) and one array of the right length per session
+    with elements of the right type. Anything else (valid JSON of the wrong shape included, a
+    hand-edited or partial file) is a miss: the grid is rebuilt and the file overwritten."""
     if not isinstance(stored, dict) or stored.get("key") != key:
         return False
     grid = stored.get("grid")
     if not isinstance(grid, dict) or not isinstance(grid.get("meta"), dict):
         return False
     meta, tickers = grid["meta"], grid.get("tickers")
-    if any(k not in meta for k in GRID_META_KEYS) or not isinstance(meta["sessions"], list):
+    if any(k not in meta for k in GRID_META_KEYS):
+        return False
+    sessions = meta["sessions"]
+    if not (isinstance(sessions, list) and all(_is(d, str) for d in sessions)):
+        return False
+    if not (_is(meta["height"], str) and _is(meta["unit"], str) and _is(meta["order"], str)
+            and isinstance(meta["live_window"], list) and len(meta["live_window"]) == 2
+            and all(_is(d, str) for d in meta["live_window"])
+            and isinstance(meta["snapshots_used"], list) and all(isinstance(u, dict) for u in meta["snapshots_used"])
+            and isinstance(meta["cells"], dict) and all(_is(v, int) for v in meta["cells"].values())
+            and _is(meta.get("newest_snapshot_utc"), str, none=True)):
         return False
     if not isinstance(tickers, list) or not tickers:
         return False
-    n = len(meta["sessions"])
-    return all(isinstance(t, dict) and isinstance(t.get("ticker"), str)
-               and all(isinstance(t.get(k), list) and len(t[k]) == n for k in GRID_ARRAYS) for t in tickers)
+    n = len(sessions)
+    elem = {"h_norm": (float, True), "h_raw": (float, True), "dte": (int, True), "iv30": (float, True),
+            "expiry": (str, True), "quality": (str, True), "snapshot": (str, True), "null_reason": (str, True)}
+    for t in tickers:
+        if not (isinstance(t, dict) and _is(t.get("ticker"), str) and "company" in t and _is(t.get("company"), str, none=True)
+                and _is(t.get("tech"), int) and t.get("group") in GROUP_NAMES):
+            return False
+        if any(not _is(t.get(k), str, none=True) for k in TICKER_KEYS if k != "implied_at_prediction"):
+            return False
+        if not _is(t.get("implied_at_prediction"), float, none=True):
+            return False
+        for k, (kind, none) in elem.items():
+            col = t.get(k)
+            if not (isinstance(col, list) and len(col) == n and all(_is(v, kind, none=none) for v in col)):
+                return False
+    return True
 
 
-def cached_grid(cache_folder: Path | None = None) -> dict:
+def cached_grid(cache_folder: Path | None = None, refresh: bool = False) -> dict:
     """`build_grid()`, kept on disk keyed by `fingerprint()`: a run whose inputs did not change reads
     the file instead of rebuilding (4 s -> milliseconds). Only the newest grid is kept. A missing,
     unreadable or unwritable cache just means a rebuild; it never changes the result."""
@@ -343,7 +388,7 @@ def cached_grid(cache_folder: Path | None = None) -> dict:
     path = folder / "surface-grid.json"
     try:
         stored = json.loads(path.read_text())
-        if well_formed(stored, key):
+        if not refresh and well_formed(stored, key):
             return stored["grid"]
     except (OSError, ValueError):
         pass                                    # unreadable or not JSON: a miss

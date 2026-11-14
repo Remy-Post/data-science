@@ -47,6 +47,7 @@ UPCOMING_LIMIT = 40             # V0 shows the next 40 calendar reports
 
 
 # ------------------------------------------------------------------------------------ filings
+RECENT_FILINGS_DAYS = 60       # filings this recent (before the newest one) must never disappear from the file
 SKIPPED_LIMIT = 0.05            # more malformed filing rows than this share of the file = the file is unusable
 
 
@@ -56,8 +57,9 @@ def load_filings(path=None) -> pd.DataFrame:
     The file as a whole must be usable or this raises (`sources.read_strict`: missing, empty, header
     only, cut off, wrong columns), so a bad file never turns into an empty list that silently moves
     every filed report back to its calendar day. Individual malformed rows (an empty field, an
-    unparseable time) are skipped and counted in `df.attrs["skipped"]`; more than 5 % of the rows
-    malformed counts as an unusable file. `df.attrs["rows"]` is the number of data rows read.
+    unparseable time) are skipped and counted in `df.attrs["skipped"]`, with the companies they name in
+    `skipped_tickers` and the rows whose company is unreadable in `unattributed`; more than 5 % of the
+    rows malformed counts as an unusable file. `df.attrs["rows"]` is the number of data rows read.
     """
     path = path or SEC_FILINGS
     cols = ["tickers", "form", "accession", "acceptance_utc", "items"]
@@ -68,12 +70,16 @@ def load_filings(path=None) -> pd.DataFrame:
     skipped = int(bad.sum())
     if skipped > SKIPPED_LIMIT * total:
         raise ValueError(f"{path.name}: {skipped} of {total} rows are malformed (cut off?)")
+    named = f.loc[bad, "tickers"].dropna().astype(str).str.strip()
+    named = named[named != ""]
+    skipped_tickers = sorted({t for v in named for t in re.split(r"[\s,;]+", v)})
+    unattributed = skipped - len(named)                  # malformed rows whose company cannot be read
     f = f[~bad]
     has_202 = f["items"].str.split(",").apply(lambda xs: "2.02" in [x.strip() for x in xs])
     f = f[f["form"].eq("8-K") & has_202].copy()
     f["tickers"] = f["tickers"].apply(lambda t: frozenset(re.split(r"[\s,;]+", t.strip())))
     out = f[["tickers", "accession", "acceptance_utc", "accepted"]].reset_index(drop=True)
-    out.attrs.update(rows=total, skipped=skipped)
+    out.attrs.update(rows=total, skipped=skipped, skipped_tickers=skipped_tickers, unattributed=unattributed)
     return out
 
 
@@ -122,12 +128,23 @@ NO_8K_HISTORY = ("The project's data holds no 8-K for this company, so its repor
                  "filing; the reaction day is the earnings calendar's.")
 
 
+SKIPPED_ROW = ("A row of the SEC filing list that may be this company's could not be read, so a filing that "
+               "would confirm this report may be missing; the reaction day is the earnings calendar's.")
+
+
 def basis_note(ticker: str, filings: pd.DataFrame, report_date: date, locked: pd.Timestamp,
                filers: set[str] | None) -> str:
-    """Why a report rests on the calendar day (no qualifying filing): four distinct situations."""
+    """Why a report rests on the calendar day (no qualifying filing): five distinct situations.
+
+    In order: a readable 8-K that predates the lock; a filing row that could not be read and may be this
+    company's (named in the row, or its company unreadable); a documented 6-K filer that also has no
+    Item 2.02 data; no 8-K for the company in the project's data; otherwise the filing is not on file yet.
+    """
     if filed_before_lock(filings, ticker, report_date, locked):
         return BEFORE_LOCK
-    if ticker in FOREIGN_6K:
+    if ticker in filings.attrs.get("skipped_tickers", ()) or filings.attrs.get("unattributed", 0):
+        return SKIPPED_ROW
+    if ticker in FOREIGN_6K and filers is not None and ticker not in filers:
         return FOREIGN_FILER
     if filers is not None and ticker not in filers:
         return NO_8K_HISTORY
@@ -293,8 +310,12 @@ def build_live(now_utc: datetime | None = None, source: str = "live"):
                   "expected_reaction_day"])
     pred = data.dedupe_predictions(raw)
     filings = load_filings()
-    sources.guard_rows("predictions", len(raw))             # append-only inputs never shrink sharply
-    sources.guard_rows("filings", filings.attrs["rows"])
+    pred_ids = list(raw["prediction_id"])
+    recent = RECENT_FILINGS_DAYS
+    recent_acc = list(filings.loc[filings["accepted"] >= filings["accepted"].max() - pd.Timedelta(days=recent), "accession"]) \
+        if len(filings) else []
+    sources.guard_rows("predictions", len(raw), pred_ids)    # append-only inputs never lose a row
+    sources.guard_rows("filings", filings.attrs["rows"], recent_acc)
     market = data.market_last()
     if market is None:
         raise FileNotFoundError("QQQ price file")
@@ -306,9 +327,13 @@ def build_live(now_utc: datetime | None = None, source: str = "live"):
     # The last trading session (New York date) covered: the newest price bar or the newest close a prediction saw.
     as_of = sources.newest(market, pred["asof_close_date"].dropna().max() if len(pred) else None)
     skipped = filings.attrs["skipped"]
-    warnings = ([f"{skipped} of {filings.attrs['rows']} SEC filing rows were malformed and were skipped."]
-                if skipped else [])
-    sources.record_rows({"predictions": len(raw), "filings": filings.attrs["rows"]})
+    warnings = []
+    if skipped:
+        named = filings.attrs["skipped_tickers"]
+        who = (f" Companies named in them: {', '.join(named)}." if named else "") + (
+            f" {filings.attrs['unattributed']} had no readable company." if filings.attrs["unattributed"] else "")
+        warnings.append(f"{skipped} of {filings.attrs['rows']} SEC filing rows were malformed and were skipped.{who}")
+    sources.record_rows({"predictions": (len(raw), pred_ids), "filings": (filings.attrs["rows"], recent_acc)})
     return LivePayload.model_validate({
         "generated_at_utc": sources.now_utc_str(now_utc), "source": source, "data_as_of": as_of,
         "provisional": True, "warnings": warnings, "reports": reports, "scoreboard": scoreboard(reports, keys),

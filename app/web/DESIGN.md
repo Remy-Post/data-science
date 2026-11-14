@@ -12,7 +12,8 @@ one graphic, plus working pages (Live, Company, Data, Runs). First reader: the C
 Every screen answers "what is this and what does it show" in its first sentence.
 
 ## 2. Order of work
-1. Type, colour, spacing and layout correct at 360, 390, 768, 1024, 1440 and 1920 px, light and dark.
+1. Type, colour, spacing and layout correct at 320, 360, 390, 768, 1024, 1440 and 1920 px, light and
+   dark (320 is the floor: nothing may be cut or overflow there).
 2. Charts that are accurate, legible and good-looking with real data.
 3. Interaction and scroll behaviour.
 4. 3D, only for graphics whose third dimension is data.
@@ -96,6 +97,8 @@ file identifiers only; dates and times are set in the grotesk with tabular figur
   never scrolled away; scrolling cells are clipped at the frozen edge and never show through it.
   At every resting scroll position, including the very end, no column is left partly behind the
   frozen columns; a short fade at the frozen edge covers the moment of scrolling.
+  Number columns never wrap; text columns wrap rather than force a column wider than the room beside
+  the frozen columns.
 - Grids of like things (stats, specimens) share one column grid across rows.
 - Every data region has loading (skeleton that matches the final layout), empty, error and full states.
   On refetch keep the previous render; never flash a skeleton over data.
@@ -165,7 +168,7 @@ headings; coloured left borders on cards; gradient text; purple/blue gradients; 
 bounce easing; centred everything; placeholder or invented numbers.
 
 ## 11. Definition of done for a screen
-Screenshots at 360, 390, 768, 1024, 1440 and 1920 px in both themes show no overflow, no clipped text
+Screenshots at 320, 360, 390, 768, 1024, 1440 and 1920 px in both themes show no overflow, no clipped text
 and no orphaned headings; axe reports no violations; keyboard order is sensible with a visible focus
 ring; every figure matches the API value it came from; the code and the design have each
 been reviewed.

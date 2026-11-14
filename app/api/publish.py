@@ -71,15 +71,27 @@ def error_summary(e: BaseException) -> str:
     path is cut at its closing quote, and any other absolute path (or `<path>` followed by more path) to
     the end of the line, since where an unquoted path with spaces ends cannot be told.
     """
+    try:
+        return _error_summary(e)
+    except Exception:                                       # noqa: BLE001 - the summary must never raise
+        return type(e).__name__
+
+
+def _error_summary(e: BaseException) -> str:
     msg = str(e)
-    roots = {str(Path(__file__).resolve().parents[2]), str(Path.home()), os.getcwd(), tempfile.gettempdir(),
+    try:
+        cwd = os.getcwd()                                   # raises when the working directory was deleted
+    except OSError:
+        cwd = ""
+    roots = {str(Path(__file__).resolve().parents[2]), str(Path.home()), cwd, tempfile.gettempdir(),
              sys.prefix, sys.base_prefix}
     try:
         from .v1.paths import cache_dir
         roots.add(str(cache_dir()))
     except Exception:                                       # noqa: BLE001
         pass
-    for root in sorted(roots | {os.path.realpath(r) for r in roots}, key=len, reverse=True):
+    msg = re.sub(r"\b[a-z][a-z0-9+.\-]*://\S+", "<url>", msg)                                   # URLs are not paths
+    for root in sorted(roots | {os.path.realpath(r) for r in roots if r}, key=len, reverse=True):
         if len(root) > 1:
             msg = msg.replace(root, "<path>")
     msg = re.sub(r"""(['"])(?:<path>|(?:[A-Za-z]:)?[\\/]).*?\1""", r"\1<path>\1", msg)       # quoted: to the closing quote
