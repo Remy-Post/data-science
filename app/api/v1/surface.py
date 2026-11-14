@@ -56,7 +56,7 @@ from src.tradingcal import TradingCalendar
 from .. import data
 from . import live as live_mod
 from . import sources
-from .paths import cache_dir
+from .paths import cache_dir, touch
 
 FAR_FUTURE = datetime(2100, 1, 1, tzinfo=timezone.utc)   # "no release yet" for the contamination test
 MAX_STRIKE_GAP = 0.015            # "quotes" tier: strike used must be within 1.5% of the forward
@@ -64,6 +64,18 @@ GROUP_NAMES = {"reported": "reported", "upcoming": "soon", "none": "rest"}      
 SESSION_ORDER = {"pre_market": 0, "intraday": 1, "after_close": 2}
 TICKER_KEYS = ("report_date", "session", "reaction_day", "last_pre_session", "source", "implied_at_prediction",
                "release_utc", "calendar_report_date", "calendar_session")
+
+
+def report_group(r: dict | None, in_grid: set[str]) -> str:
+    """reported / upcoming / none for one ticker's report (`reports()` row or None).
+
+    "reported" means what it says: the report's reaction session is a column of the grid (membership, not
+    a date comparison: a session missing from the grid does not count), so the cells before and after the
+    release both exist. A report whose reaction day lies beyond the last session (a Monday pre-market
+    reporter on Friday evening) is still upcoming; no report in the window is "none"."""
+    if r is None:
+        return "none"
+    return "reported" if r["reaction_day"] in in_grid else "upcoming"
 
 
 def theo_move(chain: pd.DataFrame, target: date, spot: float, ticker: str) -> dict:
@@ -218,20 +230,14 @@ def build_grid(cal: TradingCalendar | None = None, uni: pd.DataFrame | None = No
         used.append({"session": day.isoformat(), "snapshots": counts})
 
     rep = reports(cal, uni)
-    last = sessions[-1].isoformat() if sessions else ""
+    in_grid = {d.isoformat() for d in sessions}
 
     def mean_norm(t: str) -> float:
         v = [c["h_norm"] for c in cells[t] if c["h_norm"] is not None]
         return sum(v) / len(v) if v else -1.0
 
     def group(t: str) -> str:
-        r = rep.get(t)
-        if r is None:
-            return "none"
-        # "reported" means what it says: the report's reaction session is a column of the grid, so the
-        # cells before and after the release both exist. A report whose reaction day lies beyond the last
-        # session (a Monday pre-market reporter on Friday evening) is still upcoming.
-        return "reported" if r["reaction_day"] <= last else "upcoming"
+        return report_group(rep.get(t), in_grid)
 
     def key(t: str):
         r, g = rep.get(t), group(t)
@@ -355,7 +361,10 @@ def well_formed(stored, key: str) -> bool:
     if not (_is(meta["height"], str) and _is(meta["unit"], str) and _is(meta["order"], str)
             and isinstance(meta["live_window"], list) and len(meta["live_window"]) == 2
             and all(_is(d, str) for d in meta["live_window"])
-            and isinstance(meta["snapshots_used"], list) and all(isinstance(u, dict) for u in meta["snapshots_used"])
+            and isinstance(meta["snapshots_used"], list)
+            and all(isinstance(u, dict) and _is(u.get("session"), str) and isinstance(u.get("snapshots"), dict)
+                    and all(_is(k, str) and _is(v, int) for k, v in u["snapshots"].items())
+                    for u in meta["snapshots_used"])
             and isinstance(meta["cells"], dict) and all(_is(v, int) for v in meta["cells"].values())
             and _is(meta.get("newest_snapshot_utc"), str, none=True)):
         return False
@@ -395,6 +404,8 @@ def cached_grid(cache_folder: Path | None = None, refresh: bool = False) -> dict
     grid = build_grid()
     try:
         folder.mkdir(parents=True, exist_ok=True)
+        if cache_folder is None:
+            touch()                                    # marks the folder with its checkout, for pruning
         tmp = path.with_name(path.name + f".{os.getpid()}.tmp")
         tmp.write_text(json.dumps({"key": key, "grid": grid}, separators=(",", ":")))
         tmp.replace(path)
