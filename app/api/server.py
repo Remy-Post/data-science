@@ -11,6 +11,8 @@ Endpoints
   GET  /api/snapshot                every section the site shows (app.api.data.snapshot), cached 30 s
   GET  /api/figures/{name}.png      a validation figure from reports/figures
   GET  /api/jobs                    the allowlisted jobs and the recent runs (no output)
+  GET  /api/v1/{meta,live,companies,companies/{ticker},events,validation,surface,health}
+                                    the read-only v1 payloads (app.api.v1), cached 30 s
   POST /api/auth                    204 if the bearer token is right (the site uses it to unlock runs)
   POST /api/jobs/{job}/runs         start a job                                    (token)
   GET  /api/runs/{id}/stream        its output as server-sent events, from line ?start=N (token)
@@ -44,6 +46,7 @@ from src.config import FIGURES, ROOT
 
 from . import data
 from .jobs import JOBS, Runner, public_jobs
+from .v1.router import V1, create_router as create_v1_router
 
 MIN_TOKEN = 32
 SNAPSHOT_TTL = COMMIT_TTL = 30.0
@@ -163,10 +166,13 @@ def create_app(token: str | None = None, runner: Runner | None = None) -> FastAP
     auth = Auth(token if token is not None else load_env().get("APP_RUN_TOKEN"))
     runner = runner or Runner()
     cache = SnapshotCache()
+    v1 = V1()
     runner.listeners.append(lambda run: cache.invalidate())     # a finished job may have changed the files
+    runner.listeners.append(lambda run: v1.invalidate())
     commit = TtlValue(lambda: data.git("log", "-1", "--format=%h"), COMMIT_TTL)
     app = FastAPI(title="earnings", docs_url=None, redoc_url=None, openapi_url=None)
     need_token = Depends(auth.check)
+    app.include_router(create_v1_router(v1), prefix="/api/v1")       # read-only API v1 (app/api/v1)
 
     @app.middleware("http")
     async def no_store(request: Request, call_next):
@@ -209,6 +215,7 @@ def create_app(token: str | None = None, runner: Runner | None = None) -> FastAP
         except RuntimeError as e:
             raise HTTPException(409, str(e)) from None
         cache.invalidate()      # the job may change what the snapshot shows
+        v1.invalidate()
         return run.public()
 
     @app.post("/api/runs/{run_id}/cancel", dependencies=[need_token])
