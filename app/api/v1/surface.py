@@ -299,6 +299,29 @@ def fingerprint() -> tuple:
     return (tuple(out), code.hexdigest())
 
 
+GRID_META_KEYS = ("sessions", "height", "unit", "live_window", "order", "snapshots_used", "cells")
+GRID_ARRAYS = ("h_norm", "h_raw", "dte", "expiry", "iv30", "quality", "snapshot", "null_reason")
+
+
+def well_formed(stored, key: str) -> bool:
+    """True when a cache file holds a usable grid for `key`: a dict with that key whose `grid` has the
+    meta fields and, per ticker, one array of the right length for every session. Anything else
+    (valid JSON of the wrong shape included) is a miss: the grid is rebuilt and the file overwritten."""
+    if not isinstance(stored, dict) or stored.get("key") != key:
+        return False
+    grid = stored.get("grid")
+    if not isinstance(grid, dict) or not isinstance(grid.get("meta"), dict):
+        return False
+    meta, tickers = grid["meta"], grid.get("tickers")
+    if any(k not in meta for k in GRID_META_KEYS) or not isinstance(meta["sessions"], list):
+        return False
+    if not isinstance(tickers, list) or not tickers:
+        return False
+    n = len(meta["sessions"])
+    return all(isinstance(t, dict) and isinstance(t.get("ticker"), str)
+               and all(isinstance(t.get(k), list) and len(t[k]) == n for k in GRID_ARRAYS) for t in tickers)
+
+
 def cached_grid(cache_folder: Path | None = None) -> dict:
     """`build_grid()`, kept on disk keyed by `fingerprint()`: a run whose inputs did not change reads
     the file instead of rebuilding (4 s -> milliseconds). Only the newest grid is kept. A missing,
@@ -308,10 +331,10 @@ def cached_grid(cache_folder: Path | None = None) -> dict:
     path = folder / "surface-grid.json"
     try:
         stored = json.loads(path.read_text())
-        if stored.get("key") == key and stored.get("grid", {}).get("tickers"):
+        if well_formed(stored, key):
             return stored["grid"]
     except (OSError, ValueError):
-        pass
+        pass                                    # unreadable or not JSON: a miss
     grid = build_grid()
     try:
         folder.mkdir(parents=True, exist_ok=True)

@@ -386,7 +386,14 @@ def test_theoretical_tier_rejects_a_strike_far_from_the_forward():
     assert surface.theo_move(chain, date(2026, 11, 16), float("nan"), "AAA")["note"] == "no valid spot price"
 
 
-GRID = {"meta": {"newest_snapshot_utc": "2026-11-13T01:30:06Z"}, "tickers": [{"ticker": "AAA"}]}
+def tiny_grid():
+    arrays = {k: [None] for k in ("h_norm", "h_raw", "dte", "expiry", "iv30", "quality", "snapshot", "null_reason")}
+    return {"meta": {"sessions": ["2026-11-13"], "newest_snapshot_utc": "2026-11-13T01:30:06Z", "height": "h", "unit": "u",
+                     "live_window": ["2026-11-04", "2026-12-11"], "order": "o", "snapshots_used": [], "cells": {}},
+            "tickers": [{"ticker": "AAA", **arrays}]}
+
+
+GRID = tiny_grid()
 
 
 def test_the_grid_is_cached_on_disk_by_its_inputs_and_survives_a_bad_cache(tmp_path, monkeypatch):
@@ -404,6 +411,30 @@ def test_the_grid_is_cached_on_disk_by_its_inputs_and_survives_a_bad_cache(tmp_p
     blocked.write_text("x")
     assert surface.cached_grid(blocked / "sub") == GRID                        # unwritable cache: still a result
     assert not list(tmp_path.glob("*.tmp"))
+
+
+@pytest.mark.parametrize("stored", [
+    "[]", "null", '"x"', "123", "{}", '{"key": "KEY", "grid": null}', '{"key": "KEY", "grid": []}',
+    '{"key": "KEY", "grid": {"tickers": [1]}}', '{"key": "KEY", "grid": {"meta": {}, "tickers": []}}',
+    '{"key": "OTHER", "grid": GRID}',
+    '{"key": "KEY", "grid": {"meta": {"sessions": ["2026-11-13", "2026-11-14"]}, "tickers": []}}',
+])
+def test_a_cache_file_of_the_wrong_shape_is_a_miss_that_is_rebuilt_and_overwritten(tmp_path, monkeypatch, stored):
+    import hashlib
+    builds = []
+    monkeypatch.setattr(surface, "build_grid", lambda: builds.append(1) or tiny_grid())
+    monkeypatch.setattr(surface, "fingerprint", lambda: ("a",))
+    key = hashlib.sha256(json.dumps(("a",), default=str).encode()).hexdigest()
+    (tmp_path / "surface-grid.json").write_text(stored.replace("KEY", key).replace("GRID", json.dumps(tiny_grid())))
+    assert surface.cached_grid(tmp_path) == tiny_grid() and len(builds) == 1
+    assert surface.cached_grid(tmp_path) == tiny_grid() and len(builds) == 1      # the file was rewritten and is valid now
+
+
+def test_a_grid_with_a_ragged_ticker_array_is_not_well_formed():
+    g = tiny_grid()
+    g["tickers"][0]["h_norm"] = [None, None]
+    assert not surface.well_formed({"key": "k", "grid": g}, "k")
+    assert surface.well_formed({"key": "k", "grid": tiny_grid()}, "k")
 
 
 def test_the_surface_fingerprint_covers_the_snapshots_and_the_rule_code():
