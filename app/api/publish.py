@@ -24,9 +24,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -62,8 +64,28 @@ def now_str(now: datetime | None = None) -> str:
 
 
 def error_summary(e: BaseException) -> str:
-    """Class name and a short message with every path-like piece removed."""
-    msg = re.sub(r"(?:[A-Za-z]:)?[\\/][^\s'\"]+", "<path>", str(e)).strip()
+    """Class name and a short message that never carries a path: this text is published in `_status.json`.
+
+    Known roots (this repository, home, working and temp directories, the cache folder, the Python
+    prefix) are replaced first, so a path with spaces ("Data Science") goes whole; then a quoted absolute
+    path is cut at its closing quote, and any other absolute path (or `<path>` followed by more path) to
+    the end of the line, since where an unquoted path with spaces ends cannot be told.
+    """
+    msg = str(e)
+    roots = {str(Path(__file__).resolve().parents[2]), str(Path.home()), os.getcwd(), tempfile.gettempdir(),
+             sys.prefix, sys.base_prefix}
+    try:
+        from .v1.paths import cache_dir
+        roots.add(str(cache_dir()))
+    except Exception:                                       # noqa: BLE001
+        pass
+    for root in sorted(roots | {os.path.realpath(r) for r in roots}, key=len, reverse=True):
+        if len(root) > 1:
+            msg = msg.replace(root, "<path>")
+    msg = re.sub(r"""(['"])(?:<path>|(?:[A-Za-z]:)?[\\/]).*?\1""", r"\1<path>\1", msg)       # quoted: to the closing quote
+    msg = re.sub(r"<path>[\\/][^\n]*", "<path>", msg)                                       # a known root plus more path
+    msg = re.sub(r"(?<![\w.>])(?:[A-Za-z]:)?[\\/][^\n]*", "<path>", msg)                    # any other absolute path
+    msg = re.sub(r"(?<!\w)[\w.\-]+(?:[\\/][\w.\-]+){2,}", "<path>", msg).strip()           # relative, 3+ segments
     return f"{type(e).__name__}: {msg}"[:200] if msg else type(e).__name__
 
 
@@ -88,7 +110,7 @@ def build_v1(now_utc: datetime | None = None) -> dict[str, str]:
         "live.json": lv,
         "companies.json": companies.build_companies(lv, events=events, shared=shared, **kw),
         "events.json": tables.build_events(events, unmeasured, **kw),
-        "validation.json": tables.build_validation(**kw),
+        "validation.json": tables.build_validation(events=events, **kw),
         "surface.json": sf,
         "health.json": tables.build_health(**kw),
     }
@@ -109,7 +131,13 @@ def publish_v1(out: Path, now_utc: datetime | None = None) -> list[Path]:
 
 
 def write_v1(out: Path, now_utc: datetime | None = None) -> bool:
-    """The guarded v1 step of `publish`: never raises. True when the v1 copy is fresh."""
+    """The guarded v1 step of `publish`: never raises. True when the v1 copy is fresh.
+
+    On success: the files, then `_status.json` (ok), then the last-good copy in the cache folder. On
+    failure, three independent guarded steps: restore the last-good files (whether or not their old
+    status is readable), read when that copy was good, write the new `_status.json`; one failing does
+    not prevent the others.
+    """
     stamp = now_str(now_utc)
     status = {"ok": False, "checked_at_utc": stamp, "stale": False, "last_good_at_utc": None, "error": None}
     try:
@@ -119,24 +147,38 @@ def write_v1(out: Path, now_utc: datetime | None = None) -> bool:
         keep = None
     try:
         publish_v1(out, now_utc)
-        status.update(ok=True, last_good_at_utc=stamp)
-        write_atomic(out / "v1" / STATUS, json.dumps(status, indent=1) + "\n")
-        _remember(out / "v1", keep)
-        return True
     except Exception as e:                             # noqa: BLE001 - including ImportError of the v1 package
         status["error"] = error_summary(e)
         print(f"v1 static copy not refreshed: {status['error']}", file=sys.stderr)
+    else:
+        status.update(ok=True, last_good_at_utc=stamp)
+        _write_status(out, status)
+        _remember(out / "v1", keep)
+        return True
     for p in list((out / "v1").rglob("*.tmp")) if (out / "v1").exists() else []:
         p.unlink(missing_ok=True)
-    try:
-        if keep is not None and (keep / STATUS).exists():          # fall back to the last good copy, marked stale
+    if keep is not None:
+        try:                                           # step 1: the stale files, status or no status
+            if keep.is_dir():
+                shutil.copytree(keep, out / "v1", dirs_exist_ok=True)
+                status["stale"] = True
+        except Exception as e:                         # noqa: BLE001
+            print(f"v1 last-good copy not restored: {error_summary(e)}", file=sys.stderr)
+        try:                                           # step 2: when was that copy good (unknown if its status is damaged)
             good = json.loads((keep / STATUS).read_text())
-            shutil.copytree(keep, out / "v1", dirs_exist_ok=True)
-            status.update(stale=True, last_good_at_utc=good.get("last_good_at_utc"))
+            at = good.get("last_good_at_utc")
+            status["last_good_at_utc"] = at if isinstance(at, str) else None
+        except Exception:                              # noqa: BLE001
+            pass
+    _write_status(out, status)                         # step 3
+    return False
+
+
+def _write_status(out: Path, status: dict) -> None:
+    try:
         write_atomic(out / "v1" / STATUS, json.dumps(status, indent=1) + "\n")
     except Exception as e:                             # noqa: BLE001
         print(f"v1 status not written: {error_summary(e)}", file=sys.stderr)
-    return False
 
 
 def _remember(v1: Path, keep: Path | None) -> None:
