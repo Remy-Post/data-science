@@ -6,7 +6,9 @@ Design rules: [app/web/DESIGN.md](../../app/web/DESIGN.md). Design book: `design
 ## Ground rules
 - **Never touch the live test.** Do not edit `collectors/`, `src/`, `.github/workflows/options-snapshot.yml`,
   `daily-data.yml`, `sec-collect.yml`, `data/`, `models/`, `config/` or `reports/`. V1 only reads them.
-  The site never registers a prediction and never reads the 2024-2026 test split.
+  The site never registers a prediction and never shows model predictions or errors for the 2024-2026
+  test split. The moves themselves (what each stock did) are descriptive data and may be shown for every
+  year.
 - Branch `v1` is the integration branch (main keeps V0 and the daily bot commits). Each workstream works on
   its own branch `v1-<name>` and opens a pull request into `v1`.
 - No secrets in code, logs or commits (`.env`, `APP_RUN_TOKEN`).
@@ -23,8 +25,8 @@ One website. Routes (React Router, history mode; Caddy already falls back to `/i
 | `/` | The story: a single scrolling page in chapters (opening verdict, the question, the data, the market's guess, the models, the validation, the live test, limits). Each chapter = one sentence that states its finding, one graphic, short prose. |
 | `/live` | The ledger: like-for-like scoreboard, every locked prediction with its outcome, what is coming up. |
 | `/company/:ticker` | One company: its past earnings-day moves, its live predictions, its implied-move history. |
-| `/data` | Pipeline health: sources, freshness, scheduled jobs, coverage. |
-| `/runs` | Operator page: the token-protected job runner (as V0). Linked from `/data`, not from the main nav. |
+| `/health` | Pipeline health: sources, freshness, scheduled jobs, coverage. Nav label "Data". (Not `/data`: Caddy serves the offline copy under `/data/*`, so app routes must stay out of that prefix.) |
+| `/runs` | Operator page: the token-protected job runner (as V0). Linked from `/health`, not from the main nav. |
 
 Navigation: a slim top bar (wordmark, Story, Live, Data, theme toggle) on every width; no tab bar.
 
@@ -33,7 +35,7 @@ Navigation: a slim top bar (wordmark, Story, Live, Data, theme toggle) on every 
 |---|---|---|
 | F0 | Web scaffold, tokens, type, layout primitives, app shell, data layer; API v1 contract | nothing public |
 | F1 | Chart kit: the seven core charts, tested against real data | nothing public |
-| F2 | `/live`, `/company/:ticker`, `/data`, `/runs` at V0 parity or better | deploy (replaces V0) |
+| F2 | `/live`, `/company/:ticker`, `/health`, `/runs` at V0 parity or better | deploy (replaces V0) |
 | F3 | `/` story page, scroll behaviour | deploy |
 | F4 | 3D: implied-move surface and the opening cut, with flat twins | deploy |
 | F5 | Hardening, then iteration (target: live by Dec 10) | deploy |

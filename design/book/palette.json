@@ -20,6 +20,10 @@
    "oklch": "oklch(0.82 0.018 260)",
    "hex": "#BDC5D0"
   },
+  "control": {
+   "oklch": "oklch(0.635 0.026 262)",
+   "hex": "#828B9B"
+  },
   "ink": {
    "oklch": "oklch(0.215 0.04 262)",
    "hex": "#0F192C"
@@ -75,12 +79,16 @@
    "hex": "#172032"
   },
   "hair": {
-   "oklch": "oklch(0.295 0.034 262)",
-   "hex": "#232D3E"
+   "oklch": "oklch(0.325 0.034 262)",
+   "hex": "#2B3446"
   },
   "hair-strong": {
-   "oklch": "oklch(0.39 0.034 262)",
-   "hex": "#3B4558"
+   "oklch": "oklch(0.42 0.034 262)",
+   "hex": "#434D60"
+  },
+  "control": {
+   "oklch": "oklch(0.56 0.032 262)",
+   "hex": "#6A7588"
   },
   "ink": {
    "oklch": "oklch(0.955 0.008 255)",
