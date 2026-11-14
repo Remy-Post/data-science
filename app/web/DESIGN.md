@@ -113,8 +113,8 @@ Legibility
 - Three to five gridlines, hairline weight. Axis text in `--ink-3`, 0.75rem minimum on screen.
 - Chart text is real text sized in CSS pixels: draw at the container's width (ResizeObserver), never
   scale a fixed viewBox down on phones.
-- Marks at least 7px with a 1px outline in the ground colour so overlapping marks stay readable; the
-  outcome is drawn last. Hit targets at least 24px with nearest-point picking. Press-and-hold scrubs
+- Claim marks are 8px with a 1px outline in the ground colour so overlapping marks stay readable; the
+  outcome is drawn last, without an outline, so it never covers a claim that ties it. Hit targets at least 24px with nearest-point picking. Press-and-hold scrubs
   on touch.
 - A chart's loading skeleton shows its real structure (axis, rows), not a blank block. A state
   (empty, error) replaces the figure title rather than repeating it.
