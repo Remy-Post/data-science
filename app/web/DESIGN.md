@@ -27,12 +27,13 @@ contrast-checked by `design/book/palette.py`).
 | `--bg` | #F8FAFD | #070E1B | page ground |
 | `--surface` | #F0F3F7 | #0E1727 | bands, table header |
 | `--raised` | #FFFFFF | #172032 | popovers, dialogs |
-| `--hair` | #DBE0E8 | #232D3E | hairlines, gridlines |
-| `--hair-strong` | #BDC5D0 | #3B4558 | axis lines, control borders |
+| `--hair` | #DBE0E8 | #2B3446 | hairlines, gridlines |
+| `--hair-strong` | #BDC5D0 | #434D60 | axis lines, strong rules |
+| `--control` | #828B9B | #6A7588 | borders of buttons, inputs and other controls (at least 3:1) |
 | `--ink` | #0F192C | #EDF0F6 | text, the realized move |
 | `--ink-2` | #455063 | #ACB5C3 | secondary text |
 | `--ink-3` | #646E7F | #7F8A9B | tertiary text, axis labels |
-| `--gilt` | #C09840 | #DDB45E | locked/sealed marks, focus ring (fills and lines) |
+| `--gilt` | #C09840 | #DDB45E | locked/sealed marks only (fills and lines) |
 | `--gilt-ink` | #7F5C15 | #E4BF72 | gilt as text |
 | `--b0` | #006EAE | #61B2F4 | baseline B0 (circle) |
 | `--v0` | #BC4D03 | #F78955 | model v0 (square) |
@@ -42,7 +43,11 @@ contrast-checked by `design/book/palette.py`).
 
 Rules
 - Neutrals carry about nine tenths of any screen. Dark is ink navy, never black.
-- Gilt means "locked" and nothing else. It never colours data and never fills large areas.
+- Gilt means "locked" and nothing else: the seal beside a locked prediction and its lock time. It never
+  colours data, never fills large areas, and is not the focus ring (focus is a 2px `--ink` outline with a
+  2px offset).
+- A disabled control differs from its default by more than text tone (no border fill, reduced contrast
+  on the whole control, `not-allowed` cursor).
 - Colour follows the entity everywhere: blue = B0, vermillion = v0, green = options, ink = realized.
   Shape repeats colour (circle, square, diamond, bar) so nothing depends on hue alone.
 - The three claim colours have equal visual weight. The outcome is always the strongest mark.
@@ -55,7 +60,13 @@ Families (self-hosted, variable): **Source Serif 4** (verdict sentences, large f
 timestamps only).
 
 - Scale, in rem only: 0.75, 0.8125, 0.9375, 1.0625, 1.25, 1.5, 2, 2.75, 4, 4.75. Nothing in between.
-- Body 1.0625rem / 1.6, at most 66ch. Small text never below 0.75rem.
+- Body 1.0625rem / 1.6. Running text is at most about 66 characters a line as actually set: use
+  `max-width: 34rem` for body text (not `66ch`, which runs to 80+ real characters in this face).
+  Small text never below 0.75rem.
+- Page title 2.75rem, chapter/section title 2rem, figure title 1.5rem: a page title is always clearly
+  larger than the section titles under it.
+- `text-wrap: balance` on every heading, state title and figure title; `text-wrap: pretty` on notes and
+  captions. Compound names never break ("Nasdaq\u2011100" with a non-breaking hyphen).
 - Source Serif 4 uses its optical-size axis (`font-optical-sizing: auto`); display sizes regular
   weight, tracking -0.018em to -0.022em, `text-wrap: balance`.
 - Figures in columns: `font-variant-numeric: lining-nums tabular-nums`, right-aligned, fixed decimals.
@@ -65,11 +76,19 @@ timestamps only).
 - Hierarchy by weight and space before size. More space above a heading than below it.
 
 ## 5. Layout
-- Phone first. One reading column (max 44rem) with wide plates (max 72rem) for graphics and tables.
+- Phone first. One page grid for every route: a plate of at most 72rem, centred, with the wordmark,
+  page title, rules, text and graphics all starting on the plate's left edge. Running text is held to
+  its 34rem measure from that edge; graphics and tables may use the full plate. Rules under a title
+  span the plate on every route.
+- Every page ends with the same quiet footer (what the project is in one line, the data's source and
+  age, the build commit), pushed to the bottom of the viewport on short pages.
 - Spacing scale in rem: 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4.5, 7. Side gutter at least 20px.
 - Hairlines separate; cards are not used for layout. Radius 2px on controls, 0 on plates.
 - Touch targets at least 44px. Nothing depends on hover. Safe-area insets respected.
-- No horizontal page scroll at any width; wide tables scroll inside their own container.
+- No horizontal page scroll at any width; wide tables scroll inside their own container, and a
+  scrollable table always shows it (an edge fade on the side with more content). In ledger tables the
+  outcome column sits directly after the frozen first column so it is never the one scrolled away.
+- Grids of like things (stats, specimens) share one column grid across rows.
 - Every data region has loading (skeleton that matches the final layout), empty, error and full states.
   On refetch keep the previous render; never flash a skeleton over data.
 
@@ -90,8 +109,11 @@ Legibility
 - Three to five gridlines, hairline weight. Axis text in `--ink-3`, 0.75rem minimum on screen.
 - Chart text is real text sized in CSS pixels: draw at the container's width (ResizeObserver), never
   scale a fixed viewBox down on phones.
-- Marks at least 7px; hit targets at least 24px with nearest-point picking. Press-and-hold scrubs on
-  touch.
+- Marks at least 7px with a 1px outline in the ground colour so overlapping marks stay readable; the
+  outcome is drawn last. Hit targets at least 24px with nearest-point picking. Press-and-hold scrubs
+  on touch.
+- A chart's loading skeleton shows its real structure (axis, rows), not a blank block. A state
+  (empty, error) replaces the figure title rather than repeating it.
 - Every chart has an accessible name that states the finding and a "view as table" alternative.
 
 Form (pick by the question, after the FT Visual Vocabulary)
