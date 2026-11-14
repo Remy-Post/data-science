@@ -44,12 +44,21 @@ describe("dist/", () => {
     }
     expect(html).not.toMatch(/https?:\/\//);
   });
-  it("applies the theme before paint with a same-origin script, ahead of the app", () => {
-    const init = html.indexOf('src="/theme-init.js"');
-    const app = html.search(/<script type="module"/);
-    expect(init).toBeGreaterThan(-1);
-    expect(init).toBeLessThan(app);
-    expect(existsSync(join(dist, "theme-init.js"))).toBe(true);
+  it("applies the theme before paint with a fingerprinted same-origin classic script, first in <head>", () => {
+    const tag = /<script src="(\/assets\/theme-init-[A-Za-z0-9_-]+\.js)"><\/script>/.exec(html);
+    expect(tag, "no <script src=/assets/theme-init-*.js>").not.toBeNull();
+    const src = tag?.[1] ?? "";
+    const head = html.slice(html.indexOf("<head>") + 6);
+    // Ahead of every other tag in <head>, and ahead of the app module.
+    expect(head.trimStart().startsWith(tag?.[0] ?? "?")).toBe(true);
+    expect(html.indexOf(src)).toBeLessThan(html.search(/<script type="module"/));
+    // Classic script (no type=module, no async/defer): it blocks first paint, so it must be tiny and not a stale no-cache file.
+    expect(tag?.[0]).not.toMatch(/type=|async|defer/);
+    const body = readFileSync(join(dist, src), "utf8");
+    expect(body.length).toBeLessThan(400);
+    expect(body).not.toMatch(/\b(import|export)\b/);
+    expect(html).not.toContain('"/theme-init.js"');
+    expect(existsSync(join(dist, "theme-init.js"))).toBe(false);
   });
   it("preloads the two text faces and not the mono face", () => {
     const preloads = [...html.matchAll(/<link[^>]*rel="preload"[^>]*>/g)].map((m) => m[0]);

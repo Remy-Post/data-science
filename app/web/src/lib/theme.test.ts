@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import script from "../../public/theme-init.js?raw";
+import script from "../theme-init.js?raw";
 import { THEME_KEY, applyPreference, nextPreference, readPreference, resetThemeCache, setPreference } from "./theme";
 
 beforeEach(() => {

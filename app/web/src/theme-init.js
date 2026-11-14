@@ -1,5 +1,6 @@
 // Applies the stored theme choice before first paint, so a reader who forced light or dark never sees the
-// other palette flash. Same key and rule as src/lib/theme.ts. A plain same-origin file: the production
+// other palette flash. Same key and rule as src/lib/theme.ts. The build emits it as a fingerprinted file
+// under /assets/ and puts a blocking <script src> for it first in <head> (vite.config.ts); the production
 // CSP allows no inline script.
 (function () {
   try {

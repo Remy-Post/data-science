@@ -2,3 +2,5 @@ node_modules
 dist
 .shots/
 .shots-build/
+.build-commit
+test-results/
