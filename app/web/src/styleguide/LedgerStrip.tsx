@@ -7,7 +7,10 @@ import { Mark } from "../ui";
 import { axisMax, type LedgerRow } from "./ledger";
 
 const MARGIN = { top: 8, right: 16, bottom: 56, left: 56 };
-const ROW = 44;
+// Row height and the three claim lanes (docs/v1/CHARTS.md section 1): B0 sits 5px above the row's centre line, v0 on
+// it, options 5px below, at every width, so the claims can never hide one another.
+const ROW = 32;
+const LANE = 5;
 
 /** x position of a value: the one scale the strip's marks, ticks and gridlines all use. */
 export function ledgerScale(rows: readonly LedgerRow[], innerWidth: number) {
@@ -50,9 +53,14 @@ export function LedgerStrip({ rows }: { rows: readonly LedgerRow[] }) {
                       {r.ticker}
                     </text>
                     <line x1={x(Math.min(...values))} x2={x(Math.max(...values))} y1={cy} y2={cy} className="stroke-hair-strong" strokeWidth={1} />
-                    <circle cx={x(r.b0)} cy={cy} r={5} className="fill-b0 stroke-bg" strokeWidth={1} />
-                    <rect x={x(r.v0) - 4.5} y={cy - 4.5} width={9} height={9} className="fill-v0 stroke-bg" strokeWidth={1} />
-                    <path d={`M${x(r.options)} ${cy - 6}L${x(r.options) + 6} ${cy}L${x(r.options)} ${cy + 6}L${x(r.options) - 6} ${cy}Z`} className="fill-implied stroke-bg" strokeWidth={1} />
+                    <circle cx={x(r.b0)} cy={cy - LANE} r={4} className="fill-b0 stroke-bg" strokeWidth={1} />
+                    <rect x={x(r.v0) - 4} y={cy - 4} width={8} height={8} className="fill-v0 stroke-bg" strokeWidth={1} />
+                    <path
+                      d={`M${x(r.options)} ${cy + LANE - 5}L${x(r.options) + 5} ${cy + LANE}L${x(r.options)} ${cy + LANE + 5}L${x(r.options) - 5} ${cy + LANE}Z`}
+                      className="fill-implied stroke-bg"
+                      strokeWidth={1}
+                    />
+                    {/* The outcome spans the three lanes and is drawn last. */}
                     <rect x={x(r.realized) - 1.5} y={cy - 10} width={3} height={20} className="fill-real stroke-bg" strokeWidth={1} />
                     <title>{`${r.ticker}, ${formatDay(r.date)}, ${r.session}`}</title>
                   </Group>
