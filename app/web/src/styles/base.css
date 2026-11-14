@@ -1,0 +1,88 @@
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    background: var(--bg);
+    color: var(--ink);
+    scroll-padding-top: var(--spacing-18);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-17);
+    line-height: var(--text-17--line-height);
+    font-optical-sizing: auto;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #root {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--gilt) 40%, transparent);
+    color: inherit;
+  }
+
+  /* One focus ring everywhere: gilt ink (3:1 or better against both grounds). */
+  :focus-visible {
+    outline: 2px solid var(--gilt-ink);
+    outline-offset: 3px;
+    border-radius: var(--radius-control);
+  }
+
+  a {
+    color: inherit;
+    text-decoration-color: var(--hair-strong);
+    text-underline-offset: 0.2em;
+  }
+
+  a:hover {
+    text-decoration-color: currentColor;
+  }
+
+  h1, h2, h3, h4, p, ul, ol, dl, dd, figure, blockquote {
+    margin: 0;
+  }
+
+  ul, ol {
+    padding: 0;
+    list-style: none;
+  }
+
+  table {
+    border-collapse: collapse;
+  }
+
+  button {
+    font: inherit;
+    color: inherit;
+  }
+}
+
+/* Figures that line up in a column are tabular (DESIGN.md section 4); a figure that stands alone is
+   proportional. Both are lining. */
+@utility tnum {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+@utility pnum {
+  font-variant-numeric: lining-nums proportional-nums;
+}
+
+/* Reduced motion: no movement and no animation. (A cross-fade of at most 150 ms may be added per
+   component where a state change needs one.) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

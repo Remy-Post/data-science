@@ -1,0 +1,220 @@
+/* Layout and content rules that need child selectors. Everything reads tokens from tokens.css and the
+   scales from theme.css. */
+@layer components {
+  /* Side gutter: at least 20px, and clear of the safe-area insets. */
+  .gutters {
+    padding-inline: max(var(--spacing-gutter), env(safe-area-inset-left, 0px)) max(var(--spacing-gutter), env(safe-area-inset-right, 0px));
+  }
+
+  /* Page: one reading column with plates that break out to 72rem. */
+  .page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, var(--container-column)) minmax(0, 1fr);
+    align-content: start;
+    padding-block: var(--spacing-12) var(--spacing-28);
+  }
+
+  @media (min-width: 48rem) {
+    .page {
+      padding-block-start: var(--spacing-18);
+    }
+  }
+
+  .page > * {
+    grid-column: 2;
+    min-width: 0;
+  }
+
+  .page > .plate {
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: 100%;
+    max-width: var(--container-plate);
+  }
+
+  /* Prose: running text in the reading column. More space above a heading than below it. */
+  .prose > * + * {
+    margin-top: var(--spacing-4);
+  }
+
+  .prose p,
+  .prose li {
+    max-width: var(--container-measure);
+  }
+
+  .prose h2 {
+    margin-top: var(--spacing-12);
+    font-family: var(--font-serif);
+    font-size: var(--text-32);
+    line-height: var(--text-32--line-height);
+    letter-spacing: var(--text-32--letter-spacing);
+    font-weight: 400;
+    text-wrap: balance;
+  }
+
+  .prose h3 {
+    margin-top: var(--spacing-8);
+    font-size: var(--text-17);
+    line-height: 1.35;
+    font-weight: 600;
+  }
+
+  .prose h2 + *,
+  .prose h3 + * {
+    margin-top: var(--spacing-2);
+  }
+
+  @media (min-width: 48rem) {
+    .prose h2 {
+      margin-top: var(--spacing-18);
+      font-size: var(--text-44);
+      line-height: var(--text-44--line-height);
+      letter-spacing: var(--text-44--letter-spacing);
+    }
+  }
+
+  .prose ul {
+    display: grid;
+    gap: var(--spacing-2);
+  }
+
+  .prose ul > li {
+    position: relative;
+    padding-left: var(--spacing-4);
+  }
+
+  .prose ul > li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.8em;
+    width: var(--spacing-2);
+    height: 1px;
+    background: var(--ink-3);
+  }
+
+  .prose ol {
+    display: grid;
+    gap: var(--spacing-2);
+    list-style: decimal;
+    padding-left: var(--spacing-6);
+  }
+
+  .prose ol > li::marker {
+    color: var(--ink-3);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
+  .prose strong {
+    font-weight: 600;
+  }
+
+  .prose code {
+    font-family: var(--font-mono);
+    font-size: var(--text-15);
+    color: var(--ink-2);
+  }
+
+  .prose a {
+    text-decoration-line: underline;
+  }
+
+  /* Table: its own scroller; the first column stays put when the table is wider than the screen. */
+  .table-scroll {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  /* On a phone the scroller runs on to the screen edge, so a column cut off there reads as "more this way"
+     instead of looking clipped. The left edge stays on the text edge, where the first column sticks. */
+  @media (width < 48rem) {
+    .table-scroll {
+      margin-right: calc(-1 * max(var(--spacing-gutter), env(safe-area-inset-right, 0px)));
+      padding-right: max(var(--spacing-gutter), env(safe-area-inset-right, 0px));
+    }
+  }
+
+  .data-table {
+    width: 100%;
+    font-size: var(--text-15);
+    line-height: var(--text-15--line-height);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
+  .data-table th {
+    padding: var(--spacing-3) 0 var(--spacing-2) var(--spacing-4);
+    background: var(--bg);
+    border-top: 1px solid var(--ink);
+    border-bottom: 1px solid var(--hair-strong);
+    font-size: var(--text-12);
+    line-height: var(--text-12--line-height);
+    font-weight: 600;
+    color: var(--ink-3);
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .data-table td {
+    padding: var(--spacing-3) 0 var(--spacing-3) var(--spacing-4);
+    border-top: 1px solid var(--hair);
+    white-space: nowrap;
+  }
+
+  .data-table tbody tr:first-child td {
+    border-top: 0;
+  }
+
+  .data-table th[data-kind="num"],
+  .data-table td[data-kind="num"] {
+    text-align: right;
+  }
+
+  .data-table td[data-kind="id"] {
+    font-family: var(--font-mono);
+    font-size: var(--text-13);
+    font-weight: 500;
+  }
+
+  .data-table td[data-kind="text"] {
+    color: var(--ink-2);
+  }
+
+  .data-table td[data-strong] {
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .data-table th:first-child,
+  .data-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    padding-left: 0;
+    padding-right: var(--spacing-4);
+    background: var(--bg);
+  }
+
+  .table-scroll[data-scrolled] .data-table th:first-child,
+  .table-scroll[data-scrolled] .data-table td:first-child {
+    border-right: 1px solid var(--hair-strong);
+  }
+
+  /* Skeleton: a flat bar that keeps the line height of the text it stands in for. No animation. */
+  .skeleton-bar {
+    display: inline-block;
+    background: var(--surface);
+    border-radius: var(--radius-control);
+    color: transparent;
+    line-height: 0.8;
+    vertical-align: middle;
+    user-select: none;
+  }
+}
+
+/* The focus ring drawn on purpose (the styleguide shows it; real focus uses :focus-visible in base.css). */
+@layer base {
+  [data-demo-focus] {
+    outline: 2px solid var(--gilt-ink);
+    outline-offset: 3px;
+  }
+}
