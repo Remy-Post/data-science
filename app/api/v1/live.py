@@ -47,23 +47,46 @@ UPCOMING_LIMIT = 40             # V0 shows the next 40 calendar reports
 
 
 # ------------------------------------------------------------------------------------ filings
+SKIPPED_LIMIT = 0.05            # more malformed filing rows than this share of the file = the file is unusable
+
+
 def load_filings(path=None) -> pd.DataFrame:
     """Item 2.02 8-Ks: columns tickers (frozenset), accession, acceptance_utc (str), accepted (UTC timestamp).
 
-    A missing, empty, truncated or unparseable file raises (`sources.read_strict`): serving an empty
-    list would silently move every filed report back to its calendar day.
+    The file as a whole must be usable or this raises (`sources.read_strict`: missing, empty, header
+    only, cut off, wrong columns), so a bad file never turns into an empty list that silently moves
+    every filed report back to its calendar day. Individual malformed rows (an empty field, an
+    unparseable time) are skipped and counted in `df.attrs["skipped"]`; more than 5 % of the rows
+    malformed counts as an unusable file. `df.attrs["rows"]` is the number of data rows read.
     """
     path = path or SEC_FILINGS
     cols = ["tickers", "form", "accession", "acceptance_utc", "items"]
-    f = sources.read_strict(path, cols, not_null=cols, dtype=str, usecols=lambda c: c in cols)
-    has_202 = f["items"].fillna("").str.split(",").apply(lambda xs: "2.02" in [x.strip() for x in xs])
+    f = sources.read_strict(path, cols, dtype=str, usecols=lambda c: c in cols)
+    total = len(f)
+    f["accepted"] = pd.to_datetime(f["acceptance_utc"], utc=True, errors="coerce", format="ISO8601")
+    bad = f[cols].isna().any(axis=1) | f["accepted"].isna() | f["tickers"].fillna("").str.strip().eq("")
+    skipped = int(bad.sum())
+    if skipped > SKIPPED_LIMIT * total:
+        raise ValueError(f"{path.name}: {skipped} of {total} rows are malformed (cut off?)")
+    f = f[~bad]
+    has_202 = f["items"].str.split(",").apply(lambda xs: "2.02" in [x.strip() for x in xs])
     f = f[f["form"].eq("8-K") & has_202].copy()
-    f["accepted"] = pd.to_datetime(f["acceptance_utc"], utc=True, errors="coerce")
-    if f["accepted"].isna().any():
-        raise ValueError(f"{path.name} has an unparseable acceptance time")
-    f = f.dropna(subset=["accepted", "tickers"])
-    f["tickers"] = f["tickers"].apply(lambda s: frozenset(re.split(r"[\s,;]+", s.strip())))
-    return f[["tickers", "accession", "acceptance_utc", "accepted"]].reset_index(drop=True)
+    f["tickers"] = f["tickers"].apply(lambda t: frozenset(re.split(r"[\s,;]+", t.strip())))
+    out = f[["tickers", "accession", "acceptance_utc", "accepted"]].reset_index(drop=True)
+    out.attrs.update(rows=total, skipped=skipped)
+    return out
+
+
+def in_window(filings: pd.DataFrame, ticker: str, report_date: date):
+    """(row, acceptance in New York) of the ticker's filings within FILING_WINDOW_DAYS of the
+    expected report date, earliest first."""
+    if filings.empty:
+        return
+    mine = filings[filings["tickers"].apply(lambda s: ticker in s)]
+    for _, row in mine.sort_values("accepted").iterrows():
+        et = to_et(row["accepted"])
+        if abs((et.date() - report_date).days) <= FILING_WINDOW_DAYS:
+            yield row, et
 
 
 def filed_release(filings: pd.DataFrame, ticker: str, report_date: date, locked_at: pd.Timestamp | None,
@@ -73,24 +96,42 @@ def filed_release(filings: pd.DataFrame, ticker: str, report_date: date, locked_
     `locked_at` is the report's lock time (UTC); None skips rule 2 (reports not locked yet).
     Returns accepted_utc, session, reaction_day and report_date (the acceptance date in New York).
     """
-    if filings.empty:
-        return None
-    mine = filings[filings["tickers"].apply(lambda s: ticker in s)]
-    if locked_at is not None:
-        mine = mine[mine["accepted"] > locked_at]
-    for _, row in mine.sort_values("accepted").iterrows():
-        et = to_et(row["accepted"])
-        if abs((et.date() - report_date).days) <= FILING_WINDOW_DAYS:
+    for row, et in in_window(filings, ticker, report_date):
+        if locked_at is None or row["accepted"] > locked_at:
             session, _ = cal.session_of(et)
             return {"accepted_utc": row["acceptance_utc"], "session": session,
                     "reaction_day": cal.reaction_day(et), "report_date": et.date()}
     return None
 
 
+def filed_before_lock(filings: pd.DataFrame, ticker: str, report_date: date, locked_at: pd.Timestamp) -> bool:
+    """True when a filing inside the window exists but was accepted at or before the lock (it cannot count)."""
+    return any(row["accepted"] <= locked_at for row, _ in in_window(filings, ticker, report_date))
+
+
 # ------------------------------------------------------------------------------------ reports
+# Foreign private issuers that file 6-K reports instead of 8-Ks, as documented in the project's own notes
+# (src/events.py, collectors/sec_events.py, docs/RESOURCES.md). Only these are said to be unconfirmable.
+FOREIGN_6K = frozenset({"ARM", "ASML", "PDD", "TRI", "CCEP", "FER", "AZN"})
 NOT_ON_FILE = "No qualifying 8-K is on file yet; the reaction day is the earnings calendar's."
-NO_8K_HISTORY = ("This company has no 8-K history in the project's data, so no SEC 8-K will confirm "
-                 "its report day; the reaction day is the earnings calendar's.")
+BEFORE_LOCK = ("An 8-K for this report was already on file when the prediction was locked, so it does not "
+               "count; the reaction day is the earnings calendar's.")
+FOREIGN_FILER = ("This company reports on form 6-K as a foreign private issuer (per the project's data notes), so "
+                 "no 8-K will confirm its report day; the reaction day is the earnings calendar's.")
+NO_8K_HISTORY = ("The project's data holds no 8-K for this company, so its report day cannot be checked against a "
+                 "filing; the reaction day is the earnings calendar's.")
+
+
+def basis_note(ticker: str, filings: pd.DataFrame, report_date: date, locked: pd.Timestamp,
+               filers: set[str] | None) -> str:
+    """Why a report rests on the calendar day (no qualifying filing): four distinct situations."""
+    if filed_before_lock(filings, ticker, report_date, locked):
+        return BEFORE_LOCK
+    if ticker in FOREIGN_6K:
+        return FOREIGN_FILER
+    if filers is not None and ticker not in filers:
+        return NO_8K_HISTORY
+    return NOT_ON_FILE
 
 
 def finite_move(ticker: str, day: str, cal: TradingCalendar, closes: data.Closes) -> float | None:
@@ -150,7 +191,7 @@ def build_reports(pred: pd.DataFrame, cal: TradingCalendar, closes: data.Closes,
             "filing_accepted_utc": filed["accepted_utc"] if filed else None,
             "reaction_day": used, "realized": realized,
             "realized_basis": "filing" if filed else "calendar", "confirmed": filed is not None,
-            "basis_note": None if filed else (NOT_ON_FILE if filers is None or ticker in filers else NO_8K_HISTORY),
+            "basis_note": None if filed else basis_note(ticker, filings, date.fromisoformat(str(report_date)), locked, filers),
             "status": status,
         })
     return sorted(out, key=lambda r: (r["report_date"], r["ticker"]), reverse=True)
@@ -250,19 +291,25 @@ def build_live(now_utc: datetime | None = None, source: str = "live"):
                       "predicted_big_move", "implied_move_at_prediction", "notes"],
         not_null=["prediction_id", "created_at_utc", "model", "ticker", "report_date", "expected_session",
                   "expected_reaction_day"])
-    pred = data.dedupe_predictions(raw) if len(raw) else raw
+    pred = data.dedupe_predictions(raw)
     filings = load_filings()
+    sources.guard_rows("predictions", len(raw))             # append-only inputs never shrink sharply
+    sources.guard_rows("filings", filings.attrs["rows"])
     market = data.market_last()
     if market is None:
         raise FileNotFoundError("QQQ price file")
     keys = model_keys(pred)
-    reports = (build_reports(pred, cal, data.Closes(), filings, names, market, keys,
-                             filers=sources.tickers_with_8k_history()) if len(pred) else [])
+    reports = build_reports(pred, cal, data.Closes(), filings, names, market, keys,
+                            filers=sources.tickers_with_8k_history())
     registered = {(r["ticker"], r["report_date"]) for r in reports}
     upcoming = upcoming_reports(cal, today, registered, names, limit=UPCOMING_LIMIT)
-    as_of = sources.newest(market, pred["created_at_utc"].max() if len(pred) else None,
-                           filings["accepted"].max() if len(filings) else None)
+    # The last trading session (New York date) covered: the newest price bar or the newest close a prediction saw.
+    as_of = sources.newest(market, pred["asof_close_date"].dropna().max() if len(pred) else None)
+    skipped = filings.attrs["skipped"]
+    warnings = ([f"{skipped} of {filings.attrs['rows']} SEC filing rows were malformed and were skipped."]
+                if skipped else [])
+    sources.record_rows({"predictions": len(raw), "filings": filings.attrs["rows"]})
     return LivePayload.model_validate({
         "generated_at_utc": sources.now_utc_str(now_utc), "source": source, "data_as_of": as_of,
-        "provisional": True, "reports": reports, "scoreboard": scoreboard(reports, keys),
+        "provisional": True, "warnings": warnings, "reports": reports, "scoreboard": scoreboard(reports, keys),
         "running_error": running_error(reports, keys), "upcoming": upcoming})

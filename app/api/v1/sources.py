@@ -5,6 +5,7 @@ request value.
 """
 from __future__ import annotations
 
+import json
 import re
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -72,14 +73,17 @@ def model_version_date(version: str | None) -> str | None:
 
 
 # ------------------------------------------------------------------------------------ strict reads
-def read_strict(path: Path, required: list[str], *, not_null: list[str] | None = None, **kw) -> pd.DataFrame:
+def read_strict(path: Path, required: list[str], *, not_null: list[str] | None = None, min_rows: int = 1,
+                **kw) -> pd.DataFrame:
     """Read a CSV the live payload depends on, or raise.
 
     V0 treats a missing or half-written file as an empty section; here that would silently change
     the numbers (a truncated filings file turns Cisco back into its calendar day), so any problem
     raises and the cache keeps serving the last good payload. A file is rejected when it is
     missing, empty, not parseable, lacks a required column, does not end with a newline (cut off
-    mid-row), or has a null in a `not_null` column (a short, cut-off row).
+    mid-row), has fewer than `min_rows` data rows (a header-only file is not a valid list), or has a
+    null in a `not_null` column. Callers that can tolerate a few bad rows leave `not_null` empty
+    and drop them themselves (`live.load_filings`).
     """
     raw = path.read_bytes()                       # FileNotFoundError / PermissionError propagate
     if not raw.strip():
@@ -90,10 +94,49 @@ def read_strict(path: Path, required: list[str], *, not_null: list[str] | None =
     missing = [c for c in required if c not in df.columns]
     if missing:
         raise ValueError(f"{path.name} lacks columns {missing}")
+    if len(df) < min_rows:
+        raise ValueError(f"{path.name} has {len(df)} data rows (at least {min_rows} expected)")
     for c in not_null or []:
         if df[c].isna().any():
             raise ValueError(f"{path.name} has empty {c} values (cut off?)")
     return df
+
+
+ROW_DROP_LIMIT = 0.9      # an append-only list that shrinks below this share of its last good size is broken
+
+
+def _counts_path() -> Path:
+    from .paths import cache_dir
+    return cache_dir() / "row-counts.json"
+
+
+def guard_rows(name: str, n: int) -> None:
+    """Raise when the append-only input `name` (predictions, filings) has lost rows since the last
+    good payload: a sharp drop means a damaged or replaced file, whatever its header says. Without a
+    recorded count (first run, unreadable cache) nothing is checked."""
+    try:
+        last = int(json.loads(_counts_path().read_text()).get(name, 0))
+    except (OSError, ValueError, AttributeError, TypeError):
+        return
+    if last and n < ROW_DROP_LIMIT * last:
+        raise ValueError(f"{name} has {n} rows, down from {last} at the last good payload")
+
+
+def record_rows(counts: dict[str, int]) -> None:
+    """Remember the row counts of a payload that was built successfully (best effort)."""
+    path = _counts_path()
+    try:
+        try:
+            old = json.loads(path.read_text())
+            old = old if isinstance(old, dict) else {}
+        except (OSError, ValueError):
+            old = {}
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(json.dumps({**old, **counts}))
+        tmp.replace(path)
+    except OSError:
+        pass
 
 
 def tickers_with_8k_history() -> set[str]:
