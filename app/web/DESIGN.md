@@ -40,6 +40,7 @@ contrast-checked by `design/book/palette.py`).
 | `--implied` | #017F60 | #57D1A8 | options-implied (diamond) |
 | `--real` | = ink | #F8FAFD | realized move (bar/tick) |
 | `--alert` | #AF283D | #FB8087 | errors, late jobs (always with a word) |
+| `--seq-0` .. `--seq-4` | #DCF1E8 #A8D7C4 #6CB69A #268E6E #006249 | #142C23 #1A503E #227D61 #37B08A #6CE5BB | sequential ramp, low to high, for the implied-move heatmap only |
 
 Rules
 - Neutrals carry about nine tenths of any screen. Dark is ink navy, never black.
@@ -56,8 +57,8 @@ Rules
 
 ## 4. Type
 Families (self-hosted, variable): **Source Serif 4** (verdict sentences, large figures, chapter titles),
-**Hanken Grotesk** (interface, body, tables, chart text), **JetBrains Mono** (tickers, hashes,
-timestamps only).
+**Hanken Grotesk** (interface, body, tables, chart text), **JetBrains Mono** (tickers, commit hashes and
+file identifiers only; dates and times are set in the grotesk with tabular figures).
 
 - Scale, in rem only: 0.75, 0.8125, 0.9375, 1.0625, 1.25, 1.5, 2, 2.75, 4, 4.75. Nothing in between.
 - Body 1.0625rem / 1.6. Running text is at most about 66 characters a line as actually set: use
@@ -80,14 +81,17 @@ timestamps only).
   page title, rules, text and graphics all starting on the plate's left edge. Running text is held to
   its 34rem measure from that edge; graphics and tables may use the full plate. Rules under a title
   span the plate on every route.
-- Every page ends with the same quiet footer (what the project is in one line, the data's source and
-  age, the build commit), pushed to the bottom of the viewport on short pages.
+- Every page ends with the same quiet footer, identical on every route: what the project is in one
+  line, the data's source and age (the `SourceBadge`), the build commit. It is pushed to the bottom
+  of the viewport on short pages.
+- Subtitles and ledes use the same 34rem measure as body text.
 - Spacing scale in rem: 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4.5, 7. Side gutter at least 20px.
 - Hairlines separate; cards are not used for layout. Radius 2px on controls, 0 on plates.
 - Touch targets at least 44px. Nothing depends on hover. Safe-area insets respected.
 - No horizontal page scroll at any width; wide tables scroll inside their own container, and a
   scrollable table always shows it (an edge fade on the side with more content). In ledger tables the
-  outcome column sits directly after the frozen first column so it is never the one scrolled away.
+  outcome column sits directly after the first column and both are frozen together, so the outcome is
+  never scrolled away; scrolling cells are clipped at the frozen edge and never show through it.
 - Grids of like things (stats, specimens) share one column grid across rows.
 - Every data region has loading (skeleton that matches the final layout), empty, error and full states.
   On refetch keep the previous render; never flash a skeleton over data.
@@ -141,7 +145,13 @@ predictions marked on the cut face). No decorative models.
 ## 9. Words
 - Plain sentences from the reader's side. Lead with the conclusion, then the evidence.
 - Say what is uncertain plainly (sample size, provisional scoring, a null result).
-- Dates as "Thu, Nov 12"; times with their zone; sessions as "before open" / "after close".
+- One date format everywhere: a day is "Thu, Nov 12"; a moment is "Nov 12, 01:42 UTC"; an age is
+  "4 minutes old" / "2 days old"; sessions are "before open" / "after close". No ISO dates on screen.
+- Things that belong together never break apart: a number and its unit ("20 px", "92.6%" with no
+  space), a time and its zone, compound words ("quota\u2011free", "Nasdaq\u2011100"). Use non-breaking
+  spaces and hyphens. No caption or subtitle ends on a single stranded word.
+- Say a thing once. An empty or error state has one sentence and, where there is somewhere to go, real
+  links.
 - No marketing words, no exclamation marks, no emoji, no arrows on links.
 
 ## 10. Banned (the usual tells of a generated interface)
