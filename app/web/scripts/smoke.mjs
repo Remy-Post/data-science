@@ -21,6 +21,12 @@ const origin = "http://localhost:4176";
 const browser = await chromium.launch();
 const failures = [];
 
+// The footer reads /api/v1/meta on every route. `vite preview` never finishes its 404 for a proxied API that is
+// not running, so "network idle" cannot be used: wait for the footer to say where its data came from instead.
+async function settle(page) {
+  await page.waitForFunction(() => /Live data|Offline copy|Last live data|No data source can be reached/.test(document.querySelector("footer")?.textContent ?? ""), null, { timeout: 15000 });
+}
+
 const expected = (url) => /\/(api|data)\/v1\//.test(url);
 
 try {
@@ -51,7 +57,8 @@ try {
         // The unknown route is served index.html with 200 by the preview server; nothing else may fail.
         if (r.status() >= 400 && !expected(r.url())) here(`HTTP ${r.status()}: ${r.url()}`);
       });
-      await page.goto(origin + route, { waitUntil: "networkidle" });
+      await page.goto(origin + route, { waitUntil: "load" });
+      await settle(page);
       const h1 = await page.locator("h1").first().innerText();
       if (!h1) here("page has no h1");
       const theme = await page.evaluate(() => ({ first: window.__themeAtFirstState, now: document.documentElement.getAttribute("data-theme") }));

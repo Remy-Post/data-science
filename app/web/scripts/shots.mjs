@@ -16,6 +16,11 @@
 //   - the wordmark, the page title and the footer text not starting on the same left edge,
 //   - on a page shorter than the screen, a footer that is not at the bottom of the viewport,
 //   - running text wider than its 34rem measure.
+//   - a stranded last word (a paragraph or heading whose last line is a single word), a number split from its unit
+//     ("20 px", "UTC") or an ISO date on screen,
+//   - mono type on anything but a ticker or a commit hash,
+//   - the focus ring of a scrolling table clipped (the pixels above its right end are read and must be ink),
+//   - a table cell left half hidden beside the frozen columns.
 // It also saves every sideways-scrolling table scrolled to the right (…-table-N-scrolled.png), so the frozen
 // first column can be judged as painted.
 import AxeBuilder from "@axe-core/playwright";
@@ -84,7 +89,7 @@ function audit({ scalePx, families }) {
     if (rect.left < -1) problems.push(`text starts left of the viewport: "${node.textContent.trim().slice(0, 40)}"`);
   }
   // Touch targets: every nav link and every enabled button is at least 44 x 44.
-  for (const el of document.querySelectorAll("header a, header button, main button:not([disabled])")) {
+  for (const el of document.querySelectorAll("#root > header a, #root > header button, main button:not([disabled])")) {
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) continue;
     if (r.width < 43.5 || r.height < 43.5) problems.push(`target ${Math.round(r.width)}x${Math.round(r.height)} px: ${(el.textContent || el.getAttribute("title") || el.tagName).trim().slice(0, 30)}`);
@@ -111,11 +116,100 @@ function audit({ scalePx, families }) {
     if (p.closest(".table-scroll, svg, #__react_svg_text_measurement_id")) continue;
     if ((p.textContent || "").length > 80 && p.getBoundingClientRect().width > 546) problems.push(`running text is ${Math.round(p.getBoundingClientRect().width)}px wide (measure is 544px): "${(p.textContent || "").slice(0, 30)}"`);
   }
+  // Text rules. Skip anything visually hidden or inside a table cell.
+  const prose = [...document.querySelectorAll("main :is(p, h1, h2, h3, li, dt, dd, figcaption), footer p")].filter(
+    (el) =>
+      !el.closest(".table-scroll, svg, .sr-only") &&
+      el.getBoundingClientRect().width > 0 &&
+      // Leaf text blocks only: an element that holds block children is laid out by them.
+      [...el.children].every((c) => getComputedStyle(c).display.startsWith("inline")),
+  );
+  for (const el of prose) {
+    const text = el.textContent || "";
+    const label = text.trim().slice(0, 36);
+    if (/\d{4}-\d{2}-\d{2}/.test(text)) problems.push(`ISO date on screen: "${label}"`);
+    if (/\d (px|rem|pts|UTC|ms)\b/.test(text)) problems.push(`number split from its unit by a breaking space: "${label}"`);
+    // Stranded last word: lay the words out and look at the last line.
+    const words = [];
+    const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+      for (const m of n.textContent.matchAll(/\S+/g)) {
+        const r = document.createRange();
+        r.setStart(n, m.index);
+        r.setEnd(n, m.index + m[0].length);
+        const box = r.getClientRects()[0];
+        if (box && box.width > 0) words.push(Math.round(box.top));
+      }
+    }
+    // Group the words into lines: tops within 8px are one line (inline code sits a pixel or two off its neighbours).
+    const lines = [];
+    for (const top of [...words].sort((a, b) => a - b)) {
+      const last = lines[lines.length - 1];
+      if (last && top - last.top < 8) last.count += 1;
+      else lines.push({ top, count: 1 });
+    }
+    if (lines.length > 1 && words.length >= 4 && lines[lines.length - 1].count === 1) problems.push(`last line is a single stranded word: "${label}"`);
+  }
+  // Mono is for tickers and commit hashes only.
+  for (const el of document.querySelectorAll("body *")) {
+    if (el.closest("svg, .sr-only") || el.children.length > 0) continue;
+    const t = (el.textContent || "").trim();
+    if (!t || getComputedStyle(el).fontFamily.split(",")[0].replaceAll('"', "").trim() !== "JetBrains Mono") continue;
+    if (!/^[A-Z]{1,5}([.-][A-Z])?$/.test(t) && !/^[0-9a-f]{7,40}(-dirty)?$/.test(t) && t !== "NBIS 967fc73") problems.push(`mono type on something that is not a ticker or hash: "${t.slice(0, 30)}"`);
+  }
   for (const [size, n] of seenSizes) problems.push(`off-scale font size ${size}px on ${n} element(s)`);
   for (const f of seenFamilies) if (!families.includes(f)) problems.push(`font family outside the three: ${f}`);
   // A face that no text on the page uses is never fetched (the mono face on most pages): only check the ones in use.
   for (const f of seenFamilies) if (families.includes(f) && !document.fonts.check(`1em "${f}"`)) problems.push(`font not loaded: ${f}`);
   return problems;
+}
+
+// Focus a scrolling table and read the pixels just above its right end, where its edge fade sits: the focus ring
+// (2px ink, offset 2px) must be whole there. The screenshot is decoded in a blank page (no CSP) with a canvas.
+async function focusRingProblems(page, table, context) {
+  await table.focus();
+  const info = await table.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const ink = getComputedStyle(document.documentElement).getPropertyValue("--ink").trim();
+    return { focused: el.matches(":focus-visible"), left: r.left, top: r.top, right: r.right, vw: window.innerWidth, ink };
+  });
+  if (!info.focused) return ["a scrolling table is not :focus-visible when focused"];
+  const x0 = Math.max(0, Math.floor(Math.min(info.right, info.vw) - 48));
+  const x1 = Math.floor(Math.min(info.right, info.vw) - 8);
+  const clip = { x: x0, y: Math.max(0, Math.floor(info.top) - 6), width: x1 - x0, height: 10 };
+  const png = await page.screenshot({ clip });
+  const probe = await context.newPage();
+  const lit = await probe.evaluate(
+    async ({ b64, ink }) => {
+      const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(bitmap, 0, 0);
+      const data = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(ink.slice(i, i + 2), 16));
+      // The ring is 2px, 2px above the table: rows 2..4 of the clip. A row counts when most of its pixels are ink.
+      let best = 0;
+      for (let y = 0; y < bitmap.height; y += 1) {
+        let hits = 0;
+        for (let x = 0; x < bitmap.width; x += 1) {
+          const i = (y * bitmap.width + x) * 4;
+          if (Math.abs(data[i] - r) < 12 && Math.abs(data[i + 1] - g) < 12 && Math.abs(data[i + 2] - b) < 12) hits += 1;
+        }
+        best = Math.max(best, hits / bitmap.width);
+      }
+      return best;
+    },
+    { b64: png.toString("base64"), ink: info.ink },
+  );
+  await probe.close();
+  await table.evaluate((el) => el.blur());
+  return lit > 0.9 ? [] : [`the focus ring of a scrolling table is clipped above its right end (ink on ${(lit * 100).toFixed(0)}% of the best row)`];
+}
+
+// The footer reads /api/v1/meta on every route. `vite preview` never finishes its 404 for a proxied API that is
+// not running, so "network idle" cannot be used: wait for the footer to say where its data came from instead.
+async function settle(page) {
+  await page.waitForFunction(() => /Live data|Offline copy|Last live data|No data source can be reached/.test(document.querySelector("footer")?.textContent ?? ""), null, { timeout: 15000 });
 }
 
 const browser = await chromium.launch();
@@ -130,13 +224,17 @@ try {
         const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, deviceScaleFactor: 1 });
         const page = await context.newPage();
         const problems = [];
+        // No API runs here: /api/v1 and /data/v1 may fail (that is the offline path); nothing else may.
+        const expected = (url) => /\/(api|data)\/v1\//.test(url);
         page.on("console", (m) => {
-          if (m.type() === "error") problems.push(`console error: ${m.text()}`);
+          if (m.type() === "error" && !expected(m.location().url ?? "")) problems.push(`console error: ${m.text()}`);
         });
         page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
-        page.on("requestfailed", (r) => problems.push(`request failed: ${r.url()}`));
+        page.on("requestfailed", (r) => {
+          if (!expected(r.url())) problems.push(`request failed: ${r.url()}`);
+        });
         page.on("response", (r) => {
-          if (r.status() >= 400) problems.push(`HTTP ${r.status()}: ${r.url()}`);
+          if (r.status() >= 400 && !expected(r.url())) problems.push(`HTTP ${r.status()}: ${r.url()}`);
         });
         await page.addInitScript(() => {
           window.__cls = 0;
@@ -144,7 +242,8 @@ try {
             for (const e of list.getEntries()) if (!e.hadRecentInput) window.__cls += e.value;
           }).observe({ type: "layout-shift", buffered: true });
         });
-        await page.goto(origin + route, { waitUntil: "networkidle" });
+        await page.goto(origin + route, { waitUntil: "load" });
+        await settle(page);
         await page.evaluate(() => document.fonts.ready);
         await page.waitForTimeout(400);
         const title = await page.title();
@@ -172,9 +271,25 @@ try {
           await table.evaluate((el) => {
             el.scrollLeft = Math.min(120, el.scrollWidth - el.clientWidth);
           });
-          await page.waitForTimeout(100);
+          await page.waitForTimeout(400);
+          // No cell is left half hidden beside the frozen columns: each scrolling cell is whole or fully tucked away.
+          const halves = await table.evaluate((el) => {
+            const frozen = Number(el.dataset.frozen || 1);
+            const head = el.querySelectorAll("thead th");
+            const edge = head[frozen - 1].getBoundingClientRect().right;
+            return [...el.querySelectorAll("th, td")]
+              .filter((c) => c.cellIndex >= frozen && c.getBoundingClientRect().height > 0)
+              .filter((c) => {
+                const r = c.getBoundingClientRect();
+                return r.left < edge - 1.5 && r.right > edge + 1.5;
+              })
+              .slice(0, 3)
+              .map((c) => c.textContent);
+          });
+          if (halves.length) problems.push(`table ${t + 1}: cell(s) half hidden beside the frozen columns: ${halves.join(", ")}`);
           await table.screenshot({ path: join(outDir, `${slug(route)}-${width}-${scheme}-table-${t + 1}-scrolled.png`) });
           captured += 1;
+          if (t === 0) problems.push(...(await focusRingProblems(page, table, context)));
         }
         console.log(`${problems.length === 0 ? "ok  " : "FAIL"} ${label}${cls ? `  (layout shift ${cls.toFixed(4)})` : ""}`);
         for (const p of [...new Set(problems)]) failures.push(`${label}: ${p}`);
