@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import liveJson from "../charts/__fixtures__/live.json";
+import metaJson from "../charts/__fixtures__/meta.json";
+import validationJson from "../charts/__fixtures__/validation.json";
+import { isPayload } from "./resources";
+import { fetchResource, ApiError } from "./client";
+
+const clone = <T>(v: T): T => structuredClone(v);
+
+const GONE = Symbol("delete");
+type Path = (string | number)[];
+/** Sets (or deletes) the value at a path inside a parsed payload. */
+function edit(root: unknown, path: Path, value: unknown): void {
+  let at = root as Record<string | number, unknown>;
+  for (const key of path.slice(0, -1)) at = at[key] as Record<string | number, unknown>;
+  const last = path[path.length - 1]!;
+  if (value === GONE) Reflect.deleteProperty(at, last);
+  else at[last] = value;
+}
+
+describe("isPayload, the nested fields the charts read", () => {
+  it("accepts the real payloads", () => {
+    expect(isPayload("live", liveJson)).toBe(true);
+    expect(isPayload("meta", metaJson)).toBe(true);
+    expect(isPayload("validation", validationJson)).toBe(true);
+  });
+
+  const broken: [string, "live" | "meta" | "validation", Path, unknown][] = [
+    ["a report that is not an object", "live", ["reports", 0], null],
+    ["a report without its ticker", "live", ["reports", 0, "ticker"], GONE],
+    ["a report whose realized move is a string", "live", ["reports", 0, "realized"], "0.1"],
+    ["predictions that are not numbers", "live", ["reports", 0, "predictions"], { B0: "x" }],
+    ["reports that are not a list", "live", ["reports"], {}],
+    ["a scoreboard with no common set", "live", ["scoreboard", "common"], GONE],
+    ["a common set whose n is missing", "live", ["scoreboard", "common", "n"], GONE],
+    ["a common set whose scores are not numbers", "live", ["scoreboard", "common", "mae"], { B0: "x" }],
+    ["an own score that is not an object", "live", ["scoreboard", "own", "B0"], 3],
+    ["a running-error point without its scores", "live", ["running_error", 0, "mae"], GONE],
+    ["a running-error score that is null", "live", ["running_error", 0, "mae", "B0"], null],
+    ["a live window without sessions", "meta", ["live_window", "sessions"], GONE],
+    ["a live window whose start is a number", "meta", ["live_window", "start"], 20261104],
+    ["models that are not a list", "meta", ["models"], "none"],
+    ["a regression row without its model", "validation", ["regression", 0, "model"], GONE],
+    ["a test whose p-value is a string", "validation", ["tests", 0, "p_value"], "0.4"],
+    ["tests that are null", "validation", ["tests"], null],
+  ];
+
+  it.each(broken)("refuses %s", (_name, resource, path, value) => {
+    const body = clone(resource === "live" ? liveJson : resource === "meta" ? metaJson : validationJson);
+    edit(body, path, value);
+    expect(isPayload(resource, body)).toBe(false);
+  });
+
+  it("accepts the nulls the API allows (a report not yet scored, a model with no prediction, a missing interval)", () => {
+    const live = clone(liveJson);
+    edit(live, ["reports", 0, "realized"], null);
+    edit(live, ["reports", 0, "implied"], null);
+    edit(live, ["reports", 0, "predictions", "v0"], null);
+    expect(isPayload("live", live)).toBe(true);
+    const validation = clone(validationJson);
+    edit(validation, ["tests", 0, "ci95_low"], null);
+    expect(isPayload("validation", validation)).toBe(true);
+  });
+});
+
+describe("a malformed payload becomes a clear error, never a throw inside a chart", () => {
+  const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+  it("falls back to the offline copy, then fails with an ApiError", async () => {
+    const bad = clone(liveJson);
+    edit(bad, ["scoreboard", "common"], GONE);
+    const fetchImpl = (): Promise<Response> => Promise.resolve(json(bad));
+    const error = await fetchResource("live", { fetchImpl }).catch((e: unknown) => e);
+    if (!(error instanceof ApiError)) throw new Error("expected an ApiError");
+    expect(error.message).toMatch(/did not answer a live payload/);
+  });
+  it("uses a good offline copy when the live payload is malformed", async () => {
+    const bad = clone(liveJson);
+    edit(bad, ["reports", 0, "ticker"], 5);
+    const calls: string[] = [];
+    const fetchImpl = (url: string | URL | Request): Promise<Response> => {
+      const u = typeof url === "string" ? url : "";
+      calls.push(u);
+      return Promise.resolve(json(u.startsWith("/api/") ? bad : liveJson));
+    };
+    const result = await fetchResource("live", { fetchImpl });
+    expect(result.source).toBe("offline");
+    expect(calls).toEqual(["/api/v1/live", "/data/v1/live.json"]);
+  });
+});

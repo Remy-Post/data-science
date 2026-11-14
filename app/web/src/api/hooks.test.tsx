@@ -21,7 +21,7 @@ const jsonResponse = (body: unknown) => new Response(JSON.stringify(body), { hea
 
 describe("useApiResource", () => {
   it("returns the data with its source and the payload's times", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(jsonResponse(payload("live", { generated_at_utc: "2026-11-14T14:56:00Z", data_as_of: "2026-11-14", reports: [1, 2] })))));
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(jsonResponse(payload("live", { generated_at_utc: "2026-11-14T14:56:00Z", data_as_of: "2026-11-14", warnings: ["a", "b"] })))));
     const { result } = renderHook(() => useApiResource("live"), { wrapper: makeWrapper() });
     await waitFor(() => {
       expect(result.current.isSuccess).toBe(true);
@@ -29,7 +29,7 @@ describe("useApiResource", () => {
     expect(result.current.data?.source).toBe("live");
     expect(result.current.data?.generatedAt).toBe("2026-11-14T14:56:00Z");
     expect(result.current.data?.dataAsOf).toBe("2026-11-14");
-    expect(result.current.data?.data.reports).toEqual([1, 2]);
+    expect(result.current.data?.data.warnings).toEqual(["a", "b"]);
   });
 
   it("does not fetch while disabled", () => {

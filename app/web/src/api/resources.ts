@@ -59,8 +59,54 @@ export function requiredKeys(name: ResourceName): readonly string[] {
   return isCompanyName(name) ? COMPANY_KEYS : REQUIRED_KEYS[name];
 }
 
-/** True when `body` is an object with the envelope and every required field of the payload for `name`. */
+type Rec = Record<string, unknown>;
+const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
+const isStr = (v: unknown): v is string => typeof v === "string";
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const isNumOrNull = (v: unknown): v is number | null => v === null || isNum(v);
+const isStrOrNull = (v: unknown): v is string | null => v === null || isStr(v);
+const isArrayOf = (v: unknown, each: (item: unknown) => boolean): boolean => Array.isArray(v) && v.every(each);
+const isMapOf = (v: unknown, each: (item: unknown) => boolean): boolean => isRec(v) && Object.values(v).every(each);
+
+/**
+ * The nested fields the charts read, checked: a payload that has the right top-level fields but a malformed row would
+ * otherwise throw inside a chart. A payload that fails here is treated as "not this resource" (the client falls back to
+ * the offline copy, then shows an error state).
+ */
+const SHAPES: { [K in keyof ResourceMap]?: (body: Rec) => boolean } = {
+  live: (b) =>
+    typeof b["provisional"] === "boolean" &&
+    isArrayOf(b["reports"], (r) => isRec(r) && isStr(r["ticker"]) && isStrOrNull(r["company"]) && isStr(r["report_date"]) && isStr(r["session"]) && isStr(r["locked_at_utc"]) && isMapOf(r["predictions"], isNumOrNull) && isNumOrNull(r["implied"]) && isStr(r["reaction_day"]) && isNumOrNull(r["realized"]) && typeof r["confirmed"] === "boolean" && isStrOrNull(r["basis_note"]) && isStr(r["status"])) &&
+    isRec(b["scoreboard"]) &&
+    isRec(b["scoreboard"]["common"]) &&
+    isNum(b["scoreboard"]["common"]["n"]) &&
+    isNum(b["scoreboard"]["common"]["n_unconfirmed"]) &&
+    isMapOf(b["scoreboard"]["common"]["mae"], isNumOrNull) &&
+    isArrayOf(b["scoreboard"]["common"]["excluded"], (e) => isRec(e) && isStr(e["ticker"]) && isStr(e["report_date"]) && isArrayOf(e["missing"], isStr)) &&
+    isMapOf(b["scoreboard"]["own"], (o) => isRec(o) && isNum(o["n"]) && isNum(o["n_unconfirmed"]) && isNumOrNull(o["mae"])) &&
+    isArrayOf(b["running_error"], (p) => isRec(p) && isStr(p["reaction_day"]) && isNum(p["n"]) && isMapOf(p["mae"], isNum)),
+  meta: (b) =>
+    isRec(b["live_window"]) &&
+    isStr(b["live_window"]["start"]) &&
+    isStr(b["live_window"]["end"]) &&
+    isNum(b["live_window"]["sessions"]) &&
+    isArrayOf(b["models"], (m) => isRec(m) && isStr(m["key"]) && isStr(m["label"])),
+  validation: (b) =>
+    isArrayOf(b["regression"], (r) => isRec(r) && isStr(r["model"]) && isStr(r["family"]) && isStr(r["feature_set"]) && isNum(r["n"]) && isNumOrNull(r["mae"]) && isNumOrNull(r["pct_mae_vs_b0"]) && isNumOrNull(r["t_p"])) &&
+    isArrayOf(b["tests"], (t) => isRec(t) && isStr(t["test"]) && isStr(t["comparison"]) && isNumOrNull(t["mean_diff"]) && isNumOrNull(t["p_value"]) && isNumOrNull(t["ci95_low"]) && isNumOrNull(t["ci95_high"])),
+};
+
+function shapeOf(name: ResourceName): ((body: Rec) => boolean) | undefined {
+  return isCompanyName(name) ? undefined : SHAPES[name];
+}
+
+/**
+ * True when `body` is an object with the envelope, every required top-level field of the payload for `name`, and the
+ * nested fields the charts read.
+ */
 export function isPayload<N extends ResourceName>(name: N, body: unknown): body is PayloadOf<N> {
-  if (typeof body !== "object" || body === null || !("generated_at_utc" in body) || typeof body.generated_at_utc !== "string") return false;
-  return requiredKeys(name).every((key) => key in body);
+  if (!isRec(body) || typeof body["generated_at_utc"] !== "string") return false;
+  if (!requiredKeys(name).every((key) => key in body)) return false;
+  const deep = shapeOf(name);
+  return deep ? deep(body) : true;
 }

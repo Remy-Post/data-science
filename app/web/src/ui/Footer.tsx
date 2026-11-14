@@ -1,4 +1,5 @@
 import { useApiResource } from "../api";
+import { formatRange } from "../lib/format";
 import { Nb } from "./Nb";
 import { SourceBadge } from "./SourceBadge";
 
@@ -9,11 +10,13 @@ import { SourceBadge } from "./SourceBadge";
  */
 export function Footer({ commit = __BUILD_COMMIT__ }: { commit?: string | null }) {
   const meta = useApiResource("meta");
+  // The live window comes from the API (it starts on the first session of the test), never from a constant.
+  const liveWindow = meta.data ? formatRange(meta.data.data.live_window.start, meta.data.data.live_window.end) : null;
   return (
     <footer className="gutters border-t border-hair">
       <div className="frame flex flex-col gap-2 py-8 text-13 text-ink-2">
         <p className="max-w-measure-13 text-pretty">
-          COMP-4112 term project: a pre-registered test of whether free data predicts <Nb>Nasdaq-100</Nb> <Nb>earnings-day</Nb> moves, Nov&nbsp;5 to Dec&nbsp;11, 2026.
+          COMP-4112 term project: a pre-registered test of whether free data predicts <Nb>Nasdaq-100</Nb> <Nb>earnings-day</Nb> moves{liveWindow ? `, ${liveWindow}` : ""}.
         </p>
         {meta.data ? (
           <SourceBadge source={meta.data.source} dataAsOf={meta.data.dataAsOf} generatedAt={meta.data.generatedAt} />
