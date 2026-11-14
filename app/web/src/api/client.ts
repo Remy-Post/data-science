@@ -5,15 +5,17 @@
 //
 // The live attempt is accepted only when it answers 2xx with JSON. A sleeping Mac (502 from the relay), a
 // network error, a timeout or an HTML fallback page all count as "not live" and trigger the offline copy.
+// The worst case before an error shows is LIVE_TIMEOUT_MS + OFFLINE_TIMEOUT_MS (10 s).
 
 export type ApiSource = "live" | "offline";
 
 export type ApiResult<T> = {
   data: T;
   source: ApiSource;
-  /** When the payload was generated (ISO 8601): the payload's own `generated_at` when it has one, else the
-   *  response's `Last-Modified` (offline) or `Date` (live) header, else null. */
+  /** When the API built the payload: its own `generated_at_utc`. Null when the payload has none. */
   generatedAt: string | null;
+  /** The moment the figures describe: its own `data_as_of` (a timestamp or a calendar date). Null when absent. */
+  dataAsOf: string | null;
 };
 
 export class ApiError extends Error {
@@ -29,12 +31,13 @@ export class ApiError extends Error {
 
 type FetchOptions = {
   signal?: AbortSignal;
-  /** Give up on the live API after this long and use the offline copy (ms). */
   liveTimeoutMs?: number;
+  offlineTimeoutMs?: number;
   fetchImpl?: typeof fetch;
 };
 
-const DEFAULT_LIVE_TIMEOUT_MS = 8000;
+export const LIVE_TIMEOUT_MS = 4000;
+export const OFFLINE_TIMEOUT_MS = 6000;
 
 export const livePath = (name: string) => `/api/v1/${name}`;
 export const offlinePath = (name: string) => `/data/v1/${name}.json`;
@@ -43,34 +46,48 @@ function validName(name: string): boolean {
   return /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/.test(name) && !name.split("/").some((part) => part === "." || part === "..");
 }
 
-function toIso(header: string | null): string | null {
-  if (!header) return null;
-  const t = Date.parse(header);
-  return Number.isNaN(t) ? null : new Date(t).toISOString();
+/** A string field of the payload that is a usable time, or null. Times are never guessed from HTTP headers. */
+function payloadTime(data: unknown, field: string): string | null {
+  if (typeof data !== "object" || data === null || !(field in data)) return null;
+  const value = (data as Record<string, unknown>)[field];
+  return typeof value === "string" && value !== "" && !Number.isNaN(Date.parse(value)) ? value : null;
 }
 
-function payloadTime(data: unknown): string | null {
-  if (typeof data === "object" && data !== null && "generated_at" in data) {
-    const value = data.generated_at;
-    if (typeof value === "string" && !Number.isNaN(Date.parse(value))) return new Date(value).toISOString();
+/**
+ * A signal that aborts when `parent` does or after `ms`. Built by hand: `AbortSignal.any` and
+ * `AbortSignal.timeout` are missing in older Safari, and a throw there would skip the offline fallback.
+ */
+function limited(parent: AbortSignal | undefined, ms: number): { signal: AbortSignal; release: () => void } {
+  const controller = new AbortController();
+  const onParent = () => {
+    controller.abort(parent?.reason);
+  };
+  if (parent?.aborted) onParent();
+  else parent?.addEventListener("abort", onParent, { once: true });
+  const timer = setTimeout(() => {
+    controller.abort(new DOMException("The request timed out", "TimeoutError"));
+  }, ms);
+  return {
+    signal: controller.signal,
+    release: () => {
+      clearTimeout(timer);
+      parent?.removeEventListener("abort", onParent);
+    },
+  };
+}
+
+async function attempt<T>(url: string, source: ApiSource, fetchImpl: typeof fetch, parent: AbortSignal | undefined, ms: number): Promise<ApiResult<T>> {
+  const { signal, release } = limited(parent, ms);
+  try {
+    const response = await fetchImpl(url, { signal, headers: { Accept: "application/json" } });
+    if (!response.ok) throw new ApiError(`${url} answered ${response.status}`, response.status, [url]);
+    const type = response.headers.get("content-type") ?? "";
+    if (!type.includes("json")) throw new ApiError(`${url} did not answer JSON (${type || "no content type"})`, response.status, [url]);
+    const body: unknown = await response.json();
+    return { data: body as T, source, generatedAt: payloadTime(body, "generated_at_utc"), dataAsOf: payloadTime(body, "data_as_of") };
+  } finally {
+    release();
   }
-  return null;
-}
-
-async function attempt<T>(
-  url: string,
-  source: ApiSource,
-  fetchImpl: typeof fetch,
-  signal: AbortSignal | undefined,
-): Promise<ApiResult<T>> {
-  const response = await fetchImpl(url, { signal: signal ?? null, headers: { Accept: "application/json" } });
-  if (!response.ok) throw new ApiError(`${url} answered ${response.status}`, response.status, [url]);
-  const type = response.headers.get("content-type") ?? "";
-  if (!type.includes("json")) throw new ApiError(`${url} did not answer JSON (${type || "no content type"})`, response.status, [url]);
-  const body: unknown = await response.json();
-  const data = body as T;
-  const header = source === "offline" ? response.headers.get("last-modified") : response.headers.get("date");
-  return { data, source, generatedAt: payloadTime(data) ?? toIso(header) };
 }
 
 /** Fetch `name` (such as `meta`, `live` or `companies/NVDA`) from the live API, falling back to the offline copy. */
@@ -79,14 +96,9 @@ export async function fetchResource<T>(name: string, options: FetchOptions = {})
   const fetchImpl = options.fetchImpl ?? fetch;
   const { signal } = options;
 
-  const liveSignal = AbortSignal.any([
-    ...(signal ? [signal] : []),
-    AbortSignal.timeout(options.liveTimeoutMs ?? DEFAULT_LIVE_TIMEOUT_MS),
-  ]);
-
   let liveFailure: unknown;
   try {
-    return await attempt<T>(livePath(name), "live", fetchImpl, liveSignal);
+    return await attempt<T>(livePath(name), "live", fetchImpl, signal, options.liveTimeoutMs ?? LIVE_TIMEOUT_MS);
   } catch (error) {
     // The caller leaving (route change, unmount) is not a reason to fall back.
     if (signal?.aborted) throw error;
@@ -94,11 +106,23 @@ export async function fetchResource<T>(name: string, options: FetchOptions = {})
   }
 
   try {
-    return await attempt<T>(offlinePath(name), "offline", fetchImpl, signal);
+    return await attempt<T>(offlinePath(name), "offline", fetchImpl, signal, options.offlineTimeoutMs ?? OFFLINE_TIMEOUT_MS);
   } catch (offlineFailure) {
     if (signal?.aborted) throw offlineFailure;
     const status = offlineFailure instanceof ApiError ? offlineFailure.status : null;
     const reasons = [liveFailure, offlineFailure].map((e) => (e instanceof Error ? e.message : String(e)));
     throw new ApiError(`Could not load ${name}: ${reasons.join("; ")}`, status, [livePath(name), offlinePath(name)]);
   }
+}
+
+/**
+ * What a refetch should keep: live data on screen is never replaced by an offline copy that is not newer
+ * (a copy pushed every five minutes is usually older than what the API just served). Unknown times count
+ * as "not newer".
+ */
+export function preferNewer<T>(previous: ApiResult<T> | undefined, next: ApiResult<T>): ApiResult<T> {
+  if (!previous || next.source === "live" || previous.source !== "live") return next;
+  const time = (r: ApiResult<T>) => Date.parse(r.dataAsOf ?? r.generatedAt ?? "");
+  const [before, after] = [time(previous), time(next)];
+  return !Number.isNaN(before) && !Number.isNaN(after) && after > before ? next : previous;
 }

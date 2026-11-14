@@ -8,34 +8,58 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function wrapper({ children }: { children: ReactNode }) {
-  return <QueryClientProvider client={createQueryClient()}>{children}</QueryClientProvider>;
+/** One client for the whole test, kept across re-renders (a new client per render would empty the cache). */
+function makeWrapper() {
+  const client = createQueryClient();
+  return function Wrapper({ children }: { children: ReactNode }) {
+    return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  };
 }
 
+const jsonResponse = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+
 describe("useApiResource", () => {
-  it("returns the data with its source and generation time", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => Promise.resolve(new Response(JSON.stringify({ generated_at: "2026-11-14T14:56:00Z", rows: [1, 2] }), { headers: { "content-type": "application/json" } }))),
-    );
-    const { result } = renderHook(() => useApiResource<{ rows: number[] }>("live"), { wrapper });
+  it("returns the data with its source and the payload's times", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(jsonResponse({ generated_at_utc: "2026-11-14T14:56:00Z", data_as_of: "2026-11-14", rows: [1, 2] }))));
+    const { result } = renderHook(() => useApiResource<{ rows: number[] }>("live"), { wrapper: makeWrapper() });
     await waitFor(() => {
       expect(result.current.isSuccess).toBe(true);
     });
     expect(result.current.data?.source).toBe("live");
-    expect(result.current.data?.generatedAt).toBe("2026-11-14T14:56:00.000Z");
+    expect(result.current.data?.generatedAt).toBe("2026-11-14T14:56:00Z");
+    expect(result.current.data?.dataAsOf).toBe("2026-11-14");
     expect(result.current.data?.data.rows).toEqual([1, 2]);
   });
 
   it("does not fetch while disabled", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    renderHook(() => useApiResource("live", false), { wrapper });
+    renderHook(() => useApiResource("live", false), { wrapper: makeWrapper() });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("keeps the previous data on screen during a refetch (never a skeleton over data)", () => {
-    const defaults = createQueryClient().getDefaultOptions().queries;
-    expect(defaults?.placeholderData).toBeTypeOf("function");
+  it("starts empty and loading when the key changes: one resource's data is never shown for another", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => (url.includes("NVDA") ? Promise.resolve(jsonResponse({ ticker: "NVDA" })) : new Promise<Response>(() => undefined))),
+    );
+    const { result, rerender } = renderHook(({ name }) => useApiResource<{ ticker: string }>(name), { wrapper: makeWrapper(), initialProps: { name: "companies/NVDA" } });
+    await waitFor(() => {
+      expect(result.current.data?.data.ticker).toBe("NVDA");
+    });
+    rerender({ name: "companies/AAPL" });
+    expect(result.current.data).toBeUndefined();
+    expect(result.current.isLoading).toBe(true);
+  });
+
+  it("does not retry a failure: one attempt is the live API and then the offline copy", async () => {
+    const fetchMock = vi.fn(() => Promise.resolve(new Response("nope", { status: 404 })));
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(() => useApiResource("companies/ZZZZ"), { wrapper: makeWrapper() });
+    await waitFor(() => {
+      expect(result.current.isError).toBe(true);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(result.current.error?.status).toBe(404);
   });
 });
