@@ -1,8 +1,10 @@
 // Number, date and age formatting (DESIGN.md sections 4 and 9).
 //
-// Dates: a calendar date (`2026-11-12`) is that day. A timestamp becomes the New York day it falls on, because
-// that is the market's day: 2026-11-12T01:42Z is Wed, Nov 11 in New York. Anything missing or not a date is
-// shown as a dash; the formatters never throw on data.
+// One date format (DESIGN.md section 9): a day is "Thu, Nov 12"; a moment is "Nov 12, 01:42 UTC"; an age is
+// "4 minutes old". A calendar date (`2026-11-12`) is that day; a timestamp becomes the New York day it falls on,
+// because that is the market's day: 2026-11-12T01:42Z is Wed, Nov 11 in New York. Only ISO dates and ISO
+// timestamps with a zone are accepted; anything else, missing or not a date, is a dash. The formatters never
+// throw on data and no ISO date is ever shown on screen.
 
 /** The true minus sign (U+2212), used for every negative number. */
 export const MINUS = "−";
@@ -11,10 +13,21 @@ export const MISSING = "–";
 /** The zone of the market's day. */
 export const MARKET_ZONE = "America/New_York";
 
+/** A non-breaking space: between a number and its unit, and between a time and its zone. */
+export const NBSP = "\u00A0";
+
+/**
+ * Binds a number to its unit ("20 px", "34 rem", "4 pts", "01:42 UTC") and a month to its day ("Nov 12") with a
+ * non-breaking space, so they never break across lines.
+ */
+export function nbsp(text: string): string {
+  return text
+    .replace(/(\d(?:[.,]\d+)?) (px|rem|pts|ms|kB|UTC)\b/g, `$1${NBSP}$2`)
+    .replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d)/g, `$1${NBSP}$2`);
+}
+
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
-const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
-
 /** Fixed decimals with thousands separators and a true minus: `formatFixed(-3.456, 1)` is "−3.5". */
 export function formatFixed(value: number | null | undefined, decimals = 1): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return MISSING;
@@ -39,53 +52,50 @@ export function formatPercent(value: number | null | undefined, decimals = 1): s
   return text === MISSING ? text : `${text}%`;
 }
 
-function toDate(input: string | Date | null | undefined): Date | null {
-  if (input === null || input === undefined || input === "") return null;
-  const date = input instanceof Date ? input : new Date(input);
-  return Number.isNaN(date.getTime()) ? null : date;
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+// An ISO 8601 timestamp must say its zone (Z or +hh:mm): a zone-less one has no single meaning.
+const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+/** A calendar date `YYYY-MM-DD` that exists, as a Date at 00:00 UTC; anything else is null. */
+export function parseCalendarDate(input: unknown): Date | null {
+  if (typeof input !== "string") return null;
+  const m = DATE_ONLY.exec(input);
+  if (!m) return null;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day ? d : null;
 }
 
-function dayFromParts(weekday: number, month: number, day: number): string {
-  return `${WEEKDAYS[weekday] ?? MISSING}, ${MONTHS[month] ?? MISSING} ${day}`;
+/** An ISO timestamp with a zone (or a valid Date); anything else (a bare date, "Nov 12", "1") is null. */
+export function parseInstant(input: unknown): Date | null {
+  if (input instanceof Date) return Number.isNaN(input.getTime()) ? null : input;
+  if (typeof input !== "string" || !TIMESTAMP.test(input)) return null;
+  const d = new Date(input);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** True for a usable payload time: an ISO timestamp with a zone, or a calendar date. */
+export function isUsableTime(input: unknown): boolean {
+  return parseInstant(input) !== null || parseCalendarDate(input) !== null;
 }
 
 /** "Thu, Nov 12" for a calendar date, or for the New York day a timestamp falls on. */
 export function formatDay(input: string | Date | null | undefined): string {
-  if (typeof input === "string") {
-    const m = DATE_ONLY.exec(input);
-    if (m) {
-      const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
-      if (d.getUTCMonth() !== Number(m[2]) - 1) return MISSING;
-      return dayFromParts(d.getUTCDay(), d.getUTCMonth(), d.getUTCDate());
-    }
-  }
-  const d = toDate(input);
+  const calendar = parseCalendarDate(input);
+  if (calendar) return `${WEEKDAYS[calendar.getUTCDay()] ?? MISSING}, ${MONTHS[calendar.getUTCMonth()] ?? MISSING} ${calendar.getUTCDate()}`;
+  const d = parseInstant(input);
   if (!d) return MISSING;
   const parts = new Intl.DateTimeFormat("en-US", { timeZone: MARKET_ZONE, weekday: "short", month: "short", day: "numeric" }).formatToParts(d);
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? MISSING;
   return `${get("weekday")}, ${get("month")} ${get("day")}`;
 }
 
-/** "Thu, Nov 12" for the UTC day of a timestamp (used where the zone is written next to it, as in the seal). */
-export function formatUtcDay(input: string | Date | null | undefined): string {
-  const d = toDate(input);
-  return d ? dayFromParts(d.getUTCDay(), d.getUTCMonth(), d.getUTCDate()) : MISSING;
-}
-
-/** "01:42 UTC": a time of day with its zone. */
-export function formatUtcTime(input: string | Date | null | undefined): string {
-  const d = toDate(input);
+/** "Nov 12, 01:42 UTC": a moment. The day and the time are both UTC and the zone is written (no break before it). */
+export function formatMoment(input: string | Date | null | undefined): string {
+  const d = parseInstant(input);
   if (!d) return MISSING;
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
-}
-
-/** "2026-11-12 01:42 UTC": a timestamp with its zone, for identifiers (set it in the mono face). */
-export function formatUtc(input: string | Date | null | undefined): string {
-  const d = toDate(input);
-  if (!d) return MISSING;
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${formatUtcTime(d)}`;
+  return `${MONTHS[d.getUTCMonth()] ?? MISSING} ${d.getUTCDate()}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}${NBSP}UTC`;
 }
 
 /** How long, in words: "less than a minute", "3 minutes", "1 hour", "2 days". */
@@ -100,5 +110,5 @@ export function formatDuration(ms: number): string {
 }
 
 function plural(n: number, unit: string): string {
-  return `${formatCount(n)} ${unit}${n === 1 ? "" : "s"}`;
+  return `${formatCount(n)}${NBSP}${unit}${n === 1 ? "" : "s"}`;
 }

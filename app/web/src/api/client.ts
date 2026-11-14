@@ -7,7 +7,13 @@
 // network error, a timeout or an HTML fallback page all count as "not live" and trigger the offline copy.
 // The worst case before an error shows is LIVE_TIMEOUT_MS + OFFLINE_TIMEOUT_MS (10 s).
 
-export type ApiSource = "live" | "offline";
+import { isUsableTime, parseCalendarDate, parseInstant } from "../lib/format";
+
+/**
+ * Where the figures came from. `last-live` is data the live API served earlier, kept on screen because the API
+ * has stopped answering and the offline copy is not newer: it is not "live" any more and is never labelled so.
+ */
+export type ApiSource = "live" | "offline" | "last-live";
 
 export type ApiResult<T> = {
   data: T;
@@ -46,11 +52,11 @@ function validName(name: string): boolean {
   return /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/.test(name) && !name.split("/").some((part) => part === "." || part === "..");
 }
 
-/** A string field of the payload that is a usable time, or null. Times are never guessed from HTTP headers. */
+/** A field of the payload that is a usable time (an ISO timestamp with a zone, or a calendar date), or null. Never guessed from HTTP headers. */
 function payloadTime(data: unknown, field: string): string | null {
   if (typeof data !== "object" || data === null || !(field in data)) return null;
   const value = (data as Record<string, unknown>)[field];
-  return typeof value === "string" && value !== "" && !Number.isNaN(Date.parse(value)) ? value : null;
+  return typeof value === "string" && isUsableTime(value) ? value : null;
 }
 
 /**
@@ -115,14 +121,34 @@ export async function fetchResource<T>(name: string, options: FetchOptions = {})
   }
 }
 
+function momentOf(value: string | null): number {
+  const d = value === null ? null : (parseInstant(value) ?? parseCalendarDate(value));
+  return d ? d.getTime() : Number.NaN;
+}
+
 /**
- * What a refetch should keep: live data on screen is never replaced by an offline copy that is not newer
- * (a copy pushed every five minutes is usually older than what the API just served). Unknown times count
- * as "not newer".
+ * Is `next` strictly newer than `previous`? Compared by `data_as_of` (usually a date, so ties are common) and,
+ * on a tie, by `generated_at_utc`. Unknown times are never "newer".
+ */
+function isNewer<T>(next: ApiResult<T>, previous: ApiResult<T>): boolean {
+  const [a, b] = [momentOf(next.dataAsOf), momentOf(previous.dataAsOf)];
+  if (!Number.isNaN(a) && !Number.isNaN(b) && a !== b) return a > b;
+  const [c, d] = [momentOf(next.generatedAt), momentOf(previous.generatedAt)];
+  return !Number.isNaN(c) && !Number.isNaN(d) && c > d;
+}
+
+/**
+ * What a refetch should keep. Live data always wins. An offline copy replaces what is on screen only when it
+ * is strictly newer; otherwise the data already shown stays, relabelled `last-live` if it came from the live API
+ * (the API has just stopped answering, so it is no longer "live").
  */
 export function preferNewer<T>(previous: ApiResult<T> | undefined, next: ApiResult<T>): ApiResult<T> {
-  if (!previous || next.source === "live" || previous.source !== "live") return next;
-  const time = (r: ApiResult<T>) => Date.parse(r.dataAsOf ?? r.generatedAt ?? "");
-  const [before, after] = [time(previous), time(next)];
-  return !Number.isNaN(before) && !Number.isNaN(after) && after > before ? next : previous;
+  if (!previous || next.source === "live" || previous.source === "offline") return next;
+  if (isNewer(next, previous)) return next;
+  return previous.source === "live" ? { ...previous, source: "last-live" } : previous;
+}
+
+/** The previous data, relabelled for a refetch that failed outright: shown, not "live". */
+export function keepAfterFailure<T>(previous: ApiResult<T>): ApiResult<T> {
+  return previous.source === "live" ? { ...previous, source: "last-live" } : previous;
 }

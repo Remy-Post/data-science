@@ -1,5 +1,5 @@
 import { QueryClient, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { ApiError, fetchResource, preferNewer, type ApiResult } from "./client";
+import { ApiError, fetchResource, keepAfterFailure, preferNewer, type ApiResult } from "./client";
 
 export const queryKeys = {
   resource: (name: string) => ["v1", name] as const,
@@ -32,7 +32,16 @@ export function useApiResource<T>(name: string, enabled = true): UseQueryResult<
   const key = queryKeys.resource(name);
   return useQuery<ApiResult<T>, ApiError>({
     queryKey: key,
-    queryFn: async ({ signal }) => preferNewer(queryClient.getQueryData<ApiResult<T>>(key), await fetchResource<T>(name, { signal })),
+    queryFn: async ({ signal }) => {
+      const previous = queryClient.getQueryData<ApiResult<T>>(key);
+      try {
+        return preferNewer(previous, await fetchResource<T>(name, { signal }));
+      } catch (error) {
+        // A refetch that fails outright keeps what is on screen, no longer labelled live. A first load fails loudly.
+        if (previous && !signal.aborted) return keepAfterFailure(previous);
+        throw error;
+      }
+    },
     enabled,
   });
 }

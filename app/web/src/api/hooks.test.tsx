@@ -62,4 +62,20 @@ describe("useApiResource", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(result.current.error?.status).toBe(404);
   });
+
+  it("keeps the data on screen after a failed refetch and no longer calls it live", async () => {
+    let fail = false;
+    vi.stubGlobal("fetch", vi.fn(() => (fail ? Promise.reject(new TypeError("down")) : Promise.resolve(jsonResponse({ data_as_of: "2026-11-14", n: 1 })))));
+    const { result } = renderHook(() => useApiResource<{ n: number }>("live"), { wrapper: makeWrapper() });
+    await waitFor(() => {
+      expect(result.current.data?.source).toBe("live");
+    });
+    fail = true;
+    await result.current.refetch();
+    await waitFor(() => {
+      expect(result.current.data?.source).toBe("last-live");
+    });
+    expect(result.current.data?.data.n).toBe(1);
+    expect(result.current.isError).toBe(false);
+  });
 });

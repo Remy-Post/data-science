@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
 
-// Theme preference: follow the system, or force light or dark. It is stored locally. public/theme-init.js
-// applies the stored choice before first paint with the same key and the same rule.
+// Theme preference: follow the system, or force light or dark. It is stored locally. src/theme-init.js (built
+// as a fingerprinted script under /assets/) applies the stored choice before first paint with the same key and
+// the same rule; main.tsx applies it again on mount, so the page and the toggle agree even if that script failed.
 
 export type ThemePreference = "system" | "light" | "dark";
 export const THEME_KEY = "earnings-theme";

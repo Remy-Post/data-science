@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, fetchResource, livePath, offlinePath, preferNewer, type ApiResult } from "./client";
+import { ApiError, fetchResource, keepAfterFailure, livePath, offlinePath, preferNewer, type ApiResult } from "./client";
 
 function json(body: unknown, init: { status?: number; headers?: Record<string, string> } = {}): Response {
   return new Response(JSON.stringify(body), {
@@ -54,10 +54,12 @@ describe("fetchResource", () => {
     expect(result.dataAsOf).toBeNull();
   });
 
-  it("ignores a payload time that is not a time", async () => {
-    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(json({ generated_at_utc: "soon", data_as_of: 5 }));
-    const result = await fetchResource("meta", { fetchImpl });
-    expect([result.generatedAt, result.dataAsOf]).toEqual([null, null]);
+  it("ignores a payload time that is not an ISO date or an ISO timestamp with a zone", async () => {
+    for (const body of [{ generated_at_utc: "soon", data_as_of: 5 }, { generated_at_utc: "2026-11-12T01:42:43", data_as_of: "Nov 12" }, { generated_at_utc: "1", data_as_of: "" }]) {
+      const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(json(body));
+      const result = await fetchResource("meta", { fetchImpl });
+      expect([result.generatedAt, result.dataAsOf]).toEqual([null, null]);
+    }
   });
 
   it("falls back to the offline copy when the live API hangs past its timeout", async () => {
@@ -121,28 +123,53 @@ describe("fetchResource", () => {
 });
 
 describe("preferNewer", () => {
-  const result = (source: "live" | "offline", dataAsOf: string | null, generatedAt: string | null = null): ApiResult<number> => ({ data: 1, source, dataAsOf, generatedAt });
+  const result = (source: ApiResult<number>["source"], dataAsOf: string | null, generatedAt: string | null = null): ApiResult<number> => ({ data: 1, source, dataAsOf, generatedAt });
 
   it("takes the first result", () => {
     const next = result("offline", null);
     expect(preferNewer(undefined, next)).toBe(next);
   });
   it("always takes live data", () => {
-    const next = result("live", "2026-11-01T00:00:00Z");
-    expect(preferNewer(result("live", "2026-11-14T00:00:00Z"), next)).toBe(next);
+    const next = result("live", "2026-11-01");
+    expect(preferNewer(result("live", "2026-11-14"), next)).toBe(next);
+    expect(preferNewer(result("last-live", "2026-11-14"), next)).toBe(next);
   });
-  it("never replaces live data with an offline copy that is not newer", () => {
-    const live = result("live", "2026-11-14T15:00:00Z");
-    expect(preferNewer(live, result("offline", "2026-11-14T14:55:00Z"))).toBe(live);
-    expect(preferNewer(live, result("offline", "2026-11-14T15:00:00Z"))).toBe(live);
-    expect(preferNewer(live, result("offline", null))).toBe(live);
+  it("keeps live data over an offline copy that is not newer, and stops calling it live", () => {
+    const live = result("live", "2026-11-14", "2026-11-14T15:00:00Z");
+    const kept = preferNewer(live, result("offline", "2026-11-13", "2026-11-13T15:00:00Z"));
+    expect(kept).toEqual({ ...live, source: "last-live" });
+    expect(preferNewer(live, result("offline", null)).source).toBe("last-live");
   });
-  it("does take an offline copy that is strictly newer", () => {
-    const next = result("offline", "2026-11-14T16:00:00Z");
-    expect(preferNewer(result("live", "2026-11-14T15:00:00Z"), next)).toBe(next);
+  it("breaks a data_as_of tie (they are dates) by generated_at_utc", () => {
+    const live = result("live", "2026-11-14", "2026-11-14T15:00:00Z");
+    const fresher = result("offline", "2026-11-14", "2026-11-14T15:05:00Z");
+    const older = result("offline", "2026-11-14", "2026-11-14T14:00:00Z");
+    expect(preferNewer(live, fresher)).toBe(fresher);
+    expect(preferNewer(live, older).source).toBe("last-live");
+    // The same moment is not newer.
+    expect(preferNewer(live, result("offline", "2026-11-14", "2026-11-14T15:00:00Z")).source).toBe("last-live");
+    // No generated time on one side: not provably newer, so the data on screen stays.
+    expect(preferNewer(live, result("offline", "2026-11-14", null)).source).toBe("last-live");
+  });
+  it("takes an offline copy with a strictly later data_as_of", () => {
+    const next = result("offline", "2026-11-15");
+    expect(preferNewer(result("live", "2026-11-14"), next)).toBe(next);
+  });
+  it("keeps last-live data until something newer arrives", () => {
+    const kept = result("last-live", "2026-11-14", "2026-11-14T15:00:00Z");
+    expect(preferNewer(kept, result("offline", "2026-11-12"))).toBe(kept);
   });
   it("replaces one offline copy with another", () => {
-    const next = result("offline", "2026-11-12T00:00:00Z");
-    expect(preferNewer(result("offline", "2026-11-14T00:00:00Z"), next)).toBe(next);
+    const next = result("offline", "2026-11-12");
+    expect(preferNewer(result("offline", "2026-11-14"), next)).toBe(next);
+  });
+});
+
+describe("keepAfterFailure", () => {
+  it("relabels live data as last-live and leaves other data as it was", () => {
+    const live: ApiResult<number> = { data: 1, source: "live", dataAsOf: null, generatedAt: null };
+    expect(keepAfterFailure(live).source).toBe("last-live");
+    const offline: ApiResult<number> = { ...live, source: "offline" };
+    expect(keepAfterFailure(offline)).toBe(offline);
   });
 });

@@ -33,6 +33,9 @@ describe("dist/", () => {
     expect(html).not.toMatch(/<style\b/i);
     expect(html).not.toMatch(/\sstyle\s*=/i);
   });
+  it("index.html tells a reader without JavaScript what is wrong", () => {
+    expect(html).toMatch(/<noscript>[^<]*JavaScript[^<]*<\/noscript>/);
+  });
   it("index.html has no inline event handler and no javascript: URL", () => {
     expect(html).not.toMatch(/\son[a-z]+\s*=/i);
     expect(html).not.toMatch(/javascript:/i);
