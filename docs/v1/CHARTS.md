@@ -39,8 +39,10 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
 - Data: `live.reports`. One row per report, newest reaction day first; a day label when the day
   changes.
 - x: size of the move, 0 to the next multiple of 5% above the largest value shown.
-- Per row: a hairline range from the smallest to the largest of the values present; B0, v0, options
-  marks; the realized bar (3px wide, 18px tall) and its value at the right in bold.
+- Per row (32px tall): a hairline range from the smallest to the largest of the values present; the
+  three claims each in its own fixed lane so they can never hide one another (B0 5px above the row's
+  centre line, v0 on it, options 5px below, at every width); the realized bar (3px wide, spanning all
+  three lanes) drawn last, and its value at the right in bold.
 - Not yet scored: claims only, value column shows a dash and the row is at full contrast (a pending
   prediction is the point of the test). Scored but unconfirmed (`confirmed: false`): the realized bar
   is outlined, not filled, and the row carries the basis note in the table view.
