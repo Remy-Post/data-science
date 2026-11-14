@@ -4,6 +4,9 @@
 Conventions
   * Every move, error and implied move is a fraction of the price: 0.062 = 6.2 %.
   * Dates are `YYYY-MM-DD`; timestamps are UTC ISO strings ending in `Z`.
+  * Every payload has `generated_at_utc` (when this response was assembled or last checked against its
+    inputs) and `data_as_of` (the newest input it reflects; what that is is said per payload), so a
+    stale copy can be told from a fresh one.
   * Nothing has a default value, so every field is present in every payload; a value that can be
     missing is typed `X | None` and is `null` then.
   * The outcome-derived fields (realized moves, errors) of the live test are display values and
@@ -22,6 +25,12 @@ Status = Literal["scored", "bar missing", "pending"]
 Basis = Literal["filing", "calendar"]
 Split = Literal["train", "val", "test"]
 Date = date      # alias: EventsPayload has a field called `date`
+
+
+class ErrorBody(BaseModel):
+    """Body of every error response (FastAPI's default shape)."""
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True, extra="forbid")
+    detail: str = Field(description="Plain-language reason; never a path or a stack trace.")
 
 
 class Base(BaseModel):
@@ -62,6 +71,7 @@ class LiveProgress(Base):
 class Meta(Base):
     generated_at_utc: str = Field(description="When this payload was built (UTC).")
     source: Source = Field(description="'live' from the API, 'static' from the offline copy.")
+    data_as_of: date | None = Field(description="Date of the newest price bar (same as `data_through`).")
     commit: Commit | None = Field(description="Commit the data was built from; null when git is unavailable.")
     data_through: date | None = Field(description="Date of the newest price bar (QQQ).")
     live_window: LiveWindow
@@ -88,6 +98,8 @@ class LiveReport(Base):
     reaction_day: date = Field(description="The reaction day the realized move is measured on: reaction_day_filed when known, else reaction_day_expected.")
     realized: float | None = Field(description="Absolute adjusted close-to-close move on `reaction_day`; fraction of price. Null until the bar exists. Provisional.")
     realized_basis: Basis = Field(description="'filing' when `reaction_day` comes from the SEC filing, 'calendar' when it is the expected day.")
+    confirmed: bool = Field(description="True when `reaction_day` is confirmed by the company's SEC filing (`realized_basis` = 'filing'); false when it is the calendar's day.")
+    basis_note: str | None = Field(description="Why the day is not confirmed (null when confirmed): either no 8-K can ever confirm it (the company has no 8-K history in the project's data) or its 8-K is not on file yet.")
     status: Status = Field(description="scored = realized move known; bar missing = the market closed that day but the price file lags; pending = the reaction day has not happened.")
 
 
@@ -99,6 +111,7 @@ class ExcludedReport(Base):
 
 class CommonScore(Base):
     n: int = Field(description="Scored reports that every model and the implied move predicted.")
+    n_unconfirmed: int = Field(description="How many of those rest on the calendar's reaction day (no SEC filing confirms it). They are included in the scores.")
     n_scored: int = Field(description="All scored reports.")
     excluded: list[ExcludedReport] = Field(description="Scored reports left out because at least one predictor is missing.")
     mae: dict[str, float | None] = Field(description="Mean absolute error per key on the common set; fraction of price. Null when n = 0.")
@@ -106,6 +119,7 @@ class CommonScore(Base):
 
 class OwnScore(Base):
     n: int = Field(description="Scored reports this predictor predicted.")
+    n_unconfirmed: int = Field(description="How many of those rest on the calendar's reaction day. They are included in the score.")
     mae: float | None = Field(description="Mean absolute error on those reports; fraction of price.")
 
 
@@ -134,6 +148,7 @@ class UpcomingReport(Base):
 class LivePayload(Base):
     generated_at_utc: str
     source: Source
+    data_as_of: date | None = Field(description="Newest of: the last price bar, the newest locked prediction, the newest Item 2.02 filing.")
     provisional: Literal[True] = Field(description="Always true: the site shows display values; the official scorer is separate.")
     reports: list[LiveReport] = Field(description="One record per locked report, newest report date first.")
     scoreboard: Scoreboard
@@ -163,6 +178,7 @@ class Company(Base):
 class CompaniesPayload(Base):
     generated_at_utc: str
     source: Source
+    data_as_of: date | None = Field(description="Newest of: the last event reaction day and the live payload's data_as_of.")
     clusters: list[ClusterProfile]
     companies: list[Company]
 
@@ -201,6 +217,7 @@ class ImpliedHistory(Base):
 class CompanyPayload(Base):
     generated_at_utc: str
     source: Source
+    data_as_of: date | None = Field(description="Newest of: this company's last event reaction day, its last price bar and the live payload's data_as_of.")
     ticker: str
     company: str
     tech: bool
@@ -218,6 +235,7 @@ class CompanyPayload(Base):
 class EventsPayload(Base):
     generated_at_utc: str
     source: Source
+    data_as_of: Date | None = Field(description="Release date of the newest event.")
     tickers: list[str] = Field(description="Ticker lookup for `ticker_index`.")
     n: int = Field(description="Number of events (length of every array below).")
     date: list[Date] = Field(description="Release date in New York.")
@@ -303,6 +321,7 @@ class Figure(Base):
 class ValidationPayload(Base):
     generated_at_utc: str
     source: Source
+    data_as_of: date | None = Field(description="Commit date of the validation tables.")
     split: str = Field(description="Which split the tables score: validation (2022-2023). The test set is never read.")
     regression: list[RegressionRow]
     classification: list[ClassificationRow]
@@ -318,6 +337,7 @@ class SurfaceMeta(Base):
     height: str
     unit: str
     sessions: list[date]
+    newest_snapshot_utc: str | None = Field(description="Start time (UTC) of the newest snapshot any cell uses; null when there is none.")
     live_window: list[date]
     order: str
     snapshots_used: list[dict[str, Any]] = Field(description="Per session, how many cells came from each snapshot file.")
@@ -351,6 +371,7 @@ class SurfaceTicker(Base):
 class SurfacePayload(Base):
     generated_at_utc: str
     source: Source
+    data_as_of: date | None = Field(description="UTC date of the newest snapshot used by any cell.")
     meta: SurfaceMeta
     tickers: list[SurfaceTicker]
 
@@ -413,6 +434,7 @@ class Provenance(Base):
 class HealthPayload(Base):
     generated_at_utc: str
     source: Source
+    data_as_of: date | None = Field(description="Newest of: the last price bar, the newest option-snapshot run, the newest provenance record.")
     events: EventsSummary
     prices: PriceFreshness
     alpha_vantage: AlphaVantage

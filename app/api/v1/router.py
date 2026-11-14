@@ -12,8 +12,8 @@ from fastapi import APIRouter, HTTPException, Response
 
 from . import companies, live, sources, surface, tables
 from .cache import Cached, CachedByKey
-from .models import (CompaniesPayload, CompanyPayload, EventsPayload, HealthPayload, LivePayload, Meta,
-                     SurfacePayload, ValidationPayload)
+from .models import (CompaniesPayload, CompanyPayload, ErrorBody, EventsPayload, HealthPayload, LivePayload,
+                     Meta, SurfacePayload, ValidationPayload)
 
 TTL = 30.0
 SURFACE_TTL = 30.0      # the surface is rebuilt only when `surface.fingerprint()` changed
@@ -28,15 +28,26 @@ def render(model) -> Rendered:
     return Rendered(model, model.model_dump_json().encode())
 
 
+def restamp(rendered: Rendered) -> Rendered:
+    """The same payload, marked as checked now (its inputs have not changed)."""
+    return render(rendered.model.model_copy(update={"generated_at_utc": sources.now_utc_str()}))
+
+
+UNAVAILABLE = {503: {"model": ErrorBody, "description": "The data could not be read and no earlier payload is cached."}}
+
+
 class V1:
     """The caches behind the router; `invalidate()` drops them all (a finished job may change the files)."""
 
     def __init__(self, ttl: float = TTL) -> None:
         self.events = Cached(sources.event_table, ttl)
         self.live = Cached(lambda: render(live.build_live()), ttl)
-        self.surface = Cached(lambda: render(surface.build_surface()), SURFACE_TTL, key=surface.fingerprint)
+        self.surface = Cached(lambda: render(surface.build_surface()), SURFACE_TTL, key=surface.fingerprint,
+                              refresh=restamp)
+        self.shared = Cached(companies.Shared, ttl)
         self.meta = Cached(lambda: render(tables.build_meta(self.live.get().model)), ttl)
-        self.companies = Cached(lambda: render(companies.build_companies(self.live.get().model, events=self.events.get()[0])), ttl)
+        self.companies = Cached(lambda: render(companies.build_companies(
+            self.live.get().model, events=self.events.get()[0], shared=self.shared.get())), ttl)
         self.company = CachedByKey(self._company, ttl)
         self.events_payload = Cached(lambda: render(tables.build_events(*self.events.get())), ttl)
         self.validation = Cached(lambda: render(tables.build_validation()), ttl)
@@ -45,11 +56,11 @@ class V1:
 
     def _company(self, ticker: str) -> Rendered:
         return render(companies.build_company(ticker, self.live.get().model, self.surface.get().model,
-                                              self.events.get()[0]))
+                                              self.events.get()[0], shared=self.shared.get()))
 
     def invalidate(self) -> None:
         for c in (self.events, self.live, self.surface, self.meta, self.companies, self.company,
-                  self.events_payload, self.validation, self.health, self.tickers):
+                  self.events_payload, self.validation, self.health, self.tickers, self.shared):
             c.invalidate()
 
 
@@ -65,22 +76,23 @@ def create_router(v1: V1 | None = None) -> APIRouter:
         except Exception:       # noqa: BLE001 - details are in the server log, not in the response
             raise HTTPException(503, "data temporarily unavailable") from None
 
-    @router.get("/meta", response_model=Meta, operation_id="getMeta", summary="Build time, commit, live-test progress, predictor names")
+    @router.get("/meta", response_model=Meta, operation_id="getMeta", responses=UNAVAILABLE,
+                summary="Build time, commit, live-test progress, predictor names")
     def get_meta():
         return serve(v1.meta.get)
 
-    @router.get("/live", response_model=LivePayload, operation_id="getLive",
+    @router.get("/live", response_model=LivePayload, operation_id="getLive", responses=UNAVAILABLE,
                 summary="Locked reports with outcomes, like-for-like scoreboard, running error, upcoming calendar")
     def get_live():
         return serve(v1.live.get)
 
-    @router.get("/companies", response_model=CompaniesPayload, operation_id="getCompanies", summary="The universe")
+    @router.get("/companies", response_model=CompaniesPayload, operation_id="getCompanies", responses=UNAVAILABLE, summary="The universe")
     def get_companies():
         return serve(v1.companies.get)
 
     @router.get("/companies/{ticker}", response_model=CompanyPayload, operation_id="getCompany",
                 summary="One company: past events, price paths, live predictions, implied-move history",
-                responses={404: {"description": "Ticker is not in the universe."}})
+                responses={404: {"model": ErrorBody, "description": "Ticker is not in the universe."}, **UNAVAILABLE})
     def get_company(ticker: str):
         ticker = ticker.upper()
         try:
@@ -91,20 +103,20 @@ def create_router(v1: V1 | None = None) -> APIRouter:
             raise HTTPException(404, "no such company")
         return serve(lambda: v1.company.get(ticker))
 
-    @router.get("/events", response_model=EventsPayload, operation_id="getEvents", summary="Every earnings event, columnar")
+    @router.get("/events", response_model=EventsPayload, operation_id="getEvents", responses=UNAVAILABLE, summary="Every earnings event, columnar")
     def get_events():
         return serve(v1.events_payload.get)
 
-    @router.get("/validation", response_model=ValidationPayload, operation_id="getValidation",
+    @router.get("/validation", response_model=ValidationPayload, operation_id="getValidation", responses=UNAVAILABLE,
                 summary="Validation-split tables (the test set is never read)")
     def get_validation():
         return serve(v1.validation.get)
 
-    @router.get("/surface", response_model=SurfacePayload, operation_id="getSurface", summary="Implied-move grid, tickers x sessions")
+    @router.get("/surface", response_model=SurfacePayload, operation_id="getSurface", responses=UNAVAILABLE, summary="Implied-move grid, tickers x sessions")
     def get_surface():
         return serve(v1.surface.get)
 
-    @router.get("/health", response_model=HealthPayload, operation_id="getHealth", summary="Pipeline freshness and coverage")
+    @router.get("/health", response_model=HealthPayload, operation_id="getHealth", responses=UNAVAILABLE, summary="Pipeline freshness and coverage")
     def get_health():
         return serve(v1.health.get)
 

@@ -6,6 +6,8 @@ validation  the tables V0 serves (validation split only, `app.api.data.results_s
             writes summary tables only, not per-report validation predictions, so none are shown.
 health      the V0 health section (`app.api.data.health_section`).
 meta        generated time, commit, live-window progress and the plain names of the predictors.
+
+Needs only pandas; the pydantic models are imported inside the builders.
 """
 from __future__ import annotations
 
@@ -19,12 +21,12 @@ from src.tradingcal import TradingCalendar
 from .. import data
 from . import live as live_mod
 from . import sources
-from .models import EventsPayload, HealthPayload, LivePayload, Meta, ValidationPayload
 
 
 # ------------------------------------------------------------------------------------ events
 def build_events(events: pd.DataFrame | None = None, unmeasured: int | None = None,
-                 now_utc: datetime | None = None, source: str = "live") -> EventsPayload:
+                 now_utc: datetime | None = None, source: str = "live"):
+    from .models import EventsPayload
     if events is None:
         events, unmeasured = sources.event_table()
     tickers = sorted(events["ticker"].unique())
@@ -32,7 +34,8 @@ def build_events(events: pd.DataFrame | None = None, unmeasured: int | None = No
     uni = sources.universe()
     tech = dict(zip(uni["ticker"], uni["tech"].astype(int)))
     return EventsPayload.model_validate({
-        "generated_at_utc": sources.now_utc_str(now_utc), "source": source, "tickers": tickers, "n": len(events),
+        "generated_at_utc": sources.now_utc_str(now_utc), "source": source,
+        "data_as_of": events["release_date_et"].max() if len(events) else None, "tickers": tickers, "n": len(events),
         "date": events["release_date_et"].tolist(),
         "ticker_index": [index[t] for t in events["ticker"]],
         "abs_move": [round(float(v), 6) for v in events["abs_move"]],
@@ -42,22 +45,28 @@ def build_events(events: pd.DataFrame | None = None, unmeasured: int | None = No
 
 
 # ------------------------------------------------------------------------------------ validation
-def build_validation(now_utc: datetime | None = None, source: str = "live") -> ValidationPayload:
+def build_validation(now_utc: datetime | None = None, source: str = "live"):
+    from .models import ValidationPayload
     r = data.results_section()
+    committed = data.git("log", "-1", "--format=%cI", "--", "reports/tables/validation_results.csv") or None
     return ValidationPayload.model_validate({
-        "generated_at_utc": sources.now_utc_str(now_utc), "source": source, "split": r["split"],
+        "generated_at_utc": sources.now_utc_str(now_utc), "source": source,
+        "data_as_of": sources.as_date(committed), "split": r["split"],
         "regression": r["regression"], "classification": r["classification"], "tests": r["tests"],
         "class_balance": r["class_balance"], "selected": r["selected"], "figures": r["figures"],
         "per_report_predictions_available": False})
 
 
 # ------------------------------------------------------------------------------------ health
-def build_health(now_utc: datetime | None = None, source: str = "live") -> HealthPayload:
+def build_health(now_utc: datetime | None = None, source: str = "live"):
+    from .models import HealthPayload
     h = data.health_section()
+    as_of = sources.newest(h["prices"].get("market_last"), *(r["started_utc"] for r in h["snapshots"]),
+                           *(r["retrieved_at_utc"] for r in h["provenance"]))
     events = {"filings": None, "events": None, "companies": None, "timing_agree_rate": None,
               "session_counts": None, **(h["events"] or {})}
     return HealthPayload.model_validate({"generated_at_utc": sources.now_utc_str(now_utc), "source": source,
-                                         **{**h, "events": events}})
+                                         "data_as_of": as_of, **{**h, "events": events}})
 
 
 # ------------------------------------------------------------------------------------ meta
@@ -72,7 +81,8 @@ def model_infos(keys: list[str]) -> list[dict]:
     return out
 
 
-def build_meta(live: LivePayload, now_utc: datetime | None = None, source: str = "live") -> Meta:
+def build_meta(live, now_utc: datetime | None = None, source: str = "live"):
+    from .models import Meta
     now_utc = now_utc or datetime.now(data.timezone.utc)
     cal = TradingCalendar.from_prices()
     today = now_utc.astimezone(data.ET).date()
@@ -83,7 +93,7 @@ def build_meta(live: LivePayload, now_utc: datetime | None = None, source: str =
     head = data.git("log", "-1", "--format=%h%x09%cI%x09%s").split("\t")
     market = data.market_last()
     return Meta.model_validate({
-        "generated_at_utc": sources.now_utc_str(now_utc), "source": source,
+        "generated_at_utc": sources.now_utc_str(now_utc), "source": source, "data_as_of": market,
         "commit": dict(zip(["sha", "committed", "subject"], head)) if len(head) == 3 else None,
         "data_through": None if market is None else market.isoformat(),
         "live_window": live_mod.live_window(cal, today),

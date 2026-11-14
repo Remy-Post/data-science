@@ -17,11 +17,14 @@ class Cached(Generic[T]):
     A rebuild that fails serves the last good value (and is retried after RETRY seconds); with no
     good value yet the error is raised and repeated for RETRY seconds instead of rebuilding on every
     request. `key` (optional) is a cheap fingerprint of the inputs: while it is unchanged a stale
-    value is kept without rebuilding (used for the surface, whose build reads every snapshot file).
+    value is kept without rebuilding (used for the surface, whose build reads every snapshot file);
+    `refresh` (optional) then re-stamps the kept value ("checked now") so it is not served as older
+    than it is.
     """
 
-    def __init__(self, build: Callable[[], T], ttl: float = 30.0, key: Callable[[], Hashable] | None = None) -> None:
-        self.build, self.ttl, self.key = build, ttl, key
+    def __init__(self, build: Callable[[], T], ttl: float = 30.0, key: Callable[[], Hashable] | None = None,
+                 refresh: Callable[[T], T] | None = None) -> None:
+        self.build, self.ttl, self.key, self.refresh = build, ttl, key, refresh
         self.value: T | None = None
         self.at = 0.0
         self.fingerprint: Hashable | None = None
@@ -43,6 +46,8 @@ class Cached(Generic[T]):
             try:
                 fingerprint = self.key() if self.key else None
                 if self.value is not None and self.key and fingerprint == self.fingerprint:
+                    if self.refresh:
+                        self.value = self.refresh(self.value)
                     self.at = time.monotonic()
                     return self.value
                 value = self.build()

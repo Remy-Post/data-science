@@ -20,6 +20,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "The data could not be read and no earlier payload is cached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -38,6 +48,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "The data could not be read and no earlier payload is cached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -53,6 +73,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CompaniesPayload"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The data could not be read and no earlier payload is cached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -87,7 +117,24 @@
             }
           },
           "404": {
-            "description": "Ticker is not in the universe."
+            "description": "Ticker is not in the universe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The data could not be read and no earlier payload is cached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -116,6 +163,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "The data could not be read and no earlier payload is cached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -131,6 +188,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ValidationPayload"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The data could not be read and no earlier payload is cached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -152,6 +219,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "The data could not be read and no earlier payload is cached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -167,6 +244,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HealthPayload"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The data could not be read and no earlier payload is cached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -436,6 +523,11 @@
             "title": "N",
             "description": "Scored reports that every model and the implied move predicted."
           },
+          "n_unconfirmed": {
+            "type": "integer",
+            "title": "N Unconfirmed",
+            "description": "How many of those rest on the calendar's reaction day (no SEC filing confirms it). They are included in the scores."
+          },
           "n_scored": {
             "type": "integer",
             "title": "N Scored",
@@ -469,6 +561,7 @@
         "type": "object",
         "required": [
           "n",
+          "n_unconfirmed",
           "n_scored",
           "excluded",
           "mae"
@@ -488,6 +581,19 @@
               "static"
             ],
             "title": "Source"
+          },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data As Of",
+            "description": "Newest of: the last event reaction day and the live payload's data_as_of."
           },
           "clusters": {
             "items": {
@@ -509,6 +615,7 @@
         "required": [
           "generated_at_utc",
           "source",
+          "data_as_of",
           "clusters",
           "companies"
         ],
@@ -590,6 +697,19 @@
               "static"
             ],
             "title": "Source"
+          },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data As Of",
+            "description": "Newest of: this company's last event reaction day, its last price bar and the live payload's data_as_of."
           },
           "ticker": {
             "type": "string",
@@ -673,6 +793,7 @@
         "required": [
           "generated_at_utc",
           "source",
+          "data_as_of",
           "ticker",
           "company",
           "tech",
@@ -687,6 +808,22 @@
         ],
         "title": "CompanyPayload"
       },
+      "ErrorBody": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "Plain-language reason; never a path or a stack trace."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "ErrorBody",
+        "description": "Body of every error response (FastAPI's default shape)."
+      },
       "EventsPayload": {
         "properties": {
           "generated_at_utc": {
@@ -700,6 +837,19 @@
               "static"
             ],
             "title": "Source"
+          },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data As Of",
+            "description": "Release date of the newest event."
           },
           "tickers": {
             "items": {
@@ -783,6 +933,7 @@
         "required": [
           "generated_at_utc",
           "source",
+          "data_as_of",
           "tickers",
           "n",
           "date",
@@ -948,6 +1099,19 @@
             ],
             "title": "Source"
           },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data As Of",
+            "description": "Newest of: the last price bar, the newest option-snapshot run, the newest provenance record."
+          },
           "events": {
             "$ref": "#/components/schemas/EventsSummary"
           },
@@ -988,6 +1152,7 @@
         "required": [
           "generated_at_utc",
           "source",
+          "data_as_of",
           "events",
           "prices",
           "alpha_vantage",
@@ -1221,6 +1386,19 @@
             ],
             "title": "Source"
           },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data As Of",
+            "description": "Newest of: the last price bar, the newest locked prediction, the newest Item 2.02 filing."
+          },
           "provisional": {
             "type": "boolean",
             "const": true,
@@ -1259,6 +1437,7 @@
         "required": [
           "generated_at_utc",
           "source",
+          "data_as_of",
           "provisional",
           "reports",
           "scoreboard",
@@ -1468,6 +1647,23 @@
             "title": "Realized Basis",
             "description": "'filing' when `reaction_day` comes from the SEC filing, 'calendar' when it is the expected day."
           },
+          "confirmed": {
+            "type": "boolean",
+            "title": "Confirmed",
+            "description": "True when `reaction_day` is confirmed by the company's SEC filing (`realized_basis` = 'filing'); false when it is the calendar's day."
+          },
+          "basis_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basis Note",
+            "description": "Why the day is not confirmed (null when confirmed): either no 8-K can ever confirm it (the company has no 8-K history in the project's data) or its 8-K is not on file yet."
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -1499,6 +1695,8 @@
           "reaction_day",
           "realized",
           "realized_basis",
+          "confirmed",
+          "basis_note",
           "status"
         ],
         "title": "LiveReport"
@@ -1561,6 +1759,19 @@
             "title": "Source",
             "description": "'live' from the API, 'static' from the offline copy."
           },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data As Of",
+            "description": "Date of the newest price bar (same as `data_through`)."
+          },
           "commit": {
             "anyOf": [
               {
@@ -1605,6 +1816,7 @@
         "required": [
           "generated_at_utc",
           "source",
+          "data_as_of",
           "commit",
           "data_through",
           "live_window",
@@ -1685,6 +1897,11 @@
             "title": "N",
             "description": "Scored reports this predictor predicted."
           },
+          "n_unconfirmed": {
+            "type": "integer",
+            "title": "N Unconfirmed",
+            "description": "How many of those rest on the calendar's reaction day. They are included in the score."
+          },
           "mae": {
             "anyOf": [
               {
@@ -1702,6 +1919,7 @@
         "type": "object",
         "required": [
           "n",
+          "n_unconfirmed",
           "mae"
         ],
         "title": "OwnScore"
@@ -2326,6 +2544,18 @@
             "type": "array",
             "title": "Sessions"
           },
+          "newest_snapshot_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Newest Snapshot Utc",
+            "description": "Start time (UTC) of the newest snapshot any cell uses; null when there is none."
+          },
           "live_window": {
             "items": {
               "type": "string",
@@ -2361,6 +2591,7 @@
           "height",
           "unit",
           "sessions",
+          "newest_snapshot_utc",
           "live_window",
           "order",
           "snapshots_used",
@@ -2382,6 +2613,19 @@
             ],
             "title": "Source"
           },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data As Of",
+            "description": "UTC date of the newest snapshot used by any cell."
+          },
           "meta": {
             "$ref": "#/components/schemas/SurfaceMeta"
           },
@@ -2398,6 +2642,7 @@
         "required": [
           "generated_at_utc",
           "source",
+          "data_as_of",
           "meta",
           "tickers"
         ],
@@ -2811,6 +3056,19 @@
             ],
             "title": "Source"
           },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data As Of",
+            "description": "Commit date of the validation tables."
+          },
           "split": {
             "type": "string",
             "title": "Split",
@@ -2872,6 +3130,7 @@
         "required": [
           "generated_at_utc",
           "source",
+          "data_as_of",
           "split",
           "regression",
           "classification",
