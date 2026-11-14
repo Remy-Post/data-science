@@ -1,0 +1,98 @@
+import type { ReactNode } from "react";
+import type { UseQueryResult } from "@tanstack/react-query";
+import { formatDay } from "../lib/format";
+import { ErrorState, Figure, Mark } from "../ui";
+import { MODELS, MODEL_KEYS } from "./types";
+
+/** An axis tick label: 12px, `--ink-3`, tabular figures. */
+export function TickLabel({ x, y, anchor = "middle", children }: { x: number; y: number; anchor?: "start" | "middle" | "end"; children: ReactNode }) {
+  return (
+    <text x={x} y={y} textAnchor={anchor} className="fill-ink-3 font-sans text-12 tnum">
+      {children}
+    </text>
+  );
+}
+
+/** Vertical hairline gridlines at the given x positions. */
+export function VGrid({ xs, top, bottom }: { xs: readonly number[]; top: number; bottom: number }) {
+  return (
+    <>
+      {xs.map((x) => (
+        <line key={x} x1={x} x2={x} y1={top} y2={bottom} className="stroke-hair" strokeWidth={1} />
+      ))}
+    </>
+  );
+}
+
+/** Horizontal hairline gridlines at the given y positions. */
+export function HGrid({ ys, left, right }: { ys: readonly number[]; left: number; right: number }) {
+  return (
+    <>
+      {ys.map((y) => (
+        <line key={y} x1={left} x2={right} y1={y} y2={y} className="stroke-hair" strokeWidth={1} />
+      ))}
+    </>
+  );
+}
+
+/** The legend of the three predictors, where direct labels do not fit. Two columns on a phone so no item is stranded. */
+export function Legend({ extra }: { extra?: ReactNode }) {
+  return (
+    <ul className="grid grid-cols-2 gap-x-6 gap-y-1 text-13 text-ink-2 md:flex md:flex-wrap">
+      {MODEL_KEYS.map((k) => (
+        <li key={k} className="flex items-center gap-2">
+          <Mark kind={MODELS[k].mark} />
+          {k === "implied" ? "Options" : MODELS[k].name === "B0" ? "Baseline B0" : "Model v0"}
+        </li>
+      ))}
+      <li className="flex items-center gap-2">
+        <Mark kind="real" />
+        Realized move
+      </li>
+      {extra}
+    </ul>
+  );
+}
+
+/** "before open" / "after close" for the API's session codes. */
+export function sessionText(session: string): string {
+  if (session === "pre_market") return "before open";
+  if (session === "after_close") return "after close";
+  return session.replaceAll("_", " ");
+}
+
+/** The source note every chart carries: what was measured, the unit, the as-of day and whether it is provisional. */
+export function sourceNote(what: ReactNode, asOf: string | null, provisional: boolean): ReactNode {
+  return (
+    <>
+      {what}
+      {asOf ? <> Data to {formatDay(asOf)}.</> : null}
+      {provisional ? " Provisional: the official scoring is not final." : null}
+    </>
+  );
+}
+
+/**
+ * While a chart's data is loading or failed, the figure for that state; null once every query has data. A first load
+ * shows the chart's own skeleton, a failure an error that replaces the title and offers to try again.
+ */
+export function figureState(queries: readonly UseQueryResult[], skeleton: ReactNode, what: string): ReactNode {
+  if (queries.some((q) => q.isError && !q.data)) {
+    return (
+      <Figure
+        state={
+          <ErrorState
+            title={`Could not load ${what}.`}
+            onRetry={() => {
+              queries.forEach((q) => void q.refetch());
+            }}
+          >
+            The live API did not answer and there is no usable offline copy.
+          </ErrorState>
+        }
+      />
+    );
+  }
+  if (queries.some((q) => q.isPending)) return <Figure loading>{skeleton}</Figure>;
+  return null;
+}
