@@ -177,17 +177,69 @@ def test_a_few_malformed_filing_rows_are_skipped_and_counted_but_a_mostly_broken
         live.load_filings(path)
 
 
-def test_row_count_guard_rejects_a_sharp_drop_of_an_append_only_input(tmp_path, monkeypatch):
+def test_the_guard_catches_the_loss_of_any_recorded_row_not_only_a_sharp_drop(tmp_path, monkeypatch):
     monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path))
-    sources.guard_rows("filings", 3)                                       # nothing recorded yet: nothing to compare
-    sources.record_rows({"filings": 100, "predictions": 34})
-    sources.guard_rows("filings", 100)
-    sources.guard_rows("filings", 95)                                      # a small loss is tolerated
+    ids = [f"P{i}" for i in range(34)]
+    sources.guard_rows("predictions", 3, ids[:3])                        # nothing recorded yet: nothing to compare
+    sources.record_rows({"predictions": (34, ids), "filings": (100, ["a1", "a2"])})
+    sources.guard_rows("predictions", 34, ids)
+    sources.guard_rows("predictions", 40, ids + ["P34", "P35"] + [f"Q{i}" for i in range(4)])   # growth always passes
+    last = ids
+    for n in (31, 30, 29):                                               # 34 -> 31 -> 30 -> 29: each step 'only' a few rows
+        last = last[:n]
+        with pytest.raises(ValueError, match="gone"):
+            sources.guard_rows("predictions", n, last)
+    with pytest.raises(ValueError) as e:
+        sources.guard_rows("predictions", 33, ids[1:])                   # a single recorded id missing
+    assert "P0" in str(e.value) and sources.RECORD in str(e.value) and "python -m app.api.v1.paths" in str(e.value)
+    assert str(tmp_path) not in str(e.value) and "/" not in str(e.value).replace("/s", "")       # names the file, not a path
+    sources.guard_rows("filings", 95, ["a1", "a2"])                      # a small count change with the ids present passes
     with pytest.raises(ValueError, match="down from 100"):
-        sources.guard_rows("filings", 60)
-    sources.guard_rows("predictions", 34)
-    (tmp_path / "row-counts.json").write_text("{broken")
-    sources.guard_rows("filings", 1)                                       # unreadable record: no check, no crash
+        sources.guard_rows("filings", 60, ["a1", "a2"])                  # the 90 % count rule still applies
+    (tmp_path / next(tmp_path.iterdir()).name / sources.RECORD).write_text("{broken")
+    sources.guard_rows("predictions", 1, ["x"])                          # unreadable record: no check, no crash
+
+
+def test_an_old_style_count_only_record_still_works(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path))
+    folder = paths.cache_dir()
+    folder.mkdir(parents=True)
+    (folder / sources.RECORD).write_text('{"filings": 100}')
+    sources.guard_rows("filings", 95, [])
+    with pytest.raises(ValueError, match="down from 100"):
+        sources.guard_rows("filings", 50, [])
+
+
+def test_two_checkouts_never_share_a_cache_folder_so_neither_trips_the_others_guard(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path))
+    a, b = tmp_path / "work" / "repo", tmp_path / "mirror" / "repo"            # same name, different roots
+    a.mkdir(parents=True)
+    b.mkdir(parents=True)
+    assert paths.cache_dir(a) != paths.cache_dir(b) and paths.cache_dir(a) == paths.cache_dir(a)
+    assert paths.cache_dir(a).parent == paths.cache_dir(b).parent == tmp_path and ROOT not in paths.cache_dir(a).parents
+    monkeypatch.setattr(paths, "ROOT", a)
+    sources.record_rows({"predictions": (34, [f"P{i}" for i in range(34)])})      # checkout A has 34 rows
+    with pytest.raises(ValueError):
+        sources.guard_rows("predictions", 20, [f"P{i}" for i in range(20)])
+    monkeypatch.setattr(paths, "ROOT", b)                                          # checkout B has fewer rows: its own record
+    sources.guard_rows("predictions", 20, [f"P{i}" for i in range(20)])
+
+
+def test_a_failed_run_in_one_checkout_never_uploads_another_checkouts_last_good_copy(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    a, b = tmp_path / "a" / "repo", tmp_path / "b" / "repo"
+    a.mkdir(parents=True)
+    b.mkdir(parents=True)
+    monkeypatch.setattr(paths, "ROOT", a)
+    fake_v1(monkeypatch, {"meta.json": "{\"checkout\":\"a\"}"})
+    publish.write_v1(tmp_path / "out_a", NOW)                                      # a good run from checkout A
+    monkeypatch.setattr(paths, "ROOT", b)                                          # the deploy mirror (B) fails
+    monkeypatch.setattr(publish, "build_v1", lambda now_utc=None: (_ for _ in ()).throw(RuntimeError("boom")))
+    out = tmp_path / "out_b"
+    assert publish.write_v1(out, NOW) is False
+    assert not (out / "v1" / "meta.json").exists()                                 # nothing of A's data is carried over
+    status = json.loads((out / "v1" / publish.STATUS).read_text())
+    assert status["ok"] is False and status["stale"] is False and status["last_good_at_utc"] is None
 
 
 @web
@@ -227,6 +279,61 @@ def test_a_truncated_or_missing_predictions_file_makes_the_live_build_fail(tmp_p
     path.unlink()
     with pytest.raises(FileNotFoundError):
         live.build_live(NOW)
+
+
+HEADER = "tickers,form,accession,acceptance_utc,items\n"
+
+
+def filing_row(ticker, accepted="2026-11-12T21:06:24Z", items='"2.02,9.01"', acc="a"):
+    return f"{ticker},8-K,{acc},{accepted},{items}\n"
+
+
+def filler_rows(n=60):
+    return "".join(filing_row(f"T{i}", acc=f"t{i}") for i in range(n))
+
+
+def test_a_skipped_filing_row_names_its_company_and_changes_that_reports_note(tmp_path, cal):
+    # CSCO's filing has a blank acceptance time: the row is skipped, so the report would fall back to the calendar
+    # day. It must not say "no qualifying 8-K is on file yet": a row that may be this company's could not be read.
+    path = tmp_path / "f.csv"
+    path.write_text(HEADER + filler_rows() + filing_row("CSCO", accepted="", acc="c1"))
+    f = live.load_filings(path)
+    assert f.attrs["skipped"] == 1 and f.attrs["skipped_tickers"] == ["CSCO"] and f.attrs["unattributed"] == 0
+    pred = pred_frame(dict(prediction_id="c_b0", ticker="CSCO"), dict(prediction_id="o_b0", ticker="OTHR"))
+    rows = {r["ticker"]: r for r in live.build_reports(pred, cal, StubCloses({}), f, {}, None, ["B0"], filers={"CSCO", "OTHR"})}
+    assert rows["CSCO"]["confirmed"] is False and rows["CSCO"]["basis_note"] == live.SKIPPED_ROW
+    assert rows["OTHR"]["basis_note"] == live.NOT_ON_FILE               # an unaffected company keeps the plain note
+    assert "on file yet" not in live.SKIPPED_ROW and "could not be read" in live.SKIPPED_ROW
+
+
+def test_a_skipped_row_whose_company_is_unreadable_affects_every_calendar_report(tmp_path, cal):
+    path = tmp_path / "f.csv"
+    path.write_text(HEADER + filler_rows() + filing_row("", acc="x1"))      # no company at all
+    f = live.load_filings(path)
+    assert f.attrs["skipped"] == 1 and f.attrs["skipped_tickers"] == [] and f.attrs["unattributed"] == 1
+    pred = pred_frame(dict(prediction_id="c_b0", ticker="ANY"))
+    [r] = live.build_reports(pred, cal, StubCloses({}), f, {}, None, ["B0"], filers={"ANY"})
+    assert r["basis_note"] == live.SKIPPED_ROW
+
+
+def test_a_readable_filing_before_the_lock_outranks_a_skipped_row_note(tmp_path, cal):
+    path = tmp_path / "f.csv"
+    path.write_text(HEADER + filler_rows() + filing_row("AAA", accepted="2026-11-10T17:00:00Z", acc="e1") + filing_row("BBB", accepted=""))
+    f = live.load_filings(path)
+    pred = pred_frame(dict(prediction_id="a_b0", ticker="AAA"))
+    [r] = live.build_reports(pred, cal, StubCloses({}), f, {}, None, ["B0"], filers={"AAA"})
+    assert r["basis_note"] == live.BEFORE_LOCK
+
+
+def test_a_documented_6k_filer_is_only_called_unconfirmable_while_it_has_no_item_202_data(cal):
+    pred = pred_frame(dict(prediction_id="arm_b0", ticker="ARM"))
+    no_data = {r["ticker"]: r for r in live.build_reports(pred, cal, StubCloses({}), filings(), {}, None, ["B0"], filers={"AAA"})}
+    assert no_data["ARM"]["basis_note"] == live.FOREIGN_FILER
+    # ARM on the list but present in the Item 2.02 data (or in events): it files 8-Ks, so no such claim
+    with_data = {r["ticker"]: r for r in live.build_reports(pred, cal, StubCloses({}), filings(), {}, None, ["B0"], filers={"AAA", "ARM"})}
+    assert with_data["ARM"]["basis_note"] == live.NOT_ON_FILE
+    unknown = {r["ticker"]: r for r in live.build_reports(pred, cal, StubCloses({}), filings(), {}, None, ["B0"], filers=None)}
+    assert unknown["ARM"]["basis_note"] == live.NOT_ON_FILE                 # filers unknown: no claim either
 
 
 def pred_frame(*rows) -> pd.DataFrame:
@@ -429,9 +536,11 @@ def test_theoretical_tier_rejects_a_strike_far_from_the_forward():
 
 def tiny_grid():
     arrays = {k: [None] for k in ("h_norm", "h_raw", "dte", "expiry", "iv30", "quality", "snapshot", "null_reason")}
+    arrays["null_reason"] = ["no snapshot"]
     return {"meta": {"sessions": ["2026-11-13"], "newest_snapshot_utc": "2026-11-13T01:30:06Z", "height": "h", "unit": "u",
-                     "live_window": ["2026-11-04", "2026-12-11"], "order": "o", "snapshots_used": [], "cells": {}},
-            "tickers": [{"ticker": "AAA", **arrays}]}
+                     "live_window": ["2026-11-04", "2026-12-11"], "order": "o", "snapshots_used": [{"session": "2026-11-13", "snapshots": {}}],
+                     "cells": {"total": 1, "quotes": 0, "theo": 0, "null": 1}},
+            "tickers": [{"ticker": "AAA", "company": "Alpha", "tech": 0, "group": "none", **arrays}]}
 
 
 GRID = tiny_grid()
@@ -478,6 +587,33 @@ def test_a_grid_with_a_ragged_ticker_array_is_not_well_formed():
     assert surface.well_formed({"key": "k", "grid": tiny_grid()}, "k")
 
 
+@pytest.mark.parametrize("edit", [
+    lambda g: g["tickers"][0].update(tech="x"),                       # wrong scalar types
+    lambda g: g["tickers"][0].update(tech=True),
+    lambda g: g["tickers"][0].update(company=5),
+    lambda g: g["tickers"][0].pop("company"),
+    lambda g: g["tickers"][0].update(group="reported-ish"),
+    lambda g: g["tickers"][0].pop("group"),
+    lambda g: g["tickers"][0].update(report_date=20261113),
+    lambda g: g["tickers"][0].update(implied_at_prediction="0.05"),
+    lambda g: g["tickers"][0].update(h_norm=["0.02"]),               # wrong element types
+    lambda g: g["tickers"][0].update(dte=[1.5]) or g["tickers"][0].update(dte=["1"]),
+    lambda g: g["tickers"][0].update(null_reason=[3]),
+    lambda g: g["meta"].update(sessions=[20261113]),
+    lambda g: g["meta"].update(live_window=["2026-11-04"]),
+    lambda g: g["meta"].update(cells={"total": "1"}),
+    lambda g: g["meta"].update(snapshots_used=[1]),
+    lambda g: g["meta"].update(height=None),
+    lambda g: g["meta"].pop("order"),
+    lambda g: g["tickers"].append("AAA"),
+])
+def test_a_hand_edited_or_partial_cache_grid_is_not_well_formed(edit):
+    g = tiny_grid()
+    assert surface.well_formed({"key": "k", "grid": g}, "k")
+    edit(g)
+    assert not surface.well_formed({"key": "k", "grid": g}, "k")
+
+
 def test_the_surface_fingerprint_covers_the_snapshots_and_the_rule_code():
     fp = surface.fingerprint()
     names = [f[0] for f in fp[0]]
@@ -505,11 +641,12 @@ def test_the_surface_fingerprint_changes_with_the_v1_filing_rule_and_the_av_hist
     assert surface.fingerprint()[0] != base[0]                                 # a changed AV history invalidates it
 
 
-def test_the_cache_dir_is_a_user_folder_outside_the_repository(monkeypatch):
+def test_the_cache_dir_is_a_user_folder_outside_the_repository_keyed_by_this_checkout(monkeypatch):
     monkeypatch.delenv("EARNINGS_CACHE_DIR", raising=False)
-    assert ROOT not in paths.cache_dir().parents and paths.cache_dir().name == "earnings"
+    d = paths.cache_dir()
+    assert ROOT not in d.parents and d.parent.name == "earnings" and d.name.startswith(ROOT.name + "-")
     monkeypatch.setenv("EARNINGS_CACHE_DIR", "/somewhere/else")
-    assert paths.cache_dir() == Path("/somewhere/else")
+    assert paths.cache_dir().parent == Path("/somewhere/else") and paths.cache_base() == Path("/somewhere/else")
 
 
 # ======================================================================== 3b. confidence intervals
@@ -530,6 +667,13 @@ def test_paired_ci95_matches_a_hand_calculation():
     # p = 0.05 puts a bound exactly on zero
     low4, high4 = tables.paired_ci95(0.3, 0.05, 30)
     assert low4 == pytest.approx(0.0, abs=1e-9) and high4 > 0.5
+
+
+@pytest.mark.parametrize("args", [(float("inf"), 0.1, 10), (float("-inf"), 0.1, 10), (1e308, 0.5, 3)])
+def test_paired_ci95_is_null_for_an_infinite_difference_never_nan_or_inf(args):
+    pytest.importorskip("scipy")
+    from app.api.v1 import tables
+    assert tables.paired_ci95(*args) == (None, None)
 
 
 @pytest.mark.parametrize("args", [(None, 0.1, 10), (0.1, None, 10), (0.1, 0.1, None), (0.1, 0.1, 1), (0.1, 0.0, 10),
@@ -625,7 +769,7 @@ def test_a_good_v1_run_writes_every_file_and_a_status_and_keeps_a_last_good_copy
     assert status == {"ok": True, "checked_at_utc": "2026-11-14T15:00:00Z", "stale": False,
                       "last_good_at_utc": "2026-11-14T15:00:00Z", "error": None}
     assert (out / "v1" / "companies" / "AAA.json").read_text() == "{\"t\":1}"
-    assert (tmp_path / "cache" / publish.LAST_GOOD / "meta.json").exists()
+    assert (paths.cache_dir() / publish.LAST_GOOD / "meta.json").exists()
     assert not list(tmp_path.rglob("*.tmp"))
 
 
@@ -653,7 +797,7 @@ def test_a_corrupt_last_good_status_still_restores_the_files_and_writes_a_status
     monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
     fake_v1(monkeypatch, {"meta.json": "{\"old\":1}"})
     publish.write_v1(tmp_path / "first", NOW)
-    (tmp_path / "cache" / publish.LAST_GOOD / publish.STATUS).write_text("{not json")        # damaged record
+    (paths.cache_dir() / publish.LAST_GOOD / publish.STATUS).write_text("{not json")        # damaged record
     monkeypatch.setattr(publish, "build_v1", lambda now_utc=None: (_ for _ in ()).throw(RuntimeError("boom")))
     out = tmp_path / "second"
     assert publish.write_v1(out, NOW) is False
@@ -690,6 +834,27 @@ def test_no_path_fragment_reaches_the_public_status_text(message):
         assert fragment not in text, (fragment, text)
     assert text.startswith("RuntimeError: ") and "<path>" in text
     assert publish.error_summary(RuntimeError("5/6 columns")) == "RuntimeError: 5/6 columns"       # not a path
+
+
+def test_urls_are_not_turned_into_path_fragments_and_the_summary_survives_a_deleted_cwd(monkeypatch):
+    text = publish.error_summary(RuntimeError("GET https://api.example.com/v1/x?token=abc failed, see http://h/p"))
+    assert text == "RuntimeError: GET <url> failed, see <url>" and "https:" not in text and "<path>" not in text
+
+    def gone():
+        raise FileNotFoundError("cwd was deleted")
+
+    monkeypatch.setattr(os, "getcwd", gone)
+    assert publish.error_summary(RuntimeError(f"cannot read {ROOT}/x")) == "RuntimeError: cannot read <path>"
+    monkeypatch.setattr(publish, "_error_summary", lambda e: (_ for _ in ()).throw(OSError("anything")))
+    assert publish.error_summary(KeyError("k")) == "KeyError"               # never raises, even from inside the except branch
+
+
+def test_write_v1_returns_even_when_the_error_summary_itself_would_fail(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setattr(publish, "build_v1", lambda now_utc=None: (_ for _ in ()).throw(RuntimeError("boom")))
+    monkeypatch.setattr(publish, "_error_summary", lambda e: (_ for _ in ()).throw(OSError("anything")))
+    assert publish.write_v1(tmp_path / "out", NOW) is False
+    assert json.loads((tmp_path / "out" / "v1" / publish.STATUS).read_text())["error"] == "RuntimeError"
 
 
 def test_a_partly_written_v1_run_leaves_no_tmp_files(tmp_path, monkeypatch):
@@ -921,6 +1086,58 @@ def test_surface_grid_shape_and_null_reasons(bodies, models):
         if t.group == "reported":
             assert t.last_pre_session_index is not None
     assert any(t.report_session_index is not None for t in s.tickers)
+
+
+@web
+def test_surface_groups_mean_what_they_say_the_reaction_session_is_inside_the_grid(bodies, models):
+    s = models.SurfacePayload.model_validate_json(bodies["surface"])
+    sessions = set(s.meta.sessions)
+    for t in s.tickers:
+        if t.group == "reported":
+            assert t.reaction_day in sessions and t.report_date is not None        # cells before and after the release exist
+        elif t.group == "soon":
+            assert t.reaction_day is not None and t.reaction_day not in sessions   # reports later than the last column
+        else:
+            assert t.report_date is None and t.report_session_index is None
+    assert any(t.group == "reported" for t in s.tickers) and any(t.group == "soon" for t in s.tickers)
+
+
+@web
+def test_a_cache_grid_that_passes_the_shape_check_but_not_the_model_is_rebuilt_not_a_503(tmp_path, monkeypatch, models):
+    import hashlib
+    good = tiny_grid()
+    bad = tiny_grid()
+    bad["tickers"][0]["expiry"] = ["not-a-date"]                   # right type for the shape check, wrong for the model
+    bad["meta"]["sessions"] = ["2026-13-45"]                       # a string, but not a date
+    bad["tickers"][0]["h_norm"] = [None]
+    monkeypatch.setattr(surface, "build_grid", lambda: good)
+    monkeypatch.setattr(surface, "fingerprint", lambda: ("a",))
+    key = hashlib.sha256(json.dumps(("a",), default=str).encode()).hexdigest()
+    (tmp_path / "surface-grid.json").write_text(json.dumps({"key": key, "grid": bad}))
+    assert surface.well_formed({"key": key, "grid": bad}, key)
+    payload = surface.build_surface(cache_folder=tmp_path)
+    assert isinstance(payload, models.SurfacePayload) and payload.tickers[0].ticker == "AAA"
+    assert json.loads((tmp_path / "surface-grid.json").read_text())["grid"] == good       # the cache was overwritten
+
+
+@web
+def test_a_broken_v1_package_leaves_the_v0_api_running(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.api.server import create_app
+    monkeypatch.setitem(sys.modules, "app.api.v1.router", None)              # `from .v1.router import ...` now fails
+    c = TestClient(create_app(token="x" * 40))
+    assert c.get("/api/snapshot").status_code == 200
+    assert c.get("/api/health").json()["ok"] is True and c.get("/api/jobs").status_code == 200
+    assert c.get("/api/v1/meta").status_code == 404                          # only v1 is missing
+    assert c.post("/api/jobs/nope/runs", headers={"Authorization": "Bearer " + "x" * 40}).status_code == 404
+
+
+@web
+def test_the_server_module_does_not_import_v1_at_import_time():
+    code = "import sys\nsys.modules['app.api.v1.router'] = None\nimport app.api.server as s\nassert s.app is not None\n"
+    r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr[-600:]
+    assert "API v1 is unavailable" in r.stderr                              # logged, not raised
 
 
 @web
