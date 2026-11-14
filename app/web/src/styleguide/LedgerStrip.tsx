@@ -63,7 +63,7 @@ export function LedgerStrip({ rows }: { rows: readonly LedgerRow[] }) {
                       strokeWidth={1}
                     />
                     {/* The outcome spans the three lanes and is drawn last, with no outline. */}
-                    <rect x={x(r.realized) - 1.5} y={cy - 12} width={3} height={24} className="fill-real" />
+                    <rect x={x(r.realized) - 1} y={cy - 12} width={2} height={24} className="fill-real" />
                     <title>{`${r.ticker}, ${formatDay(r.date)}, ${r.session}`}</title>
                   </Group>
                 );

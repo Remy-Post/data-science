@@ -81,14 +81,15 @@ describe("Table", () => {
     expect(document.querySelector(".table-scroll")).not.toHaveAttribute("tabindex");
   });
 
-  it("is a focusable group, named by its caption, only when it really scrolls", () => {
+  it("is a focusable group, labelled by what it does (the caption names the table once), only when it really scrolls", () => {
     render(<Table caption="Realized moves" columns={columns} rows={rows} rowKey={(r) => r.t} />);
     const scroller = document.querySelector<HTMLElement>(".table-scroll");
     if (!scroller) throw new Error("no scroller");
     expect(scroller).not.toHaveAttribute("role");
     setScrollMetrics(scroller, { scrollWidth: 600, clientWidth: 300, scrollLeft: 0 });
     expect(scroller).toHaveAttribute("tabindex", "0");
-    expect(screen.getByRole("group", { name: "Realized moves" })).toBe(scroller);
+    expect(screen.getByRole("group", { name: "Scrolls sideways" })).toBe(scroller);
+    expect(scroller).not.toHaveAttribute("aria-labelledby");
     expect(screen.getAllByRole("table", { name: "Realized moves" })).toHaveLength(1);
   });
 
@@ -104,6 +105,19 @@ describe("Table", () => {
     setScrollMetrics(scroller, { scrollWidth: 600, clientWidth: 300, scrollLeft: 300 });
     expect(scroller).toHaveAttribute("data-scrolled");
     expect(frame).not.toHaveAttribute("data-more-right");
+  });
+
+  it("ends each row with an aria-hidden filler cell that carries the hairlines across the end room", () => {
+    render(<Table caption="Ledger" columns={columns} rows={rows} rowKey={(r) => r.t} />);
+    expect(document.querySelectorAll("[data-filler]")).toHaveLength(3);
+    for (const cell of document.querySelectorAll("[data-filler]")) expect(cell).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getAllByRole("columnheader")).toHaveLength(2);
+  });
+
+  it("wraps a text column in a capped block", () => {
+    const textColumns: Column<Row>[] = [...columns, { id: "r", header: "Report", kind: "text", cell: () => "Thu, Nov 12, before open" }];
+    render(<Table caption="Ledger" columns={textColumns} rows={rows} rowKey={(r) => r.t} />);
+    expect(screen.getAllByText("Thu, Nov 12, before open")[0]).toHaveClass("cell-text");
   });
 
   it("freezes one or two leading columns", () => {

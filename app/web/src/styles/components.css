@@ -109,35 +109,27 @@
 
     .table-scroll {
       padding-right: max(var(--spacing-gutter), env(safe-area-inset-right, 0px));
+      /* The end padding is part of the scroll extent, so the snapport keeps it too: the table's end is a rest position. */
+      scroll-padding-right: max(var(--spacing-gutter), env(safe-area-inset-right, 0px));
     }
   }
 
   /* The scroller scrolls in whole columns: every column snaps to the frozen edge (--frozen-w is measured in the
-     component), and the track ends in a spacer that lets the last column reach that edge too. */
+     component), and the table ends in a filler column that lets the last column reach that edge too. */
   .table-scroll {
     overflow-x: auto;
     overscroll-behavior-x: contain;
-    scroll-snap-type: x mandatory;
     scroll-padding-left: var(--frozen-w, var(--spacing-18));
+  }
+
+  /* Snapping starts once the frozen width is measured: with a guessed width the browser would snap the table away from its start at first layout. */
+  .table-scroll[data-measured] {
+    scroll-snap-type: x mandatory;
   }
 
   /* A loading placeholder does not scroll (so it is not a scroll area that would need keyboard access). */
   .table-scroll[data-loading] {
     overflow-x: hidden;
-  }
-
-  .table-track {
-    display: flex;
-    min-width: 100%;
-  }
-
-  .table-track > .data-table {
-    flex: 1 0 auto;
-  }
-
-  .table-end {
-    flex: 0 0 var(--end-space, 0px);
-    scroll-snap-align: end;
   }
 
   /* Fades are overlays, not masks on the scroller, so the scroller's focus ring (drawn outside its box) is never clipped.
@@ -171,7 +163,8 @@
 
   /* separate, not collapse: collapsed borders are dropped from sticky cells. */
   .data-table {
-    width: 100%;
+    width: max-content;
+    min-width: 100%;
     border-collapse: separate;
     border-spacing: 0;
     font-size: var(--text-15);
@@ -211,8 +204,27 @@
     text-align: right;
   }
 
-  .data-table [data-kind="text"] {
+  /* A text column wraps and is never wider than the room beside the frozen columns (--room, measured). While the table
+     fits, it also takes whatever room is spare; once the table scrolls, it is only as wide as its capped content. */
+  .table-scroll:not([data-overflow]) .data-table [data-kind="text"] {
     width: 100%;
+  }
+
+  .data-table td[data-kind="text"] {
+    white-space: normal;
+  }
+
+  .cell-text {
+    display: block;
+    max-width: calc(var(--room, 100vw) - var(--spacing-4));
+  }
+
+  /* The filler column after the last one: it carries the row and header hairlines across the room at the end of the scroll. */
+  .data-table [data-filler] {
+    width: var(--end-space, 0px);
+    min-width: 0;
+    padding: 0;
+    scroll-snap-align: end;
   }
 
   .data-table thead th[data-kind="num"] {

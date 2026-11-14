@@ -378,6 +378,15 @@ function PrimitivesSection() {
           <State title="Many columns: where they do not fit, scroll sideways; the ticker and the outcome stay">
             <Table caption="Predicted and realized moves with differences, in percentage points" columns={wideColumns} rows={LEDGER_ROWS} rowKey={(r) => r.ticker} frozen={2} />
           </State>
+          <State title="Stress case: a ten-character ticker (a layout test, not data; the figures are NBIS's)">
+            <Table
+              caption="A ledger row under a ten-character ticker"
+              columns={columns}
+              rows={LEDGER_ROWS.slice(0, 1).map((r) => ({ ...r, ticker: "WWWWWWWWWW" }))}
+              rowKey={(r) => r.ticker}
+              frozen={2}
+            />
+          </State>
           <State title="Loading">
             <Table caption="the ledger" columns={columns} rows={[]} rowKey={(r) => r.ticker} loadingRows={4} frozen={2} />
           </State>

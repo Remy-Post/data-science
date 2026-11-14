@@ -65,9 +65,18 @@
   /* The line shown when JavaScript is off. This stylesheet loads without scripts, so the line gets the page gutter. */
   noscript {
     display: block;
-    padding: var(--spacing-4) max(var(--spacing-gutter), env(safe-area-inset-left, 0px));
+    max-width: calc(var(--container-plate) + 2 * var(--spacing-gutter));
+    margin-inline: auto;
+    padding-block: var(--spacing-4);
+    padding-left: max(var(--spacing-gutter), env(safe-area-inset-left, 0px));
+    padding-right: max(var(--spacing-gutter), env(safe-area-inset-right, 0px));
     font-size: var(--text-15);
     color: var(--ink-2);
+  }
+
+  /* The text starts on the plate's left edge and keeps the measure of 15px text. */
+  noscript p {
+    max-width: var(--container-measure-15);
   }
 
   h1, h2, h3, h4, p, ul, ol, dl, dd, figure, blockquote {
