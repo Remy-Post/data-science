@@ -14,9 +14,11 @@ happens instead:
     one (tmp file + rename);
   * `v1/_status.json` says whether this run's v1 copy is good: {"ok", "checked_at_utc", "stale",
     "last_good_at_utc", "error"} (error = class name and a short message without paths);
-  * after a good run the v1 files are also kept under the user cache directory (`app.api.v1.paths`,
-    never in the repository); after a failed run they are copied from there into DIR/v1 with
-    "ok": false and "stale": true, so the site still has a v1 copy and can see how old it is.
+  * after a good run the v1 files are also kept in this checkout's user cache folder (`app.api.v1.paths`,
+    never in the repository), and the row-guard record is advanced only when that copy was kept (a failed
+    copy leaves the old record, which still matches the old copy); after a failed run the kept files are
+    copied from there into DIR/v1 with "ok": false and "stale": true, so the site still has a v1 copy and
+    can see how old it is.
 The implied-move grid, the slow part, is cached on disk keyed by its inputs, so a run whose snapshot
 files did not change does not rebuild it.
 """
@@ -77,6 +79,22 @@ def error_summary(e: BaseException) -> str:
         return type(e).__name__
 
 
+_SCHEME = r"[a-z][a-z0-9+.\-]*://"
+
+
+def _scrub_urls(msg: str) -> str:
+    """Replace every URL with `<url>`, without leaking a tail and without leaving a stray quote.
+
+    In order: a quoted URL goes to its closing quote (spaces inside included); an angle-bracket URL to its
+    `>`; a `file://` URL (a path, so possibly with spaces) to the end of the line; any other URL to the next
+    whitespace, so `https://h/a)?token=SECRET` is gone whole. Only closing punctuation that ends such a run
+    (`)`, `]`, `>`, a quote, `.`, `,`, `;`, `:`) is kept, since it belongs to the sentence."""
+    msg = re.sub(rf"(['\"]){_SCHEME}.*?\1", r"\1<url>\1", msg, flags=re.I)
+    msg = re.sub(rf"<{_SCHEME}[^>\n]*>", "<url>", msg, flags=re.I)
+    msg = re.sub(r"\bfile://[^\n]*", "<url>", msg, flags=re.I)
+    return re.sub(rf"\b{_SCHEME}\S*?([)\]>\"'.,;:]*)(?=\s|$)", r"<url>\1", msg, flags=re.I)
+
+
 def _error_summary(e: BaseException) -> str:
     msg = str(e)
     try:
@@ -90,7 +108,7 @@ def _error_summary(e: BaseException) -> str:
         roots.add(str(cache_dir()))
     except Exception:                                       # noqa: BLE001
         pass
-    msg = re.sub(r"\b[a-z][a-z0-9+.\-]*://[^\s'\"<>)\]]+", "<url>", msg, flags=re.I)         # URLs (any case) are not paths; quotes stay
+    msg = _scrub_urls(msg)                                                                  # URLs (any case) are not paths
     for root in sorted(roots | {os.path.realpath(r) for r in roots if r}, key=len, reverse=True):
         if len(root) > 1:
             msg = msg.replace(root, "<path>")
@@ -172,8 +190,8 @@ def write_v1(out: Path, now_utc: datetime | None = None) -> bool:
     else:
         status.update(ok=True, last_good_at_utc=stamp)
         _write_status(out, status)
-        _remember(out / "v1", keep)
-        _finish(getattr(files, "record", None))             # only now: the record is never ahead of the last-good copy
+        kept = _remember(out / "v1", keep)
+        _finish(getattr(files, "record", None) if kept else None)    # the record never gets ahead of the last-good copy
         return True
     for p in list((out / "v1").rglob("*.tmp")) if (out / "v1").exists() else []:
         p.unlink(missing_ok=True)
@@ -214,10 +232,12 @@ def _write_status(out: Path, status: dict) -> None:
         print(f"v1 status not written: {error_summary(e)}", file=sys.stderr)
 
 
-def _remember(v1: Path, keep: Path | None) -> None:
-    """Keep this run's v1 files as the last good copy (best effort; a cache problem is not a failure)."""
+def _remember(v1: Path, keep: Path | None) -> bool:
+    """Keep this run's v1 files as the last good copy. True when the copy is in place; a cache problem is
+    not a failure of the publish run, but it is reported to the caller, which then does not advance the
+    row-guard record (the record must never get ahead of the last-good copy)."""
     if keep is None:
-        return
+        return False
     try:
         from .v1 import paths
         paths.touch()                                       # marks the folder with its checkout, for pruning
@@ -227,8 +247,10 @@ def _remember(v1: Path, keep: Path | None) -> None:
         shutil.copytree(v1, tmp)
         shutil.rmtree(keep, ignore_errors=True)
         tmp.replace(keep)
-    except OSError as e:
+        return True
+    except Exception as e:                             # noqa: BLE001
         print(f"v1 last-good copy not kept: {error_summary(e)}", file=sys.stderr)
+        return False
 
 
 def main(argv: list[str] | None = None) -> None:
