@@ -103,37 +103,59 @@ def read_strict(path: Path, required: list[str], *, not_null: list[str] | None =
 
 
 ROW_DROP_LIMIT = 0.9      # an append-only list that shrinks below this share of its last good size is broken
+RECORD = "row-counts.json"
+RESET_HINT = (f"If the loss is intended, delete {RECORD} in this checkout's cache folder "
+              "(`python -m app.api.v1.paths` prints it) and rebuild.")
 
 
-def _counts_path() -> Path:
+def _record_path() -> Path:
     from .paths import cache_dir
-    return cache_dir() / "row-counts.json"
+    return cache_dir() / RECORD
 
 
-def guard_rows(name: str, n: int) -> None:
-    """Raise when the append-only input `name` (predictions, filings) has lost rows since the last
-    good payload: a sharp drop means a damaged or replaced file, whatever its header says. Without a
-    recorded count (first run, unreadable cache) nothing is checked."""
+def _read_record() -> dict:
     try:
-        last = int(json.loads(_counts_path().read_text()).get(name, 0))
-    except (OSError, ValueError, AttributeError, TypeError):
+        rec = json.loads(_record_path().read_text())
+        return rec if isinstance(rec, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def guard_rows(name: str, n: int, ids=()) -> None:
+    """Raise when the append-only input `name` (predictions, filings) has lost rows since the last good
+    payload, whatever its header says. Two checks against the record of the last good build:
+      * every recorded id (a prediction id, a recent filing's accession number) must still be present,
+        so slow losses (34 -> 31 -> 30 -> 29 rows) are caught at the first missing row;
+      * the row count must not fall below 90 % of the recorded count.
+    Growth always passes. The record belongs to this checkout (`paths.cache_dir`); without one (first
+    run, unreadable record) nothing is checked. The message names the record file and how to reset it.
+    """
+    rec = _read_record().get(name)
+    if rec is None:
         return
+    if isinstance(rec, int):                                # an older record: a bare count
+        rec = {"n": rec, "ids": []}
+    if not isinstance(rec, dict):
+        return
+    present = set(map(str, ids))
+    missing = sorted(set(map(str, rec.get("ids") or [])) - present)
+    if missing:
+        raise ValueError(f"{name}: {len(missing)} row(s) of the last good payload are gone (e.g. "
+                         f"{', '.join(missing[:3])}). {RESET_HINT}")
+    last = int(rec.get("n") or 0)
     if last and n < ROW_DROP_LIMIT * last:
-        raise ValueError(f"{name} has {n} rows, down from {last} at the last good payload")
+        raise ValueError(f"{name} has {n} rows, down from {last} at the last good payload. {RESET_HINT}")
 
 
-def record_rows(counts: dict[str, int]) -> None:
-    """Remember the row counts of a payload that was built successfully (best effort)."""
-    path = _counts_path()
+def record_rows(counts: dict[str, tuple[int, list[str]]]) -> None:
+    """Remember, per input, its row count and the ids to keep (best effort; a cache problem is no failure)."""
+    path = _record_path()
     try:
-        try:
-            old = json.loads(path.read_text())
-            old = old if isinstance(old, dict) else {}
-        except (OSError, ValueError):
-            old = {}
+        old = _read_record()
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(path.name + ".tmp")
-        tmp.write_text(json.dumps({**old, **counts}))
+        tmp.write_text(json.dumps({**old, **{k: {"n": int(n), "ids": sorted(set(map(str, ids)))}
+                                              for k, (n, ids) in counts.items()}}))
         tmp.replace(path)
     except OSError:
         pass

@@ -99,7 +99,7 @@ class LiveReport(Base):
     realized: float | None = Field(description="Absolute adjusted close-to-close move on `reaction_day`; fraction of price. Null until the bar exists. Provisional.")
     realized_basis: Basis = Field(description="'filing' when `reaction_day` comes from the SEC filing, 'calendar' when it is the expected day.")
     confirmed: bool = Field(description="True when `reaction_day` is confirmed by the company's SEC filing (`realized_basis` = 'filing'); false when it is the calendar's day.")
-    basis_note: str | None = Field(description="Why the day is not confirmed (null when confirmed): a 6-K filer (documented in the project's notes), no 8-K for the company in the project's data, an 8-K that predates the lock and so cannot count, or an 8-K not on file yet.")
+    basis_note: str | None = Field(description="Why the day is not confirmed (null when confirmed): a documented 6-K filer with no Item 2.02 data, no 8-K for the company in the project's data, an 8-K that predates the lock and so cannot count, an unreadable filing row that may be the company's, or an 8-K not on file yet.")
     status: Status = Field(description="scored = realized move known; bar missing = the market closed that day but the price file lags; pending = the reaction day has not happened.")
 
 
@@ -150,7 +150,7 @@ class LivePayload(Base):
     source: Source
     data_as_of: date | None = Field(description="Last trading session (New York date) the data in this payload covers: the newest price bar or the newest close a locked prediction saw.")
     provisional: Literal[True] = Field(description="Always true: the site shows display values; the official scorer is separate.")
-    warnings: list[str] = Field(description="Input problems that did not stop the payload, e.g. malformed SEC filing rows that were skipped. Empty when there are none.")
+    warnings: list[str] = Field(description="Input problems that did not stop the payload, e.g. malformed SEC filing rows that were skipped, with the companies they name. Empty when there are none.")
     reports: list[LiveReport] = Field(description="One record per locked report, newest report date first.")
     scoreboard: Scoreboard
     running_error: list[RunningPoint] = Field(description="One point per reaction day that scored a common-set report, in date order.")
@@ -352,7 +352,7 @@ class SurfaceTicker(Base):
     ticker: str
     company: str | None
     tech: int
-    group: Literal["reported", "soon", "rest"] = Field(description="reported = the last close before its report is inside the grid's sessions; soon = it reports later in the live window; rest = no report in the window.")
+    group: Literal["reported", "soon", "rest"] = Field(description="reported = the report's reaction session is a column of the grid (cells before and after the release exist); soon = it reports in the live window but its reaction session is after the last column; rest = no report in the window.")
     report_session_index: int | None = Field(description="Index into `meta.sessions` of the session the release falls in (its report date, also for an after-close release); null when the report date is not a column of the grid or there is no report.")
     last_pre_session_index: int | None = Field(description="Index into `meta.sessions` of the last close before the release; null when that session is not a column of the grid.")
     report_date: date | None
