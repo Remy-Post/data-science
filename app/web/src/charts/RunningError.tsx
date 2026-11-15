@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { formatDay, formatFixed } from "../lib/format";
-import { ErrorState, Figure, Mark, Table, type Column } from "../ui";
+import { ErrorState, Figure, Mark, RowHead, Table, type Column } from "../ui";
 import { HGrid, HaloText, TickLabel, sourceNote, useChartLabel } from "./parts";
 import { ClaimMark } from "./marks";
 import { runningFinding } from "./findings";
@@ -20,9 +20,9 @@ const dash = "–";
 
 export function runningColumns(): Column<RunningDay>[] {
   return [
-    { id: "day", header: "Reaction day", kind: "text", sample: "Fri, Nov 13", cell: (d) => formatDay(d.day) },
-    { id: "n", header: "Reports", kind: "num", strong: true, sample: "15", cell: (d) => String(d.n) },
-    ...MODEL_KEYS.map((k): Column<RunningDay> => ({ id: k, header: MODELS[k].name, kind: "num", sample: "3.44", cell: (d) => (d.values[k] ? formatFixed(d.values[k].value, 2) : dash) })),
+    // The day, with how many reports it stands on as a 12px sub-line: no column of its own.
+    { id: "day", header: "Reaction day", kind: "text", cell: (d) => <RowHead main={formatDay(d.day)} sub={[`${d.n} ${d.n === 1 ? "report" : "reports"}`]} /> },
+    ...MODEL_KEYS.map((k): Column<RunningDay> => ({ id: k, header: MODELS[k].name, kind: "num", cell: (d) => (d.values[k] ? formatFixed(d.values[k].value, 2) : dash) })),
   ];
 }
 
@@ -35,7 +35,8 @@ export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePaylo
   const sessions = meta.live_window.session_dates;
   const [ref, width] = useChartWidth<HTMLDivElement>();
   const wide = useMinWidth(WIDE_FROM);
-  const layout = useMemo(() => layoutRunning(live.running_error, sessions, width, wide), [live.running_error, sessions, width, wide]);
+  const beside = useMinWidth(768);
+  const layout = useMemo(() => layoutRunning(live.running_error, sessions, width, wide, beside), [live.running_error, sessions, width, wide, beside]);
   const { index, bind } = usePick({ count: layout.days.length, locate: (x, y) => runningHit(layout, x, y) });
   const title = runningFinding(live.running_error);
   const label = useChartLabel(title, "Three lines, one per predictor: the average miss so far, from zero, after each day that added a report. The shaded stretch is too early to rank. The arrow keys move between days.");
@@ -46,14 +47,17 @@ export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePaylo
       layout.days.map((d) => (
         <div key={d.day} className="grid gap-1">
           <p className="text-15 font-semibold">{runningDayLabel(d)}</p>
-          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-13 tnum">
+          <dl className="grid grid-cols-3 gap-x-2">
             {MODEL_KEYS.map((k) => (
-              <li key={k} className="flex items-center gap-2">
-                <Mark kind={MODELS[k].mark} />
-                {MODELS[k].name} {d.values[k] ? formatFixed(d.values[k].value, 2) : "no score"}
-              </li>
+              <div key={k}>
+                <dt className="flex items-center gap-1 text-12 text-ink-3">
+                  <Mark kind={MODELS[k].mark} />
+                  {MODELS[k].name}
+                </dt>
+                <dd className="text-15 font-semibold tnum">{d.values[k] ? formatFixed(d.values[k].value, 2) : "no score"}</dd>
+              </div>
             ))}
-          </ul>
+          </dl>
         </div>
       )),
     [layout.days],
@@ -73,7 +77,7 @@ export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePaylo
       headingLevel={headingLevel}
       subtitle={`The average miss so far, in percentage points, after each day that added a report.${narrow ? ` The test has run ${done}\u00A0of\u00A0${total} sessions.` : ""}`}
       source={sourceNote("Cumulative mean absolute error on the reports all three predicted, by reaction day.", live.data_as_of, live.provisional)}
-      table={<Table caption="Cumulative average miss by reaction day, in percentage points" columns={runningColumns()} rows={layout.days} rowKey={(d) => d.day} />}
+      table={<Table caption="Cumulative average miss by reaction day, in percentage points" columns={runningColumns()} rows={layout.days} rowKey={(d) => d.day} fit />}
     >
       <Readout noun="a day" plural="days" action="read the scores after it" items={readouts} index={index} />
       <div ref={ref} className="mt-4">

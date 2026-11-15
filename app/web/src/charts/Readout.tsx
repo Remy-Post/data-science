@@ -21,25 +21,30 @@ export function pickHint(noun: string, plural: string, action: string, coarse: b
 }
 
 /**
- * The readout band under a chart's title: it shows the picked row, and says how to pick one until then (the hint
- * matches the device). It is a fixed band, not a floating tooltip, and its height is one fixed height at each width:
- * every possible content (the hint and the readout of every row) is laid out in the same cell, invisible and hidden
- * from assistive technology, so the cell is as tall as the longest of them and picking never moves the chart.
- * Only the picked content is visible, in a polite live region.
+ * The readout band under a chart's title. It has one fixed height at each width, and earns it: at rest it holds the
+ * legend (where the chart has one) and a one-line hint that matches the device; when a mark is picked the readout
+ * replaces both. The height is the tallest of those contents: all of them are laid out in the same cell, invisible and
+ * hidden from assistive technology, and only the current one is visible, in a polite live region. A readout is at most
+ * four short lines, so the band stays about 120px at 390px.
  */
-export function Readout({ noun, plural, action = "read it", items, index }: { noun: string; plural: string; action?: string; items: readonly ReactNode[]; index: number | null }) {
+export function Readout({ noun, plural, action = "read it", rest, items, index }: { noun: string; plural: string; action?: string; rest?: ReactNode; items: readonly ReactNode[]; index: number | null }) {
   const coarse = useCoarsePointer();
-  const hint = <p className="max-w-measure-13 text-13 text-pretty text-ink-3">{pickHint(noun, plural, action, coarse)}</p>;
+  const resting = (
+    <div className="grid gap-2">
+      {rest}
+      <p className="max-w-measure-13 text-13 text-pretty text-ink-3">{pickHint(noun, plural, action, coarse)}</p>
+    </div>
+  );
   const shown = index === null ? null : (items[index] ?? null);
   return (
-    <div className="grid border-y border-hair py-3" data-readout>
-      {[hint, ...items].map((content, i) => (
+    <div className="grid border-y border-hair py-2" data-readout>
+      {[resting, ...items].map((content, i) => (
         <div key={i} aria-hidden inert className="invisible col-start-1 row-start-1" data-readout-sizer>
           {content}
         </div>
       ))}
       <div role="status" aria-live="polite" className="col-start-1 row-start-1">
-        {shown ?? hint}
+        {shown ?? resting}
       </div>
     </div>
   );

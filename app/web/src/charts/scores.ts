@@ -1,3 +1,4 @@
+import { FONT, textWidth } from "../lib/textWidth";
 import { HIT, axisTicks, linear, niceUpper, toPoints, type LinearScale } from "./geometry";
 import { MODELS, MODEL_KEYS, RANKING_MINIMUM, type ModelKey, type Scoreboard } from "./types";
 
@@ -83,8 +84,8 @@ export function layoutScores(items: readonly ScoreItem[], width: number): ScoreL
   return { width, height: axisY + SCORE.below, upper, ticks: axisTicks(upper), x, plot: { left, right }, axisY, rows };
 }
 
-/** Roughly how wide a row's name is at 15px (the name starts after its 20px mark): enough to tell a press on the name from empty room. */
-const nameReach = (key: ModelKey): number => 20 + SCORE_NAMES[key].length * 8;
+/** How far a row's name reaches: its 20px mark, then the name as the browser draws it (15px, medium). */
+const nameReach = (key: ModelKey): number => 20 + textWidth(SCORE_NAMES[key], FONT.sans(500, 15));
 
 /**
  * The row a pointer picks: within 24px of a mark, or on the row's own name text. Nothing else (its value and the empty

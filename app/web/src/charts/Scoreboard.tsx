@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { formatCount, formatDay, formatFixed } from "../lib/format";
-import { EmptyState, Figure, Mark, Table, type Column } from "../ui";
+import { EmptyState, Figure, Mark, RowHead, Table, type Column } from "../ui";
 import { ClaimMark } from "./marks";
 import { scoreboardFinding } from "./findings";
 import { VGrid, TickLabel, sourceNote, useChartLabel } from "./parts";
@@ -16,13 +16,16 @@ const score = (v: number | null) => (v === null ? dash : formatFixed(v, 2));
 
 type ExcludedRow = LivePayload["scoreboard"]["common"]["excluded"][number];
 
+/** What each predictor is, in a few words, for the table's sub-line. */
+const SHORT_WHAT = { B0: "own history", v0: "linear model", implied: "options market" } as const;
+
 export function scoreColumns(): Column<ScoreItem>[] {
   return [
-    { id: "model", header: "Predictor", kind: "text", sample: "Options", cell: (i) => MODELS[i.key].name },
-    { id: "common", header: "Average, all three called", kind: "num", strong: true, sample: "3.44", cell: (i) => score(i.mae) },
-    { id: "own", header: "Average on its own reports", kind: "num", sample: "3.78", cell: (i) => score(i.own.mae) },
-    { id: "n", header: "Its own reports", kind: "num", sample: "19", cell: (i) => formatCount(i.own.n) },
-    { id: "unconfirmed", header: "Not confirmed", kind: "num", sample: "2", cell: (i) => formatCount(i.own.unconfirmed) },
+    // The predictor's name, then a 12px line saying what it is, so every row has the same two lines.
+    { id: "model", header: "Predictor", kind: "text", cell: (i) => <RowHead main={MODELS[i.key].name} sub={[SHORT_WHAT[i.key]]} /> },
+    { id: "common", header: "Average, all three called", kind: "num", strong: true, cell: (i) => score(i.mae) },
+    { id: "own", header: "Average, its own reports", kind: "num", cell: (i) => score(i.own.mae) },
+    { id: "n", header: "Its reports", kind: "num", cell: (i) => formatCount(i.own.n) },
   ];
 }
 
@@ -41,20 +44,20 @@ function ScoreNote({ live }: { live: LivePayload }) {
 function ScoreTable({ live, items }: { live: LivePayload; items: ScoreItem[] }) {
   const excluded = live.scoreboard.common.excluded;
   const missing: Column<ExcludedRow>[] = [
-    { id: "ticker", header: "Ticker", kind: "id", sample: "QCOM", cell: (r) => r.ticker },
-    { id: "date", header: "Report", kind: "text", nowrap: true, sample: "Wed, Nov 4", cell: (r) => formatDay(r.report_date) },
-    { id: "missing", header: "No prediction from", kind: "text", nowrap: true, sample: "v0", cell: (r) => r.missing.map((k) => (k in MODELS ? MODELS[k as keyof typeof MODELS].name : k)).join(", ") },
+    { id: "ticker", header: "Ticker", kind: "id", cell: (r) => r.ticker },
+    { id: "date", header: "Report", kind: "text", nowrap: true, cell: (r) => formatDay(r.report_date) },
+    { id: "missing", header: "No prediction from", kind: "text", nowrap: true, cell: (r) => r.missing.map((k) => (k in MODELS ? MODELS[k as keyof typeof MODELS].name : k)).join(", ") },
   ];
   return (
     // grid-cols-1 is a column that can shrink (minmax(0, 1fr)): a wide table scrolls inside it instead of widening the page.
     <div className="grid grid-cols-1 gap-8">
       <div className="min-w-0">
-        <Table caption="Average miss per predictor in percentage points: on the reports all three called, and on every report each predicted" columns={scoreColumns()} rows={items} rowKey={(i) => i.key} />
+        <Table caption="Average miss per predictor in percentage points: on the reports all three called, and on every report each predicted" columns={scoreColumns()} rows={items} rowKey={(i) => i.key} fit />
       </div>
       {excluded.length > 0 ? (
         <div className="min-w-0">
           <h3 className="mb-3 text-15 font-semibold">Left out of the common set ({excluded.length})</h3>
-          <Table caption="Reports left out of the common set" columns={missing} rows={excluded} rowKey={(r) => r.ticker + r.report_date} />
+          <Table caption="Reports left out of the common set" columns={missing} rows={excluded} rowKey={(r) => r.ticker + r.report_date} fit />
         </div>
       ) : null}
     </div>

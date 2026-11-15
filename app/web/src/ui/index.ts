@@ -13,5 +13,5 @@ export { Seal } from "./Seal";
 export { ChartSkeleton, Skeleton } from "./Skeleton";
 export { SourceBadge } from "./SourceBadge";
 export { Stat } from "./Stat";
-export { Table, type Column } from "./Table";
+export { RowHead, Table, type Column } from "./Table";
 export { ThemeIcon, ThemeToggle } from "./ThemeToggle";

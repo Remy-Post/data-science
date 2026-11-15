@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { formatDay } from "../lib/format";
+import { ApiError } from "../api";
 import { ErrorState, Figure, Mark } from "../ui";
 import { MODELS, MODEL_KEYS } from "./types";
 
@@ -59,7 +60,7 @@ export function useChartLabel(title: string, how: string): { svg: { "aria-label"
 /** The legend: short labels on one line at 390px (B0, v0, Options, Realized), with an optional extra item. */
 export function Legend({ extra }: { extra?: ReactNode }) {
   return (
-    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-13 text-ink-2">
+    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-13 text-ink-2" data-legend>
       {MODEL_KEYS.map((k) => (
         <li key={k} className="flex items-center gap-2 whitespace-nowrap">
           <Mark kind={MODELS[k].mark} />
@@ -108,7 +109,7 @@ export function figureState(queries: readonly UseQueryResult[], skeleton: ReactN
               queries.forEach((q) => void q.refetch());
             }}
           >
-            The live API did not answer and there is no usable offline copy.
+            {queries.some((q) => q.error instanceof ApiError && q.error.kind === "malformed") ? "The data could not be read." : "The live API did not answer and there is no usable offline copy."}
           </ErrorState>
         }
       />

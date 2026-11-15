@@ -25,14 +25,19 @@ export type ApiResult<T> = {
   dataAsOf: string | null;
 };
 
+/** `unreachable`: nothing usable came back (down, slow, an error status). `malformed`: something came back that cannot be read as this resource. */
+export type ApiErrorKind = "unreachable" | "malformed";
+
 export class ApiError extends Error {
   readonly status: number | null;
   readonly attempts: readonly string[];
-  constructor(message: string, status: number | null, attempts: readonly string[]) {
+  readonly kind: ApiErrorKind;
+  constructor(message: string, status: number | null, attempts: readonly string[], kind: ApiErrorKind = "unreachable") {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.attempts = attempts;
+    this.kind = kind;
   }
 }
 
@@ -96,10 +101,10 @@ async function attempt<N extends ResourceName>(
     const response = await fetchImpl(url, { signal, headers: { Accept: "application/json" } });
     if (!response.ok) throw new ApiError(`${url} answered ${response.status}`, response.status, [url]);
     const type = response.headers.get("content-type") ?? "";
-    if (!type.includes("json")) throw new ApiError(`${url} did not answer JSON (${type || "no content type"})`, response.status, [url]);
+    if (!type.includes("json")) throw new ApiError(`${url} did not answer JSON (${type || "no content type"})`, response.status, [url], "malformed");
     const body: unknown = await response.json();
     // The payload is checked against what the API's response model requires of it before it is trusted.
-    if (!isPayload(name, body)) throw new ApiError(`${url} did not answer a ${name} payload`, response.status, [url]);
+    if (!isPayload(name, body)) throw new ApiError(`${url} did not answer a ${name} payload`, response.status, [url], "malformed");
     return { data: body, source, generatedAt: payloadTime(body, "generated_at_utc"), dataAsOf: payloadTime(body, "data_as_of") };
   } finally {
     release();
@@ -127,7 +132,9 @@ export async function fetchResource<N extends ResourceName>(name: N, options: Fe
     if (signal?.aborted) throw offlineFailure;
     const status = offlineFailure instanceof ApiError ? offlineFailure.status : null;
     const reasons = [liveFailure, offlineFailure].map((e) => (e instanceof Error ? e.message : String(e)));
-    throw new ApiError(`Could not load ${name}: ${reasons.join("; ")}`, status, [livePath(name), offlinePath(name)]);
+    // If either source answered with something unreadable, the data could not be read; otherwise nothing answered.
+    const malformed = [liveFailure, offlineFailure].some((e) => e instanceof ApiError && e.kind === "malformed");
+    throw new ApiError(`Could not load ${name}: ${reasons.join("; ")}`, status, [livePath(name), offlinePath(name)], malformed ? "malformed" : "unreachable");
   }
 }
 

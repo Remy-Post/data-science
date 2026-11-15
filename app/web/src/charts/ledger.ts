@@ -1,4 +1,5 @@
 import { formatFixed, parseCalendarDate } from "../lib/format";
+import { FONT, textWidth } from "../lib/textWidth";
 import { HIT, axisTicks, distanceToBar, linear, niceUpper, toPoints, type LinearScale } from "./geometry";
 import { MODEL_KEYS, type LiveReport, type ModelKey } from "./types";
 
@@ -31,18 +32,27 @@ export const LEDGER = {
 } as const;
 
 /**
- * When the report was filed on a different day from the calendar's: "a day later", "2 days later", "a day earlier"; null
- * when the filing agrees with the calendar or no filing is on file. The readout and the table say so in words, so a reader
- * never sees a reaction day that does not follow from the report day shown.
+ * When the report was filed on a different trading day from the calendar's: "a day later" (the next calendar day), "a
+ * session later" (the next trading day, across a weekend or a holiday), "2 sessions later", "a day earlier"; or, when a
+ * day is not in the session list, "later than the calendar said". Null when the filing agrees with the calendar or no
+ * filing is on file. Sessions are counted, not calendar days: Friday to Monday is one session.
  */
-export function filedShift(report: Pick<LiveReport, "reaction_day_expected" | "reaction_day_filed">): string | null {
-  const filed = parseCalendarDate(report.reaction_day_filed);
-  const expected = parseCalendarDate(report.reaction_day_expected);
-  if (!filed || !expected) return null;
-  const days = Math.round((filed.getTime() - expected.getTime()) / 86_400_000);
-  if (days === 0) return null;
-  const n = Math.abs(days);
-  return `${n === 1 ? "a day" : `${n} days`} ${days > 0 ? "later" : "earlier"}`;
+export function filedShift(report: Pick<LiveReport, "reaction_day_expected" | "reaction_day_filed">, sessions: readonly string[]): string | null {
+  const filed = report.reaction_day_filed;
+  const expected = report.reaction_day_expected;
+  const filedDate = parseCalendarDate(filed);
+  const expectedDate = parseCalendarDate(expected);
+  if (!filed || !filedDate || !expectedDate || filed === expected) return null;
+  const later = filed > expected;
+  const from = sessions.indexOf(expected);
+  const to = sessions.indexOf(filed);
+  if (from === -1 || to === -1) return `${later ? "later" : "earlier"} than the calendar said`;
+  const n = Math.abs(to - from);
+  if (n === 1) {
+    const calendarDays = Math.round(Math.abs(filedDate.getTime() - expectedDate.getTime()) / 86_400_000);
+    return `${calendarDays === 1 ? "a day" : "a session"} ${later ? "later" : "earlier"}`;
+  }
+  return `${n} sessions ${later ? "later" : "earlier"}`;
 }
 
 export type LedgerRow = {
@@ -175,7 +185,7 @@ export function ledgerHit(layout: LedgerLayout, px: number, py: number): number 
   let best: number | null = null;
   let bestD = Infinity;
   for (const r of layout.rows) {
-    const onText = py >= r.cy - 9 && py <= r.cy + 9 && px <= LEDGER.tickerCol - LEDGER.gap;
+    const onText = py >= r.cy - 9 && py <= r.cy + 9 && px <= textWidth(r.row.report.ticker, FONT.mono(500, 13));
     let d = onText ? 0 : Infinity;
     for (const c of r.claims) d = Math.min(d, Math.hypot(c.x - px, c.y - py));
     if (r.bar) d = Math.min(d, distanceToBar(px, py, r.bar.x, r.bar.y1, r.bar.y2));

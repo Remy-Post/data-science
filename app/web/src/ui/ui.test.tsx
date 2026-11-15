@@ -175,10 +175,11 @@ describe("Figure", () => {
       </Figure>,
     );
     const toggle = screen.getByRole("button", { name: "View as table" });
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    // A plain button whose label changes: it carries no pressed state.
+    expect(toggle).not.toHaveAttribute("aria-pressed");
     expect(screen.getByText("chart body")).toBeInTheDocument();
     await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(toggle).not.toHaveAttribute("aria-pressed");
     expect(screen.getByText("table body")).toBeInTheDocument();
     expect(screen.queryByText("chart body")).not.toBeInTheDocument();
     // While the table is open the toggle reads "View as chart".

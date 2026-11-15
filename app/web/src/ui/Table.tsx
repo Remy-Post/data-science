@@ -30,6 +30,12 @@ type TableProps<T> = {
    * ticker and the outcome together, so the outcome is never scrolled away.
    */
   frozen?: 1 | 2;
+  /**
+   * A table that fits: no scroller, no frozen columns, no fades, no snapping. The chart's essential columns fit at 320px
+   * and the chart adds optional columns only where there is room, so nothing is ever scrolled to. The first column is the
+   * row header and takes the room that is left; its cell may carry sub-lines (see {@link RowHead}).
+   */
+  fit?: boolean;
   /** Narrow number columns and a narrow first column (a ticker), so the numbers fit beside the frozen columns on a phone. */
   dense?: boolean;
 };
@@ -86,7 +92,7 @@ const same = (a: Layout, b: Layout) =>
  * focus ring is never clipped). The scroller is focusable only when it really scrolls and is not loading. Number
  * columns never wrap; a text column wraps rather than grow wider than the room beside the frozen columns.
  */
-export function Table<T>({ caption, columns, rows, rowKey, loadingRows, empty, frozen = 1, dense = false }: TableProps<T>) {
+function ScrollTable<T>({ caption, columns, rows, rowKey, loadingRows, empty, frozen = 1, dense = false }: TableProps<T>) {
     const scroller = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLTableElement>(null);
   const [layout, setLayout] = useState<Layout>(NO_LAYOUT);
@@ -202,5 +208,66 @@ export function Table<T>({ caption, columns, rows, rowKey, loadingRows, empty, f
         <span aria-hidden className="table-fade" />
       </div>
     </>
+  );
+}
+
+
+/** Two or three lines in a row's first cell (`wrap`: a long name that may take two lines on a phone, which the row keeps room for): the main line, then 12px sub-lines for the date, flag or count that is not the point. */
+export function RowHead({ main, sub, mono = false, wrap = false }: { main: ReactNode; sub?: readonly ReactNode[]; mono?: boolean; wrap?: boolean }) {
+  return (
+    <span className="block">
+      <span className={`${mono ? "font-mono text-13 font-medium" : ""} ${wrap ? "row-main" : ""} block`}>{main}</span>
+      {(sub ?? []).map((line, i) => (
+        <span key={i} className="sub-line block text-12 text-ink-3">
+          {line ?? "\u00A0"}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * A data table. In `fit` mode it never scrolls sideways: it is as wide as its container, number columns take their own
+ * width and the row header takes the rest (and wraps). Otherwise it is the scrolling table with frozen columns.
+ */
+export function Table<T>(props: TableProps<T>) {
+  return props.fit ? <FitTable {...props} /> : <ScrollTable {...props} />;
+}
+
+function FitTable<T>({ caption, columns, rows, rowKey, empty }: TableProps<T>) {
+  if (rows.length === 0) return <>{empty ?? <EmptyState title="Nothing to show." />}</>;
+  const kind = (c: Column<T>) => c.kind ?? "text";
+  const [first, ...rest] = columns;
+  return (
+    <div className="table-fit">
+      <table className="data-table data-table-fit">
+        <caption className="sr-only">{caption}</caption>
+        <thead>
+          <tr>
+            {columns.map((c) => (
+              <th key={c.id} scope="col" data-kind={kind(c)}>
+                {c.header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={rowKey(row)}>
+              {first ? (
+                <th scope="row" data-kind={kind(first)} data-strong={first.strong ? "" : undefined}>
+                  {first.cell(row)}
+                </th>
+              ) : null}
+              {rest.map((c) => (
+                <td key={c.id} data-kind={kind(c)} data-strong={c.strong ? "" : undefined} data-nowrap={c.nowrap ? "" : undefined}>
+                  {c.cell(row)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

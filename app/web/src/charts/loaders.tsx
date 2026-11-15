@@ -12,9 +12,11 @@ import { BaselineSkeleton, RunningSkeleton, ScoreboardSkeleton } from "./skeleto
 
 export function LiveLedger({ headingLevel }: { headingLevel?: 2 | 3 }) {
   const live = useApiResource("live");
+  // The session list only words how late a filing was; the ledger does not wait for it.
+  const meta = useApiResource("meta");
   const early = figureState([live], <ChartSkeleton rows={8} label="Loading the ledger" />, "the ledger");
   if (early) return early;
-  return live.data ? <LedgerStrip live={live.data.data} {...(headingLevel ? { headingLevel } : {})} /> : null;
+  return live.data ? <LedgerStrip live={live.data.data} sessions={meta.data?.data.live_window.session_dates ?? []} {...(headingLevel ? { headingLevel } : {})} /> : null;
 }
 
 export function LiveScoreboard({ headingLevel }: { headingLevel?: 2 | 3 }) {

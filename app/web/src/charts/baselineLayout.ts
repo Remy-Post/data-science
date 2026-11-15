@@ -1,3 +1,4 @@
+import { FONT, textWidth } from "../lib/textWidth";
 import { HIT, divergingTicks, gridStep, linear, niceBound, type LinearScale } from "./geometry";
 import type { BaselineRow } from "./baseline";
 
@@ -105,8 +106,8 @@ export function layoutBaseline(rows: readonly BaselineRow[], width: number, fore
   };
 }
 
-/** Roughly how wide a model's name is at 13px: enough to tell a press on the name from empty room. */
-const nameReach = (label: string): number => label.length * 7;
+/** How far a model's name reaches, as the browser draws it (13px, medium). */
+const nameReach = (label: string): number => textWidth(label, FONT.sans(500, 13));
 
 /**
  * The row a pointer picks: the row whose dot or interval is within 24px, or whose own name text is under the pointer.

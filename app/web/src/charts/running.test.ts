@@ -141,12 +141,12 @@ describe("layoutRunning on the real payload", () => {
     expect(ys[1]! - ys[0]!).toBeGreaterThanOrEqual(RUNNING.labelGap);
     expect(ys[2]! - ys[1]!).toBeGreaterThanOrEqual(RUNNING.labelGap);
   });
-  it("labels the axis on the first day with data and on Mondays, 48px or more apart", () => {
-    expect(l.xTicks.map((t) => t.text)).toEqual(["Nov 5", "Nov 16"]);
+  it("labels the first day with data and every Monday where the labels do not touch", () => {
+    expect(l.xTicks.map((t) => t.text)).toEqual(["Nov 5", "Nov 9", "Nov 16"]);
     const phone = layoutRunning(FIXTURES.live.running_error, sessions, 390, false);
     expect(phone.xTicks.map((t) => t.text)).toEqual(["Nov 5", "Nov 9", "Nov 16"]);
     const xs = l.xTicks.map((t) => t.x);
-    for (let i = 1; i < xs.length; i += 1) expect(xs[i]! - xs[i - 1]!).toBeGreaterThanOrEqual(48);
+    for (let i = 1; i < xs.length; i += 1) expect(xs[i]! - xs[i - 1]!).toBeGreaterThanOrEqual(36);
   });
   it("labels every week, and the first day with data, when the chart is wide enough", () => {
     const wide = layoutRunning(FIXTURES.live.running_error, sessions, 1152, true);

@@ -99,9 +99,12 @@ const SHAPES: { [K in keyof ResourceMap]?: (body: Rec) => boolean } = {
     b["live_window"]["start"] <= b["live_window"]["end"] &&
     isNum(b["live_window"]["sessions"]) &&
     isNum(b["live_window"]["sessions_done"]) &&
+    b["live_window"]["sessions_done"] <= b["live_window"]["sessions"] &&
     isArrayOf(b["live_window"]["session_dates"], isDay) &&
     Array.isArray(b["live_window"]["session_dates"]) &&
     b["live_window"]["session_dates"].length === b["live_window"]["sessions"] &&
+    // In date order, each day once.
+    b["live_window"]["session_dates"].every((d: string, i: number, all: string[]) => i === 0 || (all[i - 1] ?? "") < d) &&
     isArrayOf(b["models"], (m) => isRec(m) && isStr(m["key"]) && isStr(m["label"])),
   validation: (b) =>
     isArrayOf(b["regression"], (r) => isRec(r) && isStr(r["model"]) && isStr(r["family"]) && isStr(r["feature_set"]) && isNum(r["n"]) && isNumOrNull(r["mae"]) && isNumOrNull(r["pct_mae_vs_b0"]) && isNumOrNull(r["t_p"]) && typeof r["frozen_for_live_test"] === "boolean") &&

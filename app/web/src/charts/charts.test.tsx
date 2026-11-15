@@ -150,8 +150,12 @@ describe("LedgerStrip", () => {
     const readout = screen.getByRole("status");
     // The newest reaction day first, AMAT before CSCO.
     expect(readout).toHaveTextContent("AMAT");
-    expect(readout).toHaveTextContent(/B0 6\.5/);
-    expect(readout).toHaveTextContent(/Realized 2\.7/);
+    // The company in title case, without SEC's "/DE".
+    expect(readout).toHaveTextContent("Applied Materials Inc");
+    expect(readout).not.toHaveTextContent("/DE");
+    // The values on one grid: B0, v0, options, realized.
+    expect(within(readout).getAllByRole("definition").map((d) => d.textContent)).toEqual(["6.5", "8.0", "7.4", "2.7"]);
+    expect(within(readout).getAllByRole("term").map((d) => d.textContent)).toEqual(["B0", "v0", "Options", "Realized"]);
     expect(readout).toHaveTextContent(/Locked .*UTC/);
     await user.keyboard("{ArrowDown}");
     expect(screen.getByRole("status")).toHaveTextContent("CSCO");
@@ -167,8 +171,8 @@ describe("LedgerStrip", () => {
     const seen = [text()];
     await user.keyboard("{ArrowDown}");
     seen.push(text());
-    expect(seen.some((t) => t.includes("holds no 8-K for this company"))).toBe(true);
-    expect(seen.some((t) => !t.includes("holds no 8-K for this company"))).toBe(true);
+    expect(seen.some((t) => t.includes("No 8-K on file; the reaction day is the calendar\u2019s."))).toBe(true);
+    expect(seen.some((t) => !t.includes("No 8-K on file"))).toBe(true);
   });
 
   describe("the table view", () => {
@@ -192,13 +196,15 @@ describe("LedgerStrip", () => {
     });
     it("carries the lock time as a seal and the basis note of an unconfirmed report", async () => {
       const user = userEvent.setup();
+      viewport(1024);
       render(<LedgerStrip live={liveEdge["An unconfirmed report"]} />);
       await user.click(screen.getByRole("button", { name: "View as table" }));
       const table = screen.getByRole("table");
+      // The lock time is an optional column, there from 768px.
       expect(within(table).getAllByText(/^Locked /)).toHaveLength(2);
-      // The table carries a short marker; the full basis note is in the readout.
-      expect(within(table).getByText("Not confirmed")).toBeInTheDocument();
-      expect(within(table).queryByText(/holds no 8-K/)).not.toBeInTheDocument();
+      // The table carries a 12px flag under the ticker; the note is in the readout.
+      expect(within(table).getByText("not confirmed")).toBeInTheDocument();
+      expect(within(table).queryByText(/No 8-K/)).not.toBeInTheDocument();
     });
   });
 
@@ -281,7 +287,7 @@ describe("Scoreboard", () => {
     const user = userEvent.setup();
     render(<Scoreboard live={live} />);
     await user.click(screen.getByRole("button", { name: "View as table" }));
-    expect(screen.getByRole("button", { name: "View as chart" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "View as chart" })).not.toHaveAttribute("aria-pressed");
     const tables = screen.getAllByRole("table");
     expect(tables).toHaveLength(2);
     expect(within(tables[0]!).getAllByRole("row")).toHaveLength(4);
@@ -365,7 +371,7 @@ describe("RunningError", () => {
     expect(screen.getByRole("status")).toHaveTextContent(`Thu, Nov 5, after 1 report`);
     await user.keyboard("{End}");
     expect(screen.getByRole("status")).toHaveTextContent(/Fri, Nov 13, after 15 reports/);
-    expect(screen.getByRole("status")).toHaveTextContent(/B0 3\.44/);
+    expect(within(screen.getByRole("status")).getAllByRole("definition").map((d) => d.textContent)).toEqual(["3.44", "3.78", "3.91"]);
   });
   it("has a table view that is the payload's rows", async () => {
     const user = userEvent.setup();
@@ -375,9 +381,11 @@ describe("RunningError", () => {
     expect(rows).toHaveLength(live.running_error.length);
     live.running_error.forEach((p, i) => {
       const cells = within(rows[i]!).getAllByRole("cell");
-      expect(cells[0]).toHaveTextContent(String(p.n));
-      expect(cells[1]).toHaveTextContent(((p.mae["B0"] ?? 0) * 100).toFixed(2));
-      expect(cells[3]).toHaveTextContent(((p.mae["implied"] ?? 0) * 100).toFixed(2));
+      // The day, with its report count as a 12px sub-line; then B0, v0, options.
+      expect(within(rows[i]!).getByRole("rowheader")).toHaveTextContent(`${p.n} ${p.n === 1 ? "report" : "reports"}`);
+      expect(cells).toHaveLength(3);
+      expect(cells[0]).toHaveTextContent(((p.mae["B0"] ?? 0) * 100).toFixed(2));
+      expect(cells[2]).toHaveTextContent(((p.mae["implied"] ?? 0) * 100).toFixed(2));
     });
   });
 });
@@ -424,8 +432,10 @@ describe("BaselineChart", () => {
     (svgOf(container) as SVGSVGElement).focus();
     await user.keyboard("{ArrowDown}");
     expect(screen.getByRole("status")).toHaveTextContent("Linear, v0 features");
-    expect(screen.getByRole("status")).toHaveTextContent("This is the model frozen for the live test.");
+    expect(screen.getByRole("status")).toHaveTextContent("frozen for the live test");
     expect(screen.getByRole("status")).toHaveTextContent(/95% interval/);
+    // Both p-values go through formatP: 0.43 unadjusted, 1.00 adjusted.
+    expect(screen.getByRole("status")).toHaveTextContent("p = 0.43; Holm-adjusted p = 1.00");
   });
   describe("the forest form from 768px", () => {
     const forest = () => {
@@ -566,46 +576,63 @@ describe("the readout keeps one height, so picking never moves the chart", () =>
 describe("the ledger's wording for a report filed on a different day", () => {
   it("says in words when the filing and the calendar disagree (Cisco)", async () => {
     const user = userEvent.setup();
-    const { container } = render(<LedgerStrip live={live} />);
+    const { container } = render(<LedgerStrip live={live} sessions={meta.live_window.session_dates} />);
     (svgOf(container) as SVGSVGElement).focus();
     await user.keyboard("{ArrowDown}{ArrowDown}");
-    expect(screen.getByRole("status")).toHaveTextContent("Calendar said Wed, Nov 11, after close; filed a day later; reaction day Fri, Nov 13.");
+    expect(screen.getByRole("status")).toHaveTextContent("Calendar said Thu, Nov 12; filed a day later, so the reaction day is Fri, Nov 13.");
+    expect(screen.getByRole("status")).toHaveTextContent("Cisco Systems, Inc.");
   });
   it("says it in the table too, as a short marker in the row", async () => {
     const user = userEvent.setup();
-    render(<LedgerStrip live={live} />);
+    render(<LedgerStrip live={live} sessions={meta.live_window.session_dates} />);
     await user.click(screen.getByRole("button", { name: "View as table" }));
-    const csco = within(screen.getByRole("table")).getByRole("rowheader", { name: "CSCO" }).closest("tr")!;
-    expect(csco).toHaveTextContent("Filed a day later");
+    const csco = within(screen.getByRole("table")).getAllByRole("rowheader").find((h) => h.textContent.startsWith("CSCO"))!.closest("tr")!;
+    expect(csco).toHaveTextContent("filed a day later");
   });
   it("keeps every table row one height: dates, times and markers never wrap", async () => {
     const user = userEvent.setup();
+    viewport(1024);
     render(<LedgerStrip live={live} />);
     await user.click(screen.getByRole("button", { name: "View as table" }));
     const cells = [...document.querySelectorAll("td")].filter((td) => td.getAttribute("data-kind") === "text");
     expect(cells.length).toBeGreaterThan(0);
     for (const td of cells) expect(td).toHaveAttribute("data-nowrap");
+    // Every row's ticker cell has the same two 12px sub-lines (the day, then a flag or a blank), so every row is one height.
+    const heads = within(screen.getByRole("table")).getAllByRole("rowheader");
+    expect(heads).toHaveLength(live.reports.length);
+    for (const h of heads) expect(h.querySelectorAll(".sub-line")).toHaveLength(2);
+  });
+  it("never scrolls sideways: a table of the chart's own kind is not a scrolling table", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<LedgerStrip live={live} />);
+    await user.click(screen.getByRole("button", { name: "View as table" }));
+    expect(container.querySelector(".table-scroll")).toBeNull();
+    expect(container.querySelector(".table-fade, .table-edge")).toBeNull();
+    expect(container.querySelector("table")).toHaveClass("data-table-fit");
   });
 });
 
 describe("the ledger's legend and key", () => {
   it("is four short items on one line, and the unconfirmed note sits under the chart", () => {
     const { container } = render(<LedgerStrip live={live} />);
-    expect([...container.querySelectorAll("ul.flex.flex-wrap li")].map((li) => li.textContent).filter((t) => ["B0", "v0", "Options", "Realized"].includes(t))).toEqual(["B0", "v0", "Options", "Realized"]);
+    expect([...screen.getByRole("status").querySelectorAll("[data-legend] li")].map((li) => li.textContent)).toEqual(["B0", "v0", "Options", "Realized"]);
+    expect(container.querySelector("[data-readout]")).not.toBeNull();
     expect(screen.getByText(/An outlined bar is a report day not confirmed by a filing\./)).toBeInTheDocument();
   });
   it("shows the unconfirmed note only when the data has an unconfirmed report", () => {
     render(<LedgerStrip live={liveEdge["One report"]} />);
     expect(screen.queryByText(/An outlined bar is/)).not.toBeInTheDocument();
   });
-  it("is hidden (but keeps its place) while a row is picked", async () => {
+  it("is replaced by the readout while a row is picked", async () => {
     const user = userEvent.setup();
     const { container } = render(<LedgerStrip live={live} />);
-    const legend = [...container.querySelectorAll("ul")].find((ul) => ul.textContent.startsWith("B0v0Options"))!.parentElement!;
-    expect(legend).not.toHaveClass("invisible");
+    // At rest the band holds the legend and a one-line hint; a picked row's readout replaces both.
+    expect(screen.getByRole("status").querySelector("[data-legend]")).not.toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent(/Select a row/);
     (svgOf(container) as SVGSVGElement).focus();
     await user.keyboard("{ArrowDown}");
-    expect(legend).toHaveClass("invisible");
+    expect(screen.getByRole("status").querySelector("[data-legend]")).toBeNull();
+    expect(screen.getByRole("status")).not.toHaveTextContent(/Select a row/);
   });
   it("writes a pending value as an en dash", () => {
     const { container } = render(<LedgerStrip live={liveEdge["Nothing scored yet"]} />);
@@ -616,16 +643,43 @@ describe("the ledger's legend and key", () => {
 });
 
 describe("the table views follow the table-view rules", () => {
-  it("baseline: the numbers follow the model directly, in one table with no single-cell column, rows of one height", async () => {
+  it("baseline: model, difference, interval as one column, p (unadjusted); the same-on-every-row values go in a note", async () => {
+    const user = userEvent.setup();
+    viewport(1024);
+    render(<BaselineChart validation={validation} />);
+    await user.click(screen.getByRole("button", { name: "View as table" }));
+    const table = screen.getByRole("table");
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Model", "Difference, points", "95% interval", "p (unadjusted)"]);
+    // The interval is one cell: "−0.115 to +0.049".
+    expect(within(table).getAllByRole("cell")[1]).toHaveTextContent("−0.115 to +0.049");
+    // The frozen flag is a 12px sub-line in the model's cell, and every row has the same sub-line.
+    const heads = within(table).getAllByRole("rowheader");
+    expect(heads.filter((h) => h.textContent.includes("frozen for the live test"))).toHaveLength(1);
+    for (const h of heads) expect(h.querySelectorAll(".sub-line")).toHaveLength(1);
+    // 735 reports and the Holm-adjusted p of 1.00 are identical on every row: said once, under the table.
+    expect(screen.getByText(/Every model is scored on the same 735 reports\. The Holm-adjusted p-value is 1\.00 for every model\./)).toBeInTheDocument();
+    expect(within(table).queryByText("735")).not.toBeInTheDocument();
+  });
+  it("baseline, on a phone: the interval is a second line in the difference cell", async () => {
     const user = userEvent.setup();
     render(<BaselineChart validation={validation} />);
     await user.click(screen.getByRole("button", { name: "View as table" }));
-    const heads = within(screen.getByRole("table")).getAllByRole("columnheader").filter((h) => h.getAttribute("aria-hidden") !== "true").map((h) => h.textContent);
-    expect(heads).toEqual(["Model", "Difference, points", "Interval low", "Interval high", "p (unadjusted)", "p (Holm-adjusted)", "Reports"]);
-    // The frozen model is a marker in its Model cell, one row of seven.
-    const frozen = within(screen.getByRole("table")).getAllByRole("rowheader").filter((h) => h.textContent.includes("frozen"));
-    expect(frozen).toHaveLength(1);
-    expect(frozen[0]).toHaveTextContent("Linear");
+    const table = screen.getByRole("table");
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Model", "Difference, points", "p (unadjusted)"]);
+    expect(within(table).getAllByRole("cell")[0]).toHaveTextContent("−0.033−0.115 to +0.049");
+  });
+  it("baseline: a count or a Holm-adjusted p that differs between rows becomes a sub-line instead of a note", async () => {
+    const user = userEvent.setup();
+    const varied = structuredClone(validation);
+    const t = varied.tests.find((x) => x.comparison.startsWith("linear_v0 vs b0"))!;
+    t.p_holm = 0.049;
+    t.n = 700;
+    render(<BaselineChart validation={varied} />);
+    await user.click(screen.getByRole("button", { name: "View as table" }));
+    const table = screen.getByRole("table");
+    expect(screen.queryByText(/Every model is scored on the same/)).not.toBeInTheDocument();
+    expect(within(table).getAllByRole("rowheader")[0]).toHaveTextContent("700 reports");
+    expect(within(table).getAllByRole("cell")[1]).toHaveTextContent("adjusted 0.049");
   });
   it("scoreboard: the left-out table has its own heading and Ticker, Report, No prediction from", async () => {
     const user = userEvent.setup();
@@ -635,7 +689,7 @@ describe("the table views follow the table-view rules", () => {
     const tables = screen.getAllByRole("table");
     expect(within(tables[1]!).getAllByRole("columnheader").filter((h) => h.getAttribute("aria-hidden") !== "true").map((h) => h.textContent)).toEqual(["Ticker", "Report", "No prediction from"]);
     for (const td of within(tables[1]!).getAllByRole("cell")) if (td.getAttribute("data-kind") === "text") expect(td).toHaveAttribute("data-nowrap");
-    expect(within(tables[0]!).getAllByRole("columnheader").map((h) => h.textContent)).toContain("Average on its own reports");
+    expect(within(tables[0]!).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Predictor", "Average, all three called", "Average, its own reports", "Its reports"]);
   });
   it("the scoreboard's table sits in a grid column that can shrink, so it scrolls inside itself", async () => {
     const user = userEvent.setup();

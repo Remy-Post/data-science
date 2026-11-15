@@ -63,7 +63,6 @@ export function Figure({ title, subtitle, children, table, source, headingLevel 
       {table ? (
         <div className="mt-4">
           <Button
-            aria-pressed={showTable}
             onClick={() => {
               setShowTable((v) => !v);
             }}

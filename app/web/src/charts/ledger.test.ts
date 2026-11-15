@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatDay } from "../lib/format";
 import { FIXTURES } from "./fixtures";
-import { LEDGER, layoutLedger, ledgerHit, ledgerRows } from "./ledger";
+import { LEDGER, filedShift, layoutLedger, ledgerHit, ledgerRows } from "./ledger";
 
 const layout = (reports: Parameters<typeof ledgerRows>[0], width = 300) => layoutLedger(ledgerRows(reports), width, formatDay);
 
@@ -149,5 +149,33 @@ describe("ledgerHit (a pick needs the pointer within 24px of a mark)", () => {
     expect(ledgerHit(l, 10, row.cy)).toBe(0);
     expect(ledgerHit(l, 10, row.cy + 14)).toBeNull();
     expect(ledgerHit(l, 290, row.cy)).toBeNull();
+  });
+});
+
+describe("filedShift counts trading sessions, not calendar days", () => {
+  const sessions = FIXTURES.meta.live_window.session_dates;
+  const day = (expected: string, filed: string | null) => ({ reaction_day_expected: expected, reaction_day_filed: filed });
+  it("is null when the filing agrees with the calendar or there is no filing", () => {
+    expect(filedShift(day("2026-11-12", "2026-11-12"), sessions)).toBeNull();
+    expect(filedShift(day("2026-11-12", null), sessions)).toBeNull();
+  });
+  it("says a day later for the next calendar day (Cisco: Thu Nov 12 to Fri Nov 13)", () => {
+    expect(filedShift(day("2026-11-12", "2026-11-13"), sessions)).toBe("a day later");
+  });
+  it("says a session later across a weekend (Friday to Monday is one session, not three days)", () => {
+    expect(filedShift(day("2026-11-13", "2026-11-16"), sessions)).toBe("a session later");
+  });
+  it("says a session later across Thanksgiving (Wed Nov 25 to Fri Nov 27 is one session, not two days)", () => {
+    expect(filedShift(day("2026-11-25", "2026-11-27"), sessions)).toBe("a session later");
+  });
+  it("counts several sessions, and earlier ones", () => {
+    expect(filedShift(day("2026-11-12", "2026-11-17"), sessions)).toBe("3 sessions later");
+    expect(filedShift(day("2026-11-13", "2026-11-11"), sessions)).toBe("2 sessions earlier");
+    expect(filedShift(day("2026-11-13", "2026-11-12"), sessions)).toBe("a day earlier");
+  });
+  it("falls back to plain words when a day is outside the session list", () => {
+    expect(filedShift(day("2026-11-12", "2026-11-13"), [])).toBe("later than the calendar said");
+    expect(filedShift(day("2026-11-13", "2026-11-12"), [])).toBe("earlier than the calendar said");
+    expect(filedShift(day("2026-11-12", "2026-12-30"), sessions)).toBe("later than the calendar said");
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { baselineRows, beatsBaseline, type BaselineRow } from "./baseline";
-import { baselineFinding, formatP, isComparable, ledgerFinding, leaders, runningFinding, scoreboardFinding } from "./findings";
+import { baselineFinding, formatP, formatPoints, pNumber, isComparable, ledgerFinding, leaders, runningFinding, scoreboardFinding } from "./findings";
 import { FIXTURES } from "./fixtures";
 import type { LiveReport, RunningPoint } from "./types";
 
@@ -176,11 +176,25 @@ describe("baselineFinding", () => {
       "No model beats the baseline on validation. The closest, the linear model on v0 features, is 0.02\u00A0points worse (p\u00A0=\u00A00.20).",
     );
   });
+  it("never writes 0.00 points: a difference under 0.005 is 'less than 0.01 points'", () => {
+    expect(formatPoints(-0.004)).toBe("less than\u00A00.01\u00A0points");
+    expect(formatPoints(0.0049)).toBe("less than\u00A00.01\u00A0points");
+    expect(formatPoints(-0.005)).toBe("0.01\u00A0points");
+    expect(baselineFinding([row({ diff: -0.003 })])).toContain("is less than\u00A00.01\u00A0points better");
+  });
   it("writes a p-value under 0.01 with three decimals, so 0.004 is not 0.00", () => {
     expect(formatP(0.004)).toBe("p\u00A0=\u00A00.004");
     expect(formatP(0.01)).toBe("p\u00A0=\u00A00.01");
     expect(formatP(0.428)).toBe("p\u00A0=\u00A00.43");
     expect(formatP(null)).toBe("p not available");
+    // A winner just under 0.05 is not shown as 0.05; the figure alone follows the same rules.
+    expect(formatP(0.049)).toBe("p\u00A0=\u00A00.049");
+    expect(formatP(0.051)).toBe("p\u00A0=\u00A00.05");
+    expect(formatP(0.007)).toBe("p\u00A0=\u00A00.007");
+    expect(pNumber(0.049)).toBe("0.049");
+    expect(pNumber(0.004)).toBe("0.004");
+    expect(pNumber(0.0004)).toBe("<\u00A00.001");
+    expect(pNumber(1)).toBe("1.00");
   });
   it("writes a tiny p-value as less than 0.001", () => {
     expect(baselineFinding([row({ p: 0.0004 })])).toContain("(p\u00A0<\u00A00.001)");

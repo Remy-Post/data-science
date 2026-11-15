@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 import { formatCount, formatFixed, formatPercent } from "../lib/format";
-import { EmptyState, Figure, Table, type Column } from "../ui";
-import { baselineRows, type BaselineRow } from "./baseline";
+import { EmptyState, Figure, RowHead, Table, type Column } from "../ui";
+import { baselineRows, beatsBaseline, type BaselineRow } from "./baseline";
 import { BASELINE, FOREST_FROM, baselineHit, layoutBaseline, tickDecimals } from "./baselineLayout";
-import { baselineFinding, formatP } from "./findings";
+import { baselineFinding, formatP, pNumber } from "./findings";
 import { InkDot } from "./marks";
 import { TickLabel, VGrid, sourceNote, useChartLabel } from "./parts";
 import { Readout } from "./Readout";
@@ -17,48 +17,55 @@ const dash = "–";
 /** A signed difference in points with a true minus: "−0.03". */
 const signed = (v: number | null, decimals = 2) => (v === null ? dash : `${v > 0 ? "+" : ""}${formatFixed(v, decimals)}`);
 
-export function baselineColumns(): Column<BaselineRow>[] {
-  return [
+/** "−0.115 to +0.049": the 95% interval as one piece of text, or null with none. */
+const intervalText = (r: BaselineRow): string | null => (r.low !== null && r.high !== null ? `${signed(r.low, 3)} to ${signed(r.high, 3)}` : null);
+
+/** What the table says once, under it, because it is the same on every row: the report count and the Holm-adjusted p-value. */
+export function tableShared(rows: readonly BaselineRow[]): { sameN: boolean; sameHolm: boolean; note: string } {
+  const first = rows[0];
+  const sameN = first !== undefined && rows.every((r) => r.n === first.n);
+  const sameHolm = first?.pHolm != null && rows.every((r) => r.pHolm === first.pHolm);
+  const parts: string[] = [];
+  if (sameN && first !== undefined) parts.push(`Every model is scored on the same ${formatCount(first.n)} reports.`);
+  const holm = first?.pHolm;
+  if (sameHolm && holm !== null && holm !== undefined) parts.push(`The Holm-adjusted p-value is ${pNumber(holm)} for every model.`);
+  return { sameN, sameHolm, note: parts.join(" ") };
+}
+
+/**
+ * The baseline's table view. It never scrolls sideways. Essential columns: model, difference, interval (one column),
+ * p (unadjusted); below 480px the interval is a second line in the difference cell. Under the model's name a 12px line
+ * carries the flag ("frozen for the live test", and the report count if it differs); a Holm-adjusted p that differs
+ * between rows is a sub-line in the p cell, and one that is the same on every row is in the note under the table.
+ */
+export function baselineColumns(rows: readonly BaselineRow[], intervalColumn: boolean): Column<BaselineRow>[] {
+  const { sameN, sameHolm } = tableShared(rows);
+  const cols: Column<BaselineRow>[] = [
     {
       id: "model",
       header: "Model",
       kind: "text",
-      nowrap: true,
-      sample: "Nearest neighbours",
-      // Two lines for every row (the family, then the features), so all rows share one height; the frozen model carries a short marker.
-      cell: (r) => (
-        <span className="block">
-          <span className="block">
-            {r.family}
-            {r.frozen ? (
-              <>
-                {" "}
-                <span aria-hidden className="text-12 text-ink-3">
-                  frozen
-                </span>
-                <span className="sr-only"> (frozen for the live test)</span>
-              </>
-            ) : null}
-          </span>
-          <span className="block text-ink-2">{r.features}</span>
-        </span>
-      ),
+      cell: (r) => <RowHead wrap main={r.label} sub={[[r.frozen ? "frozen for the live test" : null, sameN ? null : `${formatCount(r.n)} reports`].filter(Boolean).join(", ") || null]} />,
     },
-    { id: "diff", header: "Difference, points", kind: "num", strong: true, sample: "−0.03", cell: (r) => signed(r.diff, 3) },
-    { id: "low", header: "Interval low", kind: "num", sample: "−0.12", cell: (r) => signed(r.low, 3) },
-    { id: "high", header: "Interval high", kind: "num", sample: "+0.05", cell: (r) => signed(r.high, 3) },
-    { id: "p", header: "p (unadjusted)", kind: "num", sample: "0.43", cell: (r) => (r.p === null ? dash : formatFixed(r.p, 3)) },
-    { id: "holm", header: "p (Holm-adjusted)", kind: "num", sample: "1.00", cell: (r) => (r.pHolm === null ? dash : formatFixed(r.pHolm, 3)) },
-    { id: "n", header: "Reports", kind: "num", sample: "735", cell: (r) => formatCount(r.n) },
+    {
+      id: "diff",
+      header: "Difference, points",
+      kind: "num",
+      strong: true,
+      cell: (r) => (intervalColumn ? signed(r.diff, 3) : <RowHead main={signed(r.diff, 3)} sub={[intervalText(r)]} />),
+    },
   ];
+  if (intervalColumn) cols.push({ id: "interval", header: "95% interval", kind: "num", nowrap: true, cell: (r) => intervalText(r) ?? dash });
+  cols.push({
+    id: "p",
+    header: "p (unadjusted)",
+    kind: "num",
+    cell: (r) => (sameHolm ? pNumberOrDash(r.p) : <RowHead main={pNumberOrDash(r.p)} sub={[r.pHolm === null ? null : `adjusted ${pNumber(r.pHolm)}`]} />),
+  });
+  return cols;
 }
 
-/** The p-value column in the forest form: the figure alone, its header says what it is. */
-function pFigure(p: number | null): string {
-  if (p === null) return dash;
-  if (p < 0.001) return "<\u00A00.001";
-  return formatFixed(p, p < 0.01 ? 3 : 2);
-}
+const pNumberOrDash = (p: number | null): string => (p === null ? dash : pNumber(p));
 
 /**
  * Chart 7, error against the baseline: did any model beat the stock's own history? A forest plot: one row per model on a
@@ -69,6 +76,8 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
   const rows = useMemo(() => baselineRows(validation), [validation]);
   const [ref, width] = useChartWidth<HTMLDivElement>();
   const forest = useMinWidth(FOREST_FROM);
+  const intervalColumn = useMinWidth(480);
+  const shared = useMemo(() => tableShared(rows), [rows]);
   const layout = useMemo(() => layoutBaseline(rows, width, forest), [rows, width, forest]);
   const { index, bind } = usePick({ count: rows.length, locate: (x, y) => baselineHit(layout, x, y) });
   const title = baselineFinding(rows);
@@ -78,11 +87,13 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
         <div key={r.model} className="grid gap-1">
           <p className="text-15 font-semibold">{r.label}</p>
           <p className="max-w-measure-13 text-13 text-pretty text-ink-2 tnum">
-            Average miss {r.mae === null ? dash : formatFixed(r.mae, 2)} points, {signed(r.diff, 3)} against the baseline
-            {r.low !== null && r.high !== null ? `, 95% interval ${signed(r.low, 3)} to ${signed(r.high, 3)}` : ""}, {formatP(r.p)}
-            {r.pHolm === null ? "" : `, Holm-adjusted ${formatFixed(r.pHolm, 2)}`}, {formatCount(r.n)} reports.
+            {signed(r.diff, 3)} points against the baseline
+            {intervalText(r) ? `; 95% interval ${intervalText(r)}` : ""}.
           </p>
-          {r.frozen ? <p className="max-w-measure-13 text-13 text-pretty text-ink-2">This is the model frozen for the live test.</p> : null}
+          <p className="max-w-measure-13 text-13 text-pretty text-ink-2 tnum">
+            {formatP(r.p)}
+            {r.pHolm === null ? "" : `; Holm-adjusted ${formatP(r.pHolm)}`}; {formatCount(r.n)} reports{r.frozen ? "; frozen for the live test" : ""}.
+          </p>
         </div>
       )),
     [rows],
@@ -97,7 +108,9 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
   const { plot } = layout;
   const withInterval = rows.filter((r) => r.low !== null && r.high !== null).length;
   const closest = rows[0];
-  const relative = closest?.pctVsB0 == null ? "" : ` The closest model has a ${formatPercent(Math.abs(closest.pctVsB0), 1)} ${closest.pctVsB0 < 0 ? "lower" : "higher"} average miss than the baseline.`;
+  const winners = rows.filter(beatsBaseline).length;
+  const subject = winners === 0 ? "The closest model" : winners === 1 ? "That model" : "The best of them";
+  const relative = closest?.pctVsB0 == null ? "" : ` ${subject} has a ${formatPercent(Math.abs(closest.pctVsB0), 1)} ${closest.pctVsB0 < 0 ? "lower" : "higher"} average miss than the baseline.`;
   const subtitle = `Each dot is a model’s average miss minus the baseline’s, in percentage points${withInterval > 0 ? "; the line is its 95% interval" : ""}. Left of zero is better than the baseline.${relative}${withInterval === 0 ? " 95% interval not available for these models." : ""}`;
   return (
     <Figure
@@ -105,7 +118,12 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
       headingLevel={headingLevel}
       subtitle={subtitle}
       source={sourceNote(`Mean absolute error on the validation years, 2022 to 2023; the test years are never read here. Paired t-test against the baseline, exploratory; ${nModels} models are compared at once, so a model beats the baseline only if its interval is left of zero and its Holm-adjusted p-value is under 0.05.`, null, false)}
-      table={<Table caption="Each model’s average miss minus the baseline’s, with its 95% interval, in percentage points" columns={baselineColumns()} rows={rows} rowKey={(r) => r.model} dense />}
+      table={
+        <>
+          <Table caption="Each model’s average miss minus the baseline’s, with its 95% interval, in percentage points" columns={baselineColumns(rows, intervalColumn)} rows={rows} rowKey={(r) => r.model} fit />
+          {shared.note ? <p className="mt-3 max-w-measure-13 text-13 text-pretty text-ink-2">{shared.note}</p> : null}
+        </>
+      }
     >
       <Readout noun="a model" plural="models" action="read its difference and interval" items={readouts} index={index} />
       <div ref={ref} className="mt-4">
@@ -131,7 +149,7 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
                 <>
                   {/* The forest form: gridlines and the zero line run the full height of the plot. */}
                   <VGrid xs={layout.ticks.filter((t) => t !== 0).map((t) => layout.x(t))} top={plot.top} bottom={plot.bottom} />
-                  <line x1={layout.zero} x2={layout.zero} y1={plot.top - 6} y2={plot.bottom} className="stroke-hair-strong" strokeWidth={1} />
+                  <line x1={layout.zero} x2={layout.zero} y1={plot.top - 6} y2={plot.bottom} className="stroke-hair-strong" strokeWidth={1.5} />
                 </>
               ) : null}
               {layout.rows.map((r) => (
@@ -147,13 +165,13 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
                     </text>
                   ) : null}
                   <text x={r.p.x} y={r.p.y} dy={layout.forest ? "0.32em" : 0} textAnchor="end" className="fill-ink-2 font-sans text-12 tnum">
-                    {layout.forest ? pFigure(r.row.p) : formatP(r.row.p)}
+                    {layout.forest ? pNumberOrDash(r.row.p) : formatP(r.row.p)}
                   </text>
                   {!layout.forest ? (
                     <>
                       {/* The stacked form: gridlines run through each row's strip only, never through its name above. */}
                       <VGrid xs={layout.ticks.filter((t) => t !== 0).map((t) => layout.x(t))} top={r.cy - BASELINE.strip} bottom={r.cy + BASELINE.strip} />
-                      <line x1={layout.zero} x2={layout.zero} y1={r.cy - BASELINE.strip} y2={r.cy + BASELINE.strip} className="stroke-hair-strong" strokeWidth={1} />
+                      <line x1={layout.zero} x2={layout.zero} y1={r.cy - BASELINE.strip} y2={r.cy + BASELINE.strip} className="stroke-hair-strong" strokeWidth={1.5} />
                     </>
                   ) : null}
                   {r.interval ? (

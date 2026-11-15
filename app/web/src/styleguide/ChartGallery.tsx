@@ -33,11 +33,11 @@ export function ChartGallery() {
     <Page title="Charts" lead="The chart kit on the real payloads and on the edge cases, each inside its figure frame.">
       <Group title="Ledger strip" lede="How did each call compare with what happened?">
         <Demo id="ledger" title="The real payload" note="Nineteen scored reports from the live window.">
-          <LedgerStrip live={live} headingLevel={3} />
+          <LedgerStrip live={live} sessions={meta.live_window.session_dates} headingLevel={3} />
         </Demo>
         {Object.entries(liveEdge).map(([name, payload]) => (
           <Demo key={name} id={`ledger-edge-${name}`} title={name}>
-            <LedgerStrip live={payload} headingLevel={3} />
+            <LedgerStrip live={payload} sessions={meta.live_window.session_dates} headingLevel={3} />
           </Demo>
         ))}
       </Group>

@@ -106,18 +106,35 @@ export function runningFinding(points: readonly RunningPoint[]): string {
 }
 
 /**
+ * Decimals for a p-value: two, three below 0.01 (so 0.004 is not "0.00"), and three just under 0.05 (so a winner at 0.049
+ * is not shown as "0.05", which is not below the line).
+ */
+function pDecimals(p: number): number {
+  if (p < 0.01) return 3;
+  return p < 0.05 && Math.round(p * 100) / 100 >= 0.05 ? 3 : 2;
+}
+
+/**
  * A p-value as a reader should see it: two decimals, three below 0.01 (so 0.004 is not "0.00"), "< 0.001" below that.
  * Non-breaking spaces, so "p = 0.43" never splits across lines.
  */
 export function formatP(p: number | null): string {
   if (p === null) return "p not available";
   if (p < 0.001) return "p\u00A0<\u00A00.001";
-  return `p\u00A0=\u00A0${formatFixed(p, p < 0.01 ? 3 : 2)}`;
+  return `p\u00A0=\u00A0${formatFixed(p, pDecimals(p))}`;
 }
 
 /** A difference in percentage points, two decimals: "0.03 points". */
 export function formatPoints(value: number): string {
+  // A difference that two decimals would show as 0.00 is "less than 0.01 points", never "0.00 points better".
+  if (Math.abs(value) < 0.005) return "less than\u00A00.01\u00A0points";
   return `${formatFixed(Math.abs(value), 2)}\u00A0points`;
+}
+
+/** The figure of a p-value without its "p =": "0.43", "0.007", "<\u00A00.001" (the same rules as {@link formatP}). */
+export function pNumber(p: number): string {
+  if (p < 0.001) return "<\u00A00.001";
+  return formatFixed(p, pDecimals(p));
 }
 
 /**

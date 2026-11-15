@@ -1,3 +1,4 @@
+import { FONT, textWidth } from "../lib/textWidth";
 import { formatDay } from "../lib/format";
 import { HIT, axisTicks, distanceToBar, dodge, linear, niceUpper, toPoints, type LinearScale } from "./geometry";
 import { MODELS, MODEL_KEYS, RANKING_MINIMUM, type ModelKey, type RunningPoint } from "./types";
@@ -15,6 +16,10 @@ export const RUNNING = {
   right: 92,
   /** Gap between the plot's edge and the end labels. */
   labelInset: 8,
+  /** The right edge kept clear when the end labels sit beside their marks. */
+  rightBeside: 8,
+  /** The width an end label ("Options 3.91") takes. */
+  labelWidth: 80,
   labelGap: 14,
   /** Empty sessions kept after the last one with data on a narrow chart. */
   spare: 2,
@@ -37,7 +42,7 @@ export type RunningSeries = {
   /** The marks drawn: one per day from 480px, only the end mark below. */
   marks: { index: number; day: string; x: number; y: number; value: number }[];
   /** Named in the right margin, at the height of its last point (spread 14px apart); a hairline leads from the point to the label. */
-  label: { text: string; x: number; y: number; value: number; anchor: "start"; leader: { x1: number; y1: number; x2: number; y2: number } | null };
+  label: { text: string; x: number; y: number; value: number; anchor: "start" | "end"; leader: { x1: number; y1: number; x2: number; y2: number } | null };
 };
 
 export type RunningLayout = {
@@ -107,9 +112,9 @@ export function shortDay(iso: string): string {
   return `${SHORT[Number(iso.slice(5, 7)) - 1] ?? ""} ${Number(iso.slice(8, 10))}`;
 }
 
-/** About how wide an axis label ("Nov 16") is at 12px. */
-const labelWidth = (text: string): number => text.length * 6.5;
-const LABEL_PAD = 6;
+/** How wide an axis label ("Nov 16") is, as the browser draws it at 12px. */
+const labelWidth = (text: string): number => textWidth(text, FONT.sans(400, 12));
+const LABEL_PAD = 3;
 
 /**
  * The x-axis labels: the first day with data and every Monday, at every width. Where two would touch (label width plus
@@ -128,7 +133,7 @@ export function axisLabels(sessions: readonly string[], x: LinearScale, firstDat
 }
 
 /** Where every line, mark, label and tick of the running error goes at a given width. */
-export function layoutRunning(points: readonly RunningPoint[], allSessions: readonly string[], width: number, wide: boolean): RunningLayout {
+export function layoutRunning(points: readonly RunningPoint[], allSessions: readonly string[], width: number, wide: boolean, labelsBeside = false): RunningLayout {
   const scored = [...points].filter((p) => MODEL_KEYS.some((k) => typeof p.mae[k] === "number")).sort((a, b) => a.reaction_day.localeCompare(b.reaction_day));
   const unplaced = scored.filter((p) => !allSessions.includes(p.reaction_day)).map((p) => p.reaction_day);
   const placed = scored.filter((p) => allSessions.includes(p.reaction_day));
@@ -137,7 +142,8 @@ export function layoutRunning(points: readonly RunningPoint[], allSessions: read
   const sessions = narrow && lastIndex >= 0 ? allSessions.slice(0, Math.min(allSessions.length, lastIndex + 1 + RUNNING.spare)) : [...allSessions];
 
   const left = RUNNING.left;
-  const right = Math.max(left + 1, width - RUNNING.right);
+  // On a phone the end labels sit in a right margin the plot stops short of; from 768px they sit just right of each last mark.
+  const right = Math.max(left + 1, width - (labelsBeside ? RUNNING.rightBeside : RUNNING.right));
   const top = RUNNING.top;
   const bottom = top + RUNNING.plot;
   const x = linear([0, Math.max(1, sessions.length - 1)], [left, right]);
@@ -160,6 +166,8 @@ export function layoutRunning(points: readonly RunningPoint[], allSessions: read
   const ends = MODEL_KEYS.map((k) => [...days].reverse().find((d) => d.values[k] !== null)?.values[k]?.y ?? bottom);
   const labelY = dodge(ends, RUNNING.labelGap, top + 8, bottom - 8);
   const labelX = right + RUNNING.labelInset;
+  const lastX = Math.max(left, ...days.map((d) => d.x));
+  const beside = labelsBeside ? (lastX + 10 + RUNNING.labelWidth <= width ? "right" : "left") : null;
   const series = MODEL_KEYS.map((key, i): RunningSeries => {
     const pts = days.flatMap((d) => {
       const v = d.values[key];
@@ -173,11 +181,12 @@ export function layoutRunning(points: readonly RunningPoint[], allSessions: read
       marks: narrow ? (end ? [end] : []) : pts,
       label: {
         text: `${MODELS[key].name} ${(end?.value ?? 0).toFixed(2)}`,
-        x: labelX,
+        x: beside === null ? labelX : (end?.x ?? left) + (beside === "right" ? 10 : -10),
         y: labelY[i] ?? bottom,
         value: end?.value ?? 0,
-        anchor: "start",
-        leader: end ? { x1: end.x + 6, y1: end.y, x2: labelX - 4, y2: labelY[i] ?? bottom } : null,
+        anchor: beside === "left" ? "end" : "start",
+        // A hairline leads from the mark to a label in the margin (phones); a label beside its mark needs none.
+        leader: end && beside === null ? { x1: end.x + 6, y1: end.y, x2: labelX - 4, y2: labelY[i] ?? bottom } : null,
       },
     };
   });
