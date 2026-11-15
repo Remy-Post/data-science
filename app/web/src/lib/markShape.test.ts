@@ -4,7 +4,10 @@ import { BAR_HOLLOW_WIDTH, BAR_WIDTH, claimArea, claimGeometry } from "./markSha
 describe("claim marks", () => {
   it("have equal area, about 56 square px", () => {
     const areas = (["b0", "v0", "implied"] as const).map(claimArea);
-    for (const a of areas) expect(a).toBeCloseTo(56.2, 0);
+    for (const a of areas) {
+      expect(a).toBeGreaterThan(56);
+      expect(a).toBeLessThan(57);
+    }
     expect(Math.max(...areas) - Math.min(...areas)).toBeLessThan(1);
   });
   it("are a circle 8.5px across, a square 7.5px and a diamond 10.6px corner to corner", () => {
