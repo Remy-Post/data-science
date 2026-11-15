@@ -31,7 +31,14 @@ SVG at the container's real width (text in CSS pixels), wrapped in the `Figure` 
    "not confirmed"; "filed a day later"; "frozen for the live test"; "8 reports"), never in a column
    of their own. An interval is one column ("-0.115 to +0.049"), never two. A value that is the same
    on every row (735 reports; Holm-adjusted p of 1.000) goes in the note under the table, not in a
-   column. All rows share one height; a second table has its own one-line heading.
+   column. Rows share one vertical padding and a minimum height of about 3rem and grow only when
+   their own content needs a second line; a sub-line sits directly under its label, on one line.
+   Numeric columns have one fixed width and at least 16px between them; the label column takes its
+   content's width and the numeric block follows it directly (the table does not stretch to push
+   numbers to the far edge); headers are at most two lines. A second table has its own one-line
+   heading. In the ledger table the sub-line leads with the reaction day in the chart's format
+   ("Fri, Nov 13"), so the table reads in the same order as the chart, followed where it differs by
+   the report day and session; one wording for each flag at every width.
    Essential columns: ledger = ticker, realized, B0, v0, options (lock time from 768px); scoreboard =
    predictor, average on the common set, average on its own reports, its own report count; running
    error = day, B0, v0, options; baseline = model, difference, interval, p (unadjusted) (below 360px
@@ -53,8 +60,12 @@ SVG at the container's real width (text in CSS pixels), wrapped in the `Figure` 
    holds the legend and the one-line hint; when a mark is picked the readout replaces them. A readout
    is at most four short lines (about 120px at 390px): what was picked; when (report day, session,
    and the lock time with its seal on the same line); the values on one grid; and, only when needed,
-   one short note ("No 8-K on file; the reaction day is the calendar's." / "Calendar said Wed, Nov
-   11; filed a day later, so the reaction day is Fri, Nov 13."). An empty state has no hint.
+   one short note in words a reader outside finance knows (no "8-K", "filed", or "calendar" on its
+   own): "Scheduled to report after close on Wed, Nov 11. The results came a day later, after close
+   on Thu, Nov 12, so the move is measured on Fri, Nov 13." / "No official filing was found, so the
+   day comes from the earnings calendar." When a note is present the "when" line shows the day the
+   results actually came, so the dates on screen never appear to disagree. An empty state has no
+   hint. Where a chart has no legend the hint sits at the bottom of the band, next to the chart.
 
 Percent values are fractions in the API (0.062 = 6.2%). Format with one decimal in charts and tables,
 two in headline scores. "Points" means percentage points of move.
