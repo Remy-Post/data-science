@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from collections.abc import Mapping
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -169,6 +170,18 @@ def recorded_ids(name: str, record: dict | None = None) -> set[str]:
     return set(map(str, ids or []))
 
 
+def recorded_dates(name: str, record: dict | None = None) -> dict[str, str]:
+    """id -> YYYY-MM-DD of the recorded ids that carry a date (the day the row was accepted, or for an id
+    carried while its row is damaged, when it was first carried). Empty when the entry has no dates (an
+    older record) or they are unusable: an id without a date is treated as recent, never as old."""
+    record = load_record() if record is None else record
+    rec = record.get(name) if name != "version" else None
+    dates = rec.get("dates") if isinstance(rec, dict) else None
+    if not isinstance(dates, dict):
+        return {}
+    return {str(k): v for k, v in dates.items() if isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v)}
+
+
 def guard_rows(name: str, n: int, ids=(), record: dict | None = None) -> None:
     """Raise when the append-only input `name` (predictions, filings) has lost rows since the last good
     payload, whatever its header says. `n` is the number of UNIQUE ids in the input (duplicate rows do
@@ -198,9 +211,10 @@ def guard_rows(name: str, n: int, ids=(), record: dict | None = None) -> None:
         raise ValueError(f"{name} has {n} unique ids, down from {last} at the last good payload. {RESET_HINT}")
 
 
-def record_rows(counts: dict[str, tuple[int, list[str]]]) -> None:
+def record_rows(counts: dict[str, tuple[int, list[str] | Mapping[str, str]]]) -> None:
     """Remember, per input, its unique-id count and the ids to keep (best effort: a cache problem is no failure).
-    Always written in the current format, which also migrates an older record."""
+    `ids` may be a mapping id -> YYYY-MM-DD, which is then recorded as the entry's `dates` (the filings use
+    it to let an id age out). Always written in the current format, which also migrates an older record."""
     from . import paths
     path = _record_path()
     try:
@@ -208,10 +222,17 @@ def record_rows(counts: dict[str, tuple[int, list[str]]]) -> None:
         paths.touch()
         tmp = path.with_name(path.name + ".tmp")
         tmp.write_text(json.dumps({"version": RECORD_VERSION, **old,
-                                   **{k: {"n": int(n), "ids": sorted(set(map(str, ids)))} for k, (n, ids) in counts.items()}}))
+                                   **{k: _entry_json(n, ids) for k, (n, ids) in counts.items()}}))
         tmp.replace(path)
     except OSError:
         pass
+
+
+def _entry_json(n: int, ids) -> dict:
+    out = {"n": int(n), "ids": sorted(set(map(str, ids)))}
+    if isinstance(ids, Mapping):
+        out["dates"] = {str(i): str(ids[i]) for i in sorted(ids, key=str)}
+    return out
 
 
 def tickers_with_8k_history() -> set[str]:

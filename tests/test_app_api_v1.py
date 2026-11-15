@@ -332,6 +332,58 @@ def test_a_wave_of_damaged_recent_filings_fails_the_build_but_a_few_are_skipped(
         live.build_live(NOW)
 
 
+def rewrite_record(edit):
+    path = paths.cache_dir() / sources.RECORD
+    rec = json.loads(path.read_text())
+    edit(rec)
+    path.write_text(json.dumps(rec))
+    return rec
+
+
+@web
+def test_a_filing_row_that_stays_damaged_ages_out_of_the_cap_and_the_record(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    live.build_live(NOW)                                                 # records the last good build, with the day each id was accepted
+    rec = json.loads((paths.cache_dir() / sources.RECORD).read_text())["filings"]
+    assert set(rec["dates"]) == set(rec["ids"]) and all(len(d) == 10 for d in rec["dates"].values())
+    recent = sorted(rec["ids"])
+    cap = max(live.DAMAGED_MIN, live.DAMAGED_SHARE * len(recent))
+    wave = recent[: int(cap) + 4]                                        # more rows than the cap tolerates
+    monkeypatch.setattr(live, "SEC_FILINGS", damaged_filings_copy(tmp_path, wave, "acceptance_utc"))
+    with pytest.raises(ValueError, match="damaged"):
+        live.build_live(NOW)
+    # the same rows, but the first four were accepted long before the window (as recorded): they no longer count
+    old = {i: "2026-01-02" for i in wave[:4]}
+    rewrite_record(lambda r: r["filings"]["dates"].update(old))
+    ok = live.build_live(NOW)
+    assert len(ok.warnings) == 1 and f"{len(wave)} of" in ok.warnings[0]        # still reported as skipped rows
+    after = json.loads((paths.cache_dir() / sources.RECORD).read_text())["filings"]
+    assert not set(old) & set(after["ids"]) and set(wave[4:]) <= set(after["ids"])      # aged out of the record, the rest carried
+    assert set(after["dates"]) == set(after["ids"])
+    live.build_live(NOW)                                                 # and it stays cleared on the next build
+    monkeypatch.setattr(live, "SEC_FILINGS", damaged_filings_copy(tmp_path, recent[: int(cap)], "tickers"))   # a new wave is judged on its own
+    live.build_live(NOW)
+
+
+@web
+def test_a_recorded_filing_without_a_date_counts_and_is_stamped_with_the_build_day(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    live.build_live(NOW)
+    rewrite_record(lambda r: r["filings"].pop("dates"))            # an older record: ids without dates
+    recent = sorted(json.loads((paths.cache_dir() / sources.RECORD).read_text())["filings"]["ids"])
+    monkeypatch.setattr(live, "SEC_FILINGS", damaged_filings_copy(tmp_path, recent[:3], "acceptance_utc"))
+    live.build_live(NOW)
+    after = json.loads((paths.cache_dir() / sources.RECORD).read_text())["filings"]
+    assert all(after["dates"][i] == "2026-11-14" for i in recent[:3])   # unknown age: counted, and aging starts today
+    rewrite_record(lambda r: r["filings"].update(dates={**r["filings"]["dates"], recent[0]: "not a date"}))
+    live.build_live(NOW)                                                 # an unusable date is an unknown one, not an error
+    wave = recent[: int(max(live.DAMAGED_MIN, live.DAMAGED_SHARE * len(recent))) + 1]
+    monkeypatch.setattr(live, "SEC_FILINGS", damaged_filings_copy(tmp_path, wave, "tickers"))
+    with pytest.raises(ValueError, match="damaged"):                     # undated rows still count toward the cap
+        rewrite_record(lambda r: r["filings"].pop("dates"))
+        live.build_live(NOW)
+
+
 @web
 def test_a_damaged_record_cannot_hide_a_real_loss_from_the_live_build(tmp_path, monkeypatch):
     monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
