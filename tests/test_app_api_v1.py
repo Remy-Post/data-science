@@ -201,14 +201,49 @@ def test_the_guard_catches_the_loss_of_any_recorded_row_not_only_a_sharp_drop(tm
     sources.guard_rows("predictions", 1, ["x"])                          # unreadable record: no check, no crash
 
 
-def test_an_old_style_count_only_record_still_works(tmp_path, monkeypatch):
+def test_a_bare_count_record_is_migrated_but_a_real_drop_still_fails(tmp_path, monkeypatch):
     monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path))
     folder = paths.cache_dir()
     folder.mkdir(parents=True)
-    (folder / sources.RECORD).write_text('{"filings": 100}')
-    sources.guard_rows("filings", 95, [])
+    ids = [f"P{i}" for i in range(34)]
+    (folder / sources.RECORD).write_text('{"filings": 100, "predictions": 38}')    # the oldest format: a count of raw rows
+    sources.guard_rows("filings", 95, [])                                 # a small change passes
+    sources.guard_rows("predictions", 34, ids, rows=38)                   # 38 raw rows, 34 unique: the same 38 as recorded
+    with pytest.raises(ValueError, match="down from 38"):
+        sources.guard_rows("predictions", 34, ids, rows=34)               # fewer rows than 90 % of the count: a loss
     with pytest.raises(ValueError, match="down from 100"):
-        sources.guard_rows("filings", 50, [])
+        sources.guard_rows("filings", 50, [])                             # the migrating build is guarded too
+    with pytest.raises(ValueError, match="down from 34"):                 # 10 ids against a bare 34
+        sources.guard_rows("predictions", 10, ids[:10], {"version": 2, "predictions": 34})
+    sources.guard_rows("predictions", 33, ids[1:], {"predictions": 34})          # 33 is within 90 % of 34: passes
+    for bad in (-1, -34):
+        with pytest.raises(ValueError, match="unusable count"):
+            sources.guard_rows("predictions", 34, ids, {"predictions": bad})       # a negative count is unusable
+    sources.record_rows({"predictions": (34, ids)})                       # the next good build migrates it
+    rec = json.loads((folder / sources.RECORD).read_text())
+    assert rec["version"] == sources.RECORD_VERSION and rec["predictions"]["n"] == 34 and rec["filings"] == 100
+    with pytest.raises(ValueError, match="down from 34"):
+        sources.guard_rows("predictions", 20, ids)                        # migrated: the unique-id rule applies
+    sources.record_rows({"filings": (95, ["a"])})
+    with pytest.raises(ValueError, match="down from 95"):
+        sources.guard_rows("filings", 50, ["a"])
+
+
+@web
+def test_a_live_build_migrates_a_bare_count_record_of_raw_rows_and_refuses_one_that_dropped(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    folder = paths.cache_dir()
+    folder.mkdir(parents=True)
+    raw = pd.read_csv(live.PREDICTIONS, usecols=["prediction_id"])
+    (folder / sources.RECORD).write_text(json.dumps({"predictions": len(raw), "filings": len(pd.read_csv(live.SEC_FILINGS))}))
+    live.build_live(NOW)                                                  # a bare count of raw rows: migrated, not failed
+    rec = json.loads((folder / sources.RECORD).read_text())
+    assert rec["version"] == sources.RECORD_VERSION
+    assert rec["predictions"]["n"] == raw["prediction_id"].nunique() == len(rec["predictions"]["ids"])
+    assert isinstance(rec["filings"], dict) and rec["filings"]["ids"]
+    (folder / sources.RECORD).write_text(json.dumps({"predictions": len(raw) * 3}))            # three times the rows there now
+    with pytest.raises(ValueError, match="down from"):
+        live.build_live(NOW)
 
 
 def test_two_checkouts_never_share_a_cache_folder_so_neither_trips_the_others_guard(tmp_path, monkeypatch):
@@ -329,6 +364,131 @@ def test_a_wave_of_damaged_recent_filings_fails_the_build_but_a_few_are_skipped(
     assert "Repair the input file first" in str(e.value)
     monkeypatch.setattr(live, "SEC_FILINGS", damaged_filings_copy(tmp_path, recent, column))
     with pytest.raises(ValueError, match="damaged"):                     # all of them: every report would fall back
+        live.build_live(NOW)
+
+
+def rewrite_record(edit):
+    path = paths.cache_dir() / sources.RECORD
+    rec = json.loads(path.read_text())
+    edit(rec)
+    path.write_text(json.dumps(rec))
+    return rec
+
+
+@web
+def test_a_filing_row_that_stays_damaged_ages_out_of_the_cap_and_the_record(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    live.build_live(NOW)                                                 # records the last good build, with the day each id was accepted
+    rec = json.loads((paths.cache_dir() / sources.RECORD).read_text())["filings"]
+    assert set(rec["dates"]) == set(rec["ids"]) and all(len(d) == 10 for d in rec["dates"].values())
+    recent = sorted(rec["ids"])
+    cap = max(live.DAMAGED_MIN, live.DAMAGED_SHARE * len(recent))
+    wave = recent[: int(cap) + 4]                                        # more rows than the cap tolerates
+    monkeypatch.setattr(live, "SEC_FILINGS", damaged_filings_copy(tmp_path, wave, "acceptance_utc"))
+    with pytest.raises(ValueError, match="damaged"):
+        live.build_live(NOW)
+    # the same rows, but the first four were accepted long before the window (as recorded): they no longer count
+    old = {i: "2026-01-02" for i in wave[:4]}
+    rewrite_record(lambda r: r["filings"]["dates"].update(old))
+    ok = live.build_live(NOW)
+    assert len(ok.warnings) == 1 and f"{len(wave)} of" in ok.warnings[0]        # still reported as skipped rows
+    after = json.loads((paths.cache_dir() / sources.RECORD).read_text())["filings"]
+    assert not set(old) & set(after["ids"]) and set(wave[4:]) <= set(after["ids"])      # aged out of the record, the rest carried
+    assert set(after["dates"]) == set(after["ids"])
+    live.build_live(NOW)                                                 # and it stays cleared on the next build
+    monkeypatch.setattr(live, "SEC_FILINGS", damaged_filings_copy(tmp_path, recent[: int(cap)], "tickers"))   # a new wave is judged on its own
+    live.build_live(NOW)
+
+
+REAL_FILINGS = live.SEC_FILINGS      # the committed list, whatever a test has patched `live.SEC_FILINGS` to
+
+
+def filings_with(path, damaged=(), future=(), when="2030-01-01T00:00:00Z"):
+    """A copy of the real filing list with `damaged` rows' acceptance time blanked and `future` rows' set to `when`."""
+    f = pd.read_csv(REAL_FILINGS, dtype=str)
+    f.loc[f["accession"].isin(damaged), "acceptance_utc"] = None
+    f.loc[f["accession"].isin(future), "acceptance_utc"] = when
+    f.to_csv(path, index=False)
+    return path
+
+
+def record_text():
+    return (paths.cache_dir() / sources.RECORD).read_text()
+
+
+@web
+@pytest.mark.parametrize("when", ["2030-01-01T00:00:00Z", "2206-01-01T00:00:00Z", "2026-11-14T15:00:01Z"])
+def test_one_future_dated_filing_cannot_switch_the_damage_cap_off(tmp_path, monkeypatch, when):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    live.build_live(NOW)
+    before = record_text()
+    recent = sorted(sources.recorded_ids("filings"))
+    ancient = next(a for a in pd.read_csv(REAL_FILINGS, dtype=str)["accession"] if a not in recent)
+    cap = max(live.DAMAGED_MIN, live.DAMAGED_SHARE * len(recent))
+    assert 20 > cap
+    monkeypatch.setattr(live, "SEC_FILINGS", filings_with(tmp_path / "a.csv", recent[:20], [ancient], when))
+    with pytest.raises(ValueError, match="damaged") as e:                # 20 damaged rows and one dated after the build
+        live.build_live(NOW)
+    assert "Repair the input file first" in str(e.value)
+    assert record_text() == before                                       # a failed build never rewrites the record
+    monkeypatch.setattr(live, "SEC_FILINGS", filings_with(tmp_path / "b.csv", [], [ancient], when))
+    live.build_live(NOW)                                                 # the future row alone is no wave of damage
+    assert len(json.loads(record_text())["filings"]["ids"]) == len(recent)
+    monkeypatch.setattr(live, "SEC_FILINGS", filings_with(tmp_path / "c.csv", recent[:3], [], when))
+    live.build_live(NOW)                                                 # and a few damaged rows are still skipped
+    monkeypatch.setattr(live, "SEC_FILINGS", REAL_FILINGS)
+    live.build_live(NOW)                                                 # a normal file passes
+
+
+@web
+def test_a_recorded_filing_that_turns_up_dated_in_the_future_counts_as_damaged(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    live.build_live(NOW)
+    recent = sorted(sources.recorded_ids("filings"))
+    cap = max(live.DAMAGED_MIN, live.DAMAGED_SHARE * len(recent))
+    monkeypatch.setattr(live, "SEC_FILINGS", filings_with(tmp_path / "a.csv", [], recent[: int(cap)]))
+    live.build_live(NOW)                                                 # up to the cap: tolerated, as damaged rows are
+    before = record_text()
+    monkeypatch.setattr(live, "SEC_FILINGS", filings_with(tmp_path / "b.csv", [], recent[: int(cap) + 1]))
+    with pytest.raises(ValueError, match="damaged"):                     # one more than the cap: dated after the build counts
+        live.build_live(NOW)
+    assert record_text() == before
+
+
+def test_the_filing_window_ends_at_the_build_time_not_at_the_newest_date_in_the_file():
+    now = datetime(2026, 11, 14, 15, 0, tzinfo=timezone.utc)
+    acc = ["old", "new", "future"]
+    when = ["2026-08-01T12:00:00Z", "2026-11-12T12:00:00Z", "2030-01-01T00:00:00Z"]
+    f = pd.DataFrame({"accession": acc, "acceptance_utc": when, "accepted": pd.to_datetime(when, utc=True),
+                      "tickers": [frozenset({"A"})] * 3})
+    f.attrs["accessions"] = set(acc)
+    record = {"version": sources.RECORD_VERSION, "filings": {"n": 3, "ids": acc,
+              "dates": {"old": "2026-08-01", "new": "2026-11-12", "future": "2026-11-13"}}}
+    w = live.recent_filings(f, record, now)
+    assert w.damaged == {"future"}                                       # dated after the build: damaged
+    assert set(w.record_ids) == {"new", "future"}                        # "old" is older than 60 days before the build
+    assert w.known == {"new", "future"}
+    far = f.copy()
+    far.loc[far["accession"].eq("future"), "accepted"] = pd.Timestamp("2206-01-01", tz="UTC")
+    assert live.recent_filings(far, record, now).damaged == {"future"}   # however far ahead
+
+
+@web
+def test_a_recorded_filing_without_a_date_counts_and_is_stamped_with_the_build_day(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    live.build_live(NOW)
+    rewrite_record(lambda r: r["filings"].pop("dates"))            # an older record: ids without dates
+    recent = sorted(json.loads((paths.cache_dir() / sources.RECORD).read_text())["filings"]["ids"])
+    monkeypatch.setattr(live, "SEC_FILINGS", damaged_filings_copy(tmp_path, recent[:3], "acceptance_utc"))
+    live.build_live(NOW)
+    after = json.loads((paths.cache_dir() / sources.RECORD).read_text())["filings"]
+    assert all(after["dates"][i] == "2026-11-14" for i in recent[:3])   # unknown age: counted, and aging starts today
+    rewrite_record(lambda r: r["filings"].update(dates={**r["filings"]["dates"], recent[0]: "not a date"}))
+    live.build_live(NOW)                                                 # an unusable date is an unknown one, not an error
+    wave = recent[: int(max(live.DAMAGED_MIN, live.DAMAGED_SHARE * len(recent))) + 1]
+    monkeypatch.setattr(live, "SEC_FILINGS", damaged_filings_copy(tmp_path, wave, "tickers"))
+    with pytest.raises(ValueError, match="damaged"):                     # undated rows still count toward the cap
+        rewrite_record(lambda r: r["filings"].pop("dates"))
         live.build_live(NOW)
 
 
@@ -777,12 +937,44 @@ def test_the_cache_dir_is_a_user_folder_outside_the_repository_keyed_by_this_che
     assert paths.cache_dir().parent == Path("/somewhere/else") and paths.cache_base() == Path("/somewhere/else")
 
 
-def test_report_group_is_membership_in_the_grids_sessions_not_a_date_comparison():
-    grid = {"2026-11-10", "2026-11-12", "2026-11-13"}                    # 2026-11-11 is missing from the grid
+def test_report_group_reads_a_past_report_without_a_snapshot_column_as_reported():
+    grid = {"2026-11-10", "2026-11-12", "2026-11-13"}                    # 2026-11-11 has no snapshot column
     assert surface.report_group(None, grid) == "none"
     assert surface.report_group({"reaction_day": "2026-11-12"}, grid) == "reported"
-    assert surface.report_group({"reaction_day": "2026-11-11"}, grid) == "upcoming"     # earlier than the last column, yet no column
-    assert surface.report_group({"reaction_day": "2026-11-16"}, grid) == "upcoming"     # after the last column
+    assert surface.report_group({"reaction_day": "2026-11-13"}, grid) == "reported"      # the last column itself
+    assert surface.report_group({"reaction_day": "2026-11-11"}, grid) == "reported"      # past, but no column of its own
+    assert surface.report_group({"reaction_day": "2026-11-05"}, grid) == "reported"      # before the first column
+    assert surface.report_group({"reaction_day": "2026-11-16"}, grid) == "upcoming"      # after the last column: still ahead
+    assert surface.report_group({"reaction_day": "2026-11-14"}, grid) == "upcoming"      # a weekend release rolls on, still after
+    assert surface.report_group({"reaction_day": "2026-11-16"}, set()) == "upcoming"     # no grid at all
+
+
+def grid_with_reports():
+    sessions = ["2026-11-10", "2026-11-12", "2026-11-13"]
+    arrays = {k: [None] * 3 for k in ("h_norm", "h_raw", "dte", "expiry", "iv30", "quality", "snapshot")}
+    arrays["null_reason"] = ["no snapshot"] * 3
+
+    def row(ticker, group, reaction=None):
+        keys = {"report_date": None} if reaction is None else {
+            "report_date": reaction, "session": "after_close", "reaction_day": reaction, "last_pre_session": "2026-11-10"}
+        return {"ticker": ticker, "company": ticker, "tech": 0, "group": group, **keys, **arrays}
+
+    return {"meta": {"sessions": sessions, "newest_snapshot_utc": None, "height": "h", "unit": "u",
+                     "live_window": ["2026-11-04", "2026-12-11"], "order": "o", "snapshots_used": [], "cells": {"total": 9}},
+            "tickers": [row("INGRID", "reported", "2026-11-12"), row("GAP", "reported", "2026-11-11"),
+                        row("AHEAD", "upcoming", "2026-11-16"), row("NONE", "none")]}
+
+
+@web
+def test_the_surface_payload_gives_a_reported_report_with_no_column_a_null_after_release_index(models):
+    payload = surface.surface_payload(grid_with_reports(), NOW, "live")
+    by = {t.ticker: t for t in payload.tickers}
+    assert [(t.group, t.reaction_session_index) for t in (by["INGRID"], by["GAP"], by["AHEAD"], by["NONE"])] == [
+        ("reported", 1), ("reported", None), ("soon", None), ("rest", None)]
+    assert by["GAP"].last_pre_session_index == 0 and by["NONE"].report_session_index is None
+    text = models.SurfaceTicker.model_fields["group"].description
+    assert "no snapshot ran" in text and "reaction_session_index" in text                 # documented where a client reads it
+    assert "null" in models.SurfaceTicker.model_fields["reaction_session_index"].description.lower()
 
 
 # ======================================================================== 3a. the row guard, the cache folders
@@ -870,6 +1062,7 @@ def test_touch_marks_a_cache_folder_with_its_checkout_and_prune_removes_only_dea
     alive, gone = tmp_path / "alive" / "repo", tmp_path / "gone" / "repo"
     alive.mkdir(parents=True)
     gone.mkdir(parents=True)
+    (gone.parent / "beside.txt").write_text("x")              # the folder holds something else, so it is a folder, not a mount point
     own = paths.touch(alive)
     dead = paths.touch(gone)
     assert (own / paths.MARKER).read_text().strip() == str(alive.resolve()) and own != dead
@@ -897,6 +1090,7 @@ def test_prune_requires_an_absolute_marker_a_matching_folder_name_and_a_checkout
     monkeypatch.setattr(paths, "ROOT", tmp_path / "me")
     gone_root = tmp_path / "disk" / "repo"                      # parent exists, checkout deleted: certainly gone
     gone_root.parent.mkdir()
+    (gone_root.parent / "beside.txt").write_text("x")           # not empty: a folder that lost a checkout
 
     def folder(root, marker=None, name=None):
         f = base / (name or paths.cache_dir(root).name)
@@ -930,6 +1124,45 @@ def test_prune_requires_an_absolute_marker_a_matching_folder_name_and_a_checkout
     assert paths.prune() == [] and denied.exists()
 
 
+def make_cache_folder(tmp_path, monkeypatch, root):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "base"))
+    monkeypatch.setattr(paths, "ROOT", tmp_path / "me")
+    root.mkdir(parents=True, exist_ok=True)
+    folder = paths.touch(root)
+    root.rmdir()                                                 # the checkout is deleted
+    return folder
+
+
+def test_prune_keeps_the_cache_of_a_checkout_whose_volume_left_an_empty_mount_point(tmp_path, monkeypatch):
+    mount_point = tmp_path / "usb"                               # the unmounted volume's folder: it exists, and is empty
+    folder = make_cache_folder(tmp_path, monkeypatch, mount_point / "repo")
+    assert mount_point.is_dir() and not any(mount_point.iterdir())
+    assert paths.prune() == [] and folder.exists()               # a deleted checkout looks the same: when in doubt, keep
+    (mount_point / "other-repo").mkdir()                         # the folder holds something else: the checkout really is gone
+    assert paths.prune() == [folder] and not folder.exists()
+
+
+def test_prune_keeps_the_cache_when_the_nearest_existing_ancestor_is_a_mount_point(tmp_path, monkeypatch):
+    mount_point = tmp_path / "disk"
+    folder = make_cache_folder(tmp_path, monkeypatch, mount_point / "repo")
+    (mount_point / "other-repo").mkdir()
+    real = os.path.ismount
+    monkeypatch.setattr(os.path, "ismount", lambda p: str(p) == str(mount_point) or real(p))
+    assert paths.prune() == [] and folder.exists()               # a mounted volume's files may just be offline
+    monkeypatch.setattr(os.path, "ismount", real)
+    assert paths.prune() == [folder]                             # an ordinary folder: gone
+
+
+def test_prune_keeps_the_cache_of_anything_under_a_folder_where_volumes_are_mounted(tmp_path, monkeypatch):
+    volumes = tmp_path / "Volumes"
+    folder = make_cache_folder(tmp_path, monkeypatch, volumes / "External" / "repo")
+    (volumes / "External" / "other-repo").mkdir()                # written to while unmounted, say: not empty
+    assert {"/Volumes", "/mnt", "/media", "/run/media"} <= set(paths.REMOVABLE_ROOTS)
+    monkeypatch.setattr(paths, "REMOVABLE_ROOTS", (str(volumes),))
+    assert paths._removable(volumes / "External" / "repo") and not paths._removable(tmp_path / "elsewhere" / "repo")
+    assert paths.prune() == [] and folder.exists()
+
+
 def test_urls_in_any_case_become_url_without_losing_the_quote_or_leaving_one():
     assert publish.error_summary(RuntimeError('GET "HTTPS://example.com/a?b=1" failed')) == 'RuntimeError: GET "<url>" failed'
     assert publish.error_summary(RuntimeError("see (Http://h/p) and 'ftp://h/x'")) == "RuntimeError: see (<url>) and '<url>'"
@@ -953,6 +1186,55 @@ def test_a_url_never_leaks_its_tail_after_a_closing_character(message, expected)
     assert got == "RuntimeError: " + expected
     for leak in ("SECRET", "token", "Docs", "secret file", "x y", "Users"):
         assert leak not in got
+
+
+@pytest.mark.parametrize("message", ["http://" + "." * 32_000, "<http://" * 20_000, "'http://a " * 20_000,
+                                     "https://h/" + "a:" * 50_000, "x " * 500 + "http://" + "." * 32_000])
+def test_an_adversarial_error_message_is_cut_before_it_is_scrubbed_so_it_cannot_stall_the_publish(message):
+    import time
+    start = time.perf_counter()
+    out = publish.error_summary(RuntimeError(message))
+    assert time.perf_counter() - start < 1.0                       # 5 s for the first one before the cap
+    assert len(out) <= 200 and out.startswith("RuntimeError")
+    start = time.perf_counter()
+    publish._scrub_urls(message)                                   # the helper caps by itself too
+    assert time.perf_counter() - start < 1.0
+
+
+@pytest.mark.parametrize("opening,url,tail", [
+    ('"', "https://h/a?token=SECRET", " and more text with SECRET inside"),
+    ("'", "http://h/a b", " c?token=SECRET d"),
+    ("<", "https://h/a?token=SECRET", " trailing words SECRET"),
+    ('"', "HTTPS://h/a", " SECRET"),
+])
+def test_a_cut_inside_a_quoted_or_bracketed_url_leaves_no_tail_behind(opening, url, tail):
+    limit = publish.MESSAGE_LIMIT
+    for inside in range(url.index("://") + 3, len(url) + len(tail)):                  # the cut falls at every point after the scheme
+        pad = "x " * ((limit - len(opening) - inside) // 2) + "x" * ((limit - len(opening) - inside) % 2)
+        message = pad + opening + url + tail + " z" * limit
+        assert len(pad) + len(opening) + inside == limit
+        assert publish._cap(message) == pad, inside                              # everything from the unterminated opening is gone
+        assert publish._scrub_urls(message) == pad, inside                      # nothing of the URL or its tail is left
+
+
+def test_the_cap_drops_from_an_unterminated_quote_or_bracket_only_when_it_cut_something():
+    limit = publish.MESSAGE_LIMIT
+    pad = "x " * ((limit - 60) // 2)
+    cut = publish._cap(pad + 'see "https://h/a b c d e f g h' + " tail" * 100)
+    assert cut == pad + "see "                                           # from the opening quote on
+    assert publish._cap(pad + "see <https://h/a b c" + " tail" * 100) == pad + "see "
+    terminated = pad + 'see "https://h/a" done' + " x" * limit
+    assert publish._cap(terminated).startswith(pad + 'see "https://h/a" done')     # a closed URL is kept for the patterns
+    assert publish._cap("short 'https://h/a b") == "short 'https://h/a b"          # nothing was cut: untouched
+    assert publish._cap(pad + "it's fine " + "y" * limit).endswith("it's fine " + "y" * (limit - len(pad) - len("it's fine ")))
+
+
+def test_the_message_cap_keeps_a_url_near_the_start_scrubbed_and_drops_what_lies_beyond_it():
+    secret = "https://h/a?token=SECRET"
+    out = publish.error_summary(RuntimeError(f"GET {secret} failed " + "x" * 5000 + secret))
+    assert out == "RuntimeError: GET <url> failed " + "x" * (200 - len("RuntimeError: GET <url> failed "))
+    assert "SECRET" not in out and publish.MESSAGE_LIMIT >= 200
+    assert publish._scrub_urls("a " * publish.MESSAGE_LIMIT + secret) == "a " * (publish.MESSAGE_LIMIT // 2)    # beyond the cap: cut, never half-scrubbed
 
 
 def test_the_row_guard_record_is_written_only_after_the_copy_is_written_and_kept(tmp_path, monkeypatch):
@@ -1038,6 +1320,97 @@ def test_paired_ci95_is_null_where_it_cannot_be_derived(args):
     pytest.importorskip("scipy")
     from app.api.v1 import tables
     assert tables.paired_ci95(*args) == (None, None)
+
+
+# ======================================================================== 3c. the frozen model's validation row
+def write_artifact(folder, version, **fields):
+    folder.mkdir(exist_ok=True)
+    (folder / f"{version}.json").write_text(json.dumps({"version": version, **fields}))
+
+
+SPEC_RIDGE = {"family": "ridge", "feature_set": "v1", "params": {"alpha": 1.0}, "target": "abs_move",
+              "winsorize": False, "log_target": False, "pca": None}
+VALIDATION_ROWS = [{"model": "b0", "family": "b0", "feature_set": "history"},
+                   {"model": "ridge_v1", "family": "ridge", "feature_set": "v1"},
+                   {"model": "knn_v1", "family": "knn", "feature_set": "v1"}]
+SELECTED = {"regression": {"ridge_v1": SPEC_RIDGE,
+                           "knn_v1": {**SPEC_RIDGE, "family": "knn", "params": {"n_neighbors": 25}}}}
+LIVE = (("B0", "b0-2026-11-04"), ("v1", "v1-2026-12-01"))          # names that appear nowhere in the code
+
+
+def test_the_frozen_models_row_comes_from_its_artifact_not_from_a_name_in_the_code(tmp_path):
+    from app.api.v1 import tables
+    write_artifact(tmp_path, "v1-2026-12-01", label="ridge_v1", spec=SPEC_RIDGE)
+    rows, frozen = tables.live_model_rows(VALIDATION_ROWS, SELECTED, tmp_path, LIVE)
+    assert rows == {"B0": "b0", "v1": "ridge_v1"}               # the baseline is found by name, the model by its artifact
+    assert frozen == {"ridge_v1"}                                # the baseline has no artifact: not "frozen"
+    write_artifact(tmp_path, "v1-2026-12-01", label="renamed_in_the_label", spec=SPEC_RIDGE)   # no row of that name:
+    assert tables.live_model_rows(VALIDATION_ROWS, SELECTED, tmp_path, LIVE)[0]["v1"] == "ridge_v1"   # found by its spec
+    assert tables.live_model_rows(VALIDATION_ROWS, None, tmp_path, LIVE) == ({"B0": "b0"}, set())      # no selected specs: not verifiable, so not derived
+    write_artifact(tmp_path, "v1-2026-12-01", label="ridge_v1", spec=SPEC_RIDGE)
+    assert tables.live_model_rows(VALIDATION_ROWS, None, tmp_path, LIVE) == ({"B0": "b0"}, set())      # not even by its own label
+
+
+@pytest.mark.parametrize("why,artifact,selected", [
+    ("artifact missing", None, SELECTED),
+    ("artifact unreadable", "{not json", SELECTED),
+    ("artifact without a spec", {"label": "ridge_v1"}, SELECTED),
+    ("a spec changed after the freeze", {"label": "ridge_v1", "spec": {**SPEC_RIDGE, "params": {"alpha": 9.0}}}, SELECTED),
+    ("a label whose row is another family", {"label": "knn_v1", "spec": SPEC_RIDGE}, SELECTED),
+    ("a different log_target and no selected specs to check it", {"label": "ridge_v1", "spec": {**SPEC_RIDGE, "log_target": True}}, None),
+    ("a different log_target and no selected entry for the row", {"label": "ridge_v1", "spec": {**SPEC_RIDGE, "log_target": True}},
+     {"regression": {"knn_v1": SELECTED["regression"]["knn_v1"]}}),
+    ("selected specs without a regression section", {"label": "ridge_v1", "spec": SPEC_RIDGE}, {"classification": {}}),
+    ("a different log_target in the selected spec", {"label": "ridge_v1", "spec": {**SPEC_RIDGE, "log_target": True}}, SELECTED),
+    ("a label that is a list", {"label": ["ridge_v1"], "spec": SPEC_RIDGE}, SELECTED),
+    ("a label that is a number", {"label": 5, "spec": SPEC_RIDGE}, SELECTED),
+    ("a label that is null", {"label": None, "spec": SPEC_RIDGE}, SELECTED),
+    ("an artifact without a label", {"spec": SPEC_RIDGE}, SELECTED),
+    ("a dict label", {"label": {"a": 1}, "spec": SPEC_RIDGE}, SELECTED),
+    ("no row has that label or spec", {"label": "gone", "spec": {**SPEC_RIDGE, "feature_set": "zz"}}, SELECTED),
+    ("two rows with the same spec", {"label": "gone", "spec": SPEC_RIDGE},
+     {"regression": {"ridge_v1": SPEC_RIDGE, "knn_v1": SPEC_RIDGE}}),
+])
+def test_a_frozen_models_row_is_absent_when_it_cannot_be_derived(tmp_path, why, artifact, selected):
+    from app.api.v1 import tables
+    if isinstance(artifact, dict):
+        write_artifact(tmp_path, "v1-2026-12-01", **artifact)
+    elif artifact:
+        (tmp_path / "v1-2026-12-01.json").write_text(artifact)
+    rows, frozen = tables.live_model_rows(VALIDATION_ROWS, selected, tmp_path, LIVE)
+    assert "v1" not in rows and not frozen, why
+    assert rows == {"B0": "b0"}                                   # the other model is unaffected
+
+
+def test_the_baseline_row_needs_exactly_one_match(tmp_path):
+    from app.api.v1 import tables
+    twice = VALIDATION_ROWS + [{"model": "B0", "family": "b0", "feature_set": "history"}]
+    assert tables.live_model_rows(twice, SELECTED, tmp_path, LIVE)[0] == {}
+    assert tables.live_model_rows([], SELECTED, tmp_path, LIVE) == ({}, set())
+
+
+@web
+def test_validation_flags_the_frozen_row_and_maps_the_live_models_to_their_rows(bodies, models):
+    v = models.ValidationPayload.model_validate_json(bodies["validation"])
+    meta = models.Meta.model_validate_json(bodies["meta"])
+    assert v.live_model_rows == {"B0": "b0", "v0": "linear_v0"}
+    assert [r.model for r in v.regression if r.frozen_for_live_test] == ["linear_v0"]
+    assert set(v.live_model_rows) <= {m.key for m in meta.models}
+    assert set(v.live_model_rows.values()) <= {r.model for r in v.regression}
+    artifact = json.loads((ROOT / "models" / "v0-2026-11-04.json").read_text())
+    assert artifact["label"] == "linear_v0"                       # what the mapping rests on
+    assert v.selected.regression["linear_v0"].model_dump() == artifact["spec"]
+
+
+@web
+def test_validation_has_no_frozen_row_and_no_mapping_when_the_files_are_missing(models, monkeypatch, tmp_path):
+    from app.api.v1 import tables
+    monkeypatch.setattr(tables, "MODELS_DIR", tmp_path)           # no artifacts at all
+    v = tables.build_validation(NOW)
+    assert v.live_model_rows == {"B0": "b0"} and not any(r.frozen_for_live_test for r in v.regression)   # the baseline needs none
+    monkeypatch.setattr(tables, "LIVE_MODELS", (("v0", "v0-2026-11-04"),))     # only the model that needs one
+    v = tables.build_validation(NOW)
+    assert v.live_model_rows is None and not any(r.frozen_for_live_test for r in v.regression)
 
 
 # ======================================================================== 4. caches
@@ -1367,6 +1740,24 @@ def test_meta_names_the_predictors_in_plain_words(bodies, models):
     assert m.live_window.start == date(2026, 11, 4) and m.live_window.end == date(2026, 12, 11)
 
 
+def test_the_live_window_lists_its_session_dates_from_the_trading_calendar(cal):
+    w = live.live_window(cal, date(2026, 11, 14))
+    days = [date.fromisoformat(d) for d in w["session_dates"]]
+    assert w["sessions"] == len(days) == 27                              # Nov 4 to Dec 11, 2026
+    assert days == sorted(set(days)) and days[0] == date(2026, 11, 4) and days[-1] == date(2026, 12, 11)
+    assert date(2026, 11, 26) not in days and date(2026, 11, 27) in days     # Thanksgiving is closed, the Friday is open
+    assert all(d.weekday() < 5 for d in days)
+    assert w["sessions_done"] == sum(d < date(2026, 11, 14) for d in days) == 8
+
+
+@web
+def test_meta_carries_the_session_list_and_it_agrees_with_the_count(bodies, models):
+    w = models.Meta.model_validate_json(bodies["meta"]).live_window
+    assert w.sessions == len(w.session_dates) == 27
+    assert w.session_dates[0] == w.start and w.session_dates[-1] == w.end
+    assert date(2026, 11, 26) not in w.session_dates and date(2026, 11, 27) in w.session_dates
+
+
 @web
 def test_data_as_of_is_the_last_trading_session_as_a_new_york_date_in_every_payload(bodies, client, models):
     meta = models.Meta.model_validate_json(bodies["meta"])
@@ -1445,16 +1836,17 @@ def test_surface_grid_shape_and_null_reasons(bodies, models):
 
 
 @web
-def test_surface_groups_mean_what_they_say_the_reaction_session_is_inside_the_grid(bodies, models):
+def test_surface_groups_mean_what_they_say_about_the_reaction_session_and_the_grids_last_column(bodies, models):
     s = models.SurfacePayload.model_validate_json(bodies["surface"])
-    sessions = set(s.meta.sessions)
+    sessions = list(s.meta.sessions)
     for t in s.tickers:
         if t.group == "reported":
-            assert t.reaction_day in sessions and t.report_date is not None        # cells before and after the release exist
+            assert t.report_date is not None and t.reaction_day <= sessions[-1]            # it has happened as far as the grid knows
+            assert t.reaction_session_index == (sessions.index(t.reaction_day) if t.reaction_day in sessions else None)
         elif t.group == "soon":
-            assert t.reaction_day is not None and t.reaction_day not in sessions   # reports later than the last column
+            assert t.reaction_day is not None and t.reaction_day > sessions[-1] and t.reaction_session_index is None
         else:
-            assert t.report_date is None and t.report_session_index is None
+            assert t.report_date is None and t.report_session_index is None and t.reaction_session_index is None
     assert any(t.group == "reported" for t in s.tickers) and any(t.group == "soon" for t in s.tickers)
 
 

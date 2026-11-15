@@ -51,11 +51,28 @@ def touch(root: Path | None = None) -> Path:
     return folder
 
 
-def _gone(root: Path) -> bool:
-    """True only when `root` is certainly deleted: it does not exist while its parent directory does.
+REMOVABLE_ROOTS = ("/Volumes", "/mnt", "/media", "/run/media")      # where external and network volumes are mounted
 
-    A root that merely cannot be checked right now (permission error, an unmounted volume whose mount point
-    is missing, a vanished parent) is unknown, not gone, and its cache is kept."""
+
+def _removable(root: Path) -> bool:
+    """True when `root` lies under a folder where volumes come and go. Such a path can be a volume that is
+    not mounted right now, and an unmounted volume's folder may have been written to, so nothing under it is
+    ever called gone."""
+    return any(Path(r) in root.parents for r in REMOVABLE_ROOTS)
+
+
+def _gone(root: Path) -> bool:
+    """True only when `root` is certainly deleted. All of these must hold:
+      * it does not exist (an error other than "not found" is unknown, not gone);
+      * its parent directory exists and can be read (so the nearest existing ancestor is the parent;
+        a vanished parent is probably an unmounted volume);
+      * that parent is not a mount point, and `root` is not under /Volumes, /mnt, /media or /run/media
+        (`REMOVABLE_ROOTS`): a volume that is mounted here today is the one whose files may be offline;
+      * the parent is not empty. The empty folder an unmounted volume leaves behind has an existing parent
+        and a missing root just as a deleted checkout does, and the two cannot be told apart, so a parent
+        with nothing in it is ambiguous and the cache is kept. (A folder whose only checkout was deleted
+        keeps its cache folder until something else lives beside it, or until it is deleted by hand.)
+    When in doubt, keep."""
     try:
         os.stat(root)
         return False                                         # it exists
@@ -64,9 +81,14 @@ def _gone(root: Path) -> bool:
     except OSError:
         return False                                         # cannot tell
     try:
-        return stat.S_ISDIR(os.stat(root.parent).st_mode)    # parent is there and readable, the checkout is not
+        if not stat.S_ISDIR(os.stat(root.parent).st_mode):
+            return False                                     # parent is not a directory
+        if os.path.ismount(root.parent) or _removable(root):
+            return False                                     # the checkout's volume, which may be offline
+        with os.scandir(root.parent) as entries:
+            return any(True for _ in entries)                # something else lives there: the checkout is gone, not the volume
     except OSError:
-        return False                                         # parent missing too: probably an unmounted volume
+        return False                                         # parent missing or unreadable: probably an unmounted volume
 
 
 def prune(base: Path | None = None) -> list[Path]:

@@ -57,7 +57,8 @@ class LiveWindow(Base):
     start: date = Field(description="First report date of the live test.")
     end: date = Field(description="Last report date of the live test.")
     today: date = Field(description="Today in New York.")
-    sessions: int = Field(description="Trading sessions in the window.")
+    sessions: int = Field(description="Trading sessions in the window: the length of `session_dates`.")
+    session_dates: list[date] = Field(description="The window's trading sessions in date order, from the project's trading calendar (weekdays minus the NYSE holidays; a closed day such as Thanksgiving is not listed). Use this list instead of deriving a calendar.")
     sessions_done: int = Field(description="Trading sessions before today.")
 
 
@@ -261,6 +262,7 @@ class RegressionRow(Base):
     pct_mae_vs_b0: float | None = Field(description="Percentage change of MAE against the baseline B0 (negative = better).")
     share_beats_b0: float | None = Field(description="Share of events where this model's error is below B0's, 0 to 1.")
     t_p: float | None = Field(description="p-value of the paired t-test against B0.")
+    frozen_for_live_test: bool = Field(description="True for the row of the model that was frozen for the live test (derived from `models/<version>.json` and `selected_specs.json`; see `ValidationPayload.live_model_rows`). False for every other row, and for all rows when the frozen model's row cannot be derived.")
 
 
 class ClassificationRow(Base):
@@ -333,6 +335,7 @@ class ValidationPayload(Base):
     class_balance: list[ClassBalanceRow]
     selected: SelectedSpecs | None
     figures: list[Figure]
+    live_model_rows: dict[str, str] | None = Field(description="Which `regression` row each live-test model corresponds to: live model id (a `key` of `Meta.models`, such as 'v0') to the row's `model` (such as 'linear_v0'). Derived from the project's own files (the frozen artifact's label and spec, checked against the selected specs; the baseline by its name); a live model with no derivable row is absent; null when no live model has one. The options market has no row.")
     per_report_predictions_available: bool = Field(description="False: src.evaluate writes summary tables only, so no per-report validation predictions exist to show.")
 
 
@@ -352,8 +355,9 @@ class SurfaceTicker(Base):
     ticker: str
     company: str | None
     tech: int
-    group: Literal["reported", "soon", "rest"] = Field(description="reported = the report's reaction session is a column of the grid (cells before and after the release exist); soon = it reports in the live window but its reaction session is after the last column; rest = no report in the window.")
+    group: Literal["reported", "soon", "rest"] = Field(description="reported = the report's reaction session is not after the grid's last session, so it has happened as far as the grid knows. Usually that session is a column (cells before and after the release exist); when no snapshot ran on it, the report is still 'reported' and `reaction_session_index` is null (read the cells before the release, there is no after-release cell). soon = it reports in the live window but its reaction session is after the last column. rest = no report in the window.")
     report_session_index: int | None = Field(description="Index into `meta.sessions` of the session the release falls in (its report date, also for an after-close release); null when the report date is not a column of the grid or there is no report.")
+    reaction_session_index: int | None = Field(description="Index into `meta.sessions` of the reaction session, the first close after the release: the first after-release cell. Null for 'soon' and 'rest', and for a 'reported' report whose reaction session has no column (no snapshot ran that day).")
     last_pre_session_index: int | None = Field(description="Index into `meta.sessions` of the last close before the release; null when that session is not a column of the grid.")
     report_date: date | None
     session: Session | None

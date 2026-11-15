@@ -31,6 +31,7 @@ from __future__ import annotations
 import math
 import re
 from datetime import date, datetime
+from typing import NamedTuple
 
 import pandas as pd
 
@@ -285,9 +286,12 @@ def running_error(reports: list[dict], keys: list[str]) -> list[dict]:
 
 # ------------------------------------------------------------------------------------ payload
 def live_window(cal: TradingCalendar, today: date) -> dict:
+    """The live window from the project's trading calendar (`src.tradingcal`): its session dates in order
+    (weekdays minus the NYSE holidays, so Thanksgiving is out and the day after is in) and their count."""
     window = [d for d in cal.sessions if LIVE_START <= d <= LIVE_END]
     return {"start": LIVE_START.isoformat(), "end": LIVE_END.isoformat(), "today": today.isoformat(),
-            "sessions": len(window), "sessions_done": sum(d < today for d in window)}
+            "sessions": len(window), "session_dates": [d.isoformat() for d in window],
+            "sessions_done": sum(d < today for d in window)}
 
 
 def upcoming_reports(cal: TradingCalendar, today: date, registered: set[tuple[str, str]],
@@ -298,6 +302,44 @@ def upcoming_reports(cal: TradingCalendar, today: date, registered: set[tuple[st
     return [{"ticker": u["ticker"], "company": names.get(u["ticker"]), "report_date": u["report_date"],
              "session": u["expected_session"], "session_source": u["session_source"],
              "reaction_day_expected": u["expected_reaction_day"], "registered": u["registered"]} for u in rows]
+
+
+class RecentFilings(NamedTuple):
+    known: set[str]             # recorded filings of the window that are still in the file, readable or not
+    damaged: set[str]           # those whose row is damaged now: the ones the cap counts
+    cap: float                  # at most this many may be damaged
+    record_ids: dict[str, str]  # id -> YYYY-MM-DD to record: the window's readable filings plus the damaged ones carried
+
+
+def recent_filings(filings: pd.DataFrame, record: dict, now_utc: datetime) -> RecentFilings:
+    """The filings of the last RECENT_FILINGS_DAYS as the row guard sees them.
+
+    The window ends at the newest filing accepted no later than `now_utc` (the build time), never at a
+    filing dated in the future: an acceptance time cannot be after the build, so a row that says so is
+    damaged, however well it parses. Such a row is not among the readable ones here, and cannot move the
+    window past every recorded id (one future date would otherwise switch the damage cap off).
+
+    A recorded filing whose row is damaged now (its accession number is in the file, but the row is not
+    among the readable ones) is carried in the record while it is inside the window: forgetting it at once
+    would let the next build lose it unnoticed. It counts toward the damage cap only while it is inside the
+    window, and then it ages out of the record, so a row that stays damaged cannot hold the cap for ever.
+    A damaged row's age is the acceptance day recorded while it was still readable; an id recorded without
+    a date (an older record) is stamped with today's build date, so it ages out 60 days after that.
+    """
+    now = pd.Timestamp(now_utc)
+    now = now.tz_localize("UTC") if now.tzinfo is None else now.tz_convert("UTC")
+    readable = filings[filings["accepted"] <= now]                 # a future-dated row is damaged, not recent
+    anchor = readable["accepted"].max() if len(readable) else now
+    cutoff = anchor - pd.Timedelta(days=RECENT_FILINGS_DAYS)
+    recent = readable[readable["accepted"] >= cutoff]
+    recent_dates = dict(zip(recent["accession"], recent["accepted"].dt.strftime("%Y-%m-%d")))
+    recorded = sources.recorded_ids("filings", record) & filings.attrs["accessions"]
+    when = sources.recorded_dates("filings", record)
+    today = sources.now_utc_str(now_utc)[:10]
+    damaged = {i for i in recorded - set(readable["accession"]) if when.get(i, today) >= cutoff.strftime("%Y-%m-%d")}
+    known = (recorded & set(recent_dates)) | damaged
+    return RecentFilings(known, damaged, max(DAMAGED_MIN, DAMAGED_SHARE * len(known)),
+                         {**recent_dates, **{i: when.get(i, today) for i in damaged}})
 
 
 def build_live(now_utc: datetime | None = None, source: str = "live", record: bool = True):
@@ -327,18 +369,14 @@ def build_live_pending(now_utc: datetime | None = None, source: str = "live"):
     pred = data.dedupe_predictions(raw)
     filings = load_filings()
     pred_ids = sorted(set(raw["prediction_id"].astype(str)))
-    recent_acc = list(filings.loc[filings["accepted"] >= filings["accepted"].max() - pd.Timedelta(days=RECENT_FILINGS_DAYS),
-                                  "accession"]) if len(filings) else []
     all_acc = filings.attrs["accessions"]
     record = sources.load_record()                                   # loaded (and, if unusable, logged) once per build
-    sources.guard_rows("predictions", len(pred_ids), pred_ids, record)      # append-only inputs never lose an id
-    sources.guard_rows("filings", len(all_acc), all_acc, record)
-    damaged = (sources.recorded_ids("filings", record) & all_acc) - set(filings["accession"])
-    recent_known = sources.recorded_ids("filings", record) & all_acc
-    cap = max(DAMAGED_MIN, DAMAGED_SHARE * len(recent_known))
-    if len(damaged) > cap:                                           # one bad row is skipped; a wave of them is a bad file
-        raise ValueError(f"filings: {len(damaged)} of the {len(recent_known)} filings of the last {RECENT_FILINGS_DAYS} days "
-                         f"are damaged (at most {int(cap)} tolerated). {sources.RESET_HINT}")
+    sources.guard_rows("predictions", len(pred_ids), pred_ids, record, rows=len(raw))      # append-only inputs never lose an id
+    sources.guard_rows("filings", len(all_acc), all_acc, record, rows=filings.attrs["rows"])
+    window = recent_filings(filings, record, now_utc)
+    if len(window.damaged) > window.cap:                             # one bad row is skipped; a wave of them is a bad file
+        raise ValueError(f"filings: {len(window.damaged)} of the {len(window.known)} filings of the last {RECENT_FILINGS_DAYS} days "
+                         f"are damaged (at most {int(window.cap)} tolerated). {sources.RESET_HINT}")
     market = data.market_last()
     if market is None:
         raise FileNotFoundError("QQQ price file")
@@ -360,8 +398,4 @@ def build_live_pending(now_utc: datetime | None = None, source: str = "live"):
         "generated_at_utc": sources.now_utc_str(now_utc), "source": source, "data_as_of": as_of,
         "provisional": True, "warnings": warnings, "reports": reports, "scoreboard": scoreboard(reports, keys),
         "running_error": running_error(reports, keys), "upcoming": upcoming})
-    # A recorded filing whose row is damaged right now (present in the file, not among the readable rows)
-    # stays in the record: forgetting it would let the next build lose it unnoticed.
-    carried = damaged
-    return payload, {"predictions": (len(pred_ids), pred_ids),
-                     "filings": (len(all_acc), sorted(set(recent_acc) | carried))}
+    return payload, {"predictions": (len(pred_ids), pred_ids), "filings": (len(all_acc), window.record_ids)}
