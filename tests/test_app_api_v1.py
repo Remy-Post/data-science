@@ -922,6 +922,7 @@ def test_touch_marks_a_cache_folder_with_its_checkout_and_prune_removes_only_dea
     alive, gone = tmp_path / "alive" / "repo", tmp_path / "gone" / "repo"
     alive.mkdir(parents=True)
     gone.mkdir(parents=True)
+    (gone.parent / "beside.txt").write_text("x")              # the folder holds something else, so it is a folder, not a mount point
     own = paths.touch(alive)
     dead = paths.touch(gone)
     assert (own / paths.MARKER).read_text().strip() == str(alive.resolve()) and own != dead
@@ -949,6 +950,7 @@ def test_prune_requires_an_absolute_marker_a_matching_folder_name_and_a_checkout
     monkeypatch.setattr(paths, "ROOT", tmp_path / "me")
     gone_root = tmp_path / "disk" / "repo"                      # parent exists, checkout deleted: certainly gone
     gone_root.parent.mkdir()
+    (gone_root.parent / "beside.txt").write_text("x")           # not empty: a folder that lost a checkout
 
     def folder(root, marker=None, name=None):
         f = base / (name or paths.cache_dir(root).name)
@@ -980,6 +982,45 @@ def test_prune_requires_an_absolute_marker_a_matching_folder_name_and_a_checkout
 
     monkeypatch.setattr(os, "stat", stat)
     assert paths.prune() == [] and denied.exists()
+
+
+def make_cache_folder(tmp_path, monkeypatch, root):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "base"))
+    monkeypatch.setattr(paths, "ROOT", tmp_path / "me")
+    root.mkdir(parents=True, exist_ok=True)
+    folder = paths.touch(root)
+    root.rmdir()                                                 # the checkout is deleted
+    return folder
+
+
+def test_prune_keeps_the_cache_of_a_checkout_whose_volume_left_an_empty_mount_point(tmp_path, monkeypatch):
+    mount_point = tmp_path / "usb"                               # the unmounted volume's folder: it exists, and is empty
+    folder = make_cache_folder(tmp_path, monkeypatch, mount_point / "repo")
+    assert mount_point.is_dir() and not any(mount_point.iterdir())
+    assert paths.prune() == [] and folder.exists()               # a deleted checkout looks the same: when in doubt, keep
+    (mount_point / "other-repo").mkdir()                         # the folder holds something else: the checkout really is gone
+    assert paths.prune() == [folder] and not folder.exists()
+
+
+def test_prune_keeps_the_cache_when_the_nearest_existing_ancestor_is_a_mount_point(tmp_path, monkeypatch):
+    mount_point = tmp_path / "disk"
+    folder = make_cache_folder(tmp_path, monkeypatch, mount_point / "repo")
+    (mount_point / "other-repo").mkdir()
+    real = os.path.ismount
+    monkeypatch.setattr(os.path, "ismount", lambda p: str(p) == str(mount_point) or real(p))
+    assert paths.prune() == [] and folder.exists()               # a mounted volume's files may just be offline
+    monkeypatch.setattr(os.path, "ismount", real)
+    assert paths.prune() == [folder]                             # an ordinary folder: gone
+
+
+def test_prune_keeps_the_cache_of_anything_under_a_folder_where_volumes_are_mounted(tmp_path, monkeypatch):
+    volumes = tmp_path / "Volumes"
+    folder = make_cache_folder(tmp_path, monkeypatch, volumes / "External" / "repo")
+    (volumes / "External" / "other-repo").mkdir()                # written to while unmounted, say: not empty
+    assert {"/Volumes", "/mnt", "/media", "/run/media"} <= set(paths.REMOVABLE_ROOTS)
+    monkeypatch.setattr(paths, "REMOVABLE_ROOTS", (str(volumes),))
+    assert paths._removable(volumes / "External" / "repo") and not paths._removable(tmp_path / "elsewhere" / "repo")
+    assert paths.prune() == [] and folder.exists()
 
 
 def test_urls_in_any_case_become_url_without_losing_the_quote_or_leaving_one():
