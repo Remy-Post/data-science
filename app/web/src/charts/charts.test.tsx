@@ -50,34 +50,34 @@ describe("LedgerStrip", () => {
   });
 
   describe("one report, every mark at its hand-worked pixel (300px wide)", () => {
-    // AAA: B0 5.0, v0 6.0, options 7.0, realized 6.5; axis 0 to 10 over x 60 to 248; row centre y = 70.
+    // AAA: B0 5.0, v0 6.0, options 7.0, realized 6.5; axis 0 to 10 over x 60 to 248; day label row 40 to 68, so the row centre y = 86.
     const { container } = render(<LedgerStrip live={liveEdge["One report"]} />);
     const svg = svgOf(container);
     const num = (el: Element | null, name: string) => Number(el?.getAttribute(name));
-    it("draws the B0 circle 8px above the centre line, 8px across", () => {
+    it("draws the B0 circle 8px above the centre line, 8.5px across", () => {
       const circle = svg.querySelector("circle.fill-b0");
       expect(num(circle, "cx")).toBeCloseTo(154, 6);
-      expect(num(circle, "cy")).toBe(62);
-      expect(num(circle, "r")).toBe(4);
+      expect(num(circle, "cy")).toBe(78);
+      expect(num(circle, "r")).toBe(4.25);
       expect(circle).toHaveAttribute("stroke-width", "1");
       expect(circle).toHaveClass("stroke-bg");
     });
     it("draws the v0 square on the centre line, with a ground outline", () => {
       const rect = svg.querySelector("rect.fill-v0");
-      expect(num(rect, "x")).toBeCloseTo(60 + 0.6 * 188 - 4, 6);
-      expect(num(rect, "y")).toBe(66);
-      expect(num(rect, "width")).toBe(8);
-      expect(num(rect, "height")).toBe(8);
+      expect(num(rect, "x")).toBeCloseTo(60 + 0.6 * 188 - 3.75, 6);
+      expect(num(rect, "y")).toBe(82.25);
+      expect(num(rect, "width")).toBe(7.5);
+      expect(num(rect, "height")).toBe(7.5);
       expect(rect).toHaveClass("stroke-bg");
     });
     it("draws the options diamond 8px below the centre line", () => {
       const d = svg.querySelector("path.fill-implied")?.getAttribute("d") ?? "";
-      expect(d).toBe("M191.6 74L195.6 78L191.6 82L187.6 78Z");
+      expect(d).toBe("M191.6 88.7L196.9 94L191.6 99.3L186.3 94Z");
     });
     it("draws the realized bar 2px wide over all three lanes, with no outline", () => {
       const bar = svg.querySelector("rect.fill-real");
       expect(num(bar, "x")).toBeCloseTo(60 + 0.65 * 188 - 1, 6);
-      expect(num(bar, "y")).toBe(58);
+      expect(num(bar, "y")).toBe(74);
       expect(num(bar, "width")).toBe(2);
       expect(num(bar, "height")).toBe(24);
       expect(bar).not.toHaveClass("stroke-bg");

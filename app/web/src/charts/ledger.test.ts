@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatDay } from "../lib/format";
 import { FIXTURES } from "./fixtures";
-import { LEDGER, layoutLedger, ledgerRowAt, ledgerRows } from "./ledger";
+import { LEDGER, layoutLedger, ledgerHit, ledgerRows } from "./ledger";
 
 const layout = (reports: Parameters<typeof ledgerRows>[0], width = 300) => layoutLedger(ledgerRows(reports), width, formatDay);
 
@@ -45,13 +45,13 @@ describe("layoutLedger, one report at 300px (every coordinate worked out by hand
     expect(l.ticks).toEqual([2, 4, 6, 8, 10]);
   });
   it("starts the first row under a day label", () => {
-    expect(row.dayLabel).toEqual({ text: "Fri, Nov 6", y: LEDGER.top + LEDGER.dayRow - 8 });
-    expect(row.top).toBe(24 + 28);
-    expect(row.cy).toBe(52 + 18);
+    expect(row.dayLabel).toEqual({ text: "Fri, Nov 6", y: LEDGER.top + LEDGER.dayRow - 8, top: LEDGER.top });
+    expect(row.top).toBe(40 + 28);
+    expect(row.cy).toBe(68 + 18);
   });
   it("puts each claim in its own lane: B0 8px above the centre line, v0 on it, options 8px below", () => {
     expect(row.claims.map((c) => c.key)).toEqual(["B0", "v0", "implied"]);
-    expect(row.claims.map((c) => c.y)).toEqual([70 - 8, 70, 70 + 8]);
+    expect(row.claims.map((c) => c.y)).toEqual([86 - 8, 86, 86 + 8]);
     expect(row.claims[0]!.x).toBeCloseTo(x(5), 8);
     expect(row.claims[1]!.x).toBeCloseTo(x(6), 8);
     expect(row.claims[2]!.x).toBeCloseTo(x(7), 8);
@@ -59,15 +59,20 @@ describe("layoutLedger, one report at 300px (every coordinate worked out by hand
   it("draws the hairline from the smallest to the largest value present", () => {
     expect(row.range!.x1).toBeCloseTo(x(5), 8);
     expect(row.range!.x2).toBeCloseTo(x(7), 8);
-    expect(row.range!.y).toBe(70);
+    expect(row.range!.y).toBe(86);
   });
   it("draws the realized bar over the three lanes, and its value in bold at the right edge", () => {
     expect(row.bar!.x).toBeCloseTo(x(6.5), 8);
-    expect([row.bar!.y1, row.bar!.y2, row.bar!.confirmed]).toEqual([70 - 12, 70 + 12, true]);
-    expect(row.value).toEqual({ text: "6.5", x: 300, y: 70 });
+    expect([row.bar!.y1, row.bar!.y2, row.bar!.confirmed]).toEqual([86 - 12, 86 + 12, true]);
+    expect(row.value).toEqual({ text: "6.5", x: 300, y: 86 });
   });
-  it("is as tall as its rows, its day label and its margins", () => {
-    expect(l.height).toBe(LEDGER.top + LEDGER.dayRow + LEDGER.row + LEDGER.bottom);
+  it("is as tall as its rows, its day label and its margins, with one axis (the top) for six rows or fewer", () => {
+    expect(l.bottomAxis).toBe(false);
+    expect(l.height).toBe(LEDGER.top + LEDGER.dayRow + LEDGER.row + LEDGER.bottomPlain);
+    expect(l.plot.top).toBe(LEDGER.axisY);
+  });
+  it("keeps the gridlines out of the day label row: a group starts below it", () => {
+    expect(l.groups).toEqual([{ day: "2026-11-06", labelTop: 40, top: 68, bottom: 104 }]);
   });
 });
 
@@ -84,7 +89,10 @@ describe("layoutLedger, edge cases", () => {
     const l = layout(FIXTURES.live.reports);
     const labelled = l.rows.filter((r) => r.dayLabel).map((r) => r.row.report.reaction_day);
     expect(labelled).toEqual([...new Set(FIXTURES.live.reports.map((r) => r.reaction_day))].sort().reverse());
-    expect(l.height).toBe(LEDGER.top + labelled.length * LEDGER.dayRow + FIXTURES.live.reports.length * LEDGER.row + LEDGER.bottom);
+    expect(l.bottomAxis).toBe(true);
+    expect(l.height).toBe(LEDGER.top + labelled.length * LEDGER.dayRow + FIXTURES.live.reports.length * LEDGER.row + LEDGER.bottomWithAxis);
+    expect(l.groups).toHaveLength(labelled.length);
+    for (const g of l.groups) expect(g.top - g.labelTop).toBe(LEDGER.dayRow);
   });
   it("leaves a lane empty for a missing model prediction", () => {
     const l = layout(FIXTURES.liveEdge["A missing model prediction"].reports);
@@ -125,11 +133,20 @@ describe("layoutLedger, edge cases", () => {
   });
 });
 
-describe("ledgerRowAt", () => {
-  it("finds the row under a y coordinate, and none on a day label", () => {
-    const l = layout(FIXTURES.liveEdge["One report"].reports);
-    expect(ledgerRowAt(l, 60)).toBe(0);
-    expect(ledgerRowAt(l, 51)).toBeNull();
-    expect(ledgerRowAt(l, 52 + 36)).toBeNull();
+describe("ledgerHit (a pick needs the pointer within 24px of a mark)", () => {
+  const l = layout(FIXTURES.liveEdge["One report"].reports);
+  const row = l.rows[0]!;
+  it("picks the row from a point on a mark and within 24px of one", () => {
+    expect(ledgerHit(l, row.claims[1]!.x, row.claims[1]!.y)).toBe(0);
+    expect(ledgerHit(l, row.claims[1]!.x + 20, row.claims[1]!.y)).toBe(0);
+  });
+  it("picks nothing farther than 24px from every mark, or on a day label", () => {
+    expect(ledgerHit(l, row.claims[2]!.x + 40, row.cy)).toBeNull();
+    expect(ledgerHit(l, l.plot.left + 1, row.cy)).toBeNull();
+    expect(ledgerHit(l, 150, 50)).toBeNull();
+  });
+  it("picks the row from its ticker and its value text", () => {
+    expect(ledgerHit(l, 10, row.cy)).toBe(0);
+    expect(ledgerHit(l, 290, row.cy)).toBe(0);
   });
 });
