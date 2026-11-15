@@ -199,17 +199,25 @@ describe("LedgerStrip", () => {
 });
 
 describe("Scoreboard", () => {
-  it("shows the common-set means to two decimals, in the fixed order under twenty reports, with none flagged best", () => {
-    render(<Scoreboard live={live} />);
-    const figures = screen.getAllByRole("definition").map((d) => d.textContent);
-    expect(figures).toEqual([`3.44pts`, `3.78pts`, `3.91pts`]);
-    expect(screen.getAllByRole("definition").every((d) => !d.classList.contains("text-ink-2"))).toBe(true);
+  /** The three score figures, in the order the rows are drawn. */
+  const figures = (svg: Element) => [...svg.querySelectorAll("text.font-serif")].map((t) => t.textContent);
+  it("shows the common-set means to two decimals in three rows, in the fixed order under twenty reports, with none muted", () => {
+    const { container } = render(<Scoreboard live={live} />);
+    const svg = svgOf(container);
+    expect(figures(svg)).toEqual(["3.44pts", "3.78pts", "3.91pts"]);
+    expect([...svg.querySelectorAll("text.font-serif")].every((t) => !t.classList.contains("fill-ink-2"))).toBe(true);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Too few to rank: 15 of the 20 reports needed. On those 15, each stock’s own history (B0) is closest.");
+  });
+  it("names each row with its mark, and has no separate stat row above the axis", () => {
+    const { container } = render(<Scoreboard live={live} />);
+    const names = [...svgOf(container).querySelectorAll("text.text-15")].map((t) => t.textContent);
+    expect(names).toEqual(["B0, each stock’s own history", "v0, the linear model", "Options, the options market"]);
+    expect(screen.queryAllByRole("definition")).toHaveLength(0);
   });
   it("matches the API's means exactly (they are what a recomputation gives; see scores.test.ts)", () => {
     const items = scoreItems(live.scoreboard);
-    render(<Scoreboard live={live} />);
-    for (const i of items) expect(screen.getByText((i.mae ?? 0).toFixed(2), { exact: false, selector: "dd" })).toBeInTheDocument();
+    const { container } = render(<Scoreboard live={live} />);
+    expect(figures(svgOf(container))).toEqual(items.map((i) => `${(i.mae ?? 0).toFixed(2)}pts`));
   });
   it("always shows n, the left-out reports and the unconfirmed count", () => {
     render(<Scoreboard live={live} />);
@@ -218,38 +226,51 @@ describe("Scoreboard", () => {
     expect(screen.getByText(/1 of the 15 is not confirmed by a filing/)).toBeInTheDocument();
   });
   it("sorts best first and mutes the others from twenty common reports on", () => {
-    render(<Scoreboard live={liveEdge["Twenty or more reports (ranked)"]} />);
-    const defs = screen.getAllByRole("definition");
-    expect(defs[0]).toHaveTextContent("0.76");
-    expect(defs[0]).not.toHaveClass("text-ink-2");
-    expect(defs[1]).toHaveClass("text-ink-2");
-    expect(defs[2]).toHaveClass("text-ink-2");
+    const { container } = render(<Scoreboard live={liveEdge["Twenty or more reports (ranked)"]} />);
+    const values = [...svgOf(container).querySelectorAll("text.font-serif")];
+    expect(values[0]).toHaveTextContent("0.76");
+    expect(values[0]).not.toHaveClass("fill-ink-2");
+    expect(values[1]).toHaveClass("fill-ink-2");
+    expect(values[2]).toHaveClass("fill-ink-2");
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("On the 22 reports all three called, the linear model (v0) has the smallest average miss.");
   });
-  it("puts the three marks on one axis from zero at their true positions", () => {
+  it("puts each mark on its own row at its true position on one axis from zero", () => {
     const { container } = render(<Scoreboard live={live} />);
     const svg = svgOf(container);
-    // 300px: inset 8, axis 0 to 4 over 8..292 (284px).
-    const cx = (sel: string) => Number(svg.querySelector(sel)?.getAttribute("cx"));
-    expect(cx("circle.fill-b0")).toBeCloseTo(8 + (3.4436 / 4) * 284, 1);
-    expect(Number(svg.querySelector("rect.fill-v0")?.getAttribute("x")) + 4).toBeCloseTo(8 + (3.784 / 4) * 284, 1);
+    // 300px: zero at 8, axis 0 to 4 over 8..192 (184px); rows 76 apart, hairline centres at 56, 132, 208.
+    const b0 = svg.querySelector("circle.fill-b0");
+    expect(Number(b0?.getAttribute("cx"))).toBeCloseTo(8 + (3.4436 / 4) * 184, 1);
+    expect(Number(b0?.getAttribute("cy"))).toBe(56);
+    const v0 = svg.querySelector("rect.fill-v0");
+    expect(Number(v0?.getAttribute("x")) + 3.75).toBeCloseTo(8 + (3.784 / 4) * 184, 1);
+    expect(Number(v0?.getAttribute("y")) + 3.75).toBe(132);
+  });
+  it("names the chart by its finding and describes how to read it", () => {
+    const { container } = render(<Scoreboard live={live} />);
+    const svg = svgOf(container);
+    expect(svg.getAttribute("aria-label")).toMatch(/^Too few to rank/);
+    const described = document.getElementById(svg.getAttribute("aria-describedby") ?? "");
+    expect(described).toHaveTextContent(/shorter the line/);
   });
   it("replaces the title with an empty state when no report was called by all three", () => {
     render(<Scoreboard live={liveEdge["Nothing scored yet"]} />);
     expect(screen.getByRole("figure", { name: "No report has been called by all three yet." })).toBeInTheDocument();
   });
-  it("reads a mark's own-set figures from the keyboard", async () => {
+  it("reads a row from the keyboard, without saying the same figure twice", async () => {
     const user = userEvent.setup();
     const { container } = render(<Scoreboard live={live} />);
     (svgOf(container) as SVGSVGElement).focus();
-    await user.keyboard("{ArrowRight}{ArrowRight}");
-    expect(screen.getByRole("status")).toHaveTextContent(/v0: 3\.78 points on the 15 reports all three called/);
-    expect(screen.getByRole("status")).toHaveTextContent(/On every report it predicted: 3\.78 points over 15 reports, 1 not confirmed/);
+    await user.keyboard("{ArrowDown}{ArrowDown}");
+    expect(screen.getByRole("status")).toHaveTextContent(/v0, the linear model/);
+    expect(screen.getByRole("status")).toHaveTextContent(/3\.78 points on the 15 reports all three called, which is every report it predicted\./);
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("status")).toHaveTextContent(/On every report it predicted: 4\.38 points over 19 reports/);
   });
   it("shows the table view with both sets and, by name, the reports left out", async () => {
     const user = userEvent.setup();
     render(<Scoreboard live={live} />);
     await user.click(screen.getByRole("button", { name: "View as table" }));
+    expect(screen.getByRole("button", { name: "View as chart" })).toHaveAttribute("aria-pressed", "true");
     const tables = screen.getAllByRole("table");
     expect(tables).toHaveLength(2);
     expect(within(tables[0]!).getAllByRole("row")).toHaveLength(4);

@@ -1,4 +1,4 @@
-import { axisTicks, linear, niceUpper, toPoints, type LinearScale } from "./geometry";
+import { HIT, axisTicks, linear, niceUpper, toPoints, type LinearScale } from "./geometry";
 import { MODELS, MODEL_KEYS, RANKING_MINIMUM, type ModelKey, type Scoreboard } from "./types";
 
 // Chart 2, the scoreboard (docs/v1/CHARTS.md): three scores in one row and one axis under them, from 0 to the largest
@@ -14,8 +14,14 @@ export type ScoreItem = {
   best: boolean;
 };
 
-// The three marks sit in lanes (B0 8px above the mark line, v0 on it, options 8px below), as in the ledger, so a tie never hides one.
-export const SCORE_AXIS = { height: 96, top: 28, markY: 24, lane: 8, axisBottom: 52, inset: 8 } as const;
+/** How each row names its predictor: the mark's short name, then what it is. */
+export const SCORE_NAMES: Record<ModelKey, string> = { B0: "B0, each stock\u2019s own history", v0: "v0, the linear model", implied: "Options, the options market" };
+
+/**
+ * Three rows on one shared axis: the mark and name above, a hairline from zero to the mark at its value, the value at the
+ * right in the serif. Each row is `row` tall; `cy` is where the hairline runs inside it.
+ */
+export const SCORE = { row: 76, top: 4, nameY: 18, cy: 52, strip: 28, valueCol: 108, inset: 8, below: 44 } as const;
 
 /**
  * The scores in display order. Under twenty common reports they keep the fixed order (nothing is ranked, and an order
@@ -39,26 +45,59 @@ export function scoreItems(board: Pick<Scoreboard, "common" | "own">): ScoreItem
   return sorted.map((item) => ({ ...item, best: best !== null && best !== undefined && item.mae !== null && item.mae - best < 1e-9 }));
 }
 
-export type ScoreAxis = {
+export type ScoreRowLayout = {
+  index: number;
+  item: ScoreItem;
+  top: number;
+  /** Baseline of the name line, and the centre of the hairline strip. */
+  nameY: number;
+  cy: number;
+  /** The mark at the score, or null with no score. */
+  mark: { x: number; y: number } | null;
+};
+
+export type ScoreLayout = {
   width: number;
   height: number;
   upper: number;
   ticks: number[];
   x: LinearScale;
   plot: { left: number; right: number };
-  marks: { key: ModelKey; x: number; y: number; value: number }[];
+  axisY: number;
+  rows: ScoreRowLayout[];
 };
 
-/** The shared axis: 0 to the largest score rounded up to a whole point, the three marks at their true positions. */
-export function layoutScoreAxis(items: readonly ScoreItem[], width: number): ScoreAxis {
+/** The shared axis: 0 to the largest score rounded up to a whole point, each mark at its true position on its own row. */
+export function layoutScores(items: readonly ScoreItem[], width: number): ScoreLayout {
   const largest = Math.max(0, ...items.map((i) => i.mae ?? 0));
   const upper = niceUpper(largest, 1);
-  const left = SCORE_AXIS.inset;
-  const right = Math.max(left + 1, width - SCORE_AXIS.inset);
+  const left = SCORE.inset;
+  const right = Math.max(left + 1, width - SCORE.valueCol);
   const x = linear([0, upper], [left, right]);
-  const lane: Record<ModelKey, number> = { B0: -SCORE_AXIS.lane, v0: 0, implied: SCORE_AXIS.lane };
-  const marks = items.flatMap((i) => (i.mae === null ? [] : [{ key: i.key, x: x(i.mae), y: SCORE_AXIS.markY + lane[i.key], value: i.mae }]));
-  return { width, height: SCORE_AXIS.height, upper, ticks: axisTicks(upper), x, plot: { left, right }, marks };
+  const rows = items.map((item, index): ScoreRowLayout => {
+    const top = SCORE.top + index * SCORE.row;
+    const cy = top + SCORE.cy;
+    return { index, item, top, nameY: top + SCORE.nameY, cy, mark: item.mae === null ? null : { x: x(item.mae), y: cy } };
+  });
+  const axisY = SCORE.top + items.length * SCORE.row;
+  return { width, height: axisY + SCORE.below, upper, ticks: axisTicks(upper), x, plot: { left, right }, axisY, rows };
+}
+
+/** The row a pointer picks: within 24px of a mark, or on the row's name or value. Anywhere else, nothing. */
+export function scoreHit(layout: ScoreLayout, px: number, py: number): number | null {
+  let best: number | null = null;
+  let bestD = Infinity;
+  for (const r of layout.rows) {
+    const inRow = py >= r.top && py < r.top + SCORE.row;
+    const onText = inRow && (px >= layout.width - SCORE.valueCol || py < r.cy - SCORE.strip / 2);
+    let d = onText ? 0 : Infinity;
+    if (r.mark) d = Math.min(d, Math.hypot(r.mark.x - px, r.mark.y - py));
+    if (d < bestD) {
+      best = r.index;
+      bestD = d;
+    }
+  }
+  return best !== null && bestD <= HIT ? best : null;
 }
 
 /** "B0 3.44": a score as the table and the readout print it. */

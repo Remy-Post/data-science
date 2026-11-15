@@ -1,32 +1,30 @@
 import { BASELINE } from "./baselineLayout";
 import { RUNNING } from "./running";
-import { SCORE_AXIS } from "./scores";
+import { SCORE } from "./scores";
 
 // Skeletons that show each chart's real structure (its axis, its rows, its plot) in hairlines and flat bars, at the
 // height the finished chart will have, so nothing moves when the data arrives. SVG attributes only, no style strings.
 
 export function ScoreboardSkeleton() {
+  const axisY = SCORE.top + 3 * SCORE.row;
   return (
     <div role="status">
       <span className="sr-only">Loading the scoreboard</span>
-      <div aria-hidden>
-        <div className="grid grid-cols-3 gap-x-4 md:gap-x-8">
-          {[0, 1, 2].map((i) => (
-            <div key={i}>
-              <span className="skeleton-bar text-24 md:text-44">0.00</span>
-              <p className="mt-2 text-13">
-                <span className="skeleton-bar">Model v0</span>
-              </p>
-            </div>
-          ))}
-        </div>
-        <svg width="100%" height={SCORE_AXIS.height} className="mt-6 block">
-          <line x1="0" x2="100%" y1={SCORE_AXIS.axisBottom} y2={SCORE_AXIS.axisBottom} className="stroke-hair-strong" strokeWidth="1" />
-          {[0.12, 0.5, 0.86].map((f) => (
-            <rect key={f} x={`${f * 100}%`} y={SCORE_AXIS.markY - 4} width="8" height="8" className="fill-hair-strong" />
-          ))}
-        </svg>
-      </div>
+      <svg aria-hidden width="100%" height={axisY + SCORE.below} className="block">
+        {[0, 1, 2].map((i) => {
+          const top = SCORE.top + i * SCORE.row;
+          const cy = top + SCORE.cy;
+          return (
+            <g key={i}>
+              <rect x="0" y={top + 6} width="150" height="12" className="fill-hair" />
+              <line x1="8" x2="70%" y1={cy} y2={cy} className="stroke-hair" strokeWidth="1" />
+              <line x1="8" x2="8" y1={cy - SCORE.strip / 2} y2={cy + SCORE.strip / 2} className="stroke-hair-strong" strokeWidth="1" />
+              <rect x="100%" y={cy - 14} width="72" height="28" className="fill-hair" transform="translate(-72 0)" />
+            </g>
+          );
+        })}
+        <line x1="8" x2="100%" y1={axisY} y2={axisY} className="stroke-hair-strong" strokeWidth="1" />
+      </svg>
     </div>
   );
 }

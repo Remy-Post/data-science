@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FIXTURES } from "./fixtures";
-import { SCORE_AXIS, layoutScoreAxis, scoreItems } from "./scores";
+import { SCORE, layoutScores, scoreHit, scoreItems } from "./scores";
 import type { LiveReport } from "./types";
 
 /** The common set and its means, recomputed from the reports the way the API defines them: scored, with every predictor present. */
@@ -54,32 +54,49 @@ describe("scoreItems", () => {
   });
 });
 
-describe("layoutScoreAxis at 300px", () => {
+describe("layoutScores at 300px", () => {
   const items = scoreItems(FIXTURES.live.scoreboard);
-  const axis = layoutScoreAxis(items, 300);
+  const layout = layoutScores(items, 300);
+  // Plot: inset 8 on the left, the value column (108) on the right: x 8 to 192.
   it("runs from zero to the largest score rounded up to a whole point", () => {
     // B0 3.4436, v0 3.7840, options 3.9100 -> 4.
-    expect(axis.upper).toBe(4);
-    expect(axis.ticks).toEqual([1, 2, 3, 4]);
-    expect(axis.x(0)).toBe(SCORE_AXIS.inset);
-    expect(axis.x(4)).toBe(300 - SCORE_AXIS.inset);
+    expect(layout.upper).toBe(4);
+    expect(layout.ticks).toEqual([1, 2, 3, 4]);
+    expect(layout.x(0)).toBe(SCORE.inset);
+    expect(layout.x(4)).toBe(300 - SCORE.valueCol);
   });
-  it("places each mark at its true position on the one scale", () => {
-    for (const m of axis.marks) {
-      expect(m.x).toBeCloseTo(8 + (m.value / 4) * 284, 8);
-    }
-    expect(axis.marks.map((m) => m.y)).toEqual([SCORE_AXIS.markY - 8, SCORE_AXIS.markY, SCORE_AXIS.markY + 8]);
-    expect(axis.marks.map((m) => m.key)).toEqual(["B0", "v0", "implied"]);
+  it("puts each mark at its true position on the one scale, one row each, best first", () => {
+    for (const r of layout.rows) expect(r.mark!.x).toBeCloseTo(8 + (r.item.mae! / 4) * 184, 8);
+    expect(layout.rows.map((r) => r.item.key)).toEqual(["B0", "v0", "implied"]);
+    expect(layout.rows.map((r) => r.cy)).toEqual([4 + 52, 4 + 76 + 52, 4 + 152 + 52]);
+    expect(layout.axisY).toBe(4 + 3 * 76);
+    expect(layout.height).toBe(layout.axisY + SCORE.below);
   });
-  it("keeps the three marks in lanes 8px apart, so even a tie shows all three", () => {
-    const tie = layoutScoreAxis(scoreItems(FIXTURES.liveEdge.Ties.scoreboard), 300);
-    const [b0, v0] = tie.marks;
-    expect(b0!.x).toBe(v0!.x);
-    expect(Math.abs(b0!.y - v0!.y)).toBe(8);
+  it("shows three tied scores on their own rows, so a tie hides nothing", () => {
+    const tie = layoutScores(scoreItems(FIXTURES.liveEdge.Ties.scoreboard), 300);
+    expect(new Set(tie.rows.map((r) => r.mark!.x)).size).toBeLessThanOrEqual(3);
+    expect(new Set(tie.rows.map((r) => r.mark!.y)).size).toBe(3);
   });
   it("draws no mark for a predictor with no score", () => {
-    const empty = layoutScoreAxis(scoreItems(FIXTURES.liveEdge["Nothing scored yet"].scoreboard), 300);
-    expect(empty.marks).toEqual([]);
+    const empty = layoutScores(scoreItems(FIXTURES.liveEdge["Nothing scored yet"].scoreboard), 300);
+    expect(empty.rows.every((r) => r.mark === null)).toBe(true);
     expect(empty.upper).toBe(1);
+  });
+});
+
+describe("scoreHit (within 24px of a mark, or on a row's name or value)", () => {
+  const layout = layoutScores(scoreItems(FIXTURES.live.scoreboard), 300);
+  const [first, second] = layout.rows;
+  it("picks the row whose mark is within 24px", () => {
+    expect(scoreHit(layout, first!.mark!.x + 10, first!.cy)).toBe(0);
+    expect(scoreHit(layout, second!.mark!.x, second!.cy + 20)).toBe(1);
+  });
+  it("picks nothing in the empty room farther than 24px from every mark", () => {
+    expect(scoreHit(layout, layout.x(0), first!.cy + 16)).toBeNull();
+    expect(scoreHit(layout, 8, layout.axisY + 10)).toBeNull();
+  });
+  it("picks the row from its name and its value", () => {
+    expect(scoreHit(layout, 20, first!.nameY - 4)).toBe(0);
+    expect(scoreHit(layout, 280, second!.cy)).toBe(1);
   });
 });
