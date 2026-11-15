@@ -1,6 +1,7 @@
-import { BASELINE } from "./baselineLayout";
+import { BASELINE, FOREST_FROM } from "./baselineLayout";
 import { RUNNING, RUNNING_HEIGHT } from "./running";
 import { SCORE } from "./scores";
+import { useMinWidth } from "./useMinWidth";
 
 // Skeletons that show each chart's real structure (its axis, its rows, its plot) in hairlines and flat bars, at the
 // height the finished chart will have, so nothing moves when the data arrives. SVG attributes only, no style strings.
@@ -50,18 +51,20 @@ export function RunningSkeleton() {
 }
 
 export function BaselineSkeleton({ rows = 7 }: { rows?: number }) {
-  const height = BASELINE.top + rows * BASELINE.row + BASELINE.bottom;
+  const forest = useMinWidth(FOREST_FROM);
+  const row = forest ? BASELINE.row : BASELINE.stackedRow;
+  const height = BASELINE.top + rows * row + BASELINE.bottom;
   return (
     <div role="status">
       <span className="sr-only">Loading the comparison with the baseline</span>
       <svg aria-hidden width="100%" height={height} className="block">
-        <line x1="50%" x2="50%" y1={BASELINE.top} y2={BASELINE.top + rows * BASELINE.row} className="stroke-hair-strong" strokeWidth="1" />
+        {forest ? <line x1="60%" x2="60%" y1={BASELINE.top} y2={BASELINE.top + rows * row} className="stroke-hair-strong" strokeWidth="1" /> : <line x1="50%" x2="50%" y1={BASELINE.top} y2={BASELINE.top + rows * row} className="stroke-hair-strong" strokeWidth="1" />}
         {Array.from({ length: rows }, (_, i) => {
-          const top = BASELINE.top + i * BASELINE.row;
+          const top = BASELINE.top + i * row;
           return (
             <g key={i}>
-              <rect x="0" y={top + 6} width="120" height="10" className="fill-hair" />
-              <line x1="0" x2="100%" y1={top + BASELINE.row - BASELINE.strip / 2} y2={top + BASELINE.row - BASELINE.strip / 2} className="stroke-hair" strokeWidth="1" />
+              <rect x="0" y={forest ? top + row / 2 - 5 : top + 8} width="150" height="10" className="fill-hair" />
+              {!forest && i > 0 ? <line x1="0" x2="100%" y1={top + 0.5} y2={top + 0.5} className="stroke-hair" strokeWidth="1" /> : null}
             </g>
           );
         })}

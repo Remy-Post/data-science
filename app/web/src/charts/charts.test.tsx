@@ -409,8 +409,57 @@ describe("BaselineChart", () => {
     const { container } = render(<BaselineChart validation={validation} />);
     (svgOf(container) as SVGSVGElement).focus();
     await user.keyboard("{ArrowDown}");
-    expect(screen.getByRole("status")).toHaveTextContent("Linear, v0 features, frozen for the live test");
+    expect(screen.getByRole("status")).toHaveTextContent("Linear, v0 features");
+    expect(screen.getByRole("status")).toHaveTextContent("This is the model frozen for the live test.");
     expect(screen.getByRole("status")).toHaveTextContent(/95% interval/);
+  });
+  describe("the forest form from 768px", () => {
+    const forest = () => {
+      chartWidth.value = 720;
+      vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(min-width: 768px)", media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    };
+    it("puts the names in a column, a p-value column under its own header, and gridlines the full height", () => {
+      forest();
+      const { container } = render(<BaselineChart validation={validation} />);
+      const svg = svgOf(container);
+      const texts = [...svg.querySelectorAll("text")].map((t) => t.textContent);
+      expect(texts.filter((t) => t === "p-value")).toHaveLength(1);
+      // The figures alone, 0.43 not "p = 0.43".
+      expect(texts).toContain("0.43");
+      expect(texts.some((t) => /^p\u00A0=/.test(t ?? ""))).toBe(false);
+      const grid = [...svg.querySelectorAll("line.stroke-hair")].filter((l) => l.getAttribute("x1") === l.getAttribute("x2"));
+      expect(grid.length).toBeGreaterThan(0);
+      for (const g of grid) {
+        expect(Number(g.getAttribute("y1"))).toBe(34);
+        expect(Number(g.getAttribute("y2"))).toBe(34 + 7 * 40);
+      }
+    });
+    it("keeps the dot on the same line as the name", () => {
+      forest();
+      const { container } = render(<BaselineChart validation={validation} />);
+      const svg = svgOf(container);
+      const dot = svg.querySelectorAll("circle.fill-ink")[1];
+      const name = [...svg.querySelectorAll("text")].find((t) => t.textContent === "Linear, all features");
+      expect(Number(dot?.getAttribute("cy"))).toBe(34 + 40 + 20);
+      expect(name).toBeDefined();
+    });
+  });
+  it("names the chart by its finding and describes how to read it", () => {
+    const { container } = render(<BaselineChart validation={validation} />);
+    const svg = svgOf(container);
+    expect(svg.getAttribute("aria-label")).toMatch(/^No model beats the baseline/);
+    expect(document.getElementById(svg.getAttribute("aria-describedby") ?? "")).toHaveTextContent(/Left of the zero line is better/);
+  });
+  it("without any interval says so, and the subtitle drops its sentence about the line", () => {
+    render(<BaselineChart validation={validationEdge["No interval from the API"]} />);
+    expect(screen.getByText("95% interval not available for these models.")).toBeInTheDocument();
+    expect(screen.queryByText(/the line is its 95% interval/)).not.toBeInTheDocument();
+  });
+  it("with intervals, the subtitle explains the line and gives the relative figure", () => {
+    render(<BaselineChart validation={validation} />);
+    expect(screen.getByText(/the line is its 95% interval/)).toBeInTheDocument();
+    expect(screen.getByText(/closest model has a 1\.0% lower average miss than the baseline/)).toBeInTheDocument();
+    expect(screen.queryByText("95% interval not available for these models.")).not.toBeInTheDocument();
   });
   it("has a table view that is the models' rows with the same figures", async () => {
     const user = userEvent.setup();
