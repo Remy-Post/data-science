@@ -1071,6 +1071,27 @@ def test_a_url_never_leaks_its_tail_after_a_closing_character(message, expected)
         assert leak not in got
 
 
+@pytest.mark.parametrize("message", ["http://" + "." * 32_000, "<http://" * 20_000, "'http://a " * 20_000,
+                                     "https://h/" + "a:" * 50_000, "x " * 500 + "http://" + "." * 32_000])
+def test_an_adversarial_error_message_is_cut_before_it_is_scrubbed_so_it_cannot_stall_the_publish(message):
+    import time
+    start = time.perf_counter()
+    out = publish.error_summary(RuntimeError(message))
+    assert time.perf_counter() - start < 1.0                       # 5 s for the first one before the cap
+    assert len(out) <= 200 and out.startswith("RuntimeError")
+    start = time.perf_counter()
+    publish._scrub_urls(message)                                   # the helper caps by itself too
+    assert time.perf_counter() - start < 1.0
+
+
+def test_the_message_cap_keeps_a_url_near_the_start_scrubbed_and_drops_what_lies_beyond_it():
+    secret = "https://h/a?token=SECRET"
+    out = publish.error_summary(RuntimeError(f"GET {secret} failed " + "x" * 5000 + secret))
+    assert out == "RuntimeError: GET <url> failed " + "x" * (200 - len("RuntimeError: GET <url> failed "))
+    assert "SECRET" not in out and publish.MESSAGE_LIMIT >= 200
+    assert publish._scrub_urls("a " * publish.MESSAGE_LIMIT + secret) == "a " * (publish.MESSAGE_LIMIT // 2)    # beyond the cap: cut, never half-scrubbed
+
+
 def test_the_row_guard_record_is_written_only_after_the_copy_is_written_and_kept(tmp_path, monkeypatch):
     monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
     events = []

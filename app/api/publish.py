@@ -80,6 +80,7 @@ def error_summary(e: BaseException) -> str:
 
 
 _SCHEME = r"[a-z][a-z0-9+.\-]*://"
+MESSAGE_LIMIT = 1000        # characters of an error message that are scrubbed; the published summary is 200 at most
 
 
 def _scrub_urls(msg: str) -> str:
@@ -88,7 +89,11 @@ def _scrub_urls(msg: str) -> str:
     In order: a quoted URL goes to its closing quote (spaces inside included); an angle-bracket URL to its
     `>`; a `file://` URL (a path, so possibly with spaces) to the end of the line; any other URL to the next
     whitespace, so `https://h/a)?token=SECRET` is gone whole. Only closing punctuation that ends such a run
-    (`)`, `]`, `>`, a quote, `.`, `,`, `;`, `:`) is kept, since it belongs to the sentence."""
+    (`)`, `]`, `>`, a quote, `.`, `,`, `;`, `:`) is kept, since it belongs to the sentence.
+
+    Quadratic on an adversarial message (`http://` and 32,000 dots took 5 s), so the message is cut at
+    MESSAGE_LIMIT characters first; what lies beyond could never reach the 200-character summary."""
+    msg = msg[:MESSAGE_LIMIT]
     msg = re.sub(rf"(['\"]){_SCHEME}.*?\1", r"\1<url>\1", msg, flags=re.I)
     msg = re.sub(rf"<{_SCHEME}[^>\n]*>", "<url>", msg, flags=re.I)
     msg = re.sub(r"\bfile://[^\n]*", "<url>", msg, flags=re.I)
@@ -96,7 +101,7 @@ def _scrub_urls(msg: str) -> str:
 
 
 def _error_summary(e: BaseException) -> str:
-    msg = str(e)
+    msg = str(e)[:MESSAGE_LIMIT]                            # before any pattern runs: see `_scrub_urls`
     try:
         cwd = os.getcwd()                                   # raises when the working directory was deleted
     except OSError:
