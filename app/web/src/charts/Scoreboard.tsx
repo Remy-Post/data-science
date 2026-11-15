@@ -71,7 +71,7 @@ export function Scoreboard({ live, headingLevel = 2 }: { live: LivePayload; head
   const ranked = common.n >= RANKING_MINIMUM;
   const pickedRow = index === null ? null : layout.rows[index];
   const pickedItem = pickedRow?.item;
-  const sameOwn = pickedItem !== undefined && pickedItem.own.n === common.n && pickedItem.own.mae !== null && pickedItem.mae !== null && Math.abs(pickedItem.own.mae - pickedItem.mae) < 1e-9;
+  const sameOwn = pickedItem?.own.n === common.n && pickedItem.own.mae !== null && pickedItem.mae !== null && Math.abs(pickedItem.own.mae - pickedItem.mae) < 1e-9;
   return (
     <Figure
       title={title}

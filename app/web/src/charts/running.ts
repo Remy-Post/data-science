@@ -233,15 +233,15 @@ export function layoutRunning(points: readonly RunningPoint[], allSessions: read
 export function runningHit(layout: RunningLayout, px: number, py: number): number | null {
   let best: number | null = null;
   let bestD = Infinity;
-  layout.days.forEach((d, i) => {
+  for (const [i, d] of layout.days.entries()) {
     const ys = MODEL_KEYS.flatMap((k) => (d.values[k] ? [d.values[k].y] : []));
-    if (ys.length === 0) return;
+    if (ys.length === 0) continue;
     const dist = distanceToBar(px, py, d.x, Math.min(...ys), Math.max(...ys));
     if (dist < bestD) {
       best = i;
       bestD = dist;
     }
-  });
+  }
   return best !== null && bestD <= HIT ? best : null;
 }
 

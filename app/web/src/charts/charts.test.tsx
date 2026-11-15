@@ -426,7 +426,7 @@ describe("BaselineChart", () => {
       expect(texts.filter((t) => t === "p-value")).toHaveLength(1);
       // The figures alone, 0.43 not "p = 0.43".
       expect(texts).toContain("0.43");
-      expect(texts.some((t) => /^p\u00A0=/.test(t ?? ""))).toBe(false);
+      expect(texts.some((t) => t.startsWith("p\u00A0="))).toBe(false);
       const grid = [...svg.querySelectorAll("line.stroke-hair")].filter((l) => l.getAttribute("x1") === l.getAttribute("x2"));
       expect(grid.length).toBeGreaterThan(0);
       for (const g of grid) {
