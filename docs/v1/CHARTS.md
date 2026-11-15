@@ -41,7 +41,8 @@ SVG at the container's real width (text in CSS pixels), wrapped in the `Figure` 
    line under the title (not a floating tooltip) that shows the picked row; press-and-hold scrubs on
    touch; arrow keys move the pick; nothing depends on hover. The hint in the empty readout matches
    the device ("Tap a row to read it." on touch; the keyboard sentence only where a keyboard is
-   likely). A readout never says the same thing twice.
+   likely). A readout never says the same thing twice. The readout band has one fixed height at each
+   width, sized for its longest content, so picking never moves the chart under the pointer.
 
 Percent values are fractions in the API (0.062 = 6.2%). Format with one decimal in charts and tables,
 two in headline scores. "Points" means percentage points of move.
@@ -86,8 +87,9 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
 
 ### 2. Scoreboard — "who is closest so far, like for like?"
 - Data: `live.scoreboard.common` (and `.own` in the table view).
-- Three rows, best first, sharing one zero-based axis (0 to the next nice bound above the largest
-  score): the entity mark and its name at the left ("B0, each stock's own history"), a hairline from
+- Three rows sharing one zero-based axis, in the fixed order B0, v0, options while fewer than 20
+  common reports exist (an order by score would imply a ranking) and best first from 20 on. Each row has its axis from 0 to the next nice bound above the largest
+  score: the entity mark and its name at the left ("B0, each stock's own history"), a hairline from
   zero to the mark at its value, and the value at the right in the serif at 2rem with two decimals
   and "pts". This is the standard form for ranking a few magnitudes against zero and needs no
   colour-matching. No separate stat row above it.
