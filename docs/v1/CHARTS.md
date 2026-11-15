@@ -24,11 +24,18 @@ SVG at the container's real width (text in CSS pixels), wrapped in the `Figure` 
 6. **Table view**: the same data as a `Table`, one toggle away; the toggle reads "View as chart"
    while the table is open. Dates and numbers never wrap, text columns wrap, nothing is cut, and a
    table that scrolls shows its edge fade.
-   Table-view rules: the numbers a reader came for sit directly after the first column and are
-   visible at rest at every width; no column exists to hold a single cell (a flag such as "frozen for
-   the live test" or "not confirmed" is a short marker or sub-line in the row's first cell); all rows
-   share one height; a second table has its own one-line heading; a table opens at its start, never
-   scrolled.
+   Table-view rules: a chart's table view never scrolls sideways. Each table has a fixed set of
+   essential columns that fits at 320px, and optional columns that appear only where there is room;
+   a column that does not fit is dropped, not scrolled to. Dates, flags and counts that are not the
+   point of the table live as a 12px sub-line in the row's first cell ("Nov 12, before open";
+   "not confirmed"; "filed a day later"; "frozen for the live test"; "8 reports"), never in a column
+   of their own. An interval is one column ("-0.115 to +0.049"), never two. A value that is the same
+   on every row (735 reports; Holm-adjusted p of 1.000) goes in the note under the table, not in a
+   column. All rows share one height; a second table has its own one-line heading.
+   Essential columns: ledger = ticker, realized, B0, v0, options (lock time from 768px); scoreboard =
+   predictor, average on the common set, average on its own reports, its own report count; running
+   error = day, B0, v0, options; baseline = model, difference, interval, p (unadjusted) (below 360px
+   the interval moves to a second line in the difference cell).
 6a. **Width**: every figure (chart and its table view) uses one figure measure, 45rem, starting on
    the plate's left edge. Only figures marked wide in this file (event field, heatmap) use the plate.
 6b. **Labels on the plot**: end labels and direct labels carry a ground-colour halo, never touch an
@@ -42,7 +49,12 @@ SVG at the container's real width (text in CSS pixels), wrapped in the `Figure` 
    touch; arrow keys move the pick; nothing depends on hover. The hint in the empty readout matches
    the device ("Tap a row to read it." on touch; the keyboard sentence only where a keyboard is
    likely). A readout never says the same thing twice. The readout band has one fixed height at each
-   width, sized for its longest content, so picking never moves the chart under the pointer.
+   width, so picking never moves the chart under the pointer, and it earns that height: at rest it
+   holds the legend and the one-line hint; when a mark is picked the readout replaces them. A readout
+   is at most four short lines (about 120px at 390px): what was picked; when (report day, session,
+   and the lock time with its seal on the same line); the values on one grid; and, only when needed,
+   one short note ("No 8-K on file; the reaction day is the calendar's." / "Calendar said Wed, Nov
+   11; filed a day later, so the reaction day is Fri, Nov 13."). An empty state has no hint.
 
 Percent values are fractions in the API (0.062 = 6.2%). Format with one decimal in charts and tables,
 two in headline scores. "Points" means percentage points of move.
