@@ -13,6 +13,18 @@ export function TickLabel({ x, y, anchor = "middle", children }: { x: number; y:
   );
 }
 
+/**
+ * A label on the plot (an end label, a direct label): a ground-colour halo is painted under the letters, so a line passing
+ * behind it never touches them. Attributes and classes only, no style string.
+ */
+export function HaloText({ x, y, anchor = "start", className, children }: { x: number; y: number; anchor?: "start" | "middle" | "end"; className: string; children: ReactNode }) {
+  return (
+    <text x={x} y={y} dy="0.32em" textAnchor={anchor} paintOrder="stroke" strokeWidth={4} strokeLinejoin="round" className={`stroke-bg ${className}`}>
+      {children}
+    </text>
+  );
+}
+
 /** Vertical hairline gridlines at the given x positions. */
 export function VGrid({ xs, top, bottom }: { xs: readonly number[]; top: number; bottom: number }) {
   return (

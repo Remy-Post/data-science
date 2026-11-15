@@ -1,5 +1,5 @@
 import { BASELINE } from "./baselineLayout";
-import { RUNNING } from "./running";
+import { RUNNING, RUNNING_HEIGHT } from "./running";
 import { SCORE } from "./scores";
 
 // Skeletons that show each chart's real structure (its axis, its rows, its plot) in hairlines and flat bars, at the
@@ -30,18 +30,19 @@ export function ScoreboardSkeleton() {
 }
 
 export function RunningSkeleton() {
-  const bottom = RUNNING.height - RUNNING.bottom;
+  const top = RUNNING.top;
+  const bottom = top + RUNNING.plot;
   return (
     <div role="status">
       <span className="sr-only">Loading the running error</span>
-      <svg aria-hidden width="100%" height={RUNNING.height} className="block">
+      <svg aria-hidden width="100%" height={RUNNING_HEIGHT} className="block">
         {[1, 2, 3, 4].map((i) => {
-          const y = bottom - (i * (bottom - RUNNING.top)) / 4;
+          const y = bottom - (i * (bottom - top)) / 4;
           return <line key={i} x1="0" x2="100%" y1={y} y2={y} className="stroke-hair" strokeWidth="1" />;
         })}
         <line x1="0" x2="100%" y1={bottom} y2={bottom} className="stroke-hair-strong" strokeWidth="1" />
         {[0.1, 0.35, 0.6, 0.85].map((f) => (
-          <rect key={f} x={`${f * 100}%`} y={bottom + 10} width="28" height="10" className="fill-hair" />
+          <rect key={f} x={`${f * 100}%`} y={bottom + 12} width="28" height="10" className="fill-hair" />
         ))}
       </svg>
     </div>

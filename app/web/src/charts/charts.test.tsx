@@ -15,11 +15,13 @@ import { scoreItems } from "./scores";
 
 // The charts draw at the container's width, which jsdom cannot measure: fix it at 300px (the unit tests of layout do
 // the pixel work; these check what reaches the DOM).
-vi.mock("./useChartWidth", () => ({ useChartWidth: () => [{ current: null }, 300] }));
+const chartWidth = vi.hoisted(() => ({ value: 300 }));
+vi.mock("./useChartWidth", () => ({ useChartWidth: () => [{ current: null }, chartWidth.value] }));
 
 const { live, meta, validation, liveEdge, validationEdge } = FIXTURES;
 
 afterEach(() => {
+  chartWidth.value = 300;
   vi.unstubAllGlobals();
 });
 
@@ -281,28 +283,65 @@ describe("Scoreboard", () => {
 });
 
 describe("RunningError", () => {
-  it("names each line at its end with its current score, and draws a mark for every day that added a report", () => {
+  it("names each line at its end with its current score, with a halo, and draws only the end marks below 480px", () => {
     const { container } = render(<RunningError live={live} meta={meta} />);
     const svg = svgOf(container);
     const labels = [...svg.querySelectorAll("text")].map((t) => t.textContent);
     expect(labels).toEqual(expect.arrayContaining(["B0 3.44", "v0 3.78", "Options 3.91"]));
-    expect(svg.querySelectorAll("circle.fill-b0")).toHaveLength(live.running_error.length);
+    expect(svg.querySelectorAll("circle.fill-b0")).toHaveLength(1);
     expect(svg.querySelectorAll("path[fill=none]")).toHaveLength(3);
+    const label = [...svg.querySelectorAll("text")].find((t) => t.textContent === "B0 3.44");
+    expect(label).toHaveClass("stroke-bg");
+    expect(label).toHaveAttribute("paint-order", "stroke");
   });
-  it("states the leader and since when", () => {
+  it("draws a mark for every day that added a report from 480px", () => {
+    chartWidth.value = 700;
+    const { container } = render(<RunningError live={live} meta={meta} />);
+    expect(svgOf(container).querySelectorAll("circle.fill-b0")).toHaveLength(live.running_error.length);
+  });
+  it("says how far the test has run below 480px, and not above", () => {
+    const { unmount } = render(<RunningError live={live} meta={meta} />);
+    expect(screen.getByText(/The test has run 8 of 27 sessions\./)).toBeInTheDocument();
+    unmount();
+    chartWidth.value = 700;
+    render(<RunningError live={live} meta={meta} />);
+    expect(screen.queryByText(/sessions\./)).not.toBeInTheDocument();
+  });
+  it("titles the axis Trading sessions and ticks every session", () => {
+    chartWidth.value = 700;
+    const { container } = render(<RunningError live={live} meta={meta} />);
+    const svg = svgOf(container);
+    expect([...svg.querySelectorAll("text")].map((t) => t.textContent)).toContain("Trading sessions");
+    expect(svg.querySelectorAll("line[y2]").length).toBeGreaterThan(27);
+  });
+  it("states that there are too few reports to rank, and who is ahead so far", () => {
     render(<RunningError live={live} meta={meta} />);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Too few to rank: 15 of the 20 reports needed. So far each stock’s own history (B0) has the smallest average miss.");
   });
-  it("says the stretch before twenty reports is too few to rank", () => {
+  it("writes Too few to rank inside the shading", () => {
+    chartWidth.value = 700;
     const { container } = render(<RunningError live={live} meta={meta} />);
-    expect(within(svgOf(container) as unknown as HTMLElement).getByText("Fewer than 20 reports: too few to rank")).toBeInTheDocument();
+    expect(within(svgOf(container) as unknown as HTMLElement).getByText("Too few to rank")).toBeInTheDocument();
     expect(svgOf(container).querySelector("rect.fill-surface")).not.toBeNull();
   });
-  it("still draws the axes, with no lines, before any report is scored", () => {
+  it("draws one in-plot sentence and no axis before any report is scored", () => {
     const { container } = render(<RunningError live={liveEdge["Nothing scored yet"]} meta={meta} />);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Scores begin after the first reports are in.");
-    expect(svgOf(container).querySelectorAll("circle.fill-b0")).toHaveLength(0);
-    expect(svgOf(container).querySelectorAll("line").length).toBeGreaterThan(3);
+    const svg = svgOf(container);
+    expect([...svg.querySelectorAll("text")].map((t) => t.textContent)).toEqual(["No scores yet"]);
+    expect(svg.querySelectorAll("line")).toHaveLength(0);
+  });
+  it("shows an error state, not a chart, when a scored day is outside the live window", () => {
+    const outside = { ...live, running_error: [...live.running_error, { reaction_day: "2027-03-01", n: 16, mae: { B0: 0.03, v0: 0.03, implied: 0.03 } }] };
+    render(<RunningError live={outside} meta={meta} />);
+    expect(screen.getByRole("alert")).toHaveTextContent(/outside the live window/);
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+  });
+  it("leaves a gap, not a zero, for a predictor with no score on a day", () => {
+    chartWidth.value = 700;
+    const gap = { ...live, running_error: live.running_error.map((p, i) => (i === 2 ? { ...p, mae: { B0: p.mae["B0"] ?? 0, implied: p.mae["implied"] ?? 0 } } : p)) };
+    const { container } = render(<RunningError live={gap} meta={meta} />);
+    expect(svgOf(container).querySelectorAll("rect.fill-v0")).toHaveLength(live.running_error.length - 1);
   });
   it("reads a picked day from the keyboard", async () => {
     const user = userEvent.setup();
