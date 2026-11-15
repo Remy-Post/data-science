@@ -14,17 +14,27 @@ SVG at the container's real width (text in CSS pixels), wrapped in the `Figure` 
    tests for each branch (including the "too few to say" branch).
 2. **Subtitle**: one plain sentence on how to read it.
 3. **Marks**: colour and shape by entity (B0 blue circle, v0 vermillion square, options green
-   diamond, realized ink bar). 1px ground-colour outline on the claim marks, none on the realized
-   bar. Outcome drawn last.
+   diamond, realized ink bar). The three claim marks have equal area (about 56 square px: circle
+   8.5px across, square 7.5px, diamond 10.6px corner to corner), the same in the legend as in the
+   chart, with a 1px ground-colour outline. The realized bar is 2px wide with no outline; an
+   unconfirmed outcome is a 5px-wide hollow bar. Outcome drawn last. A picked mark gets a ring.
 4. **Axes**: magnitude axes start at zero; 3-5 hairline gridlines; tick labels in `--ink-3`, 12px;
    units stated once in the axis title or subtitle, not on every tick.
 5. **Source note**: what was measured, the unit, the as-of date (`data_as_of`), provisional status.
-6. **Table view**: the same data as a `Table`, one toggle away.
+6. **Table view**: the same data as a `Table`, one toggle away; the toggle reads "View as chart"
+   while the table is open. Dates and numbers never wrap, text columns wrap, nothing is cut, and a
+   table that scrolls shows its edge fade.
+6a. **Width**: every figure (chart and its table view) uses one figure measure, 45rem, starting on
+   the plate's left edge. Only figures marked wide in this file (event field, heatmap) use the plate.
+6b. **Labels on the plot**: end labels and direct labels carry a ground-colour halo, never touch an
+   axis line, a tick label or each other (14px minimum line spacing).
 7. **States**: skeleton with the chart's real structure, empty, error. Missing values are drawn as
    missing.
 8. **Interaction**: nearest-mark picking (d3-delaunay or bisect), 24px minimum hit area, a readout
    line under the title (not a floating tooltip) that shows the picked row; press-and-hold scrubs on
-   touch; arrow keys move the pick; nothing depends on hover.
+   touch; arrow keys move the pick; nothing depends on hover. The hint in the empty readout matches
+   the device ("Tap a row to read it." on touch; the keyboard sentence only where a keyboard is
+   likely). A readout never says the same thing twice.
 
 Percent values are fractions in the API (0.062 = 6.2%). Format with one decimal in charts and tables,
 two in headline scores. "Points" means percentage points of move.
@@ -37,27 +47,37 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
 ## The charts
 
 ### 1. Ledger strip — "how did each call compare with what happened?"
-- Data: `live.reports`. One row per report, newest reaction day first; a day label when the day
-  changes.
+- Data: `live.reports`. One row per report, newest reaction day first. Each new day starts with a
+  full-width label row ("Wed, Nov 11") on the ground colour: gridlines and the axis line do not pass
+  through label rows, so a label never collides with them.
 - x: size of the move, 0 to the next multiple of 5% above the largest value shown.
 - Per row (36px tall): a hairline range from the smallest to the largest of the values present; the
   three claims each in its own fixed lane so they can never hide one another (B0 8px above the row's
-  centre line, v0 on it, options 8px below, at every width; marks 8px, so lanes never touch); the
-  realized bar (3px wide, spanning all three lanes) drawn last with no ground-colour outline, so a
-  claim that ties the outcome still shows on both sides of the bar; its value at the right in bold.
+  centre line, v0 on it, options 8px below, at every width); the realized bar (2px wide, spanning
+  all three lanes) drawn last with no ground-colour outline, so a claim that ties the outcome still
+  shows on both sides of the bar; its value at the right in bold. One axis (top) when there are six
+  rows or fewer; top and bottom otherwise. Legend labels are short ("B0", "v0", "Options",
+  "Realized") so the legend sits on one line at 390px; the unconfirmed-bar note appears only when the
+  data has one.
 - Not yet scored: claims only, value column shows a dash and the row is at full contrast (a pending
   prediction is the point of the test). Scored but unconfirmed (`confirmed: false`): the realized bar
   is outlined, not filled, and the row carries the basis note in the table view.
 - Locked time shown with the `Seal` primitive in the readout and the table view.
-- Finding: "In {k} of {n} scored reports the stock moved more than options had priced." With n = 0:
-  "{m} predictions are locked. None has been scored yet."
+- Finding: "In {k} of {n} scored reports the stock moved more than options had priced.", where n
+  counts the scored reports that have an options estimate. If some scored reports lack one, say so:
+  "In {k} of the {n} scored reports with an options estimate, the stock moved more than options had
+  priced." If reports are scored but none has an options estimate: "{s} reports are scored. None has
+  an options estimate to compare." With nothing scored: "{m} predictions are locked. None has been
+  scored yet." The title's counts always agree with the rows drawn.
 - Phone: ticker column 52px, no date column (the day label rows carry it).
 
 ### 2. Scoreboard — "who is closest so far, like for like?"
 - Data: `live.scoreboard.common` (and `.own` in the table view).
-- Three `Stat`s in one row (B0, v0, options), each the mean miss in points with two decimals, sorted
-  best first, plus a single horizontal axis under them from 0 to the largest score with the three
-  marks placed on it, so the gaps between them can be seen at their true size.
+- Three rows, best first, sharing one zero-based axis (0 to the next nice bound above the largest
+  score): the entity mark and its name at the left ("B0, each stock's own history"), a hairline from
+  zero to the mark at its value, and the value at the right in the serif at 2rem with two decimals
+  and "pts". This is the standard form for ranking a few magnitudes against zero and needs no
+  colour-matching. No separate stat row above it.
 - Under 20 common reports nothing is ranked: no "best" styling, and the finding says "Too few to
   rank: {n} of the 20 reports needed. On those {n}, {leader} is closest." From 20 on: "On the {n}
   reports all three called, {leader} has the smallest average miss."
@@ -67,13 +87,24 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
 - Data: `live.running_error`.
 - x: the trading sessions of the live window in order (all of them, so the remaining days are visible
   as empty room); y: cumulative mean miss in points, from zero.
-- Three lines with a mark at each day that added a report; each line labelled at its last point (no
-  legend). Lines are stepped only if a day adds no report; otherwise straight segments between days.
-- The region before n reaches 20 carries a quiet "too few to rank" label along the top; no shading
-  heavier than `--surface`.
-- Finding: with fewer than two days, "Scores begin after the first reports are in."; otherwise
-  "{leader} has had the smallest average miss since {day}." or, if the leader changed on the last
-  day, "{leader} moved ahead on {day}."
+- Three lines, each labelled at its last point (no legend), with an end mark. At 480px and wider a
+  mark at each day that added a report; below that, lines and end marks only. Straight segments
+  between days that added a report.
+- Plot at least 240px tall. Below 480px the x axis covers the sessions that have data plus two empty
+  ones, and the subtitle says how far the test has run ("9 of 27 sessions"); wider, it covers the
+  whole window. Ticks are sessions; labels are dates on Mondays and on the first data day; the axis
+  title is "Trading sessions".
+- The region before n reaches 20 is shaded no heavier than `--surface`, with "Too few to rank"
+  written inside the shading, clear of the y-axis title.
+- With no scores yet: one in-plot sentence ("No scores yet"), no invented axis.
+- A predictor with no score on a day is a gap in its line, never a zero. A scored day outside the
+  session list is an error state, not a silent omission.
+- Finding: with nothing scored, "Scores begin after the first reports are in." (never when the chart
+  shows scores). Under 20 common
+  reports, the same grammar as the scoreboard: "Too few to rank: {n} of the 20 reports needed. So
+  far {leader} has the smallest average miss." (the title must never claim a ranking the shading
+  says cannot be made). From 20 on: "{leader} has had the smallest average miss since {day}." or,
+  if the leader changed on the last day, "{leader} moved ahead on {day}."
 
 ### 4. Gap path — "what does an earnings day look like on a price chart?"
 - Data: `companies/{ticker}.price_paths` (closes for days -20..+5, pre-report close = 100).
@@ -110,14 +141,22 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
 
 ### 7. Error against the baseline — "did any model beat the stock's own history?" (H1)
 - Data: `validation.regression` and the paired t-test rows of `validation.tests`.
-- One row per model, sorted by error. x: difference in mean absolute error from B0 in points, on a
-  diverging axis centred on a labelled zero line ("same as baseline"); left is better.
-- Mark: a dot at the mean difference with a horizontal 95% interval (the API supplies `ci95_low` and
-  `ci95_high` for paired t-test rows; if absent, draw the dot alone and print the p-value at the
-  right). The row's p-value is printed at the right in every case.
-- Marks are `--ink`; the frozen model's row is labelled "frozen for the live test".
-- Finding: if no interval excludes zero, "No model beats the baseline on validation. The closest,
-  {model}, is {d}% better (p = {p})."; otherwise name the models whose interval lies left of zero.
+- A forest plot. One row per model, sorted by error. x: difference in mean absolute error from B0
+  in points, on a diverging axis centred on a labelled zero line ("Same as baseline"), with "Better"
+  and "Worse" at the two ends of the axis; gridlines run the full height of the plot.
+- At 768px and wider: the model's name in a column at the left, its dot and interval on the same
+  line, and a "p-value" column at the right under its own header. Below 768px: the name sits 6px
+  above its own dot, rows are at least 20px apart and separated by a hairline, p-value at the right.
+- Mark: a dot at the mean difference with a horizontal 95% interval (`ci95_low`, `ci95_high`). When
+  no interval is available, the dot stands alone, the subtitle drops its sentence about the line,
+  and a note says "95% interval not available for these models."
+- Marks are `--ink`; the frozen model's row is labelled "frozen for the live test" on one line.
+- A model counts as beating the baseline only if its interval lies wholly left of zero and its
+  Holm-adjusted p-value (`p_holm`) is below 0.05, because seven models are compared at once.
+- Finding, in the axis's unit: if no model meets that test, "No model beats the baseline on
+  validation. The closest, {model}, is {d} points better (p = {p})."; otherwise name the models
+  that do. A relative figure ("1.0% lower average miss") may appear in the
+  subtitle, never in the title.
 
 ### 8. Implied-move heatmap — "where was the market expecting a move?" (flat twin of the 3D surface)
 - Data: `surface`.
@@ -145,8 +184,14 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
 - ROC curve with a movable threshold: only the AUC is written.
 These stay out of the site until the pipeline writes per-report validation predictions.
 
+## Picking
+A pick needs the pointer within 24px of a mark (clicking empty room picks nothing). Marks that share
+a position are all reachable by pointer: the readout lists every mark at that position.
+
 ## Data follow-ups for F1
 - `validation.tests`: add `ci95_low`, `ci95_high` for paired t-test rows, derived from the published
   `mean_diff`, `p_value` and `n` (no model is refitted).
 - `companies/{ticker}.price_paths`: include `sigma20` at each event.
 - `surface`: expose the session index of each company's report and its group (reported, soon, rest).
+- `meta.live_window`: expose the list of session dates, so the client does not derive the calendar.
+- `validation`: flag the row of the model frozen for the live test, and map live model ids to it.

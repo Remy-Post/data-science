@@ -47,6 +47,7 @@ UPCOMING_LIMIT = 40             # V0 shows the next 40 calendar reports
 
 
 # ------------------------------------------------------------------------------------ filings
+DAMAGED_MIN, DAMAGED_SHARE = 5, 0.10       # damaged rows among the recent filings: more than max(5, 10 %) fails the build
 RECENT_FILINGS_DAYS = 60       # filings this recent (before the newest one) must never disappear from the file
 SKIPPED_LIMIT = 0.05            # more malformed filing rows than this share of the file = the file is unusable
 
@@ -59,12 +60,16 @@ def load_filings(path=None) -> pd.DataFrame:
     every filed report back to its calendar day. Individual malformed rows (an empty field, an
     unparseable time) are skipped and counted in `df.attrs["skipped"]`, with the companies they name in
     `skipped_tickers` and the rows whose company is unreadable in `unattributed`; more than 5 % of the
-    rows malformed counts as an unusable file. `df.attrs["rows"]` is the number of data rows read.
+    rows malformed counts as an unusable file. `df.attrs["rows"]` is the number of data rows read and
+    `df.attrs["accessions"]` the accession numbers of every row that has one (damaged or not), which
+    the row guard compares with: a damaged row keeps its id, so it is skipped with a warning rather than
+    failing the build; a row that loses its id too is a loss and does fail it.
     """
     path = path or SEC_FILINGS
     cols = ["tickers", "form", "accession", "acceptance_utc", "items"]
     f = sources.read_strict(path, cols, dtype=str, usecols=lambda c: c in cols)
     total = len(f)
+    accessions = set(f["accession"].dropna().astype(str))   # every filing the file holds, readable row or not
     f["accepted"] = pd.to_datetime(f["acceptance_utc"], utc=True, errors="coerce", format="ISO8601")
     bad = f[cols].isna().any(axis=1) | f["accepted"].isna() | f["tickers"].fillna("").str.strip().eq("")
     skipped = int(bad.sum())
@@ -79,7 +84,8 @@ def load_filings(path=None) -> pd.DataFrame:
     f = f[f["form"].eq("8-K") & has_202].copy()
     f["tickers"] = f["tickers"].apply(lambda t: frozenset(re.split(r"[\s,;]+", t.strip())))
     out = f[["tickers", "accession", "acceptance_utc", "accepted"]].reset_index(drop=True)
-    out.attrs.update(rows=total, skipped=skipped, skipped_tickers=skipped_tickers, unattributed=unattributed)
+    out.attrs.update(rows=total, accessions=accessions, skipped=skipped, skipped_tickers=skipped_tickers,
+                     unattributed=unattributed)
     return out
 
 
@@ -294,9 +300,19 @@ def upcoming_reports(cal: TradingCalendar, today: date, registered: set[tuple[st
              "reaction_day_expected": u["expected_reaction_day"], "registered": u["registered"]} for u in rows]
 
 
-def build_live(now_utc: datetime | None = None, source: str = "live"):
+def build_live(now_utc: datetime | None = None, source: str = "live", record: bool = True):
     """The `/live` payload (a `models.LivePayload`). Raises when predictions.csv, the filing list or
-    the price calendar cannot be read, so the cache keeps the last good payload."""
+    the price calendar cannot be read, or an append-only input has lost ids, so the cache keeps the last
+    good payload. `record=True` writes the row-guard record once the payload is built; the publish run
+    passes False and records only after its whole v1 copy is written (`publish.write_v1`)."""
+    payload, rec = build_live_pending(now_utc, source)
+    if record:
+        sources.record_rows(rec)
+    return payload
+
+
+def build_live_pending(now_utc: datetime | None = None, source: str = "live"):
+    """(payload, record): the live payload and the row-guard record it would leave once accepted."""
     from .models import LivePayload
     now_utc = now_utc or datetime.now(data.timezone.utc)
     cal = TradingCalendar.from_prices()
@@ -310,12 +326,19 @@ def build_live(now_utc: datetime | None = None, source: str = "live"):
                   "expected_reaction_day"])
     pred = data.dedupe_predictions(raw)
     filings = load_filings()
-    pred_ids = list(raw["prediction_id"])
-    recent = RECENT_FILINGS_DAYS
-    recent_acc = list(filings.loc[filings["accepted"] >= filings["accepted"].max() - pd.Timedelta(days=recent), "accession"]) \
-        if len(filings) else []
-    sources.guard_rows("predictions", len(raw), pred_ids)    # append-only inputs never lose a row
-    sources.guard_rows("filings", filings.attrs["rows"], recent_acc)
+    pred_ids = sorted(set(raw["prediction_id"].astype(str)))
+    recent_acc = list(filings.loc[filings["accepted"] >= filings["accepted"].max() - pd.Timedelta(days=RECENT_FILINGS_DAYS),
+                                  "accession"]) if len(filings) else []
+    all_acc = filings.attrs["accessions"]
+    record = sources.load_record()                                   # loaded (and, if unusable, logged) once per build
+    sources.guard_rows("predictions", len(pred_ids), pred_ids, record)      # append-only inputs never lose an id
+    sources.guard_rows("filings", len(all_acc), all_acc, record)
+    damaged = (sources.recorded_ids("filings", record) & all_acc) - set(filings["accession"])
+    recent_known = sources.recorded_ids("filings", record) & all_acc
+    cap = max(DAMAGED_MIN, DAMAGED_SHARE * len(recent_known))
+    if len(damaged) > cap:                                           # one bad row is skipped; a wave of them is a bad file
+        raise ValueError(f"filings: {len(damaged)} of the {len(recent_known)} filings of the last {RECENT_FILINGS_DAYS} days "
+                         f"are damaged (at most {int(cap)} tolerated). {sources.RESET_HINT}")
     market = data.market_last()
     if market is None:
         raise FileNotFoundError("QQQ price file")
@@ -333,8 +356,12 @@ def build_live(now_utc: datetime | None = None, source: str = "live"):
         who = (f" Companies named in them: {', '.join(named)}." if named else "") + (
             f" {filings.attrs['unattributed']} had no readable company." if filings.attrs["unattributed"] else "")
         warnings.append(f"{skipped} of {filings.attrs['rows']} SEC filing rows were malformed and were skipped.{who}")
-    sources.record_rows({"predictions": (len(raw), pred_ids), "filings": (filings.attrs["rows"], recent_acc)})
-    return LivePayload.model_validate({
+    payload = LivePayload.model_validate({
         "generated_at_utc": sources.now_utc_str(now_utc), "source": source, "data_as_of": as_of,
         "provisional": True, "warnings": warnings, "reports": reports, "scoreboard": scoreboard(reports, keys),
         "running_error": running_error(reports, keys), "upcoming": upcoming})
+    # A recorded filing whose row is damaged right now (present in the file, not among the readable rows)
+    # stays in the record: forgetting it would let the next build lose it unnoticed.
+    carried = damaged
+    return payload, {"predictions": (len(pred_ids), pred_ids),
+                     "filings": (len(all_acc), sorted(set(recent_acc) | carried))}

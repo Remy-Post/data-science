@@ -12,6 +12,7 @@ import importlib
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 from datetime import date, datetime, timezone
@@ -262,6 +263,121 @@ def test_a_truncated_filing_list_makes_the_whole_live_build_fail_so_the_last_goo
     assert c.get() == good
     state["fail"] = True
     assert c.get() == good                                              # the failed rebuild keeps the last good payload
+
+
+@web
+def test_duplicate_prediction_rows_do_not_make_the_guard_think_rows_were_lost(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    real = live.PREDICTIONS.read_text().splitlines(keepends=True)
+    padded = tmp_path / "predictions.csv"
+    padded.write_text("".join(real + real[1:5]))                         # 34 ids in 38 rows
+    monkeypatch.setattr(live, "PREDICTIONS", padded)
+    first = live.build_live(NOW)
+    padded.write_text("".join(real))                                     # the same 34 ids in 34 rows: nothing is lost
+    second = live.build_live(NOW)
+    assert [r.ticker for r in first.reports] == [r.ticker for r in second.reports] and len(second.reports) == 19
+
+
+@web
+def test_in_steady_state_a_damaged_recent_filing_row_is_skipped_with_a_warning_not_a_frozen_payload(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    good = live.build_live(NOW)                                          # records the last good build
+    csco = next(r for r in good.reports if r.ticker == "CSCO")
+    assert csco.confirmed and csco.reaction_day == date(2026, 11, 13)
+    f = pd.read_csv(live.SEC_FILINGS, dtype=str)
+    row = f["tickers"].fillna("").str.contains("CSCO") & f["acceptance_utc"].eq("2026-11-12T21:06:24Z")
+    assert row.sum() == 1
+    damaged = tmp_path / "item202_filings.csv"
+    f.loc[row, "acceptance_utc"] = None                                  # the acceptance time of CSCO's filing is blank
+    f.to_csv(damaged, index=False)
+    monkeypatch.setattr(live, "SEC_FILINGS", damaged)
+    lv = live.build_live(NOW)                                            # builds: the row keeps its accession number
+    c = next(r for r in lv.reports if r.ticker == "CSCO")
+    assert c.confirmed is False and c.basis_note == live.SKIPPED_ROW and c.reaction_day == date(2026, 11, 12)
+    assert len(lv.warnings) == 1 and "CSCO" in lv.warnings[0] and "1 of" in lv.warnings[0]
+    assert next(r for r in lv.reports if r.ticker == "AMAT").confirmed                  # other reports are untouched
+    # the same row losing its accession number too is a lost id: that is the hard failure, with the repair hint
+    f.loc[row, "accession"] = None
+    f.to_csv(damaged, index=False)
+    with pytest.raises(ValueError, match="gone") as e:
+        live.build_live(NOW)
+    assert "Repair the input file first" in str(e.value)
+
+
+def damaged_filings_copy(tmp_path, accessions, column):
+    f = pd.read_csv(live.SEC_FILINGS, dtype=str)
+    f.loc[f["accession"].isin(accessions), column] = None
+    out = tmp_path / f"filings_{column}_{len(accessions)}.csv"
+    f.to_csv(out, index=False)
+    return out
+
+
+@web
+@pytest.mark.parametrize("column", ["acceptance_utc", "tickers"])
+def test_a_wave_of_damaged_recent_filings_fails_the_build_but_a_few_are_skipped(tmp_path, monkeypatch, column):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    live.build_live(NOW)                                                 # records the last good build
+    recent = sorted(sources.recorded_ids("filings"))
+    assert len(recent) > 60                                              # the 89 filings of the 60-day window
+    cap = max(live.DAMAGED_MIN, live.DAMAGED_SHARE * len(recent))
+    monkeypatch.setattr(live, "SEC_FILINGS", damaged_filings_copy(tmp_path, recent[: int(cap)], column))
+    ok = live.build_live(NOW)                                            # up to the cap: skipped with a named warning
+    assert len(ok.warnings) == 1 and f"{int(cap)} of" in ok.warnings[0]
+    monkeypatch.setattr(live, "SEC_FILINGS", damaged_filings_copy(tmp_path, recent[: int(cap) + 1], column))
+    with pytest.raises(ValueError, match="damaged") as e:                # one more than the cap
+        live.build_live(NOW)
+    assert "Repair the input file first" in str(e.value)
+    monkeypatch.setattr(live, "SEC_FILINGS", damaged_filings_copy(tmp_path, recent, column))
+    with pytest.raises(ValueError, match="damaged"):                     # all of them: every report would fall back
+        live.build_live(NOW)
+
+
+@web
+def test_a_damaged_record_cannot_hide_a_real_loss_from_the_live_build(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    live.build_live(NOW)
+    path = paths.cache_dir() / sources.RECORD
+    rec = json.loads(path.read_text())
+    rec["filings"]["n"] = "abc"                                          # the count is unusable ...
+    path.write_text(json.dumps(rec))
+    lines = live.SEC_FILINGS.read_text().splitlines(keepends=True)
+    half = tmp_path / "half.csv"
+    half.write_text("".join(lines[:1] + lines[len(lines) // 2:]))        # ... and the filing list loses its first half
+    monkeypatch.setattr(live, "SEC_FILINGS", half)
+    with pytest.raises(ValueError, match="gone"):
+        live.build_live(NOW)                                             # the ids are checked first: not a pass, not baked in
+    assert json.loads(path.read_text())["filings"]["n"] == "abc"          # and nothing was recorded
+    monkeypatch.undo()
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    with pytest.raises(ValueError, match="unusable count"):              # with the full file the bad count itself is reported
+        live.build_live(NOW)
+
+
+@web
+def test_an_unusable_record_is_logged_once_per_live_build(tmp_path, monkeypatch, caplog):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    folder = paths.cache_dir()
+    folder.mkdir(parents=True)
+    (folder / sources.RECORD).write_text("{broken")
+    with caplog.at_level("WARNING"):
+        payload = live.build_live(NOW)
+    assert caplog.text.count("guard is off") == 1 and len(payload.reports) == 19
+    assert json.loads((folder / sources.RECORD).read_text())["version"] == sources.RECORD_VERSION     # rewritten
+
+
+@web
+def test_the_live_build_for_publish_does_not_write_the_record_until_asked(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    calls = []
+    monkeypatch.setattr(sources, "record_rows", lambda rec: calls.append(rec))
+    payload, record = live.build_live_pending(NOW)
+    live.build_live(NOW, record=False)
+    assert calls == [] and set(record) == {"predictions", "filings"} and record["predictions"][0] == 34
+    live.build_live(NOW)
+    assert len(calls) == 1 and calls[0]["predictions"] == record["predictions"]
+    files = publish.build_v1(NOW)
+    assert len(calls) == 1 and files.record["predictions"] == record["predictions"]     # build_v1 recorded nothing either
+    assert isinstance(files, publish.V1Files)
 
 
 @web
@@ -597,12 +713,24 @@ def test_a_grid_with_a_ragged_ticker_array_is_not_well_formed():
     lambda g: g["tickers"][0].update(report_date=20261113),
     lambda g: g["tickers"][0].update(implied_at_prediction="0.05"),
     lambda g: g["tickers"][0].update(h_norm=["0.02"]),               # wrong element types
+    lambda g: g["tickers"][0].update(h_norm=[float("nan")]),         # NaN and infinities are not grid values
+    lambda g: g["tickers"][0].update(h_raw=[float("inf")]),
+    lambda g: g["tickers"][0].update(dte=[1.0]),                     # a float where an int is expected
+    lambda g: g["tickers"][0].update(tech=1.0),
+    lambda g: g["tickers"][0].update(tech=True),
+    lambda g: g["tickers"][0].update(iv30=[float("nan")]),
+    lambda g: g["meta"].update(cells={"total": 1.0, "quotes": 0, "theo": 0, "null": 1}),
+    lambda g: g["meta"].update(snapshots_used=[{"session": "2026-11-13", "snapshots": {"x": 1.5}}]),
     lambda g: g["tickers"][0].update(dte=[1.5]) or g["tickers"][0].update(dte=["1"]),
     lambda g: g["tickers"][0].update(null_reason=[3]),
     lambda g: g["meta"].update(sessions=[20261113]),
     lambda g: g["meta"].update(live_window=["2026-11-04"]),
     lambda g: g["meta"].update(cells={"total": "1"}),
     lambda g: g["meta"].update(snapshots_used=[1]),
+    lambda g: g["meta"].update(snapshots_used=[{"session": 1, "snapshots": {}}]),
+    lambda g: g["meta"].update(snapshots_used=[{"session": "2026-11-13"}]),
+    lambda g: g["meta"].update(snapshots_used=[{"session": "2026-11-13", "snapshots": {"x": "1"}}]),
+    lambda g: g["meta"].update(snapshots_used=[{"session": "2026-11-13", "snapshots": []}]),
     lambda g: g["meta"].update(height=None),
     lambda g: g["meta"].pop("order"),
     lambda g: g["tickers"].append("AAA"),
@@ -647,6 +775,234 @@ def test_the_cache_dir_is_a_user_folder_outside_the_repository_keyed_by_this_che
     assert ROOT not in d.parents and d.parent.name == "earnings" and d.name.startswith(ROOT.name + "-")
     monkeypatch.setenv("EARNINGS_CACHE_DIR", "/somewhere/else")
     assert paths.cache_dir().parent == Path("/somewhere/else") and paths.cache_base() == Path("/somewhere/else")
+
+
+def test_report_group_is_membership_in_the_grids_sessions_not_a_date_comparison():
+    grid = {"2026-11-10", "2026-11-12", "2026-11-13"}                    # 2026-11-11 is missing from the grid
+    assert surface.report_group(None, grid) == "none"
+    assert surface.report_group({"reaction_day": "2026-11-12"}, grid) == "reported"
+    assert surface.report_group({"reaction_day": "2026-11-11"}, grid) == "upcoming"     # earlier than the last column, yet no column
+    assert surface.report_group({"reaction_day": "2026-11-16"}, grid) == "upcoming"     # after the last column
+
+
+# ======================================================================== 3a. the row guard, the cache folders
+def test_the_guard_counts_unique_ids_not_rows(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path))
+    ids = [f"P{i}" for i in range(34)]
+    sources.record_rows({"predictions": (34, ids)})          # 38 rows holding 34 ids are recorded as 34
+    sources.guard_rows("predictions", len(set(ids)), ids)     # the same 34 ids in 34 rows: nothing lost
+    with pytest.raises(ValueError):
+        sources.guard_rows("predictions", 30, ids[:30])
+
+
+def test_the_reset_hint_says_to_repair_the_file_first():
+    assert sources.RESET_HINT.startswith("Repair the input file first")
+    assert sources.RECORD in sources.RESET_HINT and "python -m app.api.v1.paths" in sources.RESET_HINT
+    assert sources.RESET_HINT.index("Repair") < sources.RESET_HINT.index("delete")
+
+
+def write_record(tmp_path, monkeypatch, text):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path))
+    folder = paths.cache_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / sources.RECORD).write_text(text)
+
+
+@pytest.mark.parametrize("n", ['"abc"', "null", "[1]", "true", "1.5", "-3", "1e999", "Infinity", "NaN", "{}"])
+def test_an_unusable_count_is_a_clear_error_with_the_reset_hint_never_an_overflow(tmp_path, monkeypatch, n):
+    write_record(tmp_path, monkeypatch, '{"version": 2, "filings": {"n": %s, "ids": ["a"]}}' % n)
+    with pytest.raises(ValueError) as e:
+        sources.guard_rows("filings", 5, ["a"])
+    assert "unusable count" in str(e.value) and "Repair the input file first" in str(e.value)
+    assert type(e.value) is ValueError                                    # not an OverflowError or a bare conversion error
+
+
+@pytest.mark.parametrize("n", ['"abc"', "null", "[1]", "true", "1e999", "Infinity"])
+def test_a_real_loss_is_caught_by_the_id_check_before_an_unusable_count_is_even_parsed(tmp_path, monkeypatch, n):
+    write_record(tmp_path, monkeypatch, '{"version": 2, "filings": {"n": %s, "ids": ["a", "b", "c"]}}' % n)
+    with pytest.raises(ValueError, match="gone") as e:
+        sources.guard_rows("filings", 1, ["a"])                           # b and c are lost
+    assert "b, c" in str(e.value) and "Repair the input file first" in str(e.value)
+
+
+@pytest.mark.parametrize("entry", ['"x"', "[1, 2]", "null", '{"n": 3, "ids": "abc"}', '{"n": 3, "ids": [["a"]]}',
+                                   '{"n": 3, "ids": [true]}', '{"n": 3, "ids": {"a": 1}}'])
+def test_an_unusable_entry_is_a_clear_error_with_the_reset_hint(tmp_path, monkeypatch, entry):
+    write_record(tmp_path, monkeypatch, '{"version": 2, "filings": %s}' % entry)
+    with pytest.raises(ValueError, match="unusable entry") as e:
+        sources.guard_rows("filings", 3, ["a"])
+    assert "Repair the input file first" in str(e.value)
+
+
+def test_a_record_that_is_not_json_is_logged_once_and_switches_the_guard_off_until_rewritten(tmp_path, monkeypatch, caplog):
+    for text in ("{broken", "[1, 2]"):
+        write_record(tmp_path, monkeypatch, text)
+        caplog.clear()
+        with caplog.at_level("WARNING"):
+            record = sources.load_record()
+            sources.guard_rows("filings", 1, ["a"], record)               # the same loaded record serves every guard
+            sources.guard_rows("predictions", 1, ["a"], record)
+        assert caplog.text.count("guard is off") == 1, text
+    paths.cache_dir().joinpath(sources.RECORD).unlink()
+    caplog.clear()
+    with caplog.at_level("WARNING"):
+        sources.guard_rows("filings", 1, ["a"])                           # no record at all: the normal first run
+    assert caplog.text == ""
+
+
+def test_an_older_record_without_a_version_is_checked_by_ids_only_and_migrated_by_the_next_write(tmp_path, monkeypatch):
+    ids = [f"P{i}" for i in range(34)]
+    write_record(tmp_path, monkeypatch, json.dumps({"predictions": {"n": 38, "ids": ids}}))     # n counted raw rows (38)
+    sources.guard_rows("predictions", 34, ids)                            # 34 unique < 90 % of 38, but every id is present
+    with pytest.raises(ValueError, match="gone"):
+        sources.guard_rows("predictions", 33, ids[1:])                    # ids are still enforced
+    sources.record_rows({"predictions": (34, ids)})
+    rec = json.loads((paths.cache_dir() / sources.RECORD).read_text())
+    assert rec["version"] == sources.RECORD_VERSION and rec["predictions"]["n"] == 34
+    with pytest.raises(ValueError, match="down from 34"):
+        sources.guard_rows("predictions", 20, ids)                        # the count rule applies from now on
+    sources.record_rows({"filings": (5, ["f"])})                          # another input keeps the first one's entry
+    assert json.loads((paths.cache_dir() / sources.RECORD).read_text())["predictions"]["n"] == 34
+
+
+def test_touch_marks_a_cache_folder_with_its_checkout_and_prune_removes_only_dead_ones(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "base"))
+    alive, gone = tmp_path / "alive" / "repo", tmp_path / "gone" / "repo"
+    alive.mkdir(parents=True)
+    gone.mkdir(parents=True)
+    own = paths.touch(alive)
+    dead = paths.touch(gone)
+    assert (own / paths.MARKER).read_text().strip() == str(alive.resolve()) and own != dead
+    unmarked = paths.cache_base() / "unmarked"
+    unmarked.mkdir()
+    (unmarked / "keep.txt").write_text("x")
+    (paths.cache_base() / "stray-file.txt").write_text("x")
+    monkeypatch.setattr(paths, "ROOT", alive)
+    (dead / "surface-grid.json").write_text("{}")
+    import shutil
+    shutil.rmtree(gone)                                       # that checkout is deleted
+    assert paths.prune() == [dead]
+    assert not dead.exists() and own.exists() and unmarked.exists() and (paths.cache_base() / "stray-file.txt").exists()
+    assert paths.prune() == []                                # nothing more to do
+    assert paths.prune(tmp_path / "does-not-exist") == []      # a missing base is not an error
+    monkeypatch.setattr(paths, "ROOT", gone)                  # even if this checkout's root vanished, its own folder stays
+    own2 = paths.touch(alive)
+    assert own2.exists() and paths.prune() == []
+
+
+def test_prune_requires_an_absolute_marker_a_matching_folder_name_and_a_checkout_that_is_certainly_gone(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "base"))
+    base = paths.cache_base()
+    base.mkdir()
+    monkeypatch.setattr(paths, "ROOT", tmp_path / "me")
+    gone_root = tmp_path / "disk" / "repo"                      # parent exists, checkout deleted: certainly gone
+    gone_root.parent.mkdir()
+
+    def folder(root, marker=None, name=None):
+        f = base / (name or paths.cache_dir(root).name)
+        f.mkdir()
+        (f / paths.MARKER).write_text(str(root) if marker is None else marker)
+        (f / "surface-grid.json").write_text("{}")
+        return f
+
+    dead = folder(gone_root)
+    relative = folder(gone_root, marker="relative/path", name="rel-aaaa")           # not an absolute path
+    renamed = folder(gone_root, name="someone-elses-folder")                       # name is not the one computed for the marker
+    unmounted = folder(tmp_path / "Volumes" / "External" / "work" / "repo")        # parent volume missing: unknown, not gone
+    elsewhere = folder(tmp_path / "other" / "repo", marker=str(tmp_path / "other" / "repo2"))   # marker names another root
+    live = tmp_path / "live" / "repo"
+    live.mkdir(parents=True)
+    alive = folder(live)
+    assert paths.prune() == [dead]
+    assert not dead.exists() and all(f.exists() for f in (relative, renamed, unmounted, elsewhere, alive))
+    # a root that cannot be examined right now is unknown too, never deleted
+    denied_root = tmp_path / "denied" / "repo"
+    denied_root.parent.mkdir()
+    denied = folder(denied_root)
+    real_stat = os.stat
+
+    def stat(path, *a, **k):
+        if str(path) == str(denied_root):
+            raise PermissionError("no access")
+        return real_stat(path, *a, **k)
+
+    monkeypatch.setattr(os, "stat", stat)
+    assert paths.prune() == [] and denied.exists()
+
+
+def test_urls_in_any_case_become_url_without_losing_the_quote_or_leaving_one():
+    assert publish.error_summary(RuntimeError('GET "HTTPS://example.com/a?b=1" failed')) == 'RuntimeError: GET "<url>" failed'
+    assert publish.error_summary(RuntimeError("see (Http://h/p) and 'ftp://h/x'")) == "RuntimeError: see (<url>) and '<url>'"
+    assert publish.error_summary(RuntimeError("HTTP://a/b/c")) == "RuntimeError: <url>"
+    assert "https:" not in publish.error_summary(RuntimeError("x https://h/p/q y"))
+
+
+@pytest.mark.parametrize("message,expected", [
+    ("see https://h/a)?token=SECRET end", "see <url> end"),                            # a ")" inside the URL does not end it
+    ("see https://h/a]?token=SECRET end", "see <url> end"),
+    ('q "https://h/a b?token=SECRET" r', 'q "<url>" r'),                               # a quoted URL with a space
+    ("x <https://h/a?token=SECRET> y", "x <url> y"),
+    ("x <https://h/a b?token=SECRET> y", "x <url> y"),
+    ("open file:///Users/me/My Docs/secret file.txt now", "open <url>"),               # a file:// URL containing a space
+    ('open "file:///Users/me/My Docs/x y.txt" now', 'open "<url>" now'),
+    ("(https://h/a?t=1)", "(<url>)"),                                                  # sentence punctuation is kept
+    ("go to HTTP://h/p.", "go to <url>."),
+])
+def test_a_url_never_leaks_its_tail_after_a_closing_character(message, expected):
+    got = publish.error_summary(RuntimeError(message))
+    assert got == "RuntimeError: " + expected
+    for leak in ("SECRET", "token", "Docs", "secret file", "x y", "Users"):
+        assert leak not in got
+
+
+def test_the_row_guard_record_is_written_only_after_the_copy_is_written_and_kept(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    events = []
+    files = publish.V1Files({"meta.json": "{}"})
+    files.record = {"predictions": (2, ["a", "b"])}
+    monkeypatch.setattr(publish, "build_v1", lambda now_utc=None: files)
+    monkeypatch.setattr(sources, "record_rows", lambda rec: events.append(("record", rec)))
+    real_remember = publish._remember
+    monkeypatch.setattr(publish, "_remember", lambda v1, keep: (events.append(("remember", None)), real_remember(v1, keep)))
+    assert publish.write_v1(tmp_path / "ok", NOW) is True
+    assert [e[0] for e in events] == ["remember", "record"] and events[1][1] == files.record
+    # a failure while writing the files (after the build) leaves no record
+    events.clear()
+    real = publish.write_atomic
+    monkeypatch.setattr(publish, "write_atomic", lambda path, text: (_ for _ in ()).throw(OSError("full")) if path.name == "meta.json" else real(path, text))
+    assert publish.write_v1(tmp_path / "bad", NOW) is False
+    assert events == []
+
+
+def test_a_last_good_copy_that_could_not_be_kept_does_not_advance_the_record(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    files = publish.V1Files({"meta.json": "{}"})
+    files.record = {"predictions": (2, ["a", "b"])}
+    monkeypatch.setattr(publish, "build_v1", lambda now_utc=None: files)
+    calls = []
+    monkeypatch.setattr(sources, "record_rows", lambda rec: calls.append(rec))
+    monkeypatch.setattr(shutil, "copytree", lambda *a, **k: (_ for _ in ()).throw(PermissionError("denied")))
+    assert publish.write_v1(tmp_path / "out", NOW) is True            # the publish itself still succeeded
+    assert calls == [] and "last-good copy not kept" in capsys.readouterr().err
+    assert (tmp_path / "out" / "v1" / "meta.json").exists()
+    monkeypatch.undo()
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setattr(publish, "build_v1", lambda now_utc=None: files)
+    monkeypatch.setattr(sources, "record_rows", lambda rec: calls.append(rec))
+    assert publish.write_v1(tmp_path / "out2", NOW) is True and calls == [files.record]
+    assert publish._remember(tmp_path, None) is False                  # no cache folder at all: nothing kept
+
+
+def test_a_good_publish_prunes_the_cache_folders_of_deleted_checkouts(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setattr(publish, "build_v1", lambda now_utc=None: {"meta.json": "{}"})
+    gone = tmp_path / "gone"
+    gone.mkdir()
+    dead = paths.touch(gone)
+    gone.rmdir()
+    assert dead.exists()
+    assert publish.write_v1(tmp_path / "out", NOW) is True
+    assert not dead.exists() and paths.cache_dir().exists()
 
 
 # ======================================================================== 3b. confidence intervals
