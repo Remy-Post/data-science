@@ -515,6 +515,7 @@ describe("the charts wired to the API", () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("down"))));
     render(wrap(<LiveScoreboard />));
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the scoreboard.");
+    expect(screen.getByRole("alert")).toHaveTextContent("The live API did not answer and there is no usable offline copy.");
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(screen.queryByRole("heading")).not.toBeInTheDocument();
   });
@@ -524,6 +525,9 @@ describe("the charts wired to the API", () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json(bad))));
     render(wrap(<LiveLedger />));
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the ledger.");
+    // The data arrived but cannot be read: it says so, not that the API did not answer.
+    expect(screen.getByRole("alert")).toHaveTextContent("The data could not be read.");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("did not answer");
   });
   it("load the running error from live and meta together", async () => {
     vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(json(url.includes("meta") ? meta : live))));
@@ -584,10 +588,20 @@ describe("the ledger's wording for a report filed on a different day", () => {
   });
   it("says it in the table too, as a short marker in the row", async () => {
     const user = userEvent.setup();
+    viewport(1024);
     render(<LedgerStrip live={live} sessions={meta.live_window.session_dates} />);
     await user.click(screen.getByRole("button", { name: "View as table" }));
     const csco = within(screen.getByRole("table")).getAllByRole("rowheader").find((h) => h.textContent.startsWith("CSCO"))!.closest("tr")!;
+    expect(csco).toHaveTextContent("Nov 11, after close");
     expect(csco).toHaveTextContent("filed a day later");
+  });
+  it("shortens the flag and the day on a phone, where five columns share 280px", async () => {
+    const user = userEvent.setup();
+    render(<LedgerStrip live={live} sessions={meta.live_window.session_dates} />);
+    await user.click(screen.getByRole("button", { name: "View as table" }));
+    const csco = within(screen.getByRole("table")).getAllByRole("rowheader").find((h) => h.textContent.startsWith("CSCO"))!;
+    expect(csco).toHaveTextContent("Nov 11filed later");
+    expect(csco).not.toHaveTextContent("after close");
   });
   it("keeps every table row one height: dates, times and markers never wrap", async () => {
     const user = userEvent.setup();
@@ -698,5 +712,31 @@ describe("the table views follow the table-view rules", () => {
     const grid = container.querySelector("table")!.closest(".grid")!;
     expect(grid).toHaveClass("grid-cols-1");
     for (const t of container.querySelectorAll("table")) expect(t.closest(".min-w-0")).not.toBeNull();
+  });
+});
+
+describe("a readout is at most four short lines", () => {
+  const lines = (container: HTMLElement) => [...container.querySelectorAll("[data-readout-sizer]")].slice(1).map((n) => n.firstElementChild?.children.length ?? 0);
+  it("holds to four blocks in the ledger (what, when with the seal, the values on one grid, a note only when needed)", () => {
+    const { container } = render(<LedgerStrip live={live} sessions={meta.live_window.session_dates} />);
+    const counts = lines(container);
+    expect(counts).toHaveLength(live.reports.length);
+    for (const n of counts) {
+      expect(n).toBeGreaterThanOrEqual(3);
+      expect(n).toBeLessThanOrEqual(4);
+    }
+    // Only the filed-late report and the two unconfirmed ones carry the fourth block, the note.
+    expect(counts.filter((n) => n === 4)).toHaveLength(3);
+  });
+  it("holds to three blocks or fewer elsewhere", () => {
+    for (const [node, max] of [
+      [<Scoreboard key="s" live={live} />, 2],
+      [<RunningError key="r" live={live} meta={meta} />, 2],
+      [<BaselineChart key="b" validation={validation} />, 3],
+    ] as const) {
+      const { container, unmount } = render(node);
+      for (const n of lines(container)) expect(n).toBeLessThanOrEqual(max);
+      unmount();
+    }
   });
 });

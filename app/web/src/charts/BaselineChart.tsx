@@ -26,7 +26,7 @@ export function tableShared(rows: readonly BaselineRow[]): { sameN: boolean; sam
   const sameN = first !== undefined && rows.every((r) => r.n === first.n);
   const sameHolm = first?.pHolm != null && rows.every((r) => r.pHolm === first.pHolm);
   const parts: string[] = [];
-  if (sameN && first !== undefined) parts.push(`Every model is scored on the same ${formatCount(first.n)} reports.`);
+  if (sameN) parts.push(`Every model is scored on the same ${formatCount(first.n)} reports.`);
   const holm = first?.pHolm;
   if (sameHolm && holm !== null && holm !== undefined) parts.push(`The Holm-adjusted p-value is ${pNumber(holm)} for every model.`);
   return { sameN, sameHolm, note: parts.join(" ") };
@@ -45,7 +45,7 @@ export function baselineColumns(rows: readonly BaselineRow[], intervalColumn: bo
       id: "model",
       header: "Model",
       kind: "text",
-      cell: (r) => <RowHead wrap main={r.label} sub={[[r.frozen ? "frozen for the live test" : null, sameN ? null : `${formatCount(r.n)} reports`].filter(Boolean).join(", ") || null]} />,
+      cell: (r) => <RowHead wrap wrapSub main={r.label} sub={[[r.frozen ? "frozen for the live test" : null, sameN ? null : `${formatCount(r.n)} reports`].filter(Boolean).join(", ") || null]} />,
     },
     {
       id: "diff",

@@ -67,7 +67,7 @@ function ScoreTable({ live, items }: { live: LivePayload; items: ScoreItem[] }) 
 function ScoreReadout({ item, n }: { item: ScoreItem; n: number }) {
   const same = item.own.n === n && item.own.mae !== null && item.mae !== null && Math.abs(item.own.mae - item.mae) < 1e-9;
   return (
-    <div className="grid gap-1">
+    <div className="grid">
       <p className="flex items-center gap-2 text-15 font-semibold">
         <Mark kind={MODELS[item.key].mark} />
         {SCORE_NAMES[item.key]}

@@ -37,7 +37,7 @@ export function Readout({ noun, plural, action = "read it", rest, items, index }
   );
   const shown = index === null ? null : (items[index] ?? null);
   return (
-    <div className="grid border-y border-hair py-2" data-readout>
+    <div className="readout-band grid border-y border-hair py-2" data-readout>
       {[resting, ...items].map((content, i) => (
         <div key={i} aria-hidden inert className="invisible col-start-1 row-start-1" data-readout-sizer>
           {content}

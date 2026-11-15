@@ -280,9 +280,15 @@ async function footerWithData(browser, origin, route, scheme, width) {
 // The chart gallery (/styleguide/charts): each chart on the real payload, once with a mark picked (by the keyboard, the
 // path every input method ends in) so its readout is showing, and once with the table view open.
 const CHARTS = ["ledger", "scoreboard", "running", "baseline"];
+// Limits for the readout band (docs/v1/CHARTS.md, Shared anatomy 8): about 120px at 390px, no more than about 140px at 320px.
+const BAND_LIMIT = (width) => (width <= 320 ? 142 : 126);
+// A phone is a touch device: its hint says "Tap", never the keyboard sentence.
+const TOUCH_WIDTH = 768;
+
 async function chartStates(browser, origin, scheme, width) {
   const problems = [];
-  const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme, deviceScaleFactor: 1 });
+  const touch = width <= TOUCH_WIDTH;
+  const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme, deviceScaleFactor: 1, ...(touch ? { hasTouch: true, isMobile: true } : {}) });
   const page = await context.newPage();
   await page.goto(origin + "/styleguide/charts", { waitUntil: "load" });
   await settle(page);
@@ -291,17 +297,22 @@ async function chartStates(browser, origin, scheme, width) {
     const demo = page.locator(`[data-demo="${id}"]`);
     await demo.scrollIntoViewIfNeeded();
     const svg = demo.locator("svg[role=group]").first();
+    // The rest state: the legend (where there is one) and a one-line hint that matches the device.
+    const rest = (await demo.locator("[role=status]").first().innerText()).trim();
+    if (touch && !/Tap a/.test(rest)) problems.push(`${id}: the hint on a touch device is not "Tap ...": ${JSON.stringify(rest.slice(0, 60))}`);
+    if (touch && /arrow keys/i.test(rest)) problems.push(`${id}: a touch device shows the keyboard hint`);
+    if (!touch && !/Select a/.test(rest)) problems.push(`${id}: the hint on a keyboard device is not "Select ...": ${JSON.stringify(rest.slice(0, 60))}`);
+    await demo.screenshot({ path: join(outDir, `charts-${id}-${width}-${scheme}-rest.png`) });
+    const band = await demo.locator("[data-readout]").first().boundingBox();
+    if (band && band.height > BAND_LIMIT(width)) problems.push(`${id}: the readout band is ${Math.round(band.height)}px tall (limit ${BAND_LIMIT(width)}px at ${width}px)`);
     await svg.focus();
-    await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("ArrowRight");
-    await page.waitForTimeout(150);
-    // The chart must not move while rows are picked: step through up to 12 rows (and the last) and compare its top.
+    // The chart must not move while rows are picked: step through up to 19 rows (and the last) and compare its top.
     const top0 = (await svg.boundingBox())?.y;
-    for (let step = 0; step < 12; step += 1) {
+    for (let step = 0; step < 19; step += 1) {
       await page.keyboard.press("ArrowDown");
       const top = (await svg.boundingBox())?.y;
       if (top0 !== undefined && top !== undefined && Math.abs(top - top0) > 0.5) {
-        problems.push(`${id}: the chart moved ${Math.round(top - top0)}px when row ${step + 2} was picked (the readout changed height)`);
+        problems.push(`${id}: the chart moved ${Math.round(top - top0)}px when row ${step + 1} was picked (the readout changed height)`);
         break;
       }
     }
@@ -310,51 +321,87 @@ async function chartStates(browser, origin, scheme, width) {
       const top = (await svg.boundingBox())?.y;
       if (top0 !== undefined && top !== undefined && Math.abs(top - top0) > 0.5) problems.push(`${id}: the chart moved ${Math.round(top - top0)}px when the last row was picked`);
     }
+    // The readout, picked: at most four short lines, inside the band.
     await page.keyboard.press("Home");
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowRight");
     await page.waitForTimeout(150);
     const readout = (await demo.locator("[role=status]").first().innerText()).trim();
     if (!readout || /^(Select a|Tap a)/.test(readout)) problems.push(`${id}: picking with the keyboard did not fill the readout`);
+    const fits = await demo.evaluate((root) => {
+      const bandEl = root.querySelector("[data-readout]");
+      const live = bandEl?.querySelector("[role=status]");
+      return bandEl && live ? live.getBoundingClientRect().height <= bandEl.getBoundingClientRect().height : true;
+    });
+    if (!fits) problems.push(`${id}: the picked readout is taller than its band`);
     const box = await svg.boundingBox();
     if (box && box.width > width + 1) problems.push(`${id}: the chart is wider than the screen (${Math.round(box.width)} > ${width})`);
     await demo.screenshot({ path: join(outDir, `charts-${id}-${width}-${scheme}-picked.png`) });
+
+    // The ledger, with Cisco picked (filed a day later: the note must be visible and fit the band) and with NBIS picked.
+    if (id === "ledger" && (width === 320 || width === 390)) {
+      for (const [name, downs, needle] of [["csco", 1, /filed a day later/], ["nbis", 2, /No 8-K on file/]]) {
+        await page.keyboard.press("Home");
+        for (let i = 0; i < downs; i += 1) await page.keyboard.press("ArrowDown");
+        await page.waitForTimeout(100);
+        const text = (await demo.locator("[role=status]").first().innerText()).replace(/\s+/g, " ");
+        if (!needle.test(text)) problems.push(`ledger ${name}: the readout does not say ${needle}: ${JSON.stringify(text.slice(0, 160))}`);
+        const ok = await demo.evaluate((root) => {
+          const bandEl = root.querySelector("[data-readout]");
+          const live = bandEl?.querySelector("[role=status]");
+          const note = [...(live?.querySelectorAll("p") ?? [])].at(-1);
+          if (!bandEl || !note) return false;
+          const b = bandEl.getBoundingClientRect();
+          const n = note.getBoundingClientRect();
+          return n.bottom <= b.bottom + 0.5 && n.top >= b.top;
+        });
+        if (!ok) problems.push(`ledger ${name}: the note does not fit inside the readout band`);
+        await demo.screenshot({ path: join(outDir, `charts-ledger-${width}-${scheme}-${name}.png`) });
+      }
+    }
+
     // Every figure, chart and table view alike, is held to one 45rem measure starting on the plate's left edge.
     const figureBox = await demo.locator("figure").first().boundingBox();
     if (figureBox && figureBox.width > 721) problems.push(`${id}: the figure is wider than 45rem (${Math.round(figureBox.width)}px)`);
     await demo.getByRole("button", { name: "View as table" }).click();
     await page.waitForTimeout(150);
     if ((await demo.locator("table").count()) === 0) problems.push(`${id}: the table view did not open`);
-    // With the table view open: the page must not scroll sideways, every table sits inside the figure, and at rest the
-    // first number column (directly after the first) is fully visible.
+    // With the table view open: the page does not scroll sideways, no table scrolls (there is no scroller, fade or frozen
+    // column), no text is cut, dates and numbers do not wrap, and every row has one height.
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (overflow > 1) problems.push(`${id}: the page scrolls sideways by ${overflow}px with the table view open`);
     const tableChecks = await demo.evaluate((root) => {
-      const figure = root.querySelector("figure");
       const out = [];
-      for (const scroller of root.querySelectorAll(".table-scroll")) {
-        const f = figure?.getBoundingClientRect();
-        const r = scroller.getBoundingClientRect();
-        const heads = [...scroller.querySelectorAll("thead th:not([data-filler])")];
-        const second = heads[1]?.getBoundingClientRect();
-        const heights = [...scroller.querySelectorAll("tbody tr")].map((tr) => tr.getBoundingClientRect().height);
-        // The first row has no top border (1px less): rows are one height within 2px.
-        const rowHeights = new Set(Math.max(...heights) - Math.min(...heights) > 2 ? heights.map(Math.round) : []);
+      if (root.querySelector(".table-scroll, .table-fade, .table-edge")) out.push({ scroller: true });
+      for (const table of root.querySelectorAll("table")) {
+        const frame = table.parentElement.getBoundingClientRect();
+        const t = table.getBoundingClientRect();
+        const heights = [...table.querySelectorAll("tbody tr")].map((tr) => tr.getBoundingClientRect().height);
+        const cut = [...table.querySelectorAll("th, td")].filter((c) => c.scrollWidth > c.clientWidth + 1).length;
+        // A number or a date wraps if its text takes more than one line: its height is more than one line's.
+        const wraps = [...table.querySelectorAll("td[data-kind=num], td[data-nowrap]")].filter((c) => {
+          const spans = [...c.querySelectorAll(".sub-line, .row-main")];
+          return getComputedStyle(c).whiteSpace !== "nowrap" && spans.length === 0;
+        }).length;
         out.push({
-          inside: f ? r.right <= f.right + 1 || scroller.closest(".table-frame") !== null : true,
-          scrolledAtStart: scroller.scrollLeft === 0,
-          secondVisible: second ? second.right <= r.right + 1 : true,
-          rowHeights: [...rowHeights],
-          words: [...scroller.querySelectorAll("td[data-nowrap]")].filter((td) => getComputedStyle(td).whiteSpace !== "nowrap").length,
+          scroller: false,
+          overflows: t.right > frame.right + 1 || table.scrollWidth > frame.width + 1,
+          cut,
+          wraps,
+          // The first row has no top border (1px less): rows are one height within 2px.
+          unevenHeights: Math.max(...heights) - Math.min(...heights) > 2 ? [...new Set(heights.map(Math.round))] : [],
         });
       }
       return out;
     });
     for (const [i, t] of tableChecks.entries()) {
-      if (!t.scrolledAtStart) problems.push(`${id}: table ${i + 1} did not open at its start`);
-      if (!t.secondVisible) problems.push(`${id}: table ${i + 1}: the first number column is not fully visible at rest`);
-      if (t.rowHeights.length > 1) problems.push(`${id}: table ${i + 1}: rows have different heights (${t.rowHeights.join(", ")}px)`);
-      if (t.words > 0) problems.push(`${id}: table ${i + 1}: ${t.words} date or marker cell(s) wrap`);
+      if (t.scroller) problems.push(`${id}: a chart table view has a scroller, fade or frozen column`);
+      else {
+        if (t.overflows) problems.push(`${id}: table ${i + 1} is wider than its frame (it would scroll or clip)`);
+        if (t.cut > 0) problems.push(`${id}: table ${i + 1}: ${t.cut} cell(s) have text cut off`);
+        if (t.wraps > 0) problems.push(`${id}: table ${i + 1}: ${t.wraps} number or date cell(s) can wrap`);
+        if (t.unevenHeights.length > 0) problems.push(`${id}: table ${i + 1}: rows have different heights (${t.unevenHeights.join(", ")}px)`);
+      }
     }
     const tableFigure = await demo.locator("figure").first().boundingBox();
     if (figureBox && tableFigure && Math.abs(tableFigure.x - figureBox.x) > 1) problems.push(`${id}: the table view does not start where the chart did`);

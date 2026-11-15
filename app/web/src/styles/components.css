@@ -243,13 +243,13 @@
     max-width: 100%;
   }
 
-  .data-table-fit {
+  .data-table.data-table-fit {
     width: 100%;
     min-width: 0;
   }
 
-  .data-table-fit th,
-  .data-table-fit td {
+  .data-table.data-table-fit th,
+  .data-table.data-table-fit td {
     padding: var(--spacing-3) 0 var(--spacing-3) var(--spacing-2);
     position: static;
     background: transparent;
@@ -257,8 +257,8 @@
     vertical-align: top;
   }
 
-  .data-table-fit th:first-child,
-  .data-table-fit td:first-child {
+  .data-table.data-table-fit th:first-child,
+  .data-table.data-table-fit td:first-child {
     width: auto;
     min-width: 0;
     padding-left: 0;
@@ -266,32 +266,48 @@
     white-space: normal;
   }
 
-  .data-table-fit [data-kind="num"],
-  .data-table-fit td[data-nowrap] {
+  .data-table.data-table-fit [data-kind="num"],
+  .data-table.data-table-fit td[data-nowrap] {
     width: 1%;
     min-width: 0;
+  }
+
+  /* Numbers, dates and markers never wrap (the column heads may). */
+  .data-table.data-table-fit td[data-kind="num"],
+  .data-table.data-table-fit td[data-nowrap] {
     white-space: nowrap;
   }
 
-  .data-table-fit thead th {
+  .data-table.data-table-fit thead th {
     vertical-align: bottom;
     background: transparent;
     white-space: normal;
     text-wrap: balance;
   }
 
-  .data-table-fit thead th[data-kind="num"] {
+  .data-table.data-table-fit thead th[data-kind="num"] {
     width: 1%;
   }
 
-  /* The main line of a row header holds two lines on a phone, so a long name wraps without changing the row's height. */
+  /* The main line of a row header holds three lines on a phone, so a long name wraps without changing the row's height. */
   .data-table-fit .row-main {
-    min-height: 2lh;
+    min-height: 3lh;
   }
 
   .sub-line {
     min-height: 1lh;
+    white-space: nowrap;
   }
+
+  /* A sub-line that may wrap on a phone ("frozen for the live test") keeps two lines for every row. */
+  @media (width < 48rem) {
+    .sub-line.sub-wrap {
+      min-height: 2lh;
+      white-space: normal;
+    }
+  }
+
+
 
   @media (width >= 48rem) {
     .data-table-fit .row-main {
@@ -378,4 +394,11 @@
     outline: 2px solid var(--ink);
     outline-offset: 2px;
   }
+}
+
+/* The readout band under a chart: tight lines, so a readout of four short lines stays about 120px tall. Unlayered, so it
+   wins over the size utilities' own line heights inside the band. */
+.readout-band,
+.readout-band :is(p, dt, dd, span, div, li) {
+  line-height: 1.3;
 }

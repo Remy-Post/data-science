@@ -17,24 +17,25 @@ const dash = "–";
 const points = (v: number | null) => (v === null ? dash : formatFixed(v, 1));
 
 /** The 12px flag under a row's ticker in the table, for how the report day was settled; null when it needs none. */
-export function dayFlag(row: LedgerRow, sessions: readonly string[]): string | null {
+export function dayFlag(row: LedgerRow, sessions: readonly string[], short = false): string | null {
   const shift = filedShift(row.report, sessions);
-  if (shift) return `filed ${shift}`;
+  // On a phone the flag is "filed later" / "filed earlier": the exact count is in the readout.
+  if (shift) return short ? `filed ${shift.includes("earlier") ? "earlier" : "later"}` : `filed ${shift}`;
   return row.confirmed ? null : "not confirmed";
 }
 
 /**
  * The ledger's table view. It never scrolls sideways: the essential columns (ticker, realized, B0, v0, options) fit at
- * 320px, the lock time is added where there is room (from 768px). The report day, its session and any flag are a
+ * 320px, the lock time is added where there is room (from 768px). The report day (with its session from 480px) and any flag are a
  * 12px sub-line in the ticker cell: every row has the same two sub-lines, so all rows are one height.
  */
-export function ledgerColumns(sessions: readonly string[], withLock: boolean): Column<LedgerRow>[] {
+export function ledgerColumns(sessions: readonly string[], withLock: boolean, withSession = true): Column<LedgerRow>[] {
   const cols: Column<LedgerRow>[] = [
     {
       id: "ticker",
       header: "Ticker",
       kind: "id",
-      cell: (r) => <RowHead mono main={r.report.ticker} sub={[`${shortDay(r.report.report_date)}, ${sessionText(r.report.session)}`, dayFlag(r, sessions)]} />,
+      cell: (r) => <RowHead mono main={r.report.ticker} sub={[withSession ? `${shortDay(r.report.report_date)}, ${sessionText(r.report.session)}` : shortDay(r.report.report_date), dayFlag(r, sessions, !withSession)]} />,
     },
     { id: "realized", header: "Realized", kind: "num", strong: true, cell: (r) => points(r.realized) },
     { id: "B0", header: "B0", kind: "num", cell: (r) => points(r.values.B0) },
@@ -63,7 +64,7 @@ function ReadoutRow({ row, sessions }: { row: LedgerRow; sessions: readonly stri
     { key: "real", kind: "real" as const, name: "Realized", value: row.scored ? points(row.realized) : dash },
   ];
   return (
-    <div className="grid gap-1">
+    <div className="grid">
       <p className="text-13">
         <span className="font-mono font-medium">{r.ticker}</span>
         {r.company ? <span className="text-ink-2"> {companyName(r.company)}</span> : null}
@@ -74,7 +75,7 @@ function ReadoutRow({ row, sessions }: { row: LedgerRow; sessions: readonly stri
         </span>
         <Seal lockedAt={r.locked_at_utc} />
       </div>
-      <dl className="grid grid-cols-4 gap-x-2">
+      <dl className="grid max-w-measure-13 grid-cols-4 gap-x-2">
         {values.map((v) => (
           <div key={v.key}>
             <dt className="flex items-center gap-1 text-12 text-ink-3">
@@ -137,6 +138,8 @@ export function LedgerStrip({ live, sessions = [], headingLevel = 2 }: { live: L
   const title = ledgerFinding(live.reports);
   const readouts = useMemo(() => rows.map((row) => <ReadoutRow key={row.report.ticker + row.report.report_date} row={row} sessions={sessions} />), [rows, sessions]);
   const withLock = useMinWidth(768);
+  // Below 480px the sub-line is the day alone (the session is in the readout): "Nov 12, before open" does not fit beside five columns at 320px.
+  const withSession = useMinWidth(480);
   const label = useChartLabel(title, "One row per report, newest first. The marks are what each source predicted, the bar is what happened. The arrow keys move between rows.");
 
   if (rows.length === 0) return <Figure state={<EmptyState title={title}>The first prediction is locked before the next company reports.</EmptyState>} />;
@@ -150,7 +153,7 @@ export function LedgerStrip({ live, sessions = [], headingLevel = 2 }: { live: L
       headingLevel={headingLevel}
       subtitle="Each row is one report: the marks are what each source predicted, the bar is what happened. Pending reports show the predictions only."
       source={sourceNote("Absolute move in percentage points; the outcome is measured on the reaction day.", live.data_as_of, live.provisional)}
-      table={<Table caption="Predictions and outcomes, one row per report, in percentage points" columns={ledgerColumns(sessions, withLock)} rows={rows} rowKey={(r) => r.report.ticker + r.report.report_date} fit />}
+      table={<Table caption="Predictions and outcomes, one row per report, in percentage points" columns={ledgerColumns(sessions, withLock, withSession)} rows={rows} rowKey={(r) => r.report.ticker + r.report.report_date} fit />}
     >
       <Readout noun="a row" plural="rows" rest={<Legend />} items={readouts} index={index} />
       <div ref={ref} className="mt-4">

@@ -212,13 +212,13 @@ function ScrollTable<T>({ caption, columns, rows, rowKey, loadingRows, empty, fr
 }
 
 
-/** Two or three lines in a row's first cell (`wrap`: a long name that may take two lines on a phone, which the row keeps room for): the main line, then 12px sub-lines for the date, flag or count that is not the point. */
-export function RowHead({ main, sub, mono = false, wrap = false }: { main: ReactNode; sub?: readonly ReactNode[]; mono?: boolean; wrap?: boolean }) {
+/** Two or three lines in a row's first cell (`wrap`: a long name that may take three lines on a phone, `wrapSub`: a sub-line that may take two, which the row keeps room for): the main line, then 12px sub-lines for the date, flag or count that is not the point. */
+export function RowHead({ main, sub, mono = false, wrap = false, wrapSub = false }: { main: ReactNode; sub?: readonly ReactNode[]; mono?: boolean; wrap?: boolean; wrapSub?: boolean }) {
   return (
     <span className="block">
       <span className={`${mono ? "font-mono text-13 font-medium" : ""} ${wrap ? "row-main" : ""} block`}>{main}</span>
       {(sub ?? []).map((line, i) => (
-        <span key={i} className="sub-line block text-12 text-ink-3">
+        <span key={i} className={`sub-line ${wrapSub ? "sub-wrap" : ""} block font-sans text-12 font-normal text-ink-3`}>
           {line ?? "\u00A0"}
         </span>
       ))}

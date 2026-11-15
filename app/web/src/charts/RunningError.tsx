@@ -47,7 +47,7 @@ export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePaylo
       layout.days.map((d) => (
         <div key={d.day} className="grid gap-1">
           <p className="text-15 font-semibold">{runningDayLabel(d)}</p>
-          <dl className="grid grid-cols-3 gap-x-2">
+          <dl className="grid max-w-measure-13 grid-cols-3 gap-x-2">
             {MODEL_KEYS.map((k) => (
               <div key={k}>
                 <dt className="flex items-center gap-1 text-12 text-ink-3">

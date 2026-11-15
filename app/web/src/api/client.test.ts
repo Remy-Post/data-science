@@ -121,6 +121,11 @@ describe("fetchResource", () => {
     const result = await fetchResource("live", { fetchImpl });
     expect(result.source).toBe("offline");
     await expect(fetchResource("live", { fetchImpl: vi.fn<typeof fetch>().mockImplementation(() => Promise.resolve(json(incomplete))) })).rejects.toThrow(/did not answer a live payload/);
+    // A payload that cannot be read is told apart from a source that did not answer.
+    const unreadable = await fetchResource("live", { fetchImpl: vi.fn<typeof fetch>().mockImplementation(() => Promise.resolve(json(incomplete))) }).catch((e: unknown) => e);
+    expect(unreadable).toMatchObject({ kind: "malformed" });
+    const down = await fetchResource("live", { fetchImpl: vi.fn<typeof fetch>().mockImplementation(() => Promise.reject(new TypeError("down"))) }).catch((e: unknown) => e);
+    expect(down).toMatchObject({ kind: "unreachable" });
   });
 
   it("reads one company by its ticker", async () => {
