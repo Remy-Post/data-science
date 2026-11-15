@@ -69,7 +69,7 @@ function ScoreReadout({ item, n }: { item: ScoreItem; n: number }) {
         <Mark kind={MODELS[item.key].mark} />
         {SCORE_NAMES[item.key]}
       </p>
-      <p className="text-13 text-ink-2 tnum">
+      <p className="max-w-measure-13 text-13 text-pretty text-ink-2 tnum">
         {score(item.mae)} points on the {n} reports all three called
         {same ? ", which is every report it predicted." : `. On every report it predicted: ${score(item.own.mae)} points over ${item.own.n} ${item.own.n === 1 ? "report" : "reports"}${item.own.unconfirmed > 0 ? `, ${item.own.unconfirmed} not confirmed by a filing` : ""}.`}
       </p>

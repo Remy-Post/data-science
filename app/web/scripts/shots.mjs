@@ -295,6 +295,25 @@ async function chartStates(browser, origin, scheme, width) {
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowRight");
     await page.waitForTimeout(150);
+    // The chart must not move while rows are picked: step through up to 12 rows (and the last) and compare its top.
+    const top0 = (await svg.boundingBox())?.y;
+    for (let step = 0; step < 12; step += 1) {
+      await page.keyboard.press("ArrowDown");
+      const top = (await svg.boundingBox())?.y;
+      if (top0 !== undefined && top !== undefined && Math.abs(top - top0) > 0.5) {
+        problems.push(`${id}: the chart moved ${Math.round(top - top0)}px when row ${step + 2} was picked (the readout changed height)`);
+        break;
+      }
+    }
+    await page.keyboard.press("End");
+    {
+      const top = (await svg.boundingBox())?.y;
+      if (top0 !== undefined && top !== undefined && Math.abs(top - top0) > 0.5) problems.push(`${id}: the chart moved ${Math.round(top - top0)}px when the last row was picked`);
+    }
+    await page.keyboard.press("Home");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(150);
     const readout = (await demo.locator("[role=status]").first().innerText()).trim();
     if (!readout || /^(Select a|Tap a)/.test(readout)) problems.push(`${id}: picking with the keyboard did not fill the readout`);
     const box = await svg.boundingBox();
@@ -306,6 +325,37 @@ async function chartStates(browser, origin, scheme, width) {
     await demo.getByRole("button", { name: "View as table" }).click();
     await page.waitForTimeout(150);
     if ((await demo.locator("table").count()) === 0) problems.push(`${id}: the table view did not open`);
+    // With the table view open: the page must not scroll sideways, every table sits inside the figure, and at rest the
+    // first number column (directly after the first) is fully visible.
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (overflow > 1) problems.push(`${id}: the page scrolls sideways by ${overflow}px with the table view open`);
+    const tableChecks = await demo.evaluate((root) => {
+      const figure = root.querySelector("figure");
+      const out = [];
+      for (const scroller of root.querySelectorAll(".table-scroll")) {
+        const f = figure?.getBoundingClientRect();
+        const r = scroller.getBoundingClientRect();
+        const heads = [...scroller.querySelectorAll("thead th:not([data-filler])")];
+        const second = heads[1]?.getBoundingClientRect();
+        const heights = [...scroller.querySelectorAll("tbody tr")].map((tr) => tr.getBoundingClientRect().height);
+        // The first row has no top border (1px less): rows are one height within 2px.
+        const rowHeights = new Set(Math.max(...heights) - Math.min(...heights) > 2 ? heights.map(Math.round) : []);
+        out.push({
+          inside: f ? r.right <= f.right + 1 || scroller.closest(".table-frame") !== null : true,
+          scrolledAtStart: scroller.scrollLeft === 0,
+          secondVisible: second ? second.right <= r.right + 1 : true,
+          rowHeights: [...rowHeights],
+          words: [...scroller.querySelectorAll("td[data-nowrap]")].filter((td) => getComputedStyle(td).whiteSpace !== "nowrap").length,
+        });
+      }
+      return out;
+    });
+    for (const [i, t] of tableChecks.entries()) {
+      if (!t.scrolledAtStart) problems.push(`${id}: table ${i + 1} did not open at its start`);
+      if (!t.secondVisible) problems.push(`${id}: table ${i + 1}: the first number column is not fully visible at rest`);
+      if (t.rowHeights.length > 1) problems.push(`${id}: table ${i + 1}: rows have different heights (${t.rowHeights.join(", ")}px)`);
+      if (t.words > 0) problems.push(`${id}: table ${i + 1}: ${t.words} date or marker cell(s) wrap`);
+    }
     const tableFigure = await demo.locator("figure").first().boundingBox();
     if (figureBox && tableFigure && Math.abs(tableFigure.x - figureBox.x) > 1) problems.push(`${id}: the table view does not start where the chart did`);
     if (tableFigure && tableFigure.width > 721) problems.push(`${id}: the table view is wider than 45rem (${Math.round(tableFigure.width)}px)`);

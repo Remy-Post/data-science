@@ -77,12 +77,12 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
       rows.map((r) => (
         <div key={r.model} className="grid gap-1">
           <p className="text-15 font-semibold">{r.label}</p>
-          <p className="text-13 text-ink-2 tnum">
+          <p className="max-w-measure-13 text-13 text-pretty text-ink-2 tnum">
             Average miss {r.mae === null ? dash : formatFixed(r.mae, 2)} points, {signed(r.diff, 3)} against the baseline
             {r.low !== null && r.high !== null ? `, 95% interval ${signed(r.low, 3)} to ${signed(r.high, 3)}` : ""}, {formatP(r.p)}
             {r.pHolm === null ? "" : `, Holm-adjusted ${formatFixed(r.pHolm, 2)}`}, {formatCount(r.n)} reports.
           </p>
-          {r.frozen ? <p className="text-13 text-ink-2">This is the model frozen for the live test.</p> : null}
+          {r.frozen ? <p className="max-w-measure-13 text-13 text-pretty text-ink-2">This is the model frozen for the live test.</p> : null}
         </div>
       )),
     [rows],
@@ -105,7 +105,7 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
       headingLevel={headingLevel}
       subtitle={subtitle}
       source={sourceNote(`Mean absolute error on the validation years, 2022 to 2023; the test years are never read here. Paired t-test against the baseline, exploratory; ${nModels} models are compared at once, so a model beats the baseline only if its interval is left of zero and its Holm-adjusted p-value is under 0.05.`, null, false)}
-      table={<Table caption="Each model’s average miss minus the baseline’s, with its 95% interval, in percentage points" columns={baselineColumns()} rows={rows} rowKey={(r) => r.model} />}
+      table={<Table caption="Each model’s average miss minus the baseline’s, with its 95% interval, in percentage points" columns={baselineColumns()} rows={rows} rowKey={(r) => r.model} dense />}
     >
       <Readout noun="a model" plural="models" action="read its difference and interval" items={readouts} index={index} />
       <div ref={ref} className="mt-4">

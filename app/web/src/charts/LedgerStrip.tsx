@@ -48,7 +48,7 @@ function ReadoutRow({ row }: { row: LedgerRow }) {
         <span className="font-mono text-13 font-medium">{r.ticker}</span>
         {r.company ? <span className="font-normal text-ink-2"> {r.company}</span> : null}
       </p>
-      <p className="text-13 text-ink-2">{when}</p>
+      <p className="max-w-measure-13 text-13 text-pretty text-ink-2">{when}</p>
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-13 tnum">
         {MODEL_KEYS.map((k) => (
           <li key={k} className="flex items-center gap-2">
@@ -64,7 +64,7 @@ function ReadoutRow({ row }: { row: LedgerRow }) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <Seal lockedAt={r.locked_at_utc} />
       </div>
-      {row.scored && !row.confirmed ? <p className="text-13 text-ink-2">{r.basis_note ?? "The report day is not confirmed by a filing."}</p> : null}
+      {row.scored && !row.confirmed ? <p className="max-w-measure-13 text-13 text-pretty text-ink-2">{r.basis_note ?? "The report day is not confirmed by a filing."}</p> : null}
     </div>
   );
 }
