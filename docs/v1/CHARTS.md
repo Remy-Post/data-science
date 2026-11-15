@@ -63,8 +63,12 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
   prediction is the point of the test). Scored but unconfirmed (`confirmed: false`): the realized bar
   is outlined, not filled, and the row carries the basis note in the table view.
 - Locked time shown with the `Seal` primitive in the readout and the table view.
-- Finding: "In {k} of {n} scored reports the stock moved more than options had priced." With n = 0:
-  "{m} predictions are locked. None has been scored yet."
+- Finding: "In {k} of {n} scored reports the stock moved more than options had priced.", where n
+  counts the scored reports that have an options estimate. If some scored reports lack one, say so:
+  "In {k} of the {n} scored reports with an options estimate, the stock moved more than options had
+  priced." If reports are scored but none has an options estimate: "{s} reports are scored. None has
+  an options estimate to compare." With nothing scored: "{m} predictions are locked. None has been
+  scored yet." The title's counts always agree with the rows drawn.
 - Phone: ticker column 52px, no date column (the day label rows carry it).
 
 ### 2. Scoreboard — "who is closest so far, like for like?"
@@ -93,7 +97,10 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
 - The region before n reaches 20 is shaded no heavier than `--surface`, with "Too few to rank"
   written inside the shading, clear of the y-axis title.
 - With no scores yet: one in-plot sentence ("No scores yet"), no invented axis.
-- Finding: with fewer than two days, "Scores begin after the first reports are in." Under 20 common
+- A predictor with no score on a day is a gap in its line, never a zero. A scored day outside the
+  session list is an error state, not a silent omission.
+- Finding: with nothing scored, "Scores begin after the first reports are in." (never when the chart
+  shows scores). Under 20 common
   reports, the same grammar as the scoreboard: "Too few to rank: {n} of the 20 reports needed. So
   far {leader} has the smallest average miss." (the title must never claim a ranking the shading
   says cannot be made). From 20 on: "{leader} has had the smallest average miss since {day}." or,
@@ -144,9 +151,11 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
   no interval is available, the dot stands alone, the subtitle drops its sentence about the line,
   and a note says "95% interval not available for these models."
 - Marks are `--ink`; the frozen model's row is labelled "frozen for the live test" on one line.
-- Finding, in the axis's unit: if no interval excludes zero, "No model beats the baseline on
+- A model counts as beating the baseline only if its interval lies wholly left of zero and its
+  Holm-adjusted p-value (`p_holm`) is below 0.05, because seven models are compared at once.
+- Finding, in the axis's unit: if no model meets that test, "No model beats the baseline on
   validation. The closest, {model}, is {d} points better (p = {p})."; otherwise name the models
-  whose interval lies left of zero. A relative figure ("1.0% lower average miss") may appear in the
+  that do. A relative figure ("1.0% lower average miss") may appear in the
   subtitle, never in the title.
 
 ### 8. Implied-move heatmap — "where was the market expecting a move?" (flat twin of the 3D surface)
@@ -175,8 +184,14 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
 - ROC curve with a movable threshold: only the AUC is written.
 These stay out of the site until the pipeline writes per-report validation predictions.
 
+## Picking
+A pick needs the pointer within 24px of a mark (clicking empty room picks nothing). Marks that share
+a position are all reachable by pointer: the readout lists every mark at that position.
+
 ## Data follow-ups for F1
 - `validation.tests`: add `ci95_low`, `ci95_high` for paired t-test rows, derived from the published
   `mean_diff`, `p_value` and `n` (no model is refitted).
 - `companies/{ticker}.price_paths`: include `sigma20` at each event.
 - `surface`: expose the session index of each company's report and its group (reported, soon, rest).
+- `meta.live_window`: expose the list of session dates, so the client does not derive the calendar.
+- `validation`: flag the row of the model frozen for the live test, and map live model ids to it.
