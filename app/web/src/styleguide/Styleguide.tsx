@@ -238,9 +238,9 @@ const columns: readonly Column<LedgerRow>[] = [
 
 const wideColumns: readonly Column<LedgerRow>[] = [
   ...columns,
-  { id: "gap", header: <>Gap to<br />options</>, kind: "num", sample: "+3.6", cell: (r) => signed(r.realized - r.options) },
-  { id: "gap0", header: <>Gap to<br />B0</>, kind: "num", sample: "+6.4", cell: (r) => signed(r.realized - r.b0) },
-  { id: "gap1", header: <>Gap to<br />v0</>, kind: "num", sample: "+4.6", cell: (r) => signed(r.realized - r.v0) },
+  { id: "gap", header: "Gap to options", kind: "num", sample: "+3.6", cell: (r) => signed(r.realized - r.options) },
+  { id: "gap0", header: "Gap to B0", kind: "num", sample: "+6.4", cell: (r) => signed(r.realized - r.b0) },
+  { id: "gap1", header: "Gap to v0", kind: "num", sample: "+4.6", cell: (r) => signed(r.realized - r.v0) },
 ];
 
 const FIGURE_SOURCE = (

@@ -181,8 +181,17 @@ describe("Figure", () => {
     expect(toggle).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("table body")).toBeInTheDocument();
     expect(screen.queryByText("chart body")).not.toBeInTheDocument();
+    // While the table is open the toggle reads "View as chart".
+    expect(toggle).toHaveTextContent("View as chart");
     await user.click(toggle);
     expect(screen.getByText("chart body")).toBeInTheDocument();
+    expect(toggle).toHaveTextContent("View as table");
+  });
+  it("holds every figure to one 45rem measure unless it is marked wide", () => {
+    const { rerender } = render(<Figure title="Finding">chart</Figure>);
+    expect(screen.getByRole("figure")).toHaveClass("max-w-chart");
+    rerender(<Figure title="Finding" wide>chart</Figure>);
+    expect(screen.getByRole("figure")).not.toHaveClass("max-w-chart");
   });
 });
 

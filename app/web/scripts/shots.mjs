@@ -293,15 +293,21 @@ async function chartStates(browser, origin, scheme, width) {
     await page.keyboard.press("ArrowRight");
     await page.waitForTimeout(150);
     const readout = (await demo.locator("[role=status]").first().innerText()).trim();
-    if (!readout || /^Select a/.test(readout)) problems.push(`${id}: picking with the keyboard did not fill the readout`);
+    if (!readout || /^(Select a|Tap a)/.test(readout)) problems.push(`${id}: picking with the keyboard did not fill the readout`);
     const box = await svg.boundingBox();
     if (box && box.width > width + 1) problems.push(`${id}: the chart is wider than the screen (${Math.round(box.width)} > ${width})`);
     await demo.screenshot({ path: join(outDir, `charts-${id}-${width}-${scheme}-picked.png`) });
+    // Every figure, chart and table view alike, is held to one 45rem measure starting on the plate's left edge.
+    const figureBox = await demo.locator("figure").first().boundingBox();
+    if (figureBox && figureBox.width > 721) problems.push(`${id}: the figure is wider than 45rem (${Math.round(figureBox.width)}px)`);
     await demo.getByRole("button", { name: "View as table" }).click();
     await page.waitForTimeout(150);
     if ((await demo.locator("table").count()) === 0) problems.push(`${id}: the table view did not open`);
+    const tableFigure = await demo.locator("figure").first().boundingBox();
+    if (figureBox && tableFigure && Math.abs(tableFigure.x - figureBox.x) > 1) problems.push(`${id}: the table view does not start where the chart did`);
+    if (tableFigure && tableFigure.width > 721) problems.push(`${id}: the table view is wider than 45rem (${Math.round(tableFigure.width)}px)`);
     await demo.screenshot({ path: join(outDir, `charts-${id}-${width}-${scheme}-table.png`) });
-    await demo.getByRole("button", { name: "View as table" }).click();
+    await demo.getByRole("button", { name: "View as chart" }).click();
   }
   await context.close();
   return problems;
