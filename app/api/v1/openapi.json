@@ -2741,7 +2741,7 @@
               "rest"
             ],
             "title": "Group",
-            "description": "reported = the report's reaction session is a column of the grid (cells before and after the release exist); soon = it reports in the live window but its reaction session is after the last column; rest = no report in the window."
+            "description": "reported = the report's reaction session is not after the grid's last session, so it has happened as far as the grid knows. Usually that session is a column (cells before and after the release exist); when no snapshot ran on it, the report is still 'reported' and `reaction_session_index` is null (read the cells before the release, there is no after-release cell). soon = it reports in the live window but its reaction session is after the last column. rest = no report in the window."
           },
           "report_session_index": {
             "anyOf": [
@@ -2754,6 +2754,18 @@
             ],
             "title": "Report Session Index",
             "description": "Index into `meta.sessions` of the session the release falls in (its report date, also for an after-close release); null when the report date is not a column of the grid or there is no report."
+          },
+          "reaction_session_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reaction Session Index",
+            "description": "Index into `meta.sessions` of the reaction session, the first close after the release: the first after-release cell. Null for 'soon' and 'rest', and for a 'reported' report whose reaction session has no column (no snapshot ran that day)."
           },
           "last_pre_session_index": {
             "anyOf": [
@@ -3012,6 +3024,7 @@
           "tech",
           "group",
           "report_session_index",
+          "reaction_session_index",
           "last_pre_session_index",
           "report_date",
           "session",

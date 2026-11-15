@@ -852,12 +852,44 @@ def test_the_cache_dir_is_a_user_folder_outside_the_repository_keyed_by_this_che
     assert paths.cache_dir().parent == Path("/somewhere/else") and paths.cache_base() == Path("/somewhere/else")
 
 
-def test_report_group_is_membership_in_the_grids_sessions_not_a_date_comparison():
-    grid = {"2026-11-10", "2026-11-12", "2026-11-13"}                    # 2026-11-11 is missing from the grid
+def test_report_group_reads_a_past_report_without_a_snapshot_column_as_reported():
+    grid = {"2026-11-10", "2026-11-12", "2026-11-13"}                    # 2026-11-11 has no snapshot column
     assert surface.report_group(None, grid) == "none"
     assert surface.report_group({"reaction_day": "2026-11-12"}, grid) == "reported"
-    assert surface.report_group({"reaction_day": "2026-11-11"}, grid) == "upcoming"     # earlier than the last column, yet no column
-    assert surface.report_group({"reaction_day": "2026-11-16"}, grid) == "upcoming"     # after the last column
+    assert surface.report_group({"reaction_day": "2026-11-13"}, grid) == "reported"      # the last column itself
+    assert surface.report_group({"reaction_day": "2026-11-11"}, grid) == "reported"      # past, but no column of its own
+    assert surface.report_group({"reaction_day": "2026-11-05"}, grid) == "reported"      # before the first column
+    assert surface.report_group({"reaction_day": "2026-11-16"}, grid) == "upcoming"      # after the last column: still ahead
+    assert surface.report_group({"reaction_day": "2026-11-14"}, grid) == "upcoming"      # a weekend release rolls on, still after
+    assert surface.report_group({"reaction_day": "2026-11-16"}, set()) == "upcoming"     # no grid at all
+
+
+def grid_with_reports():
+    sessions = ["2026-11-10", "2026-11-12", "2026-11-13"]
+    arrays = {k: [None] * 3 for k in ("h_norm", "h_raw", "dte", "expiry", "iv30", "quality", "snapshot")}
+    arrays["null_reason"] = ["no snapshot"] * 3
+
+    def row(ticker, group, reaction=None):
+        keys = {"report_date": None} if reaction is None else {
+            "report_date": reaction, "session": "after_close", "reaction_day": reaction, "last_pre_session": "2026-11-10"}
+        return {"ticker": ticker, "company": ticker, "tech": 0, "group": group, **keys, **arrays}
+
+    return {"meta": {"sessions": sessions, "newest_snapshot_utc": None, "height": "h", "unit": "u",
+                     "live_window": ["2026-11-04", "2026-12-11"], "order": "o", "snapshots_used": [], "cells": {"total": 9}},
+            "tickers": [row("INGRID", "reported", "2026-11-12"), row("GAP", "reported", "2026-11-11"),
+                        row("AHEAD", "upcoming", "2026-11-16"), row("NONE", "none")]}
+
+
+@web
+def test_the_surface_payload_gives_a_reported_report_with_no_column_a_null_after_release_index(models):
+    payload = surface.surface_payload(grid_with_reports(), NOW, "live")
+    by = {t.ticker: t for t in payload.tickers}
+    assert [(t.group, t.reaction_session_index) for t in (by["INGRID"], by["GAP"], by["AHEAD"], by["NONE"])] == [
+        ("reported", 1), ("reported", None), ("soon", None), ("rest", None)]
+    assert by["GAP"].last_pre_session_index == 0 and by["NONE"].report_session_index is None
+    text = models.SurfaceTicker.model_fields["group"].description
+    assert "no snapshot ran" in text and "reaction_session_index" in text                 # documented where a client reads it
+    assert "null" in models.SurfaceTicker.model_fields["reaction_session_index"].description.lower()
 
 
 # ======================================================================== 3a. the row guard, the cache folders
@@ -1679,16 +1711,17 @@ def test_surface_grid_shape_and_null_reasons(bodies, models):
 
 
 @web
-def test_surface_groups_mean_what_they_say_the_reaction_session_is_inside_the_grid(bodies, models):
+def test_surface_groups_mean_what_they_say_about_the_reaction_session_and_the_grids_last_column(bodies, models):
     s = models.SurfacePayload.model_validate_json(bodies["surface"])
-    sessions = set(s.meta.sessions)
+    sessions = list(s.meta.sessions)
     for t in s.tickers:
         if t.group == "reported":
-            assert t.reaction_day in sessions and t.report_date is not None        # cells before and after the release exist
+            assert t.report_date is not None and t.reaction_day <= sessions[-1]            # it has happened as far as the grid knows
+            assert t.reaction_session_index == (sessions.index(t.reaction_day) if t.reaction_day in sessions else None)
         elif t.group == "soon":
-            assert t.reaction_day is not None and t.reaction_day not in sessions   # reports later than the last column
+            assert t.reaction_day is not None and t.reaction_day > sessions[-1] and t.reaction_session_index is None
         else:
-            assert t.report_date is None and t.report_session_index is None
+            assert t.report_date is None and t.report_session_index is None and t.reaction_session_index is None
     assert any(t.group == "reported" for t in s.tickers) and any(t.group == "soon" for t in s.tickers)
 
 

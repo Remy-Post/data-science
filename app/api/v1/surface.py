@@ -69,13 +69,19 @@ TICKER_KEYS = ("report_date", "session", "reaction_day", "last_pre_session", "so
 def report_group(r: dict | None, in_grid: set[str]) -> str:
     """reported / upcoming / none for one ticker's report (`reports()` row or None).
 
-    "reported" means what it says: the report's reaction session is a column of the grid (membership, not
-    a date comparison: a session missing from the grid does not count), so the cells before and after the
-    release both exist. A report whose reaction day lies beyond the last session (a Monday pre-market
-    reporter on Friday evening) is still upcoming; no report in the window is "none"."""
+    "reported" = the report's reaction session is not after the grid's last session: as far as the grid
+    knows it has happened. Normally that session is a column and the cells before and after the release
+    both exist. When no snapshot ran on that session (an earlier day than the last column, with no column
+    of its own) the report stays "reported", and `reaction_session_index` is null: there is no
+    after-release cell to read, whereas the cells before the release still are. "upcoming" (served as
+    "soon") = the reaction session lies after the last column, so the release is still ahead; no report in
+    the window = "none". Decided from the grid's own columns, never from today's date, so a cached grid
+    cannot go stale."""
     if r is None:
         return "none"
-    return "reported" if r["reaction_day"] in in_grid else "upcoming"
+    if r["reaction_day"] in in_grid:
+        return "reported"
+    return "reported" if in_grid and r["reaction_day"] < max(in_grid) else "upcoming"
 
 
 def theo_move(chain: pd.DataFrame, target: date, spot: float, ticker: str) -> dict:
@@ -294,6 +300,7 @@ def surface_payload(grid: dict, now_utc: datetime | None, source: str):
         row = {**{k: None for k in TICKER_KEYS}, **t}
         row["group"] = GROUP_NAMES[t["group"]]
         row["report_session_index"] = index.get(row["report_date"])
+        row["reaction_session_index"] = index.get(row["reaction_day"])
         row["last_pre_session_index"] = index.get(row["last_pre_session"])
         rows.append(row)
     return SurfacePayload.model_validate({
