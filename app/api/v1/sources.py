@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from collections.abc import Mapping
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -169,7 +170,19 @@ def recorded_ids(name: str, record: dict | None = None) -> set[str]:
     return set(map(str, ids or []))
 
 
-def guard_rows(name: str, n: int, ids=(), record: dict | None = None) -> None:
+def recorded_dates(name: str, record: dict | None = None) -> dict[str, str]:
+    """id -> YYYY-MM-DD of the recorded ids that carry a date (the day the row was accepted, or for an id
+    carried while its row is damaged, when it was first carried). Empty when the entry has no dates (an
+    older record) or they are unusable: an id without a date is treated as recent, never as old."""
+    record = load_record() if record is None else record
+    rec = record.get(name) if name != "version" else None
+    dates = rec.get("dates") if isinstance(rec, dict) else None
+    if not isinstance(dates, dict):
+        return {}
+    return {str(k): v for k, v in dates.items() if isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v)}
+
+
+def guard_rows(name: str, n: int, ids=(), record: dict | None = None, rows: int | None = None) -> None:
     """Raise when the append-only input `name` (predictions, filings) has lost rows since the last good
     payload, whatever its header says. `n` is the number of UNIQUE ids in the input (duplicate rows do
     not count twice) and `ids` the ids present. Against the record of the last good build:
@@ -177,7 +190,10 @@ def guard_rows(name: str, n: int, ids=(), record: dict | None = None) -> None:
         so slow losses (34 -> 31 -> 30 -> 29) are caught at the first missing id; this runs first, before
         the recorded count is even parsed;
       * the unique-id count must not fall below 90 % of the recorded count. A record without a `version`
-        (written before `n` counted unique ids) is checked by ids only; the next good build rewrites it.
+        (written before `n` counted unique ids) is checked by ids only, since its count may be of raw rows;
+        the next good build rewrites it. An entry that is a bare count (the oldest format, no ids at all)
+        counted raw rows, so what is compared with 90 % of it is the larger of the unique ids and `rows`
+        (the number of raw rows in the input, which callers pass); a negative count is unusable.
     Growth always passes. The record belongs to this checkout (`paths.cache_dir`). A record entry that
     cannot be read raises, with the reset hint; a file that is not JSON is logged by `load_record`.
     `record` is the loaded record (a build loads it once); None loads it here.
@@ -190,17 +206,25 @@ def guard_rows(name: str, n: int, ids=(), record: dict | None = None) -> None:
     if missing:
         raise ValueError(f"{name}: {len(missing)} id(s) of the last good payload are gone (e.g. "
                          f"{', '.join(missing[:3])}). {RESET_HINT}")
-    if record.get("version") != RECORD_VERSION and not isinstance(record.get(name), int):
-        return                                              # old-format record: ids only
+    if not isinstance(record.get(name), dict):              # a bare count (the oldest format): it counted raw rows
+        if last < 0:
+            raise ValueError(f"{RECORD} has an unusable count for {name}. {RESET_HINT}")
+        seen = max(n, rows or 0)
+        if last and seen < ROW_DROP_LIMIT * last:
+            raise ValueError(f"{name} has {seen} rows, down from {last} at the last good payload. {RESET_HINT}")
+        return
+    if record.get("version") != RECORD_VERSION:
+        return                                              # old format (no version): ids only
     if isinstance(last, bool) or not isinstance(last, int) or last < 0:
         raise ValueError(f"{RECORD} has an unusable count for {name}. {RESET_HINT}")
     if last and n < ROW_DROP_LIMIT * last:
         raise ValueError(f"{name} has {n} unique ids, down from {last} at the last good payload. {RESET_HINT}")
 
 
-def record_rows(counts: dict[str, tuple[int, list[str]]]) -> None:
+def record_rows(counts: dict[str, tuple[int, list[str] | Mapping[str, str]]]) -> None:
     """Remember, per input, its unique-id count and the ids to keep (best effort: a cache problem is no failure).
-    Always written in the current format, which also migrates an older record."""
+    `ids` may be a mapping id -> YYYY-MM-DD, which is then recorded as the entry's `dates` (the filings use
+    it to let an id age out). Always written in the current format, which also migrates an older record."""
     from . import paths
     path = _record_path()
     try:
@@ -208,10 +232,17 @@ def record_rows(counts: dict[str, tuple[int, list[str]]]) -> None:
         paths.touch()
         tmp = path.with_name(path.name + ".tmp")
         tmp.write_text(json.dumps({"version": RECORD_VERSION, **old,
-                                   **{k: {"n": int(n), "ids": sorted(set(map(str, ids)))} for k, (n, ids) in counts.items()}}))
+                                   **{k: _entry_json(n, ids) for k, (n, ids) in counts.items()}}))
         tmp.replace(path)
     except OSError:
         pass
+
+
+def _entry_json(n: int, ids) -> dict:
+    out = {"n": int(n), "ids": sorted(set(map(str, ids)))}
+    if isinstance(ids, Mapping):
+        out["dates"] = {str(i): str(ids[i]) for i in sorted(ids, key=str)}
+    return out
 
 
 def tickers_with_8k_history() -> set[str]:

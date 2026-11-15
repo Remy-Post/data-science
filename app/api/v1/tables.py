@@ -11,12 +11,16 @@ Needs only pandas; the pydantic models are imported inside the builders.
 """
 from __future__ import annotations
 
+import json
 import math
+import re
 from datetime import datetime
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from src.config import ROOT
 from src.live import LIVE_MODELS
 from src.tradingcal import TradingCalendar
 
@@ -70,6 +74,86 @@ def paired_ci95(mean_diff, p_value, n) -> tuple[float, float] | tuple[None, None
     return (low, high) if math.isfinite(low) and math.isfinite(high) else (None, None)
 
 
+MODELS_DIR = ROOT / "models"            # the frozen artifacts: <version>.json beside <version>.joblib
+SPEC_KEYS = ("family", "feature_set", "params", "target", "winsorize", "log_target", "pca")
+
+
+def _same_spec(chosen: dict, frozen: dict) -> bool:
+    """True when every key of the frozen model's spec has the same value in the selected spec."""
+    return all(k in chosen and chosen[k] == v for k, v in frozen.items())
+
+
+def _frozen_row(artifact: dict, regression: list[dict], selected: dict) -> str | None:
+    """The validation row that describes a frozen model, or None.
+
+    The artifact (`models/<version>.json`, written by `src.models freeze`) names its `label` and its `spec`.
+    The row is the one called `label`; when no row has that name, the one row whose selected spec
+    (`reports/tables/selected_specs.json`) equals the artifact's spec. Either way it must really describe the
+    same model: its family and feature set equal the artifact's and the selected spec on file for it equals
+    the artifact's spec in every key. A spec that was changed after the freeze, a row with no selected spec
+    (or no selected_specs.json) to check it against, and an artifact whose label is not a string all give
+    None: what cannot be verified is not derived."""
+    spec = artifact.get("spec")
+    label = artifact.get("label")
+    if not isinstance(spec, dict) or not isinstance(label, str):
+        return None
+    rows = {r["model"]: r for r in regression}
+    if label in rows:
+        names = [label]
+    else:
+        names = [m for m in rows if isinstance(selected.get(m), dict) and _same_spec(selected[m], spec)]
+    if len(names) != 1:
+        return None
+    name = names[0]
+    row = rows[name]
+    if row.get("family") != spec.get("family") or row.get("feature_set") != spec.get("feature_set"):
+        return None
+    if not isinstance(selected.get(name), dict) or not _same_spec(selected[name], spec):
+        return None
+    return name
+
+
+def _baseline_row(key: str, version: str, regression: list[dict]) -> str | None:
+    """The validation row of a live model that has no frozen artifact (the baseline, recomputed from each
+    stock's own history): the one row whose model id or family is the live key or the version's name
+    (`b0-2026-11-04` -> `b0`), ignoring case. None when there is not exactly one."""
+    wanted = {key.lower(), re.sub(r"-\d{4}-\d{2}-\d{2}$", "", version).lower()}
+    names = [r["model"] for r in regression
+             if str(r["model"]).lower() in wanted or str(r.get("family")).lower() in wanted]
+    return names[0] if len(names) == 1 else None
+
+
+def live_model_rows(regression: list[dict], selected: dict | None, models_dir: Path | None = None,
+                    live_models=None) -> tuple[dict[str, str], set[str]]:
+    """(rows, frozen): which validation row each live model corresponds to, and which rows belong to a
+    model frozen for the live test.
+
+    `rows` maps a live model id ('B0', 'v0') to a `model` of `regression`; a model whose row cannot be
+    derived is left out. `frozen` holds the rows of the live models that have a frozen artifact in
+    `models/` (the baseline has none, so it is not in it). Everything is read from the project's own files,
+    never from hard-coded names: see `_frozen_row` and `_baseline_row`."""
+    models_dir = MODELS_DIR if models_dir is None else models_dir
+    live_models = LIVE_MODELS if live_models is None else live_models
+    chosen = (selected or {}).get("regression")
+    chosen = chosen if isinstance(chosen, dict) else {}
+    rows: dict[str, str] = {}
+    frozen: set[str] = set()
+    for key, version in live_models:
+        try:
+            artifact = json.loads((models_dir / f"{version}.json").read_text())
+        except (OSError, ValueError):
+            artifact = None
+        if isinstance(artifact, dict):
+            row = _frozen_row(artifact, regression, chosen)
+            if row is not None:
+                frozen.add(row)
+        else:
+            row = _baseline_row(key, version, regression)
+        if row is not None:
+            rows[key] = row
+    return rows, frozen
+
+
 def build_validation(now_utc: datetime | None = None, source: str = "live", events: pd.DataFrame | None = None):
     from .models import ValidationPayload
     r = data.results_section()
@@ -82,14 +166,15 @@ def build_validation(now_utc: datetime | None = None, source: str = "live", even
         if "paired t-test" in str(t.get("test")):
             low, high = paired_ci95(t.get("mean_diff"), t.get("p_value"), t.get("n"))
         tests.append({**t, "ci95_low": low, "ci95_high": high})
-    r = {**r, "tests": tests}
+    rows, frozen = live_model_rows(r["regression"], r["selected"])
+    r = {**r, "tests": tests, "regression": [{**x, "frozen_for_live_test": x["model"] in frozen} for x in r["regression"]]}
     committed = val["reaction_day"].max() if len(val) else None
     return ValidationPayload.model_validate({
         "generated_at_utc": sources.now_utc_str(now_utc), "source": source,
         "data_as_of": committed, "split": r["split"],
         "regression": r["regression"], "classification": r["classification"], "tests": r["tests"],
         "class_balance": r["class_balance"], "selected": r["selected"], "figures": r["figures"],
-        "per_report_predictions_available": False})
+        "live_model_rows": rows or None, "per_report_predictions_available": False})
 
 
 # ------------------------------------------------------------------------------------ health

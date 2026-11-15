@@ -757,9 +757,14 @@ export interface components {
             today: string;
             /**
              * Sessions
-             * @description Trading sessions in the window.
+             * @description Trading sessions in the window: the length of `session_dates`.
              */
             sessions: number;
+            /**
+             * Session Dates
+             * @description The window's trading sessions in date order, from the project's trading calendar (weekdays minus the NYSE holidays; a closed day such as Thanksgiving is not listed). Use this list instead of deriving a calendar.
+             */
+            session_dates: string[];
             /**
              * Sessions Done
              * @description Trading sessions before today.
@@ -1015,6 +1020,11 @@ export interface components {
              * @description p-value of the paired t-test against B0.
              */
             t_p: number | null;
+            /**
+             * Frozen For Live Test
+             * @description True for the row of the model that was frozen for the live test (derived from `models/<version>.json` and `selected_specs.json`; see `ValidationPayload.live_model_rows`). False for every other row, and for all rows when the frozen model's row cannot be derived.
+             */
+            frozen_for_live_test: boolean;
         };
         /** RunningPoint */
         RunningPoint: {
@@ -1162,7 +1172,7 @@ export interface components {
             tech: number;
             /**
              * Group
-             * @description reported = the report's reaction session is a column of the grid (cells before and after the release exist); soon = it reports in the live window but its reaction session is after the last column; rest = no report in the window.
+             * @description reported = the report's reaction session is not after the grid's last session, so it has happened as far as the grid knows. Usually that session is a column (cells before and after the release exist); when no snapshot ran on it, the report is still 'reported' and `reaction_session_index` is null (read the cells before the release, there is no after-release cell). soon = it reports in the live window but its reaction session is after the last column. rest = no report in the window.
              * @enum {string}
              */
             group: "reported" | "soon" | "rest";
@@ -1171,6 +1181,11 @@ export interface components {
              * @description Index into `meta.sessions` of the session the release falls in (its report date, also for an after-close release); null when the report date is not a column of the grid or there is no report.
              */
             report_session_index: number | null;
+            /**
+             * Reaction Session Index
+             * @description Index into `meta.sessions` of the reaction session, the first close after the release: the first after-release cell. Null for 'soon' and 'rest', and for a 'reported' report whose reaction session has no column (no snapshot ran that day).
+             */
+            reaction_session_index: number | null;
             /**
              * Last Pre Session Index
              * @description Index into `meta.sessions` of the last close before the release; null when that session is not a column of the grid.
@@ -1301,6 +1316,13 @@ export interface components {
             selected: components["schemas"]["SelectedSpecs"] | null;
             /** Figures */
             figures: components["schemas"]["Figure"][];
+            /**
+             * Live Model Rows
+             * @description Which `regression` row each live-test model corresponds to: live model id (a `key` of `Meta.models`, such as 'v0') to the row's `model` (such as 'linear_v0'). Derived from the project's own files (the frozen artifact's label and spec, checked against the selected specs; the baseline by its name); a live model with no derivable row is absent; null when no live model has one. The options market has no row.
+             */
+            live_model_rows: {
+                [key: string]: string;
+            } | null;
             /**
              * Per Report Predictions Available
              * @description False: src.evaluate writes summary tables only, so no per-report validation predictions exist to show.
