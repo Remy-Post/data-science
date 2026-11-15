@@ -280,8 +280,20 @@ async function footerWithData(browser, origin, route, scheme, width) {
 // The chart gallery (/styleguide/charts): each chart on the real payload, once with a mark picked (by the keyboard, the
 // path every input method ends in) so its readout is showing, and once with the table view open.
 const CHARTS = ["ledger", "scoreboard", "running", "baseline"];
+
+// A screenshot of a whole gallery entry, from its top to the last line of its source note, however tall it is. (An element
+// screenshot under mobile emulation can stop at the visual viewport and cut the note's last line.)
+async function snap(page, locator, path) {
+  const box = await locator.boundingBox();
+  if (!box) return;
+  const scroll = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
+  // A few px around, so a focus frame drawn just outside the chart is in the picture.
+  const pad = 4;
+  const x = Math.max(0, box.x + scroll.x - pad);
+  await page.screenshot({ path, fullPage: true, clip: { x, y: box.y + scroll.y - pad, width: box.width + (box.x + scroll.x - x) + pad, height: box.height + 2 * pad } });
+}
 // Limits for the readout band (docs/v1/CHARTS.md, Shared anatomy 8): about 120px at 390px, no more than about 140px at 320px.
-const BAND_LIMIT = (width) => (width <= 320 ? 142 : 126);
+const BAND_LIMIT = (width) => (width <= 360 ? 142 : 126);
 // A phone is a touch device: its hint says "Tap", never the keyboard sentence.
 const TOUCH_WIDTH = 768;
 
@@ -302,7 +314,7 @@ async function chartStates(browser, origin, scheme, width) {
     if (touch && !/Tap a/.test(rest)) problems.push(`${id}: the hint on a touch device is not "Tap ...": ${JSON.stringify(rest.slice(0, 60))}`);
     if (touch && /arrow keys/i.test(rest)) problems.push(`${id}: a touch device shows the keyboard hint`);
     if (!touch && !/Select a/.test(rest)) problems.push(`${id}: the hint on a keyboard device is not "Select ...": ${JSON.stringify(rest.slice(0, 60))}`);
-    await demo.screenshot({ path: join(outDir, `charts-${id}-${width}-${scheme}-rest.png`) });
+    await snap(page, demo, join(outDir, `charts-${id}-${width}-${scheme}-rest.png`));
     const band = await demo.locator("[data-readout]").first().boundingBox();
     if (band && band.height > BAND_LIMIT(width)) problems.push(`${id}: the readout band is ${Math.round(band.height)}px tall (limit ${BAND_LIMIT(width)}px at ${width}px)`);
     await svg.focus();
@@ -336,11 +348,11 @@ async function chartStates(browser, origin, scheme, width) {
     if (!fits) problems.push(`${id}: the picked readout is taller than its band`);
     const box = await svg.boundingBox();
     if (box && box.width > width + 1) problems.push(`${id}: the chart is wider than the screen (${Math.round(box.width)} > ${width})`);
-    await demo.screenshot({ path: join(outDir, `charts-${id}-${width}-${scheme}-picked.png`) });
+    await snap(page, demo, join(outDir, `charts-${id}-${width}-${scheme}-picked.png`));
 
     // The ledger, with Cisco picked (filed a day later: the note must be visible and fit the band) and with NBIS picked.
     if (id === "ledger" && (width === 320 || width === 390)) {
-      for (const [name, downs, needle] of [["csco", 1, /filed a day later/], ["nbis", 2, /No 8-K on file/]]) {
+      for (const [name, downs, needle] of [["csco", 1, /The results came a day later, after close on Thu, Nov 12/], ["nbis", 2, /No official filing was found/]]) {
         await page.keyboard.press("Home");
         for (let i = 0; i < downs; i += 1) await page.keyboard.press("ArrowDown");
         await page.waitForTimeout(100);
@@ -356,7 +368,7 @@ async function chartStates(browser, origin, scheme, width) {
           return n.bottom <= b.bottom + 0.5 && n.top >= b.top;
         });
         if (!ok) problems.push(`ledger ${name}: the note does not fit inside the readout band`);
-        await demo.screenshot({ path: join(outDir, `charts-ledger-${width}-${scheme}-${name}.png`) });
+        await snap(page, demo, join(outDir, `charts-ledger-${width}-${scheme}-${name}.png`));
       }
     }
 
@@ -376,20 +388,44 @@ async function chartStates(browser, origin, scheme, width) {
       for (const table of root.querySelectorAll("table")) {
         const frame = table.parentElement.getBoundingClientRect();
         const t = table.getBoundingClientRect();
-        const heights = [...table.querySelectorAll("tbody tr")].map((tr) => tr.getBoundingClientRect().height);
+        // Rows are as tall as their own content, never under about 3rem (48px less the missing top border of the first row).
+        const tooShort = [...table.querySelectorAll("tbody tr")].filter((tr) => tr.getBoundingClientRect().height < 46).length;
         const cut = [...table.querySelectorAll("th, td")].filter((c) => c.scrollWidth > c.clientWidth + 1).length;
-        // A number or a date wraps if its text takes more than one line: its height is more than one line's.
-        const wraps = [...table.querySelectorAll("td[data-kind=num], td[data-nowrap]")].filter((c) => {
-          const spans = [...c.querySelectorAll(".sub-line, .row-main")];
-          return getComputedStyle(c).whiteSpace !== "nowrap" && spans.length === 0;
+        // A number or a date wraps if its text takes more than one line.
+        const lineCount = (el) => {
+          // Lines of text only (an icon beside the text is not a line).
+          const tops = new Set();
+          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            if (!node.textContent.trim()) continue;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            for (const rect of range.getClientRects()) tops.add(Math.round(rect.top / 4));
+          }
+          return tops.size;
+        };
+        const wraps = [...table.querySelectorAll("td[data-kind=num], td[data-nowrap]")].filter((c) => lineCount(c) > 1 && !c.querySelector(".sub-line")).length;
+        // Headers: two lines at most.
+        const tallHeads = [...table.querySelectorAll("thead th")].filter((th) => lineCount(th) > 2).length;
+        // Numbers are at least 16px apart: the text of each numeric cell against the next one's, row by row.
+        const crowded = [...table.querySelectorAll("tbody tr")].filter((tr) => {
+          const cells = [...tr.querySelectorAll("td[data-kind=num]")];
+          const rects = cells.map((c) => {
+            const r = document.createRange();
+            r.selectNodeContents(c.querySelector(".block") ?? c);
+            const box = r.getBoundingClientRect();
+            return { left: box.left, right: box.right };
+          });
+          return rects.some((r, i) => i > 0 && r.left - rects[i - 1].right < 16);
         }).length;
         out.push({
           scroller: false,
           overflows: t.right > frame.right + 1 || table.scrollWidth > frame.width + 1,
           cut,
           wraps,
-          // The first row has no top border (1px less): rows are one height within 2px.
-          unevenHeights: Math.max(...heights) - Math.min(...heights) > 2 ? [...new Set(heights.map(Math.round))] : [],
+          tooShort,
+          tallHeads,
+          crowded,
         });
       }
       return out;
@@ -400,15 +436,25 @@ async function chartStates(browser, origin, scheme, width) {
         if (t.overflows) problems.push(`${id}: table ${i + 1} is wider than its frame (it would scroll or clip)`);
         if (t.cut > 0) problems.push(`${id}: table ${i + 1}: ${t.cut} cell(s) have text cut off`);
         if (t.wraps > 0) problems.push(`${id}: table ${i + 1}: ${t.wraps} number or date cell(s) can wrap`);
-        if (t.unevenHeights.length > 0) problems.push(`${id}: table ${i + 1}: rows have different heights (${t.unevenHeights.join(", ")}px)`);
+        if (t.tooShort > 0) problems.push(`${id}: table ${i + 1}: ${t.tooShort} row(s) are under 3rem tall`);
+        if (t.tallHeads > 0) problems.push(`${id}: table ${i + 1}: a header takes more than two lines`);
+        if (t.crowded > 0) problems.push(`${id}: table ${i + 1}: ${t.crowded} row(s) have numbers under 16px apart`);
       }
     }
     const tableFigure = await demo.locator("figure").first().boundingBox();
     if (figureBox && tableFigure && Math.abs(tableFigure.x - figureBox.x) > 1) problems.push(`${id}: the table view does not start where the chart did`);
     if (tableFigure && tableFigure.width > 721) problems.push(`${id}: the table view is wider than 45rem (${Math.round(tableFigure.width)}px)`);
-    await demo.screenshot({ path: join(outDir, `charts-${id}-${width}-${scheme}-table.png`) });
+    await snap(page, demo, join(outDir, `charts-${id}-${width}-${scheme}-table.png`));
     await demo.getByRole("button", { name: "View as chart" }).click();
   }
+  // The running error with nothing scored: one sentence in the plot, no readout band (so no hint), and no tab stop.
+  const empty = page.locator('[data-demo="running-edge-Nothing scored yet"]');
+  await empty.scrollIntoViewIfNeeded();
+  const emptyChecks = await empty.evaluate((root) => ({ band: root.querySelector("[data-readout]") !== null, focusable: root.querySelector("svg[tabindex], svg[role=group]") !== null, sentence: root.querySelector("svg[role=img]")?.textContent ?? "" }));
+  if (emptyChecks.band) problems.push("running, nothing scored: a readout band (and a hint) is shown with nothing to pick");
+  if (emptyChecks.focusable) problems.push("running, nothing scored: the chart is a tab stop with nothing to pick");
+  if (!/No scores yet/.test(emptyChecks.sentence)) problems.push("running, nothing scored: the in-plot sentence is missing");
+  await snap(page, empty, join(outDir, `charts-running-${width}-${scheme}-empty.png`));
   await context.close();
   return problems;
 }

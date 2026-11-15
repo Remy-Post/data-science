@@ -77,11 +77,11 @@ function ReadoutRow({ row, sessions }: { row: LedgerRow; sessions: readonly stri
               <Mark kind={v.kind} />
               {v.name}
             </dt>
-            <dd className={`text-15 tnum ${v.kind === "real" ? "font-bold" : "font-semibold"}`}>{v.value}</dd>
+            <dd className={`text-13 tnum ${v.kind === "real" ? "font-bold" : "font-semibold"}`}>{v.value}</dd>
           </div>
         ))}
       </dl>
-      {note ? <p className="max-w-measure-13 text-13 text-pretty text-ink-2">{note}</p> : null}
+      {note ? <p className="max-w-measure-13 text-12 text-pretty text-ink-2">{note}</p> : null}
     </div>
   );
 }

@@ -37,10 +37,10 @@
     border-radius: var(--radius-control);
   }
 
-  /* A chart is a rectangle that fills its column: its focus frame is square and drawn inside it, so at 390px the frame
-     is not cut off by the page edge. */
+  /* A chart is a rectangle that fills its column: its focus frame is square (radius 0) and hugs it, drawn in the page's
+     20px gutter, so at 390px it is neither cut off nor over the chart's own text. */
   svg:focus-visible {
-    outline-offset: -2px;
+    outline-offset: 0;
     border-radius: 0;
   }
 

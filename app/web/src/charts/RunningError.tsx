@@ -54,7 +54,7 @@ export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePaylo
                   <Mark kind={MODELS[k].mark} />
                   {MODELS[k].name}
                 </dt>
-                <dd className="text-15 font-semibold tnum">{d.values[k] ? formatFixed(d.values[k].value, 2) : "no score"}</dd>
+                <dd className="text-13 font-semibold tnum">{d.values[k] ? formatFixed(d.values[k].value, 2) : "no score"}</dd>
               </div>
             ))}
           </dl>

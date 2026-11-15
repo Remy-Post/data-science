@@ -273,7 +273,7 @@
   .data-table.data-table-fit td:first-child {
     width: auto;
     min-width: 0;
-    padding-right: var(--spacing-4);
+    padding-right: 0;
     white-space: normal;
   }
 
