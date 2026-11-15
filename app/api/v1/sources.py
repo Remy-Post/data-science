@@ -189,8 +189,10 @@ def guard_rows(name: str, n: int, ids=(), record: dict | None = None) -> None:
       * every recorded id (a prediction id, a recent filing's accession number) must still be present,
         so slow losses (34 -> 31 -> 30 -> 29) are caught at the first missing id; this runs first, before
         the recorded count is even parsed;
-      * the unique-id count must not fall below 90 % of the recorded count. A record without a `version`
-        (written before `n` counted unique ids) is checked by ids only; the next good build rewrites it.
+      * the unique-id count must not fall below 90 % of the recorded count. An older record is checked by
+        ids only, since its count may be of raw rows (more than the unique ids): one without a `version`
+        (written before `n` counted unique ids), and an entry that is a bare count (the oldest format, no
+        ids at all). The next good build rewrites it in the current format.
     Growth always passes. The record belongs to this checkout (`paths.cache_dir`). A record entry that
     cannot be read raises, with the reset hint; a file that is not JSON is logged by `load_record`.
     `record` is the loaded record (a build loads it once); None loads it here.
@@ -203,8 +205,8 @@ def guard_rows(name: str, n: int, ids=(), record: dict | None = None) -> None:
     if missing:
         raise ValueError(f"{name}: {len(missing)} id(s) of the last good payload are gone (e.g. "
                          f"{', '.join(missing[:3])}). {RESET_HINT}")
-    if record.get("version") != RECORD_VERSION and not isinstance(record.get(name), int):
-        return                                              # old-format record: ids only
+    if record.get("version") != RECORD_VERSION or not isinstance(record.get(name), dict):
+        return                                              # old format (no version, or a bare count): ids only
     if isinstance(last, bool) or not isinstance(last, int) or last < 0:
         raise ValueError(f"{RECORD} has an unusable count for {name}. {RESET_HINT}")
     if last and n < ROW_DROP_LIMIT * last:

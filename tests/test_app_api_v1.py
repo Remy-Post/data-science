@@ -201,14 +201,37 @@ def test_the_guard_catches_the_loss_of_any_recorded_row_not_only_a_sharp_drop(tm
     sources.guard_rows("predictions", 1, ["x"])                          # unreadable record: no check, no crash
 
 
-def test_an_old_style_count_only_record_still_works(tmp_path, monkeypatch):
+def test_an_old_style_count_only_record_is_migrated_not_failed(tmp_path, monkeypatch):
     monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path))
     folder = paths.cache_dir()
     folder.mkdir(parents=True)
-    (folder / sources.RECORD).write_text('{"filings": 100}')
+    (folder / sources.RECORD).write_text('{"filings": 100, "predictions": 38}')
     sources.guard_rows("filings", 95, [])
-    with pytest.raises(ValueError, match="down from 100"):
-        sources.guard_rows("filings", 50, [])
+    sources.guard_rows("predictions", 34, [f"P{i}" for i in range(34)])   # 38 raw rows were counted, only 34 ids are unique: not a loss
+    sources.guard_rows("filings", 50, [])                                 # no ids to compare, so only the migration is possible
+    sources.record_rows({"predictions": (34, [f"P{i}" for i in range(34)])})
+    rec = json.loads((folder / sources.RECORD).read_text())
+    assert rec["version"] == sources.RECORD_VERSION and rec["predictions"]["n"] == 34 and rec["filings"] == 100
+    with pytest.raises(ValueError, match="down from 34"):
+        sources.guard_rows("predictions", 20, [f"P{i}" for i in range(34)])   # migrated: the count rule applies
+    sources.guard_rows("filings", 50, [])                                 # the other entry is still a bare count
+    sources.record_rows({"filings": (95, ["a"])})
+    with pytest.raises(ValueError, match="down from 95"):
+        sources.guard_rows("filings", 50, ["a"])
+
+
+@web
+def test_a_live_build_migrates_a_bare_count_record_with_more_rows_than_unique_ids(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    folder = paths.cache_dir()
+    folder.mkdir(parents=True)
+    raw = pd.read_csv(live.PREDICTIONS, usecols=["prediction_id"])
+    (folder / sources.RECORD).write_text(json.dumps({"predictions": len(raw) * 3, "filings": 100_000}))   # counted rows, not ids
+    live.build_live(NOW)                                                  # does not fail
+    rec = json.loads((folder / sources.RECORD).read_text())
+    assert rec["version"] == sources.RECORD_VERSION
+    assert rec["predictions"]["n"] == raw["prediction_id"].nunique() == len(rec["predictions"]["ids"])
+    assert isinstance(rec["filings"], dict) and rec["filings"]["ids"]
 
 
 def test_two_checkouts_never_share_a_cache_folder_so_neither_trips_the_others_guard(tmp_path, monkeypatch):
