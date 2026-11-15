@@ -24,10 +24,17 @@ SVG at the container's real width (text in CSS pixels), wrapped in the `Figure` 
 6. **Table view**: the same data as a `Table`, one toggle away; the toggle reads "View as chart"
    while the table is open. Dates and numbers never wrap, text columns wrap, nothing is cut, and a
    table that scrolls shows its edge fade.
+   Table-view rules: the numbers a reader came for sit directly after the first column and are
+   visible at rest at every width; no column exists to hold a single cell (a flag such as "frozen for
+   the live test" or "not confirmed" is a short marker or sub-line in the row's first cell); all rows
+   share one height; a second table has its own one-line heading; a table opens at its start, never
+   scrolled.
 6a. **Width**: every figure (chart and its table view) uses one figure measure, 45rem, starting on
    the plate's left edge. Only figures marked wide in this file (event field, heatmap) use the plate.
 6b. **Labels on the plot**: end labels and direct labels carry a ground-colour halo, never touch an
-   axis line, a tick label or each other (14px minimum line spacing).
+   axis line, a tick label or each other (14px minimum line spacing). End labels sit wholly inside a
+   right margin reserved for them (the plot stops short of it); they never straddle the plot's edge.
+   Axis ticks use the same number of decimals throughout.
 7. **States**: skeleton with the chart's real structure, empty, error. Missing values are drawn as
    missing.
 8. **Interaction**: nearest-mark picking (d3-delaunay or bisect), 24px minimum hit area, a readout
@@ -63,6 +70,12 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
   prediction is the point of the test). Scored but unconfirmed (`confirmed: false`): the realized bar
   is outlined, not filled, and the row carries the basis note in the table view.
 - Locked time shown with the `Seal` primitive in the readout and the table view.
+- When a report was filed on a different day from the calendar's (`reaction_day_filed` differs from
+  `reaction_day_expected`), the readout and the table say so in words: "Calendar said Wed, Nov 11,
+  after close; filed a day later; reaction day Fri, Nov 13." A reader must never see a reaction day
+  that does not follow from the report day shown.
+- While a row is picked the readout carries the values; the static legend is hidden so the key is
+  not shown twice.
 - Finding: "In {k} of {n} scored reports the stock moved more than options had priced.", where n
   counts the scored reports that have an options estimate. If some scored reports lack one, say so:
   "In {k} of the {n} scored reports with an options estimate, the stock moved more than options had
@@ -156,7 +169,9 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
 - Finding, in the axis's unit: if no model meets that test, "No model beats the baseline on
   validation. The closest, {model}, is {d} points better (p = {p})."; otherwise name the models
   that do. A relative figure ("1.0% lower average miss") may appear in the
-  subtitle, never in the title.
+  subtitle, never in the title. Name the model in words ("the linear model on v0 features"), not as
+  a comma-separated label. The p-value column is headed "p (unadjusted)"; the readout gives the
+  Holm-adjusted value too. The zero line is drawn in `--hair-strong`, heavier than the gridlines.
 
 ### 8. Implied-move heatmap — "where was the market expecting a move?" (flat twin of the 3D surface)
 - Data: `surface`.
