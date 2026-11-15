@@ -87,9 +87,9 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
 
 ### 2. Scoreboard — "who is closest so far, like for like?"
 - Data: `live.scoreboard.common` (and `.own` in the table view).
-- Three rows sharing one zero-based axis, in the fixed order B0, v0, options while fewer than 20
-  common reports exist (an order by score would imply a ranking) and best first from 20 on. Each row has its axis from 0 to the next nice bound above the largest
-  score: the entity mark and its name at the left ("B0, each stock's own history"), a hairline from
+- Three rows sharing one zero-based axis (0 to the next nice bound above the largest score), in the
+  fixed order B0, v0, options while fewer than 20 common reports exist (an order by score would imply
+  a ranking) and best first from 20 on. Each row has the entity mark and its name at the left ("B0, each stock's own history"), a hairline from
   zero to the mark at its value, and the value at the right in the serif at 2rem with two decimals
   and "pts". This is the standard form for ranking a few magnitudes against zero and needs no
   colour-matching. No separate stat row above it.
