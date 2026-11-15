@@ -1,6 +1,6 @@
 import { formatDay } from "../lib/format";
 import { HIT, axisTicks, distanceToBar, dodge, linear, niceUpper, toPoints, type LinearScale } from "./geometry";
-import { MODELS, MODEL_KEYS, RANKING_MINIMUM, type MetaPayload, type ModelKey, type RunningPoint } from "./types";
+import { MODELS, MODEL_KEYS, RANKING_MINIMUM, type ModelKey, type RunningPoint } from "./types";
 
 // Chart 3, the running error (docs/v1/CHARTS.md): the cumulative mean miss of the three predictors across every
 // session of the live window, so the days still to come are visible as empty room.
@@ -21,27 +21,6 @@ export const RUNNING = {
   spare: 2,
 } as const;
 export const RUNNING_HEIGHT = RUNNING.top + RUNNING.plot + RUNNING.bottom;
-
-/** NYSE holidays that fall on a weekday inside a live window we know of. */
-const HOLIDAYS = new Set(["2026-01-01", "2026-01-19", "2026-02-16", "2026-04-03", "2026-05-25", "2026-06-19", "2026-07-03", "2026-09-07", "2026-11-26", "2026-12-25"]);
-
-/**
- * The trading sessions from `start` to `end`: weekdays that are not NYSE holidays. The API gives the count
- * (`live_window.sessions`) but not the days, so the chart derives them and a test checks the count.
- * TODO(API #9): replace with `meta.live_window.session_dates` once that field is in the contract.
- */
-export function windowSessions(window: Pick<MetaPayload["live_window"], "start" | "end">): string[] {
-  const out: string[] = [];
-  const day = new Date(`${window.start}T00:00:00Z`);
-  const end = new Date(`${window.end}T00:00:00Z`);
-  while (day.getTime() <= end.getTime()) {
-    const iso = day.toISOString().slice(0, 10);
-    const weekday = day.getUTCDay();
-    if (weekday !== 0 && weekday !== 6 && !HOLIDAYS.has(iso)) out.push(iso);
-    day.setUTCDate(day.getUTCDate() + 1);
-  }
-  return out;
-}
 
 /** A predictor's cumulative miss on a day, or null when it has no score that day (a gap in its line, never a zero). */
 export type DayValue = { value: number; y: number } | null;

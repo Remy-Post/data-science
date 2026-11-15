@@ -1,13 +1,6 @@
 import { toPoints } from "./geometry";
 import type { ValidationPayload } from "./types";
 
-/**
- * The regression model of the live test's v0 (a linear model on the v0 feature set, frozen on 2026-11-04). The API does
- * not flag it, so the chart names it here; see the note in the pull request.
- * TODO(API #9): replace with `validation.regression[].frozen_for_live_test` (and `validation.live_model_rows`) once those fields are in the contract.
- */
-export const FROZEN_MODEL = "linear_v0";
-
 const FAMILY: Record<string, string> = { linear: "Linear", knn: "Nearest neighbours", mlp: "Neural network" };
 
 export type BaselineRow = {
@@ -62,7 +55,7 @@ export function baselineRows(validation: ValidationPayload): BaselineRow[] {
       n: test?.n ?? r.n,
       mae: r.mae !== null ? toPoints(r.mae) : null,
       pctVsB0: r.pct_mae_vs_b0,
-      frozen: r.model === FROZEN_MODEL,
+      frozen: r.frozen_for_live_test,
     });
   }
   return rows.sort((a, b) => a.diff - b.diff);

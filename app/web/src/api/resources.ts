@@ -28,7 +28,7 @@ export const REQUIRED_KEYS = {
   meta: ["generated_at_utc", "source", "data_as_of", "commit", "data_through", "live_window", "progress", "models"],
   live: ["generated_at_utc", "source", "data_as_of", "provisional", "warnings", "reports", "scoreboard", "running_error", "upcoming"],
   companies: ["generated_at_utc", "source", "data_as_of", "clusters", "companies"],
-  validation: ["generated_at_utc", "source", "data_as_of", "split", "regression", "classification", "tests", "class_balance", "selected", "figures", "per_report_predictions_available"],
+  validation: ["generated_at_utc", "source", "data_as_of", "split", "regression", "classification", "tests", "class_balance", "selected", "figures", "per_report_predictions_available", "live_model_rows"],
   events: ["generated_at_utc", "source", "data_as_of", "tickers", "n", "date", "ticker_index", "abs_move", "tech", "split", "session", "unmeasured"],
   surface: ["generated_at_utc", "source", "data_as_of", "meta", "tickers"],
   health: ["generated_at_utc", "source", "data_as_of", "events", "prices", "alpha_vantage", "snapshots", "jobs", "processed", "provenance"],
@@ -81,7 +81,7 @@ const isMapOf = (v: unknown, each: (item: unknown) => boolean): boolean => isRec
 const SHAPES: { [K in keyof ResourceMap]?: (body: Rec) => boolean } = {
   live: (b) =>
     typeof b["provisional"] === "boolean" &&
-    isArrayOf(b["reports"], (r) => isRec(r) && isStr(r["ticker"]) && isStrOrNull(r["company"]) && isStr(r["report_date"]) && isStr(r["session"]) && isStr(r["locked_at_utc"]) && isMapOf(r["predictions"], isNumOrNull) && isNumOrNull(r["implied"]) && isStr(r["reaction_day"]) && isNumOrNull(r["realized"]) && typeof r["confirmed"] === "boolean" && isStrOrNull(r["basis_note"]) && isStr(r["status"])) &&
+    isArrayOf(b["reports"], (r) => isRec(r) && isStr(r["ticker"]) && isStrOrNull(r["company"]) && isDay(r["report_date"]) && isStr(r["session"]) && isStr(r["locked_at_utc"]) && isMapOf(r["predictions"], isNumOrNull) && isNumOrNull(r["implied"]) && isDay(r["reaction_day"]) && isNumOrNull(r["realized"]) && typeof r["confirmed"] === "boolean" && isStrOrNull(r["basis_note"]) && isStr(r["status"])) &&
     isRec(b["scoreboard"]) &&
     isRec(b["scoreboard"]["common"]) &&
     isNum(b["scoreboard"]["common"]["n"]) &&
@@ -96,11 +96,16 @@ const SHAPES: { [K in keyof ResourceMap]?: (body: Rec) => boolean } = {
     isRec(b["live_window"]) &&
     isDay(b["live_window"]["start"]) &&
     isDay(b["live_window"]["end"]) &&
+    String(b["live_window"]["start"]) <= String(b["live_window"]["end"]) &&
     isNum(b["live_window"]["sessions"]) &&
     isNum(b["live_window"]["sessions_done"]) &&
+    isArrayOf(b["live_window"]["session_dates"], isDay) &&
+    Array.isArray(b["live_window"]["session_dates"]) &&
+    b["live_window"]["session_dates"].length === b["live_window"]["sessions"] &&
     isArrayOf(b["models"], (m) => isRec(m) && isStr(m["key"]) && isStr(m["label"])),
   validation: (b) =>
-    isArrayOf(b["regression"], (r) => isRec(r) && isStr(r["model"]) && isStr(r["family"]) && isStr(r["feature_set"]) && isNum(r["n"]) && isNumOrNull(r["mae"]) && isNumOrNull(r["pct_mae_vs_b0"]) && isNumOrNull(r["t_p"])) &&
+    isArrayOf(b["regression"], (r) => isRec(r) && isStr(r["model"]) && isStr(r["family"]) && isStr(r["feature_set"]) && isNum(r["n"]) && isNumOrNull(r["mae"]) && isNumOrNull(r["pct_mae_vs_b0"]) && isNumOrNull(r["t_p"]) && typeof r["frozen_for_live_test"] === "boolean") &&
+    (b["live_model_rows"] === null || isMapOf(b["live_model_rows"], isStr)) &&
     isArrayOf(b["tests"], (t) => isRec(t) && isStr(t["test"]) && isStr(t["comparison"]) && isNumOrNull(t["mean_diff"]) && isNumOrNull(t["p_value"]) && isNumOrNull(t["ci95_low"]) && isNumOrNull(t["ci95_high"])),
 };
 

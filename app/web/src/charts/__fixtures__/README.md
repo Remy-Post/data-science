@@ -3,7 +3,7 @@
 Real payloads, and hand-made edge cases, that the chart tests and the `/styleguide/charts` gallery draw.
 
 ## Real (never hand-edited)
-Produced on branch `v1` at commit `866282d` (the merge of F0-WEB) with
+Produced on branch `v1` at `defd783` (after the API PR #9 merged: session dates, the frozen-row flag) with
 
 ```bash
 EARNINGS_CACHE_DIR=<temp dir> .venv/bin/python -m app.api.publish --out <temp dir>
@@ -14,9 +14,9 @@ They are the static copy the site serves (`"source": "static"`).
 
 | File | `generated_at_utc` | `data_as_of` | sha256 (first 12) |
 |---|---|---|---|
-| `live.json` | 2026-11-14T22:29:28Z | 2026-11-13 | 1d1d80e254c8 |
-| `meta.json` | 2026-11-14T22:29:28Z | 2026-11-13 | 47078ad77b01 |
-| `validation.json` | 2026-11-14T22:29:28Z | 2023-12-21 (the last validation day) | b0ac2891351f |
+| `live.json` | 2026-11-15T12:32:43Z | 2026-11-13 | bdc1dac51df6 |
+| `meta.json` | 2026-11-15T12:32:43Z | 2026-11-13 | 20e4fa5cd138 |
+| `validation.json` | 2026-11-15T12:32:43Z | 2023-12-21 (the last validation day) | e5cd32ad7483 |
 
 The live window in `meta.json` runs 2026-11-04 to 2026-12-11 (27 sessions, 8 done). On this payload 19 reports are
 scored, 15 are in the common set (4 have no v0 prediction), 2 are not confirmed by a filing (NBIS, ARM).

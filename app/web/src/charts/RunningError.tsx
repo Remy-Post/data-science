@@ -5,7 +5,7 @@ import { HGrid, HaloText, TickLabel, sourceNote, useChartLabel } from "./parts";
 import { ClaimMark } from "./marks";
 import { runningFinding } from "./findings";
 import { Readout } from "./Readout";
-import { RUNNING, layoutRunning, runningDayLabel, runningHit, windowSessions, type RunningDay } from "./running";
+import { RUNNING, layoutRunning, runningDayLabel, runningHit, type RunningDay } from "./running";
 import { MODELS, MODEL_KEYS, type LivePayload, type MetaPayload } from "./types";
 import { usePick } from "./usePick";
 import { useChartWidth } from "./useChartWidth";
@@ -30,7 +30,7 @@ export function runningColumns(): Column<RunningDay>[] {
  * named at its end, and the stretch before twenty reports says it is too few to rank.
  */
 export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePayload; meta: MetaPayload; headingLevel?: 2 | 3 }) {
-  const sessions = useMemo(() => windowSessions(meta.live_window), [meta.live_window]);
+  const sessions = meta.live_window.session_dates;
   const [ref, width] = useChartWidth<HTMLDivElement>();
   const layout = useMemo(() => layoutRunning(live.running_error, sessions, width), [live.running_error, sessions, width]);
   const { index, bind } = usePick({ count: layout.days.length, locate: (x, y) => runningHit(layout, x, y) });

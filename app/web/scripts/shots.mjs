@@ -253,11 +253,14 @@ async function footerWithData(browser, origin, route, scheme, width) {
   const context = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: scheme, deviceScaleFactor: 1 });
   const page = await context.newPage();
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+  // 27 weekdays from Nov 4: the mocked window's session list (its length must match `sessions`).
+  const sessionDates = [];
+  for (let d = new Date("2026-11-04T00:00:00Z"); sessionDates.length < 27; d.setUTCDate(d.getUTCDate() + 1)) if (d.getUTCDay() % 6 !== 0) sessionDates.push(d.toISOString().slice(0, 10));
   await page.route("**/api/v1/meta", (r) =>
     r.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ generated_at_utc: new Date(Date.now() - 5 * 60_000).toISOString(), source: "live", data_as_of: day, commit: null, data_through: null, live_window: { start: "2026-11-04", end: "2026-12-11", today: day, sessions: 27, sessions_done: 8 }, progress: null, models: [] }),
+      body: JSON.stringify({ generated_at_utc: new Date(Date.now() - 5 * 60_000).toISOString(), source: "live", data_as_of: day, commit: null, data_through: null, live_window: { start: "2026-11-04", end: "2026-12-11", today: day, sessions: 27, sessions_done: 8, session_dates: sessionDates }, progress: null, models: [] }),
     }),
   );
   page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));

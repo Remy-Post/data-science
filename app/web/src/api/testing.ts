@@ -1,10 +1,21 @@
 import { COMPANY_KEYS, isCompanyName, REQUIRED_KEYS, type ResourceName } from "./resources";
 
+/** 27 weekdays from Nov 4, 2026: a window whose `sessions` matches its list (holidays do not matter to the checks). */
+const SESSION_DATES = Array.from({ length: 27 }, (_, i) => {
+  const d = new Date(Date.UTC(2026, 10, 4));
+  let left = i;
+  while (left > 0 || d.getUTCDay() % 6 === 0) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    if (d.getUTCDay() % 6 !== 0) left -= 1;
+  }
+  return d.toISOString().slice(0, 10);
+});
+
 /** Smallest values that pass the nested checks of the payloads the charts read. */
 const EMPTY: Partial<Record<ResourceName, Record<string, unknown>>> = {
   live: { provisional: false, warnings: [], reports: [], scoreboard: { keys: [], common: { n: 0, n_unconfirmed: 0, n_scored: 0, excluded: [], mae: { B0: null, v0: null, implied: null } }, own: { B0: { n: 0, n_unconfirmed: 0, mae: null }, v0: { n: 0, n_unconfirmed: 0, mae: null }, implied: { n: 0, n_unconfirmed: 0, mae: null } } }, running_error: [], upcoming: [] },
-  meta: { live_window: { start: "2026-11-04", end: "2026-12-11", today: "2026-11-14", sessions: 27, sessions_done: 8 }, models: [] },
-  validation: { regression: [], tests: [] },
+  meta: { live_window: { start: "2026-11-04", end: "2026-12-11", today: "2026-11-14", sessions: 27, sessions_done: 8, session_dates: SESSION_DATES }, models: [] },
+  validation: { regression: [], tests: [], live_model_rows: null },
 };
 
 /** A JSON body that passes the client's payload check for `name`: the envelope, every required field, `over` on top. */

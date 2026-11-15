@@ -14,7 +14,8 @@
    "r2": 0.1,
    "pct_mae_vs_b0": 0.0,
    "share_beats_b0": 0.5,
-   "t_p": null
+   "t_p": null,
+   "frozen_for_live_test": false
   }
  ],
  "classification": [
@@ -339,5 +340,8 @@
    "file": "kmeans_cluster_profiles.png"
   }
  ],
- "per_report_predictions_available": false
+ "per_report_predictions_available": false,
+ "live_model_rows": {
+  "B0": "b0"
+ }
 }

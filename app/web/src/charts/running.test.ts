@@ -1,21 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { FIXTURES } from "./fixtures";
-import { RUNNING, RUNNING_HEIGHT, layoutRunning, runningHit, seriesPath, shortDay, windowSessions } from "./running";
+import { RUNNING, RUNNING_HEIGHT, layoutRunning, runningHit, seriesPath, shortDay } from "./running";
 import type { LiveReport } from "./types";
 
-describe("windowSessions", () => {
-  it("has as many sessions as the API says the live window has", () => {
-    const w = FIXTURES.meta.live_window;
-    expect(windowSessions(w)).toHaveLength(w.sessions);
-  });
-  it("skips weekends and Thanksgiving", () => {
-    const s = windowSessions({ start: "2026-11-20", end: "2026-11-30" });
-    expect(s).toEqual(["2026-11-20", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-27", "2026-11-30"]);
-  });
-  it("starts on the start day and ends on the end day when they are sessions", () => {
-    const s = windowSessions(FIXTURES.meta.live_window);
-    expect(s[0]).toBe("2026-11-04");
-    expect(s[s.length - 1]).toBe("2026-12-11");
+const SESSIONS = FIXTURES.meta.live_window.session_dates;
+
+describe("the session list", () => {
+  it("is the API's list: as long as the count it states, in date order, with Thanksgiving closed", () => {
+    expect(SESSIONS).toHaveLength(FIXTURES.meta.live_window.sessions);
+    expect([...SESSIONS].sort()).toEqual(SESSIONS);
+    expect(SESSIONS).not.toContain("2026-11-26");
+    expect(SESSIONS[0]).toBe("2026-11-04");
+    expect(SESSIONS[SESSIONS.length - 1]).toBe("2026-12-11");
   });
 });
 
@@ -98,12 +94,12 @@ describe("layoutRunning, gaps and days it cannot place", () => {
     expect(l.unplaced).toEqual(["2026-11-30"]);
   });
   it("has nothing unplaced on the real payload", () => {
-    expect(layoutRunning(FIXTURES.live.running_error, windowSessions(FIXTURES.meta.live_window), 600).unplaced).toEqual([]);
+    expect(layoutRunning(FIXTURES.live.running_error, SESSIONS, 600).unplaced).toEqual([]);
   });
 });
 
 describe("layoutRunning on the real payload", () => {
-  const sessions = windowSessions(FIXTURES.meta.live_window);
+  const sessions = SESSIONS;
   const l = layoutRunning(FIXTURES.live.running_error, sessions, 300);
   it("has a mark for every report day, at the right session", () => {
     expect(l.days.map((d) => d.day)).toEqual(FIXTURES.live.running_error.map((p) => p.reaction_day));
@@ -125,7 +121,7 @@ describe("layoutRunning on the real payload", () => {
     for (const s of l.series) expect(s.label.value).toBeCloseTo((last.mae[s.key] ?? NaN) * 100, 8);
   });
   it("names every line in the gutter to the right of its end, even when the last day is the last session", () => {
-    const late = layoutRunning([{ reaction_day: "2026-12-11", n: 3, mae: { B0: 0.02, v0: 0.03, implied: 0.04 } }], windowSessions(FIXTURES.meta.live_window), 480);
+    const late = layoutRunning([{ reaction_day: "2026-12-11", n: 3, mae: { B0: 0.02, v0: 0.03, implied: 0.04 } }], SESSIONS, 480);
     for (const s of late.series) {
       expect(s.label.anchor).toBe("start");
       expect(s.label.x).toBe(late.days[0]!.x + 10);
@@ -151,7 +147,7 @@ describe("layoutRunning on the real payload", () => {
   });
   it("stops the shaded region where the common set reaches twenty reports when it does", () => {
     const ranked = FIXTURES.liveEdge["Twenty or more reports (ranked)"];
-    const rl = layoutRunning(ranked.running_error, windowSessions(FIXTURES.meta.live_window), 600);
+    const rl = layoutRunning(ranked.running_error, SESSIONS, 600);
     const crossing = rl.days.find((d) => d.n >= 20)!;
     expect(rl.tooFew!.x2).toBe(crossing.x);
   });
@@ -173,7 +169,7 @@ describe("layoutRunning on the real payload", () => {
 
 describe("layoutRunning, no data", () => {
   it("draws nothing for no days and no shaded region", () => {
-    const l = layoutRunning([], windowSessions(FIXTURES.meta.live_window), 300);
+    const l = layoutRunning([], SESSIONS, 300);
     expect(l.days).toEqual([]);
     expect(l.tooFew).toBeNull();
     expect(l.tooFewLabel).toBeNull();
@@ -183,7 +179,7 @@ describe("layoutRunning, no data", () => {
 
 describe("the \"Too few to rank\" label", () => {
   it("is written inside the shading, in a spot no line passes within 10px of", () => {
-    const l = layoutRunning(FIXTURES.live.running_error, windowSessions(FIXTURES.meta.live_window), 600);
+    const l = layoutRunning(FIXTURES.live.running_error, SESSIONS, 600);
     expect(l.tooFewLabel).not.toBeNull();
     const { x, y } = l.tooFewLabel!;
     expect(x).toBeGreaterThanOrEqual(l.tooFew!.x1);
@@ -194,7 +190,7 @@ describe("the \"Too few to rank\" label", () => {
 });
 
 describe("runningHit (within 24px of a day's marks)", () => {
-  const l = layoutRunning(FIXTURES.live.running_error, windowSessions(FIXTURES.meta.live_window), 600);
+  const l = layoutRunning(FIXTURES.live.running_error, SESSIONS, 600);
   const d = l.days[3]!;
   it("picks the day from its marks, or within 24px of them", () => {
     expect(runningHit(l, d.x, d.values.B0!.y)).toBe(3);

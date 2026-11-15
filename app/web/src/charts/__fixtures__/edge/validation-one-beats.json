@@ -14,7 +14,8 @@
    "r2": 0.1,
    "pct_mae_vs_b0": 0.0,
    "share_beats_b0": 0.5,
-   "t_p": null
+   "t_p": null,
+   "frozen_for_live_test": false
   },
   {
    "model": "linear_v0",
@@ -26,7 +27,8 @@
    "r2": 0.1,
    "pct_mae_vs_b0": -7.1,
    "share_beats_b0": 0.5,
-   "t_p": 0.001
+   "t_p": 0.001,
+   "frozen_for_live_test": true
   },
   {
    "model": "knn_v0",
@@ -38,7 +40,8 @@
    "r2": 0.1,
    "pct_mae_vs_b0": 1.5,
    "share_beats_b0": 0.5,
-   "t_p": 0.39
+   "t_p": 0.39,
+   "frozen_for_live_test": false
   }
  ],
  "classification": [
@@ -392,5 +395,9 @@
    "file": "kmeans_cluster_profiles.png"
   }
  ],
- "per_report_predictions_available": false
+ "per_report_predictions_available": false,
+ "live_model_rows": {
+  "B0": "b0",
+  "v0": "linear_v0"
+ }
 }
