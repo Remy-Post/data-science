@@ -2,16 +2,13 @@ import { useMemo } from "react";
 import { formatDay, formatFixed } from "../lib/format";
 import { EmptyState, Figure, Mark, Seal, Table, type Column } from "../ui";
 import { ClaimMark, OutcomeBar } from "./marks";
-import { LEDGER, layoutLedger, ledgerRowAt, ledgerRows, type LedgerRow, type LedgerRowLayout } from "./ledger";
+import { LEDGER, layoutLedger, ledgerHit, ledgerRows, type LedgerRow, type LedgerRowLayout } from "./ledger";
 import { ledgerFinding } from "./findings";
-import { ROW_CHART_MAX, capWidth } from "./geometry";
-import { Legend, TickLabel, VGrid, sessionText, sourceNote } from "./parts";
+import { Legend, TickLabel, VGrid, sessionText, sourceNote, useChartLabel } from "./parts";
 import { Readout } from "./Readout";
 import { MODELS, MODEL_KEYS, type LivePayload } from "./types";
 import { usePick } from "./usePick";
 import { useChartWidth } from "./useChartWidth";
-
-const HINT = "Select a row to read it. The arrow keys move between rows.";
 
 const dash = "–";
 const points = (v: number | null) => (v === null ? dash : formatFixed(v, 1));
@@ -39,7 +36,9 @@ function ReadoutRow({ row }: { row: LedgerRow }) {
         {r.company ? <span className="font-normal text-ink-2"> {r.company}</span> : null}
       </p>
       <p className="text-13 text-ink-2">
-        Report {formatDay(r.report_date)}, {sessionText(r.session)}. Reaction day {formatDay(r.reaction_day)}.
+        {r.report_date === r.reaction_day
+          ? `Reported and reacted ${formatDay(r.report_date)}, ${sessionText(r.session)}.`
+          : `Reported ${formatDay(r.report_date)}, ${sessionText(r.session)}; reaction day ${formatDay(r.reaction_day)}.`}
       </p>
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-13 tnum">
         {MODEL_KEYS.map((k) => (
@@ -61,29 +60,32 @@ function ReadoutRow({ row }: { row: LedgerRow }) {
   );
 }
 
-function Rows({ rows, picked }: { rows: readonly LedgerRowLayout[]; picked: number | null }) {
+function Rows({ rows, picked, width }: { rows: readonly LedgerRowLayout[]; picked: number | null; width: number }) {
   return (
     <>
       {rows.map((r) => (
         <g key={r.row.report.ticker + r.row.report.report_date}>
           {r.dayLabel ? (
             <>
-              <line x1={0} x2="100%" y1={r.top - LEDGER.dayRow + 1} y2={r.top - LEDGER.dayRow + 1} className="stroke-hair-strong" strokeWidth={1} />
+              {r.index > 0 ? <line x1={0} x2={width} y1={r.dayLabel.top + 0.5} y2={r.dayLabel.top + 0.5} className="stroke-hair-strong" strokeWidth={1} /> : null}
               <text x={0} y={r.dayLabel.y} className="fill-ink-2 font-sans text-12 font-semibold">
                 {r.dayLabel.text}
               </text>
             </>
           ) : null}
-          {picked === r.index ? <rect x={0} y={r.top} width="100%" height={LEDGER.row} className="fill-surface" /> : null}
+          {picked === r.index ? <rect x={0} y={r.top} width={width} height={LEDGER.row} className="fill-surface" /> : null}
           <text x={0} y={r.cy} dy="0.32em" className={`fill-ink font-mono text-13 ${picked === r.index ? "font-bold" : "font-medium"}`}>
             {r.row.report.ticker}
           </text>
           {r.range ? <line x1={r.range.x1} x2={r.range.x2} y1={r.range.y} y2={r.range.y} className="stroke-hair-strong" strokeWidth={1} /> : null}
+          {picked === r.index && r.range ? (
+            <rect x={r.range.x1 - 12} y={r.cy - 16} width={r.range.x2 - r.range.x1 + 24} height={32} rx={16} fill="none" className="stroke-ink" strokeWidth={1.5} />
+          ) : null}
           {r.claims.map((c) => (
             <ClaimMark key={c.key} kind={c.key} x={c.x} y={c.y} />
           ))}
           {r.bar ? <OutcomeBar x={r.bar.x} y1={r.bar.y1} y2={r.bar.y2} confirmed={r.bar.confirmed} /> : null}
-          <text x={r.value.x} y={r.value.y} dy="0.32em" textAnchor="end" className={`font-sans text-13 tnum ${r.bar ? "fill-ink font-bold" : "fill-ink-3"}`}>
+          <text x={r.value.x} y={r.value.y} dy="0.32em" textAnchor="end" className={`fill-ink font-sans text-13 tnum ${r.bar ? "font-bold" : ""}`}>
             {r.value.text}
           </text>
         </g>
@@ -98,16 +100,18 @@ function Rows({ rows, picked }: { rows: readonly LedgerRowLayout[]; picked: numb
  */
 export function LedgerStrip({ live, headingLevel = 2 }: { live: LivePayload; headingLevel?: 2 | 3 }) {
   const rows = useMemo(() => ledgerRows(live.reports), [live.reports]);
-  const [ref, measured] = useChartWidth<HTMLDivElement>();
-  const width = capWidth(measured, ROW_CHART_MAX);
+  const [ref, width] = useChartWidth<HTMLDivElement>();
   const layout = useMemo(() => layoutLedger(rows, width, formatDay), [rows, width]);
-  const { index, bind } = usePick({ count: rows.length, locate: (_x, y) => ledgerRowAt(layout, y) });
+  const { index, bind } = usePick({ count: rows.length, locate: (x, y) => ledgerHit(layout, x, y) });
   const title = ledgerFinding(live.reports);
+  const label = useChartLabel(title, "One row per report, newest first. The marks are what each source predicted, the bar is what happened. The arrow keys move between rows.");
 
   if (rows.length === 0) return <Figure state={<EmptyState title={title}>The first prediction is locked before the next company reports.</EmptyState>} />;
 
   const picked = index === null ? null : layout.rows[index];
   const anyUnconfirmed = rows.some((r) => r.scored && !r.confirmed);
+  const { plot } = layout;
+  const tickLabels = [0, ...layout.ticks].filter((t) => layout.x(t) + 12 <= layout.width - LEDGER.valueCol - LEDGER.gap);
   return (
     <Figure
       title={title}
@@ -116,52 +120,64 @@ export function LedgerStrip({ live, headingLevel = 2 }: { live: LivePayload; hea
       source={sourceNote("Absolute move in percentage points; the outcome is measured on the reaction day.", live.data_as_of, live.provisional)}
       table={<Table caption="Predictions and outcomes, one row per report, in percentage points" columns={ledgerColumns()} rows={rows} rowKey={(r) => r.report.ticker + r.report.report_date} frozen={2} />}
     >
-      <div className="max-w-chart">
-        <Readout hint={HINT}>{picked ? <ReadoutRow row={picked.row} /> : null}</Readout>
-        <div className="mt-4">
-          <Legend
-            extra={
-              anyUnconfirmed ? (
-                <li className="col-span-2 flex items-center gap-2">
-                  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden className="shrink-0">
-                    <rect x="4" y="0.5" width="4" height="11" className="fill-bg stroke-real" strokeWidth="1" />
-                  </svg>
-                  Outlined bar: report day not confirmed by a filing
-                </li>
-              ) : null
-            }
-          />
-        </div>
-        <div ref={ref} className="mt-4">
-          <svg width={width || "100%"} height={layout.height} role="group" aria-label="Ledger of predictions and outcomes. The arrow keys move between rows." className="block select-none" {...bind}>
-            {width > 0 ? (
-              <>
-                <VGrid xs={layout.ticks.map((t) => layout.x(t))} top={layout.plot.top} bottom={layout.plot.bottom} />
-                <line x1={layout.x(0)} x2={layout.x(0)} y1={layout.plot.top} y2={layout.plot.bottom} className="stroke-hair-strong" strokeWidth={1} />
-                {[0, ...layout.ticks]
-                  .filter((t) => layout.x(t) + 12 <= layout.width - LEDGER.valueCol - LEDGER.gap)
-                  .map((t) => (
-                    <TickLabel key={t} x={layout.x(t)} y={LEDGER.top - 8}>
+      <Readout noun="a row" plural="rows">
+        {picked ? <ReadoutRow row={picked.row} /> : null}
+      </Readout>
+      <div className="mt-4">
+        <Legend
+          extra={
+            anyUnconfirmed ? (
+              <li className="flex items-center gap-2 whitespace-nowrap">
+                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden className="shrink-0">
+                  <rect x="3.5" y="0.5" width="5" height="11" className="fill-bg stroke-real" strokeWidth="1" />
+                </svg>
+                Outlined: report day not confirmed
+              </li>
+            ) : null
+          }
+        />
+      </div>
+      <div ref={ref} className="mt-4">
+        {label.description}
+        <svg width={width || "100%"} height={layout.height} role="group" {...label.svg} className="block select-none" {...bind}>
+          {width > 0 ? (
+            <>
+              <TickLabel x={plot.left} y={LEDGER.titleY} anchor="start">
+                Move, percentage points
+              </TickLabel>
+              <TickLabel x={layout.width} y={LEDGER.tickY} anchor="end">
+                Realized
+              </TickLabel>
+              {/* The gridlines run through each day's rows only: a day label row is clear of them, and of both axes. */}
+              {layout.groups.map((g) => (
+                <g key={g.day}>
+                  <VGrid xs={layout.ticks.map((t) => layout.x(t))} top={g.top} bottom={g.bottom} />
+                  <line x1={layout.x(0)} x2={layout.x(0)} y1={g.top} y2={g.bottom} className="stroke-hair-strong" strokeWidth={1} />
+                </g>
+              ))}
+              <line x1={plot.left} x2={plot.right} y1={plot.top} y2={plot.top} className="stroke-hair-strong" strokeWidth={1} />
+              {tickLabels.map((t) => (
+                <g key={`top${t}`}>
+                  <line x1={layout.x(t)} x2={layout.x(t)} y1={plot.top} y2={plot.top + 4} className="stroke-hair-strong" strokeWidth={1} />
+                  <TickLabel x={layout.x(t)} y={LEDGER.tickY}>
+                    {t}
+                  </TickLabel>
+                </g>
+              ))}
+              <Rows rows={layout.rows} picked={index} width={layout.width} />
+              {layout.bottomAxis ? (
+                <>
+                  <line x1={plot.left} x2={plot.right} y1={plot.bottom} y2={plot.bottom} className="stroke-hair-strong" strokeWidth={1} />
+                  {tickLabels.map((t) => (
+                    <TickLabel key={`bottom${t}`} x={layout.x(t)} y={plot.bottom + 16}>
                       {t}
                     </TickLabel>
                   ))}
-                <TickLabel x={layout.width} y={LEDGER.top - 8} anchor="end">
-                  Realized
-                </TickLabel>
-                <Rows rows={layout.rows} picked={index} />
-                <line x1={layout.plot.left} x2={layout.plot.right} y1={layout.plot.bottom} y2={layout.plot.bottom} className="stroke-hair-strong" strokeWidth={1} />
-                {[0, ...layout.ticks].map((t) => (
-                  <TickLabel key={t} x={layout.x(t)} y={layout.plot.bottom + 16}>
-                    {t}
-                  </TickLabel>
-                ))}
-                <TickLabel x={(layout.plot.left + layout.plot.right) / 2} y={layout.plot.bottom + 36}>
-                  Move, percentage points
-                </TickLabel>
-              </>
-            ) : null}
-          </svg>
-        </div>
+                </>
+              ) : null}
+            </>
+          ) : null}
+        </svg>
       </div>
     </Figure>
   );

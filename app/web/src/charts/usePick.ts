@@ -7,7 +7,7 @@ export const SLOP = 8;
 type Options = {
   /** How many things can be picked. */
   count: number;
-  /** The index under a point in the chart's own coordinates (relative to its svg), or null. */
+  /** The index under a point in the chart's own coordinates (relative to its svg), or null when no mark is within HIT (24px). */
   locate: (x: number, y: number) => number | null;
 };
 
@@ -36,9 +36,11 @@ export function usePick({ count, locate }: Options) {
     return { x: clientX - (rect?.left ?? 0), y: clientY - (rect?.top ?? 0) };
   }, []);
 
-  const pickAt = useCallback((x: number, y: number) => {
+  // A press or tap on empty room picks nothing and clears the pick; sliding over empty room keeps the last pick.
+  const pickAt = useCallback((x: number, y: number, clearOnMiss = false) => {
     const i = locateRef.current(x, y);
     if (i !== null) setPicked(i);
+    else if (clearOnMiss) setPicked(null);
   }, []);
 
   const endTouch = useCallback(() => {
@@ -79,7 +81,7 @@ export function usePick({ count, locate }: Options) {
     } catch {
       // Pointer capture is a nicety (not available everywhere).
     }
-    pickAt(p.x, p.y);
+    pickAt(p.x, p.y, true);
   };
 
   const onPointerMove = (e: PointerEvent<SVGSVGElement>) => {
@@ -98,7 +100,7 @@ export function usePick({ count, locate }: Options) {
   const onPointerUp = (e: PointerEvent<SVGSVGElement>) => {
     const t = touch.current;
     // A tap (a quick touch that did not move) picks what is under it.
-    if (e.pointerType === "touch" && t && !t.scrubbing) pickAt(t.startX, t.startY);
+    if (e.pointerType === "touch" && t && !t.scrubbing) pickAt(t.startX, t.startY, true);
     mouseDown.current = false;
     endTouch();
   };

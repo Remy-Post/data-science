@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { formatDay } from "../lib/format";
 import { ErrorState, Figure, Mark } from "../ui";
@@ -35,19 +35,28 @@ export function HGrid({ ys, left, right }: { ys: readonly number[]; left: number
   );
 }
 
-/** The legend of the three predictors, where direct labels do not fit. Two columns on a phone so no item is stranded. */
+/**
+ * The accessible name and description of a chart's <svg>: the name is the finding, the description says how to read
+ * it. Spread `svg` on the element and render `description` beside it.
+ */
+export function useChartLabel(title: string, how: string): { svg: { "aria-label": string; "aria-describedby": string }; description: ReactNode } {
+  const id = useId();
+  return { svg: { "aria-label": title, "aria-describedby": id }, description: <p id={id} className="sr-only">{how}</p> };
+}
+
+/** The legend: short labels on one line at 390px (B0, v0, Options, Realized), with an optional extra item. */
 export function Legend({ extra }: { extra?: ReactNode }) {
   return (
-    <ul className="grid grid-cols-2 gap-x-6 gap-y-1 text-13 text-ink-2 md:flex md:flex-wrap">
+    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-13 text-ink-2">
       {MODEL_KEYS.map((k) => (
-        <li key={k} className="flex items-center gap-2">
+        <li key={k} className="flex items-center gap-2 whitespace-nowrap">
           <Mark kind={MODELS[k].mark} />
-          {k === "implied" ? "Options" : MODELS[k].name === "B0" ? "Baseline B0" : "Model v0"}
+          {MODELS[k].name}
         </li>
       ))}
-      <li className="flex items-center gap-2">
+      <li className="flex items-center gap-2 whitespace-nowrap">
         <Mark kind="real" />
-        Realized move
+        Realized
       </li>
       {extra}
     </ul>

@@ -11,7 +11,6 @@ import { ROW_CHART_MAX, capWidth, nearestByX } from "./geometry";
 import { usePick } from "./usePick";
 import { useChartWidth } from "./useChartWidth";
 
-const HINT = "Select a mark on the axis to read that predictor on all the reports it predicted. The arrow keys move between marks.";
 const dash = "–";
 const score = (v: number | null) => (v === null ? dash : formatFixed(v, 2));
 
@@ -88,7 +87,7 @@ export function Scoreboard({ live, headingLevel = 2 }: { live: LivePayload; head
           ))}
         </div>
         <div className="mt-6">
-          <Readout hint={HINT}>
+          <Readout noun="a mark" plural="marks">
             {pickedItem ? (
               <div className="grid gap-1">
                 <p className="flex items-center gap-2 text-15 font-semibold">

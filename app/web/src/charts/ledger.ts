@@ -1,5 +1,5 @@
 import { formatFixed } from "../lib/format";
-import { axisTicks, linear, niceUpper, toPoints, type LinearScale } from "./geometry";
+import { HIT, axisTicks, distanceToBar, linear, niceUpper, toPoints, type LinearScale } from "./geometry";
 import { MODEL_KEYS, type LiveReport, type ModelKey } from "./types";
 
 // Chart 1, the ledger strip (docs/v1/CHARTS.md): one row per report, newest reaction day first, with a day label where
@@ -12,15 +12,22 @@ export const LEDGER = {
   lane: 8,
   /** Half the realized bar's height: it spans all three lanes (lane + half a mark + 4). */
   barHalf: 12,
-  /** The strip of day labels that starts each group of rows. */
+  /** The full-width label row that starts each day's group of rows. Gridlines and the axis never cross it. */
   dayRow: 28,
   /** Width of the ticker column, and of the value column at the right, and the gap beside each. */
   tickerCol: 52,
   valueCol: 44,
   gap: 8,
-  /** Room above the first row for tick labels, and below the last for the axis and its title. */
-  top: 24,
-  bottom: 52,
+  /** The top axis: its title's baseline, its tick labels' baseline, the axis line, and where the first group starts. */
+  titleY: 12,
+  tickY: 30,
+  axisY: 36,
+  top: 40,
+  /** A second axis at the bottom only when there are more rows than this: with fewer, one axis (the top) is enough. */
+  bottomAxisFrom: 6,
+  /** Room under the last row: with a bottom axis (line, tick labels), and without. */
+  bottomWithAxis: 28,
+  bottomPlain: 8,
 } as const;
 
 export type LedgerRow = {
@@ -58,7 +65,7 @@ export type LedgerRowLayout = {
   top: number;
   cy: number;
   /** A day label starts this row's group. */
-  dayLabel: { text: string; y: number } | null;
+  dayLabel: { text: string; y: number; top: number } | null;
   claims: ClaimMark[];
   /** The hairline from the smallest to the largest value present. */
   range: { x1: number; x2: number; y: number } | null;
@@ -67,13 +74,20 @@ export type LedgerRowLayout = {
   value: { text: string; x: number; y: number };
 };
 
+export type LedgerGroup = { day: string; labelTop: number; top: number; bottom: number };
+
 export type LedgerLayout = {
   width: number;
   height: number;
   xMax: number;
   ticks: number[];
   x: LinearScale;
+  /** top is the axis line; bottom is the foot of the last row. */
   plot: { left: number; right: number; top: number; bottom: number };
+  /** The rows of each day: gridlines are drawn per group, so they never cross a day label row. */
+  groups: LedgerGroup[];
+  /** True when there are enough rows to need an axis at the bottom too. */
+  bottomAxis: boolean;
   rows: LedgerRowLayout[];
 };
 
@@ -88,12 +102,16 @@ export function layoutLedger(rows: readonly LedgerRow[], width: number, dayLabel
   const right = Math.max(left + 1, width - LEDGER.valueCol - LEDGER.gap);
   const x = linear([0, xMax], [left, right]);
 
-  let y = LEDGER.top;
+  let y: number = LEDGER.top;
   let previousDay: string | null = null;
+  const groups: LedgerGroup[] = [];
   const out: LedgerRowLayout[] = rows.map((row, index) => {
     let label: LedgerRowLayout["dayLabel"] = null;
     if (row.report.reaction_day !== previousDay) {
-      label = { text: dayLabel(row.report.reaction_day), y: y + LEDGER.dayRow - 8 };
+      const last = groups[groups.length - 1];
+      if (last) last.bottom = y;
+      label = { text: dayLabel(row.report.reaction_day), y: y + LEDGER.dayRow - 8, top: y };
+      groups.push({ day: row.report.reaction_day, labelTop: y, top: y + LEDGER.dayRow, bottom: y + LEDGER.dayRow });
       y += LEDGER.dayRow;
       previousDay = row.report.reaction_day;
     }
@@ -118,11 +136,38 @@ export function layoutLedger(rows: readonly LedgerRow[], width: number, dayLabel
       value: { text: row.realized === null ? "–" : formatFixed(row.realized, 1), x: width, y: cy },
     };
   });
-  return { width, height: y + LEDGER.bottom, xMax, ticks: axisTicks(xMax), x, plot: { left, right, top: LEDGER.top, bottom: y }, rows: out };
+  const lastGroup = groups[groups.length - 1];
+  if (lastGroup) lastGroup.bottom = y;
+  const bottomAxis = rows.length > LEDGER.bottomAxisFrom;
+  return {
+    width,
+    height: y + (bottomAxis ? LEDGER.bottomWithAxis : LEDGER.bottomPlain),
+    xMax,
+    ticks: axisTicks(xMax),
+    x,
+    plot: { left, right, top: LEDGER.axisY, bottom: y },
+    groups,
+    bottomAxis,
+    rows: out,
+  };
 }
 
-/** The row under a y coordinate, or null between rows (on a day label). */
-export function ledgerRowAt(layout: LedgerLayout, y: number): number | null {
-  const hit = layout.rows.find((r) => y >= r.top && y < r.top + LEDGER.row);
-  return hit ? hit.index : null;
+/**
+ * The row a pointer at (px, py) picks: the row whose nearest mark is within HIT (24px), or whose ticker or value text
+ * is under it; null anywhere else (clicking empty room picks nothing).
+ */
+export function ledgerHit(layout: LedgerLayout, px: number, py: number): number | null {
+  let best: number | null = null;
+  let bestD = Infinity;
+  for (const r of layout.rows) {
+    const onText = py >= r.top && py < r.top + LEDGER.row && (px <= LEDGER.tickerCol || px >= layout.width - LEDGER.valueCol);
+    let d = onText ? 0 : Infinity;
+    for (const c of r.claims) d = Math.min(d, Math.hypot(c.x - px, c.y - py));
+    if (r.bar) d = Math.min(d, distanceToBar(px, py, r.bar.x, r.bar.y1, r.bar.y2));
+    if (d < bestD) {
+      best = r.index;
+      bestD = d;
+    }
+  }
+  return best !== null && bestD <= HIT ? best : null;
 }

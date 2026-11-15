@@ -11,7 +11,6 @@ import { usePick } from "./usePick";
 import { nearestByX } from "./geometry";
 import { useChartWidth } from "./useChartWidth";
 
-const HINT = "Select a day to read the scores after it. The arrow keys move between days.";
 const LINE: Record<(typeof MODEL_KEYS)[number], string> = { B0: "stroke-b0", v0: "stroke-v0", implied: "stroke-implied" };
 const LABEL: Record<(typeof MODEL_KEYS)[number], string> = { B0: "fill-b0", v0: "fill-v0", implied: "fill-implied" };
 
@@ -45,7 +44,7 @@ export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePaylo
       source={sourceNote("Cumulative mean absolute error on the reports all three predicted, by reaction day.", live.data_as_of, live.provisional)}
       table={<Table caption="Cumulative average miss by reaction day, in percentage points" columns={runningColumns()} rows={layout.days} rowKey={(d) => d.day} />}
     >
-      <Readout hint={HINT}>
+      <Readout noun="a day" plural="days" action="read the scores after it">
         {picked ? (
           <div className="grid gap-1">
             <p className="text-15 font-semibold">{runningDayLabel(picked)}</p>

@@ -80,7 +80,7 @@ export function dodge(positions: readonly number[], gap: number, lo: number, hi:
   return result;
 }
 
-/** A mark must be at least this many pixels across to be picked reliably: 24 (a thumb), whatever the mark itself measures. */
+/** A pick needs the pointer within this many pixels of a mark (a thumb is 24px wide); anywhere farther picks nothing. */
 export const HIT = 24;
 
 export type Point = { x: number; y: number };
@@ -117,7 +117,13 @@ export function rowAt(y: number, tops: readonly number[], height: number): numbe
   return i === -1 ? null : i;
 }
 
-/** Charts of rows are not stretched across a wide plate (8px marks lose each other in 1100px): they draw at most this wide. */
+/** The distance from (px, py) to the vertical segment x, y1..y2: how far a pointer is from a bar. */
+export function distanceToBar(px: number, py: number, x: number, y1: number, y2: number): number {
+  const y = Math.min(y2, Math.max(y1, py));
+  return Math.hypot(px - x, py - y);
+}
+
+/** Charts of rows were drawn at most this wide before every figure shared the 45rem measure; kept until the remaining charts drop it. */
 export const ROW_CHART_MAX = 720;
 
 /** The width a chart draws at: the container's, but no wider than `max`. 0 while the container is not measured yet. */

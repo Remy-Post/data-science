@@ -12,7 +12,6 @@ import type { ValidationPayload } from "./types";
 import { usePick } from "./usePick";
 import { useChartWidth } from "./useChartWidth";
 
-const HINT = "Select a model to read its difference and interval. The arrow keys move between models.";
 const dash = "–";
 
 /** A signed difference in points with a true minus: "−0.03". */
@@ -57,7 +56,7 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
       table={<Table caption="Each model’s average miss minus the baseline’s, with its 95% interval, in percentage points" columns={baselineColumns()} rows={rows} rowKey={(r) => r.model} />}
     >
       <div className="max-w-chart">
-        <Readout hint={HINT}>
+        <Readout noun="a model" plural="models" action="read its difference and interval">
           {picked ? (
             <div className="grid gap-1">
               <p className="text-15 font-semibold">
