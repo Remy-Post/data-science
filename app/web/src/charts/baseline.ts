@@ -4,6 +4,7 @@ import type { ValidationPayload } from "./types";
 /**
  * The regression model of the live test's v0 (a linear model on the v0 feature set, frozen on 2026-11-04). The API does
  * not flag it, so the chart names it here; see the note in the pull request.
+ * TODO(API #9): replace with `validation.regression[].frozen_for_live_test` (and `validation.live_model_rows`) once those fields are in the contract.
  */
 export const FROZEN_MODEL = "linear_v0";
 
