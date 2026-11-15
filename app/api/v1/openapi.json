@@ -1759,7 +1759,16 @@
           "sessions": {
             "type": "integer",
             "title": "Sessions",
-            "description": "Trading sessions in the window."
+            "description": "Trading sessions in the window: the length of `session_dates`."
+          },
+          "session_dates": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Session Dates",
+            "description": "The window's trading sessions in date order, from the project's trading calendar (weekdays minus the NYSE holidays; a closed day such as Thanksgiving is not listed). Use this list instead of deriving a calendar."
           },
           "sessions_done": {
             "type": "integer",
@@ -1774,6 +1783,7 @@
           "end",
           "today",
           "sessions",
+          "session_dates",
           "sessions_done"
         ],
         "title": "LiveWindow"

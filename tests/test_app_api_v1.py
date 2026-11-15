@@ -1367,6 +1367,24 @@ def test_meta_names_the_predictors_in_plain_words(bodies, models):
     assert m.live_window.start == date(2026, 11, 4) and m.live_window.end == date(2026, 12, 11)
 
 
+def test_the_live_window_lists_its_session_dates_from_the_trading_calendar(cal):
+    w = live.live_window(cal, date(2026, 11, 14))
+    days = [date.fromisoformat(d) for d in w["session_dates"]]
+    assert w["sessions"] == len(days) == 27                              # Nov 4 to Dec 11, 2026
+    assert days == sorted(set(days)) and days[0] == date(2026, 11, 4) and days[-1] == date(2026, 12, 11)
+    assert date(2026, 11, 26) not in days and date(2026, 11, 27) in days     # Thanksgiving is closed, the Friday is open
+    assert all(d.weekday() < 5 for d in days)
+    assert w["sessions_done"] == sum(d < date(2026, 11, 14) for d in days) == 8
+
+
+@web
+def test_meta_carries_the_session_list_and_it_agrees_with_the_count(bodies, models):
+    w = models.Meta.model_validate_json(bodies["meta"]).live_window
+    assert w.sessions == len(w.session_dates) == 27
+    assert w.session_dates[0] == w.start and w.session_dates[-1] == w.end
+    assert date(2026, 11, 26) not in w.session_dates and date(2026, 11, 27) in w.session_dates
+
+
 @web
 def test_data_as_of_is_the_last_trading_session_as_a_new_york_date_in_every_payload(bodies, client, models):
     meta = models.Meta.model_validate_json(bodies["meta"])

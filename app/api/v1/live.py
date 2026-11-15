@@ -285,9 +285,12 @@ def running_error(reports: list[dict], keys: list[str]) -> list[dict]:
 
 # ------------------------------------------------------------------------------------ payload
 def live_window(cal: TradingCalendar, today: date) -> dict:
+    """The live window from the project's trading calendar (`src.tradingcal`): its session dates in order
+    (weekdays minus the NYSE holidays, so Thanksgiving is out and the day after is in) and their count."""
     window = [d for d in cal.sessions if LIVE_START <= d <= LIVE_END]
     return {"start": LIVE_START.isoformat(), "end": LIVE_END.isoformat(), "today": today.isoformat(),
-            "sessions": len(window), "sessions_done": sum(d < today for d in window)}
+            "sessions": len(window), "session_dates": [d.isoformat() for d in window],
+            "sessions_done": sum(d < today for d in window)}
 
 
 def upcoming_reports(cal: TradingCalendar, today: date, registered: set[tuple[str, str]],

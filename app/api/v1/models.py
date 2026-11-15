@@ -57,7 +57,8 @@ class LiveWindow(Base):
     start: date = Field(description="First report date of the live test.")
     end: date = Field(description="Last report date of the live test.")
     today: date = Field(description="Today in New York.")
-    sessions: int = Field(description="Trading sessions in the window.")
+    sessions: int = Field(description="Trading sessions in the window: the length of `session_dates`.")
+    session_dates: list[date] = Field(description="The window's trading sessions in date order, from the project's trading calendar (weekdays minus the NYSE holidays; a closed day such as Thanksgiving is not listed). Use this list instead of deriving a calendar.")
     sessions_done: int = Field(description="Trading sessions before today.")
 
 
