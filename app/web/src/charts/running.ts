@@ -11,9 +11,10 @@ export const RUNNING = {
   top: 36,
   bottom: 52,
   left: 36,
-  right: 8,
+  /** The right gutter holds the end labels ("Options 3.91"), so a line is never named on top of itself. */
+  right: 92,
   labelGap: 14,
-  labelRoom: 72,
+  labelRoom: 80,
   /** Below this width the x axis covers the sessions that have data plus two empty ones, and only end marks are drawn. */
   wide: 480,
   /** Empty sessions kept after the last one with data on a narrow chart. */
@@ -135,14 +136,14 @@ const LABEL_GAP = 48;
 export function axisLabels(sessions: readonly string[], x: LinearScale, firstData: number | null): { text: string; x: number }[] {
   const first = firstData === null ? undefined : sessions[firstData];
   const firstX = firstData === null ? 0 : x(firstData);
-  const mondays = sessions.flatMap((s, i) => (new Date(`${s}T00:00:00Z`).getUTCDay() === 1 && s !== first ? [{ s, px: x(i) }] : []));
+  // A Monday that would crowd the first label is left out, so it never takes the label's place.
+  const mondays = sessions.flatMap((s, i) => (new Date(`${s}T00:00:00Z`).getUTCDay() === 1 && s !== first && (firstData === null || Math.abs(x(i) - firstX) >= LABEL_GAP) ? [{ s, px: x(i) }] : []));
   let chosen = mondays;
   for (const step of [1, 2, 3, 4]) {
     chosen = mondays.filter((_, k) => k % step === 0);
-    const clear = chosen.every((m, k) => (k === 0 || m.px - (chosen[k - 1]?.px ?? 0) >= LABEL_GAP) && (first === undefined || Math.abs(m.px - firstX) >= LABEL_GAP));
-    if (clear) break;
+    if (chosen.every((m, k) => k === 0 || m.px - (chosen[k - 1]?.px ?? 0) >= LABEL_GAP)) break;
   }
-  const labels = chosen.filter((m) => first === undefined || Math.abs(m.px - firstX) >= LABEL_GAP).map((m) => ({ text: shortDay(m.s), x: m.px }));
+  const labels = chosen.map((m) => ({ text: shortDay(m.s), x: m.px }));
   if (first !== undefined) labels.push({ text: shortDay(first), x: firstX });
   return labels.sort((a, b) => a.x - b.x);
 }

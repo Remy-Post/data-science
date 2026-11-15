@@ -48,18 +48,18 @@ describe("layoutRunning, one hand-made day at 300px", () => {
   it("runs the y axis from zero to the largest score rounded up to a whole point, 240px tall", () => {
     expect(l.upper).toBe(4);
     expect(l.yTicks).toEqual([1, 2, 3, 4]);
-    expect(l.plot).toEqual({ left: 36, right: 292, top: 36, bottom: 276 });
+    expect(l.plot).toEqual({ left: 36, right: 208, top: 36, bottom: 276 });
     expect(l.plot.bottom - l.plot.top).toBeGreaterThanOrEqual(240);
     expect(l.height).toBe(RUNNING_HEIGHT);
     expect(l.x(0)).toBe(36);
-    expect(l.x(2)).toBe(292);
+    expect(l.x(2)).toBe(208);
     expect(l.y(0)).toBe(276);
     expect(l.y(4)).toBe(36);
   });
   it("puts each mark at its session and score", () => {
     const d = l.days[0]!;
     expect(d.index).toBe(1);
-    expect(d.x).toBe(36 + 128);
+    expect(d.x).toBe(36 + 86);
     expect(d.values.B0!.y).toBeCloseTo(276 - (2 / 4) * 240, 8);
     expect(d.values.implied!.y).toBeCloseTo(276 - (4 / 4) * 240, 8);
   });
@@ -69,11 +69,11 @@ describe("layoutRunning, one hand-made day at 300px", () => {
     expect(b0.label.x).toBe(l.days[0]!.x + 10);
   });
   it("shades through the right edge while the common set has not reached twenty reports", () => {
-    expect(l.tooFew).toEqual({ x1: 36, x2: 292 });
+    expect(l.tooFew).toEqual({ x1: 36, x2: 208 });
   });
   it("makes every session a tick and labels the first day with data", () => {
-    expect(l.sessionTicks).toEqual([36, 164, 292]);
-    expect(l.xTicks).toEqual([{ text: "Nov 6", x: 164 }, { text: "Nov 9", x: 292 }]);
+    expect(l.sessionTicks).toEqual([36, 122, 208]);
+    expect(l.xTicks).toEqual([{ text: "Nov 6", x: 122 }, { text: "Nov 9", x: 208 }]);
   });
 });
 
@@ -124,14 +124,14 @@ describe("layoutRunning on the real payload", () => {
     const last = FIXTURES.live.running_error[FIXTURES.live.running_error.length - 1]!;
     for (const s of l.series) expect(s.label.value).toBeCloseTo((last.mae[s.key] ?? NaN) * 100, 8);
   });
-  it("names a line to the left of its end when there is no room to its right", () => {
+  it("names every line in the gutter to the right of its end, even when the last day is the last session", () => {
     const late = layoutRunning([{ reaction_day: "2026-12-11", n: 3, mae: { B0: 0.02, v0: 0.03, implied: 0.04 } }], windowSessions(FIXTURES.meta.live_window), 480);
     for (const s of late.series) {
-      expect(s.label.anchor).toBe("end");
-      expect(s.label.x).toBe(late.days[0]!.x - 10);
+      expect(s.label.anchor).toBe("start");
+      expect(s.label.x).toBe(late.days[0]!.x + 10);
+      expect(s.label.x + 76).toBeLessThanOrEqual(480);
     }
-    const phone = layoutRunning(FIXTURES.live.running_error, sessions, 390);
-    expect(phone.series.every((s) => s.label.anchor === "start")).toBe(true);
+    for (const s of l.series) expect(s.label.anchor).toBe("start");
   });
   it("keeps the end labels at least 14px apart", () => {
     const ys = l.series.map((s) => s.label.y).sort((a, b) => a - b);
@@ -139,7 +139,9 @@ describe("layoutRunning on the real payload", () => {
     expect(ys[2]! - ys[1]!).toBeGreaterThanOrEqual(RUNNING.labelGap);
   });
   it("labels the axis on the first day with data and on Mondays, 48px or more apart", () => {
-    expect(l.xTicks.map((t) => t.text)).toEqual(["Nov 5", "Nov 9", "Nov 16"]);
+    expect(l.xTicks.map((t) => t.text)).toEqual(["Nov 5", "Nov 16"]);
+    const phone = layoutRunning(FIXTURES.live.running_error, sessions, 390);
+    expect(phone.xTicks.map((t) => t.text)).toEqual(["Nov 5", "Nov 9", "Nov 16"]);
     const xs = l.xTicks.map((t) => t.x);
     for (let i = 1; i < xs.length; i += 1) expect(xs[i]! - xs[i - 1]!).toBeGreaterThanOrEqual(48);
   });

@@ -106,12 +106,12 @@ export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePaylo
               <TickLabel x={(plot.left + plot.right) / 2} y={plot.bottom + 40}>
                 Trading sessions
               </TickLabel>
+              {picked ? <line x1={picked.x} x2={picked.x} y1={plot.top} y2={plot.bottom} className="stroke-ink-3" strokeWidth={1} /> : null}
               {layout.tooFewLabel ? (
                 <HaloText x={layout.tooFewLabel.x} y={layout.tooFewLabel.y} className="fill-ink-3 font-sans text-12 font-medium">
                   Too few to rank
                 </HaloText>
               ) : null}
-              {picked ? <line x1={picked.x} x2={picked.x} y1={plot.top} y2={plot.bottom} className="stroke-ink-3" strokeWidth={1} /> : null}
               {layout.series.map((s) => (
                 <g key={s.key}>
                   <path d={s.path} fill="none" className={LINE[s.key]} strokeWidth={1.5} />
