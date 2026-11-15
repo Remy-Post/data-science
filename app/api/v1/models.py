@@ -262,6 +262,7 @@ class RegressionRow(Base):
     pct_mae_vs_b0: float | None = Field(description="Percentage change of MAE against the baseline B0 (negative = better).")
     share_beats_b0: float | None = Field(description="Share of events where this model's error is below B0's, 0 to 1.")
     t_p: float | None = Field(description="p-value of the paired t-test against B0.")
+    frozen_for_live_test: bool = Field(description="True for the row of the model that was frozen for the live test (derived from `models/<version>.json` and `selected_specs.json`; see `ValidationPayload.live_model_rows`). False for every other row, and for all rows when the frozen model's row cannot be derived.")
 
 
 class ClassificationRow(Base):
@@ -334,6 +335,7 @@ class ValidationPayload(Base):
     class_balance: list[ClassBalanceRow]
     selected: SelectedSpecs | None
     figures: list[Figure]
+    live_model_rows: dict[str, str] | None = Field(description="Which `regression` row each live-test model corresponds to: live model id (a `key` of `Meta.models`, such as 'v0') to the row's `model` (such as 'linear_v0'). Derived from the project's own files (the frozen artifact's label and spec, checked against the selected specs; the baseline by its name); a live model with no derivable row is absent; null when no live model has one. The options market has no row.")
     per_report_predictions_available: bool = Field(description="False: src.evaluate writes summary tables only, so no per-report validation predictions exist to show.")
 
 

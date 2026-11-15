@@ -2341,6 +2341,11 @@
             ],
             "title": "T P",
             "description": "p-value of the paired t-test against B0."
+          },
+          "frozen_for_live_test": {
+            "type": "boolean",
+            "title": "Frozen For Live Test",
+            "description": "True for the row of the model that was frozen for the live test (derived from `models/<version>.json` and `selected_specs.json`; see `ValidationPayload.live_model_rows`). False for every other row, and for all rows when the frozen model's row cannot be derived."
           }
         },
         "additionalProperties": false,
@@ -2355,7 +2360,8 @@
           "r2",
           "pct_mae_vs_b0",
           "share_beats_b0",
-          "t_p"
+          "t_p",
+          "frozen_for_live_test"
         ],
         "title": "RegressionRow"
       },
@@ -3203,6 +3209,21 @@
             "type": "array",
             "title": "Figures"
           },
+          "live_model_rows": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Model Rows",
+            "description": "Which `regression` row each live-test model corresponds to: live model id (a `key` of `Meta.models`, such as 'v0') to the row's `model` (such as 'linear_v0'). Derived from the project's own files (the frozen artifact's label and spec, checked against the selected specs; the baseline by its name); a live model with no derivable row is absent; null when no live model has one. The options market has no row."
+          },
           "per_report_predictions_available": {
             "type": "boolean",
             "title": "Per Report Predictions Available",
@@ -3222,6 +3243,7 @@
           "class_balance",
           "selected",
           "figures",
+          "live_model_rows",
           "per_report_predictions_available"
         ],
         "title": "ValidationPayload"

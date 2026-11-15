@@ -1040,6 +1040,85 @@ def test_paired_ci95_is_null_where_it_cannot_be_derived(args):
     assert tables.paired_ci95(*args) == (None, None)
 
 
+# ======================================================================== 3c. the frozen model's validation row
+def write_artifact(folder, version, **fields):
+    folder.mkdir(exist_ok=True)
+    (folder / f"{version}.json").write_text(json.dumps({"version": version, **fields}))
+
+
+SPEC_RIDGE = {"family": "ridge", "feature_set": "v1", "params": {"alpha": 1.0}, "target": "abs_move",
+              "winsorize": False, "log_target": False, "pca": None}
+VALIDATION_ROWS = [{"model": "b0", "family": "b0", "feature_set": "history"},
+                   {"model": "ridge_v1", "family": "ridge", "feature_set": "v1"},
+                   {"model": "knn_v1", "family": "knn", "feature_set": "v1"}]
+SELECTED = {"regression": {"ridge_v1": SPEC_RIDGE,
+                           "knn_v1": {**SPEC_RIDGE, "family": "knn", "params": {"n_neighbors": 25}}}}
+LIVE = (("B0", "b0-2026-11-04"), ("v1", "v1-2026-12-01"))          # names that appear nowhere in the code
+
+
+def test_the_frozen_models_row_comes_from_its_artifact_not_from_a_name_in_the_code(tmp_path):
+    from app.api.v1 import tables
+    write_artifact(tmp_path, "v1-2026-12-01", label="ridge_v1", spec=SPEC_RIDGE)
+    rows, frozen = tables.live_model_rows(VALIDATION_ROWS, SELECTED, tmp_path, LIVE)
+    assert rows == {"B0": "b0", "v1": "ridge_v1"}               # the baseline is found by name, the model by its artifact
+    assert frozen == {"ridge_v1"}                                # the baseline has no artifact: not "frozen"
+    write_artifact(tmp_path, "v1-2026-12-01", label="renamed_in_the_label", spec=SPEC_RIDGE)   # no row of that name:
+    assert tables.live_model_rows(VALIDATION_ROWS, SELECTED, tmp_path, LIVE)[0]["v1"] == "ridge_v1"   # found by its spec
+    assert tables.live_model_rows(VALIDATION_ROWS, None, tmp_path, LIVE) == ({"B0": "b0"}, set())      # no selected specs: no match
+
+
+@pytest.mark.parametrize("why,artifact,selected", [
+    ("artifact missing", None, SELECTED),
+    ("artifact unreadable", "{not json", SELECTED),
+    ("artifact without a spec", {"label": "ridge_v1"}, SELECTED),
+    ("a spec changed after the freeze", {"label": "ridge_v1", "spec": {**SPEC_RIDGE, "params": {"alpha": 9.0}}}, SELECTED),
+    ("a label whose row is another family", {"label": "knn_v1", "spec": SPEC_RIDGE}, SELECTED),
+    ("no row has that label or spec", {"label": "gone", "spec": {**SPEC_RIDGE, "feature_set": "zz"}}, SELECTED),
+    ("two rows with the same spec", {"label": "gone", "spec": SPEC_RIDGE},
+     {"regression": {"ridge_v1": SPEC_RIDGE, "knn_v1": SPEC_RIDGE}}),
+])
+def test_a_frozen_models_row_is_absent_when_it_cannot_be_derived(tmp_path, why, artifact, selected):
+    from app.api.v1 import tables
+    if isinstance(artifact, dict):
+        write_artifact(tmp_path, "v1-2026-12-01", **artifact)
+    elif artifact:
+        (tmp_path / "v1-2026-12-01.json").write_text(artifact)
+    rows, frozen = tables.live_model_rows(VALIDATION_ROWS, selected, tmp_path, LIVE)
+    assert "v1" not in rows and not frozen, why
+    assert rows == {"B0": "b0"}                                   # the other model is unaffected
+
+
+def test_the_baseline_row_needs_exactly_one_match(tmp_path):
+    from app.api.v1 import tables
+    twice = VALIDATION_ROWS + [{"model": "B0", "family": "b0", "feature_set": "history"}]
+    assert tables.live_model_rows(twice, SELECTED, tmp_path, LIVE)[0] == {}
+    assert tables.live_model_rows([], SELECTED, tmp_path, LIVE) == ({}, set())
+
+
+@web
+def test_validation_flags_the_frozen_row_and_maps_the_live_models_to_their_rows(bodies, models):
+    v = models.ValidationPayload.model_validate_json(bodies["validation"])
+    meta = models.Meta.model_validate_json(bodies["meta"])
+    assert v.live_model_rows == {"B0": "b0", "v0": "linear_v0"}
+    assert [r.model for r in v.regression if r.frozen_for_live_test] == ["linear_v0"]
+    assert set(v.live_model_rows) <= {m.key for m in meta.models}
+    assert set(v.live_model_rows.values()) <= {r.model for r in v.regression}
+    artifact = json.loads((ROOT / "models" / "v0-2026-11-04.json").read_text())
+    assert artifact["label"] == "linear_v0"                       # what the mapping rests on
+    assert v.selected.regression["linear_v0"].model_dump() == artifact["spec"]
+
+
+@web
+def test_validation_has_no_frozen_row_and_no_mapping_when_the_files_are_missing(models, monkeypatch, tmp_path):
+    from app.api.v1 import tables
+    monkeypatch.setattr(tables, "MODELS_DIR", tmp_path)           # no artifacts at all
+    v = tables.build_validation(NOW)
+    assert v.live_model_rows == {"B0": "b0"} and not any(r.frozen_for_live_test for r in v.regression)   # the baseline needs none
+    monkeypatch.setattr(tables, "LIVE_MODELS", (("v0", "v0-2026-11-04"),))     # only the model that needs one
+    v = tables.build_validation(NOW)
+    assert v.live_model_rows is None and not any(r.frozen_for_live_test for r in v.regression)
+
+
 # ======================================================================== 4. caches
 def test_cached_serves_the_last_good_value_when_a_rebuild_fails():
     calls = {"n": 0, "fail": False}
