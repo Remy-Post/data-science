@@ -145,8 +145,9 @@ describe("ledgerHit (a pick needs the pointer within 24px of a mark)", () => {
     expect(ledgerHit(l, l.plot.left + 1, row.cy)).toBeNull();
     expect(ledgerHit(l, 150, 50)).toBeNull();
   });
-  it("picks the row from its ticker and its value text", () => {
+  it("picks the row from its own ticker text, and nothing from its value or the room beside it", () => {
     expect(ledgerHit(l, 10, row.cy)).toBe(0);
-    expect(ledgerHit(l, 290, row.cy)).toBe(0);
+    expect(ledgerHit(l, 10, row.cy + 14)).toBeNull();
+    expect(ledgerHit(l, 290, row.cy)).toBeNull();
   });
 });

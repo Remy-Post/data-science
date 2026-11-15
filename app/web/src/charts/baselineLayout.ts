@@ -17,7 +17,7 @@ export const BASELINE = {
   row: 40,
   nameCol: 208,
   gap: 20,
-  pCol: 56,
+  pCol: 88,
   /** Stacked: row height without and with the "frozen" line, name baseline, and the dot's centre line from a row's top. */
   stackedRow: 52,
   frozenExtra: 16,
@@ -105,17 +105,19 @@ export function layoutBaseline(rows: readonly BaselineRow[], width: number, fore
   };
 }
 
+/** Roughly how wide a model's name is at 13px: enough to tell a press on the name from empty room. */
+const nameReach = (label: string): number => label.length * 7;
+
 /**
- * The row a pointer picks: the row whose dot or interval is within 24px, or whose name or p-value is under it (the name
- * line, in the stacked form). Anywhere else, nothing.
+ * The row a pointer picks: the row whose dot or interval is within 24px, or whose own name text is under the pointer.
+ * Nothing else (its p-value and the empty room around it pick nothing).
  */
 export function baselineHit(layout: BaselineLayout, px: number, py: number): number | null {
   let best: number | null = null;
   let bestD = Infinity;
   for (const r of layout.rows) {
-    const inRow = py >= r.top && py < r.top + r.height;
-    const onText = inRow && (layout.forest ? px < layout.plot.left - BASELINE.gap / 2 || px > layout.plot.right + BASELINE.gap / 2 : py < r.cy - 12 || px > layout.width - BASELINE.pCol);
-    let d = onText ? 0 : Infinity;
+    const onName = px <= nameReach(r.row.label) && py >= r.nameY - 12 && py <= r.nameY + 4 + (layout.forest ? 4 : 0);
+    let d = onName ? 0 : Infinity;
     d = Math.min(d, Math.hypot(r.dot.x - px, r.dot.y - py));
     if (r.interval) {
       const x = Math.min(r.interval.x2, Math.max(r.interval.x1, px));
@@ -128,4 +130,3 @@ export function baselineHit(layout: BaselineLayout, px: number, py: number): num
   }
   return best !== null && bestD <= HIT ? best : null;
 }
-

@@ -84,7 +84,7 @@ describe("layoutScores at 300px", () => {
   });
 });
 
-describe("scoreHit (within 24px of a mark, or on a row's name or value)", () => {
+describe("scoreHit (within 24px of a mark, or on a row's own name)", () => {
   const layout = layoutScores(scoreItems(FIXTURES.live.scoreboard), 300);
   const [first, second] = layout.rows;
   it("picks the row whose mark is within 24px", () => {
@@ -95,8 +95,9 @@ describe("scoreHit (within 24px of a mark, or on a row's name or value)", () => 
     expect(scoreHit(layout, layout.x(0), first!.cy + 16)).toBeNull();
     expect(scoreHit(layout, 8, layout.axisY + 10)).toBeNull();
   });
-  it("picks the row from its name and its value", () => {
+  it("picks the row from its own name text, and nothing from its value", () => {
     expect(scoreHit(layout, 20, first!.nameY - 4)).toBe(0);
-    expect(scoreHit(layout, 280, second!.cy)).toBe(1);
+    expect(scoreHit(layout, 280, second!.cy)).toBeNull();
+    expect(scoreHit(layout, 280, first!.nameY - 4)).toBeNull();
   });
 });

@@ -214,9 +214,26 @@
     white-space: normal;
   }
 
+  .data-table td[data-nowrap] {
+    white-space: nowrap;
+  }
+
   .cell-text {
     display: block;
     max-width: calc(var(--room, 100vw) - var(--spacing-4));
+  }
+
+  /* A dense table (a ledger): the numbers and the ticker take only their own width, so the numbers a reader came for sit
+     beside the frozen columns at rest even at 320px. */
+  .table-scroll[data-dense] .data-table [data-kind="num"] {
+    width: auto;
+    min-width: 0;
+  }
+
+  .table-scroll[data-dense] .data-table th:first-child,
+  .table-scroll[data-dense] .data-table td:first-child {
+    width: auto;
+    min-width: 0;
   }
 
   /* The filler column after the last one: it carries the row and header hairlines across the room at the end of the scroll. */

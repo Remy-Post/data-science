@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HIT, ROW_CHART_MAX, axisTicks, capWidth, divergingTicks, dodge, gridStep, linear, nearestByX, nearestIndex, niceBound, niceUpper, rowAt, toPoints } from "./geometry";
+import { tickDecimalsOf, tickText, HIT, ROW_CHART_MAX, axisTicks, capWidth, divergingTicks, dodge, gridStep, linear, nearestByX, nearestIndex, niceBound, niceUpper, rowAt, toPoints } from "./geometry";
 
 describe("toPoints", () => {
   it("turns a fraction into percentage points", () => {
@@ -160,5 +160,15 @@ describe("capWidth", () => {
   it("is zero until the container is measured, and never negative", () => {
     expect(capWidth(0, ROW_CHART_MAX)).toBe(0);
     expect(capWidth(-5, ROW_CHART_MAX)).toBe(0);
+  });
+});
+
+describe("tick labels with consistent decimals", () => {
+  it("uses as many decimals as the finest tick needs, for every label", () => {
+    expect(tickDecimalsOf([1, 2, 3, 4])).toBe(0);
+    expect(tickDecimalsOf([0.5, 1])).toBe(1);
+    expect(tickDecimalsOf([0.25, 0.5, 0.75, 1])).toBe(2);
+    expect([0, 0.5, 1].map((t) => tickText(t, tickDecimalsOf([0.5, 1])))).toEqual(["0.0", "0.5", "1.0"]);
+    expect([0, 1, 2].map((t) => tickText(t, tickDecimalsOf([1, 2])))).toEqual(["0", "1", "2"]);
   });
 });

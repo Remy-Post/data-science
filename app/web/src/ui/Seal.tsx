@@ -14,7 +14,7 @@ export function Seal({ lockedAt }: { lockedAt: string | null }) {
         <circle cx="6" cy="6" r="6" fill="currentColor" />
         <circle cx="6" cy="6" r="2.5" className="fill-none stroke-bg" strokeWidth="1.25" />
       </svg>
-      <span>Locked {formatMoment(lockedAt)}</span>
+      <span className="whitespace-nowrap">Locked {formatMoment(lockedAt)}</span>
     </p>
   );
 }

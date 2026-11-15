@@ -5,6 +5,7 @@ import { ClaimMark } from "./marks";
 import { scoreboardFinding } from "./findings";
 import { VGrid, TickLabel, sourceNote, useChartLabel } from "./parts";
 import { Readout } from "./Readout";
+import { tickDecimalsOf, tickText } from "./geometry";
 import { SCORE, SCORE_NAMES, layoutScores, scoreHit, scoreItems, type ScoreItem } from "./scores";
 import { MODELS, RANKING_MINIMUM, type LivePayload } from "./types";
 import { usePick } from "./usePick";
@@ -18,9 +19,9 @@ type ExcludedRow = LivePayload["scoreboard"]["common"]["excluded"][number];
 export function scoreColumns(): Column<ScoreItem>[] {
   return [
     { id: "model", header: "Predictor", kind: "text", sample: "Options", cell: (i) => MODELS[i.key].name },
-    { id: "common", header: "Common set", kind: "num", strong: true, sample: "3.44", cell: (i) => score(i.mae) },
-    { id: "own", header: "Own set", kind: "num", sample: "3.78", cell: (i) => score(i.own.mae) },
-    { id: "n", header: "Own reports", kind: "num", sample: "19", cell: (i) => formatCount(i.own.n) },
+    { id: "common", header: "Average, all three called", kind: "num", strong: true, sample: "3.44", cell: (i) => score(i.mae) },
+    { id: "own", header: "Average on its own reports", kind: "num", sample: "3.78", cell: (i) => score(i.own.mae) },
+    { id: "n", header: "Its own reports", kind: "num", sample: "19", cell: (i) => formatCount(i.own.n) },
     { id: "unconfirmed", header: "Not confirmed", kind: "num", sample: "2", cell: (i) => formatCount(i.own.unconfirmed) },
   ];
 }
@@ -41,13 +42,37 @@ function ScoreTable({ live, items }: { live: LivePayload; items: ScoreItem[] }) 
   const excluded = live.scoreboard.common.excluded;
   const missing: Column<ExcludedRow>[] = [
     { id: "ticker", header: "Ticker", kind: "id", sample: "QCOM", cell: (r) => r.ticker },
-    { id: "missing", header: "No prediction from", kind: "text", sample: "v0", cell: (r) => r.missing.map((k) => (k in MODELS ? MODELS[k as keyof typeof MODELS].name : k)).join(", ") },
-    { id: "date", header: "Report", kind: "text", sample: "Wed, Nov 4", cell: (r) => formatDay(r.report_date) },
+    { id: "date", header: "Report", kind: "text", nowrap: true, sample: "Wed, Nov 4", cell: (r) => formatDay(r.report_date) },
+    { id: "missing", header: "No prediction from", kind: "text", nowrap: true, sample: "v0", cell: (r) => r.missing.map((k) => (k in MODELS ? MODELS[k as keyof typeof MODELS].name : k)).join(", ") },
   ];
   return (
-    <div className="grid gap-8">
-      <Table caption="Average miss per predictor in percentage points: on the reports all three called, and on every report each predicted" columns={scoreColumns()} rows={items} rowKey={(i) => i.key} />
-      {excluded.length > 0 ? <Table caption="Reports left out of the common set" columns={missing} rows={excluded} rowKey={(r) => r.ticker + r.report_date} /> : null}
+    // grid-cols-1 is a column that can shrink (minmax(0, 1fr)): a wide table scrolls inside it instead of widening the page.
+    <div className="grid grid-cols-1 gap-8">
+      <div className="min-w-0">
+        <Table caption="Average miss per predictor in percentage points: on the reports all three called, and on every report each predicted" columns={scoreColumns()} rows={items} rowKey={(i) => i.key} />
+      </div>
+      {excluded.length > 0 ? (
+        <div className="min-w-0">
+          <h3 className="mb-3 text-15 font-semibold">Left out of the common set ({excluded.length})</h3>
+          <Table caption="Reports left out of the common set" columns={missing} rows={excluded} rowKey={(r) => r.ticker + r.report_date} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function ScoreReadout({ item, n }: { item: ScoreItem; n: number }) {
+  const same = item.own.n === n && item.own.mae !== null && item.mae !== null && Math.abs(item.own.mae - item.mae) < 1e-9;
+  return (
+    <div className="grid gap-1">
+      <p className="flex items-center gap-2 text-15 font-semibold">
+        <Mark kind={MODELS[item.key].mark} />
+        {SCORE_NAMES[item.key]}
+      </p>
+      <p className="text-13 text-ink-2 tnum">
+        {score(item.mae)} points on the {n} reports all three called
+        {same ? ", which is every report it predicted." : `. On every report it predicted: ${score(item.own.mae)} points over ${item.own.n} ${item.own.n === 1 ? "report" : "reports"}${item.own.unconfirmed > 0 ? `, ${item.own.unconfirmed} not confirmed by a filing` : ""}.`}
+      </p>
     </div>
   );
 }
@@ -64,14 +89,13 @@ export function Scoreboard({ live, headingLevel = 2 }: { live: LivePayload; head
   const { common } = live.scoreboard;
   const title = scoreboardFinding(common);
   const { index, bind } = usePick({ count: layout.rows.length, locate: (x, y) => scoreHit(layout, x, y) });
+  const readouts = useMemo(() => items.map((item) => <ScoreReadout key={item.key} item={item} n={common.n} />), [items, common.n]);
   const label = useChartLabel(title, "Three rows, one per predictor, on one axis that starts at zero: the shorter the line, the smaller the average miss. The arrow keys move between rows.");
 
   if (common.n === 0) return <Figure state={<EmptyState title={title}>Scores appear once a report has predictions from the baseline, the model and the options market.</EmptyState>} />;
 
   const ranked = common.n >= RANKING_MINIMUM;
   const pickedRow = index === null ? null : layout.rows[index];
-  const pickedItem = pickedRow?.item;
-  const sameOwn = pickedItem?.own.n === common.n && pickedItem.own.mae !== null && pickedItem.mae !== null && Math.abs(pickedItem.own.mae - pickedItem.mae) < 1e-9;
   return (
     <Figure
       title={title}
@@ -80,20 +104,7 @@ export function Scoreboard({ live, headingLevel = 2 }: { live: LivePayload; head
       source={sourceNote("Mean absolute error on the reports all three predicted. A report counts once its outcome is measured.", live.data_as_of, live.provisional)}
       table={<ScoreTable live={live} items={items} />}
     >
-      <Readout noun="a row" plural="rows">
-        {pickedItem ? (
-          <div className="grid gap-1">
-            <p className="flex items-center gap-2 text-15 font-semibold">
-              <Mark kind={MODELS[pickedItem.key].mark} />
-              {SCORE_NAMES[pickedItem.key]}
-            </p>
-            <p className="text-13 text-ink-2 tnum">
-              {score(pickedItem.mae)} points on the {common.n} reports all three called
-              {sameOwn ? ", which is every report it predicted." : `. On every report it predicted: ${score(pickedItem.own.mae)} points over ${pickedItem.own.n} ${pickedItem.own.n === 1 ? "report" : "reports"}${pickedItem.own.unconfirmed > 0 ? `, ${pickedItem.own.unconfirmed} not confirmed by a filing` : ""}.`}
-            </p>
-          </div>
-        ) : null}
-      </Readout>
+      <Readout noun="a row" plural="rows" items={readouts} index={index} />
       <div ref={ref} className="mt-4">
         {label.description}
         <svg width={width || "100%"} height={layout.height} role="group" {...label.svg} className="block select-none" {...bind}>
@@ -128,7 +139,7 @@ export function Scoreboard({ live, headingLevel = 2 }: { live: LivePayload; head
               <line x1={layout.plot.left} x2={layout.plot.right} y1={layout.axisY} y2={layout.axisY} className="stroke-hair-strong" strokeWidth={1} />
               {[0, ...layout.ticks].map((t) => (
                 <TickLabel key={t} x={layout.x(t)} y={layout.axisY + 18}>
-                  {t}
+                  {tickText(t, tickDecimalsOf(layout.ticks))}
                 </TickLabel>
               ))}
               <TickLabel x={layout.plot.left} y={layout.axisY + 36} anchor="start">

@@ -2,11 +2,17 @@ import { toPoints } from "./geometry";
 import type { ValidationPayload } from "./types";
 
 const FAMILY: Record<string, string> = { linear: "Linear", knn: "Nearest neighbours", mlp: "Neural network" };
+const FAMILY_WORDS: Record<string, string> = { linear: "the linear model", knn: "the nearest-neighbours model", mlp: "the neural-network model" };
 
 export type BaselineRow = {
   model: string;
   /** "Linear, v0 features". */
   label: string;
+  /** The model in words, for a sentence: "the linear model on v0 features". */
+  words: string;
+  /** The family and the features on their own, for a two-line table cell: "Linear", "v0 features". */
+  family: string;
+  features: string;
   /** Mean absolute error minus the baseline's, in percentage points (negative: better). */
   diff: number;
   /** The 95% interval of that difference in percentage points, or null when the API did not supply one. */
@@ -23,6 +29,13 @@ export type BaselineRow = {
   pctVsB0: number | null;
   frozen: boolean;
 };
+
+/** "the linear model on v0 features"; "the neural-network model on all features and PCA". */
+export function modelWords(model: string, family: string, featureSet: string): string {
+  const pca = model.endsWith("+pca");
+  const features = featureSet === "full" ? "all features" : `${featureSet} features`;
+  return `${FAMILY_WORDS[family] ?? family} on ${features}${pca ? " and PCA" : ""}`;
+}
 
 /** "linear_full+pca" is "Linear, all features and PCA". */
 export function modelLabel(model: string, family: string, featureSet: string): string {
@@ -47,6 +60,9 @@ export function baselineRows(validation: ValidationPayload): BaselineRow[] {
     rows.push({
       model: r.model,
       label: modelLabel(r.model, r.family, r.feature_set),
+      words: modelWords(r.model, r.family, r.feature_set),
+      family: FAMILY[r.family] ?? r.family,
+      features: `${r.feature_set === "full" ? "all features" : `${r.feature_set} features`}${r.model.endsWith("+pca") ? " and PCA" : ""}`,
       diff,
       low: test?.ci95_low != null ? toPoints(test.ci95_low) : null,
       high: test?.ci95_high != null ? toPoints(test.ci95_high) : null,

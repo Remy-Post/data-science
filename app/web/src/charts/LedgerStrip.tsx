@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { formatDay, formatFixed } from "../lib/format";
 import { EmptyState, Figure, Mark, Seal, Table, type Column } from "../ui";
 import { ClaimMark, OutcomeBar } from "./marks";
-import { LEDGER, layoutLedger, ledgerHit, ledgerRows, type LedgerRow, type LedgerRowLayout } from "./ledger";
+import { LEDGER, filedShift, layoutLedger, ledgerHit, ledgerRows, type LedgerRow, type LedgerRowLayout } from "./ledger";
 import { ledgerFinding } from "./findings";
 import { Legend, TickLabel, VGrid, sessionText, sourceNote, useChartLabel } from "./parts";
 import { Readout } from "./Readout";
@@ -13,6 +13,13 @@ import { useChartWidth } from "./useChartWidth";
 const dash = "–";
 const points = (v: number | null) => (v === null ? dash : formatFixed(v, 1));
 
+/** The short marker the table carries for how the report day was settled; the readout has the full note. */
+export function dayMarker(row: LedgerRow): string {
+  const shift = filedShift(row.report);
+  if (shift) return `Filed ${shift}`;
+  return row.confirmed ? "Confirmed" : "Not confirmed";
+}
+
 export function ledgerColumns(): Column<LedgerRow>[] {
   return [
     { id: "ticker", header: "Ticker", kind: "id", sample: "NBIS", cell: (r) => r.report.ticker },
@@ -20,26 +27,28 @@ export function ledgerColumns(): Column<LedgerRow>[] {
     { id: "B0", header: "B0", kind: "num", sample: "10.4", cell: (r) => points(r.values.B0) },
     { id: "v0", header: "v0", kind: "num", sample: "12.2", cell: (r) => points(r.values.v0) },
     { id: "implied", header: "Options", kind: "num", sample: "13.2", cell: (r) => points(r.values.implied) },
-    { id: "report", header: "Report", kind: "text", sample: "Thu, Nov 12, before open", cell: (r) => `${formatDay(r.report.report_date)}, ${sessionText(r.report.session)}` },
-    { id: "day", header: "Reaction day", kind: "text", sample: "Thu, Nov 12", cell: (r) => formatDay(r.report.reaction_day) },
-    { id: "locked", header: "Locked", kind: "text", sample: "Locked Nov 12, 01:42 UTC", cell: (r) => <Seal lockedAt={r.report.locked_at_utc} /> },
-    { id: "note", header: "Note", kind: "text", sample: "Confirmed by a filing", cell: (r) => (r.confirmed ? "Confirmed by a filing" : (r.report.basis_note ?? "The report day is not confirmed by a filing.")) },
+    { id: "report", header: "Report", kind: "text", nowrap: true, sample: "Thu, Nov 12, before open", cell: (r) => `${formatDay(r.report.report_date)}, ${sessionText(r.report.session)}` },
+    { id: "day", header: "Reaction day", kind: "text", nowrap: true, sample: "Thu, Nov 12", cell: (r) => formatDay(r.report.reaction_day) },
+    { id: "basis", header: "Report day", kind: "text", nowrap: true, sample: "Filed a day later", cell: (r) => dayMarker(r) },
+    { id: "locked", header: "Locked", kind: "text", nowrap: true, sample: "Locked Nov 12, 01:42 UTC", cell: (r) => <Seal lockedAt={r.report.locked_at_utc} /> },
   ];
 }
 
 function ReadoutRow({ row }: { row: LedgerRow }) {
   const r = row.report;
+  const shift = filedShift(r);
+  const when = shift
+    ? `Calendar said ${formatDay(r.report_date)}, ${sessionText(r.session)}; filed ${shift}; reaction day ${formatDay(r.reaction_day)}.`
+    : r.report_date === r.reaction_day
+      ? `Reported and reacted ${formatDay(r.report_date)}, ${sessionText(r.session)}.`
+      : `Reported ${formatDay(r.report_date)}, ${sessionText(r.session)}; reaction day ${formatDay(r.reaction_day)}.`;
   return (
     <div className="grid gap-1">
       <p className="text-15 font-semibold">
         <span className="font-mono text-13 font-medium">{r.ticker}</span>
         {r.company ? <span className="font-normal text-ink-2"> {r.company}</span> : null}
       </p>
-      <p className="text-13 text-ink-2">
-        {r.report_date === r.reaction_day
-          ? `Reported and reacted ${formatDay(r.report_date)}, ${sessionText(r.session)}.`
-          : `Reported ${formatDay(r.report_date)}, ${sessionText(r.session)}; reaction day ${formatDay(r.reaction_day)}.`}
-      </p>
+      <p className="text-13 text-ink-2">{when}</p>
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-13 tnum">
         {MODEL_KEYS.map((k) => (
           <li key={k} className="flex items-center gap-2">
@@ -54,8 +63,8 @@ function ReadoutRow({ row }: { row: LedgerRow }) {
       </ul>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <Seal lockedAt={r.locked_at_utc} />
-        {row.scored && !row.confirmed ? <p className="text-13 text-ink-2">Report day not confirmed by a filing.</p> : null}
       </div>
+      {row.scored && !row.confirmed ? <p className="text-13 text-ink-2">{r.basis_note ?? "The report day is not confirmed by a filing."}</p> : null}
     </div>
   );
 }
@@ -104,11 +113,11 @@ export function LedgerStrip({ live, headingLevel = 2 }: { live: LivePayload; hea
   const layout = useMemo(() => layoutLedger(rows, width, formatDay), [rows, width]);
   const { index, bind } = usePick({ count: rows.length, locate: (x, y) => ledgerHit(layout, x, y) });
   const title = ledgerFinding(live.reports);
+  const readouts = useMemo(() => rows.map((row) => <ReadoutRow key={row.report.ticker + row.report.report_date} row={row} />), [rows]);
   const label = useChartLabel(title, "One row per report, newest first. The marks are what each source predicted, the bar is what happened. The arrow keys move between rows.");
 
   if (rows.length === 0) return <Figure state={<EmptyState title={title}>The first prediction is locked before the next company reports.</EmptyState>} />;
 
-  const picked = index === null ? null : layout.rows[index];
   const anyUnconfirmed = rows.some((r) => r.scored && !r.confirmed);
   const { plot } = layout;
   const tickLabels = [0, ...layout.ticks].filter((t) => layout.x(t) + 12 <= layout.width - LEDGER.valueCol - LEDGER.gap);
@@ -118,24 +127,12 @@ export function LedgerStrip({ live, headingLevel = 2 }: { live: LivePayload; hea
       headingLevel={headingLevel}
       subtitle="Each row is one report: the marks are what each source predicted, the bar is what happened. Pending reports show the predictions only."
       source={sourceNote("Absolute move in percentage points; the outcome is measured on the reaction day.", live.data_as_of, live.provisional)}
-      table={<Table caption="Predictions and outcomes, one row per report, in percentage points" columns={ledgerColumns()} rows={rows} rowKey={(r) => r.report.ticker + r.report.report_date} frozen={2} />}
+      table={<Table caption="Predictions and outcomes, one row per report, in percentage points" columns={ledgerColumns()} rows={rows} rowKey={(r) => r.report.ticker + r.report.report_date} frozen={2} dense />}
     >
-      <Readout noun="a row" plural="rows">
-        {picked ? <ReadoutRow row={picked.row} /> : null}
-      </Readout>
-      <div className="mt-4">
-        <Legend
-          extra={
-            anyUnconfirmed ? (
-              <li className="flex items-center gap-2 whitespace-nowrap">
-                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden className="shrink-0">
-                  <rect x="3.5" y="0.5" width="5" height="11" className="fill-bg stroke-real" strokeWidth="1" />
-                </svg>
-                Outlined: report day not confirmed
-              </li>
-            ) : null
-          }
-        />
+      <Readout noun="a row" plural="rows" items={readouts} index={index} />
+      {/* The legend keeps its place while a row is picked (so nothing moves) but is not shown: the readout carries the key. */}
+      <div className={`mt-4 ${index === null ? "" : "invisible"}`} aria-hidden={index === null ? undefined : true}>
+        <Legend />
       </div>
       <div ref={ref} className="mt-4">
         {label.description}
@@ -178,6 +175,14 @@ export function LedgerStrip({ live, headingLevel = 2 }: { live: LivePayload; hea
             </>
           ) : null}
         </svg>
+        {anyUnconfirmed ? (
+          <p className="mt-3 flex items-center gap-2 text-13 text-ink-2">
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden className="shrink-0">
+              <rect x="3.5" y="0.5" width="5" height="11" className="fill-bg stroke-real" strokeWidth="1" />
+            </svg>
+            An outlined bar is a report day not confirmed by a filing.
+          </p>
+        ) : null}
       </div>
     </Figure>
   );

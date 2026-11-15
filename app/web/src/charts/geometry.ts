@@ -51,6 +51,16 @@ export function niceBound(maxAbs: number, maxLines = 3): number {
   return maxAbs;
 }
 
+/** The decimals every tick label of an axis uses: as many as the finest tick needs, so the labels are consistent (0.0, 0.5, 1.0). */
+export function tickDecimalsOf(ticks: readonly number[]): number {
+  return Math.max(0, ...ticks.map((t) => (Math.round(t * 100) / 100).toString().split(".")[1]?.length ?? 0));
+}
+
+/** A tick label with a fixed number of decimals. */
+export function tickText(value: number, decimals: number): string {
+  return (Math.round(value * 100) / 100).toFixed(decimals);
+}
+
 export type LinearScale = (value: number) => number;
 
 /** The one linear scale an axis uses: every mark, tick and gridline on it goes through the same function. */

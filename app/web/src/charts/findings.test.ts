@@ -157,15 +157,15 @@ describe("runningFinding", () => {
 
 describe("baselineFinding", () => {
   const row = (over: Partial<BaselineRow> = {}): BaselineRow => ({
-    model: "m", label: "Linear, v0 features", diff: -0.033, low: -0.1, high: 0.04, p: 0.43, pHolm: 1, n: 735, mae: 3.3, pctVsB0: -0.99, frozen: false, ...over,
+    model: "m", label: "Linear, v0 features", words: "the linear model on v0 features", family: "Linear", features: "v0 features", diff: -0.033, low: -0.1, high: 0.04, p: 0.43, pHolm: 1, n: 735, mae: 3.3, pctVsB0: -0.99, frozen: false, ...over,
   });
   const good = (over: Partial<BaselineRow> = {}) => row({ high: -0.01, low: -0.2, p: 0.01, pHolm: 0.04, ...over });
   it("has a branch for no models", () => {
     expect(baselineFinding([])).toBe("No model has been validated against the baseline yet.");
   });
   it("says none beats the baseline when every interval crosses zero, and names the closest in points", () => {
-    expect(baselineFinding([row(), row({ model: "k", label: "Nearest neighbours, v0 features", diff: 0.04, pctVsB0: 1.1, p: 0.5 })])).toBe(
-      "No model beats the baseline on validation. The closest, Linear, v0 features, is 0.03\u00A0points better (p\u00A0=\u00A00.43).",
+    expect(baselineFinding([row(), row({ model: "k", label: "Nearest neighbours, v0 features", words: "the nearest-neighbours model on v0 features", diff: 0.04, pctVsB0: 1.1, p: 0.5 })])).toBe(
+      "No model beats the baseline on validation. The closest, the linear model on v0 features, is 0.03\u00A0points better (p\u00A0=\u00A00.43).",
     );
   });
   it("uses the axis's unit in the title, never a relative percentage", () => {
@@ -173,7 +173,7 @@ describe("baselineFinding", () => {
   });
   it("says worse when even the closest is worse than the baseline", () => {
     expect(baselineFinding([row({ diff: 0.02, low: -0.05, high: 0.09, pctVsB0: 0.6, p: 0.2 })])).toBe(
-      "No model beats the baseline on validation. The closest, Linear, v0 features, is 0.02\u00A0points worse (p\u00A0=\u00A00.20).",
+      "No model beats the baseline on validation. The closest, the linear model on v0 features, is 0.02\u00A0points worse (p\u00A0=\u00A00.20).",
     );
   });
   it("writes a p-value under 0.01 with three decimals, so 0.004 is not 0.00", () => {
@@ -198,17 +198,17 @@ describe("baselineFinding", () => {
   });
   it("names the one model that beats it", () => {
     expect(baselineFinding([good()])).toBe(
-      "Linear, v0 features beats the baseline on validation: its 95% interval lies left of zero and the adjusted test agrees.",
+      "The linear model on v0 features beats the baseline on validation: its 95% interval lies left of zero and the adjusted test agrees.",
     );
   });
   it("names several", () => {
-    const rows = [good(), good({ model: "b", label: "Neural network, all features" }), good({ model: "c", label: "Linear, all features" })];
+    const rows = [good(), good({ model: "b", label: "Neural network, all features", words: "the neural-network model on all features" }), good({ model: "c", label: "Linear, all features", words: "the linear model on all features" })];
     expect(baselineFinding(rows)).toBe(
-      "Linear, v0 features, Neural network, all features and Linear, all features beat the baseline on validation: their 95% intervals lie left of zero and the adjusted test agrees.",
+      "The linear model on v0 features, the neural-network model on all features and the linear model on all features beat the baseline on validation: their 95% intervals lie left of zero and the adjusted test agrees.",
     );
   });
   it("on the real payload says no model beats the baseline, naming the closest in points", () => {
     const rows = baselineRows(FIXTURES.validation);
-    expect(baselineFinding(rows)).toBe("No model beats the baseline on validation. The closest, Linear, v0 features, is 0.03\u00A0points better (p\u00A0=\u00A00.43).");
+    expect(baselineFinding(rows)).toBe("No model beats the baseline on validation. The closest, the linear model on v0 features, is 0.03\u00A0points better (p\u00A0=\u00A00.43).");
   });
 });

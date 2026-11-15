@@ -83,14 +83,19 @@ export function layoutScores(items: readonly ScoreItem[], width: number): ScoreL
   return { width, height: axisY + SCORE.below, upper, ticks: axisTicks(upper), x, plot: { left, right }, axisY, rows };
 }
 
-/** The row a pointer picks: within 24px of a mark, or on the row's name or value. Anywhere else, nothing. */
+/** Roughly how wide a row's name is at 15px (the name starts after its 20px mark): enough to tell a press on the name from empty room. */
+const nameReach = (key: ModelKey): number => 20 + SCORE_NAMES[key].length * 8;
+
+/**
+ * The row a pointer picks: within 24px of a mark, or on the row's own name text. Nothing else (its value and the empty
+ * room beside it pick nothing).
+ */
 export function scoreHit(layout: ScoreLayout, px: number, py: number): number | null {
   let best: number | null = null;
   let bestD = Infinity;
   for (const r of layout.rows) {
-    const inRow = py >= r.top && py < r.top + SCORE.row;
-    const onText = inRow && (px >= layout.width - SCORE.valueCol || py < r.cy - SCORE.strip / 2);
-    let d = onText ? 0 : Infinity;
+    const onName = px <= nameReach(r.item.key) && py >= r.nameY - 14 && py <= r.nameY + 4;
+    let d = onName ? 0 : Infinity;
     if (r.mark) d = Math.min(d, Math.hypot(r.mark.x - px, r.mark.y - py));
     if (d < bestD) {
       best = r.index;

@@ -7,6 +7,8 @@ export type Column<T> = {
   cell: (row: T) => ReactNode;
   /** `text` is secondary ink, left; `id` is a ticker or hash in the mono face, left; `num` is right-aligned tabular figures. */
   kind?: "text" | "id" | "num";
+  /** A text column that never wraps: dates, times and short markers. Every row then keeps one height. */
+  nowrap?: boolean;
   /** Bold: for the outcome column only. */
   strong?: boolean;
   /** A typical value, used to size this column's placeholder while loading so the table does not jump when data arrives. */
@@ -28,6 +30,8 @@ type TableProps<T> = {
    * ticker and the outcome together, so the outcome is never scrolled away.
    */
   frozen?: 1 | 2;
+  /** Narrow number columns and a narrow first column (a ticker), so the numbers fit beside the frozen columns on a phone. */
+  dense?: boolean;
 };
 
 /** What the table measures about itself: whether and where it scrolls, and the frozen columns' real widths. */
@@ -82,7 +86,7 @@ const same = (a: Layout, b: Layout) =>
  * focus ring is never clipped). The scroller is focusable only when it really scrolls and is not loading. Number
  * columns never wrap; a text column wraps rather than grow wider than the room beside the frozen columns.
  */
-export function Table<T>({ caption, columns, rows, rowKey, loadingRows, empty, frozen = 1 }: TableProps<T>) {
+export function Table<T>({ caption, columns, rows, rowKey, loadingRows, empty, frozen = 1, dense = false }: TableProps<T>) {
     const scroller = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLTableElement>(null);
   const [layout, setLayout] = useState<Layout>(NO_LAYOUT);
@@ -128,6 +132,7 @@ export function Table<T>({ caption, columns, rows, rowKey, loadingRows, empty, f
           ref={scroller}
           className="table-scroll"
           data-frozen={frozen}
+          data-dense={dense ? "" : undefined}
           // A table that really scrolls (and is not a loading placeholder) is a focusable group so a keyboard can scroll it.
           // Its label says what it does; the caption names the table, so no name is announced twice.
           {...(layout.scrollable && !loading ? { role: "group", "aria-label": "Scrolls sideways", tabIndex: 0 } : {})}
@@ -183,8 +188,8 @@ export function Table<T>({ caption, columns, rows, rowKey, loadingRows, empty, f
                         </th>
                       ) : null}
                       {rest.map((c) => (
-                        <td key={c.id} data-kind={kind(c)} data-strong={c.strong ? "" : undefined}>
-                          {kind(c) === "text" ? <span className="cell-text">{c.cell(row)}</span> : c.cell(row)}
+                        <td key={c.id} data-kind={kind(c)} data-strong={c.strong ? "" : undefined} data-nowrap={c.nowrap ? "" : undefined}>
+                          {kind(c) === "text" && !c.nowrap ? <span className="cell-text">{c.cell(row)}</span> : c.cell(row)}
                         </td>
                       ))}
                       <td aria-hidden data-filler />

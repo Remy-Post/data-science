@@ -1,4 +1,4 @@
-import { formatFixed } from "../lib/format";
+import { formatFixed, parseCalendarDate } from "../lib/format";
 import { HIT, axisTicks, distanceToBar, linear, niceUpper, toPoints, type LinearScale } from "./geometry";
 import { MODEL_KEYS, type LiveReport, type ModelKey } from "./types";
 
@@ -29,6 +29,21 @@ export const LEDGER = {
   bottomWithAxis: 28,
   bottomPlain: 8,
 } as const;
+
+/**
+ * When the report was filed on a different day from the calendar's: "a day later", "2 days later", "a day earlier"; null
+ * when the filing agrees with the calendar or no filing is on file. The readout and the table say so in words, so a reader
+ * never sees a reaction day that does not follow from the report day shown.
+ */
+export function filedShift(report: Pick<LiveReport, "reaction_day_expected" | "reaction_day_filed">): string | null {
+  const filed = parseCalendarDate(report.reaction_day_filed);
+  const expected = parseCalendarDate(report.reaction_day_expected);
+  if (!filed || !expected) return null;
+  const days = Math.round((filed.getTime() - expected.getTime()) / 86_400_000);
+  if (days === 0) return null;
+  const n = Math.abs(days);
+  return `${n === 1 ? "a day" : `${n} days`} ${days > 0 ? "later" : "earlier"}`;
+}
 
 export type LedgerRow = {
   report: LiveReport;
@@ -153,14 +168,14 @@ export function layoutLedger(rows: readonly LedgerRow[], width: number, dayLabel
 }
 
 /**
- * The row a pointer at (px, py) picks: the row whose nearest mark is within HIT (24px), or whose ticker or value text
- * is under it; null anywhere else (clicking empty room picks nothing).
+ * The row a pointer at (px, py) picks: the row whose nearest mark is within HIT (24px), or whose own ticker text is under
+ * it; null anywhere else (its value and empty room pick nothing).
  */
 export function ledgerHit(layout: LedgerLayout, px: number, py: number): number | null {
   let best: number | null = null;
   let bestD = Infinity;
   for (const r of layout.rows) {
-    const onText = py >= r.top && py < r.top + LEDGER.row && (px <= LEDGER.tickerCol || px >= layout.width - LEDGER.valueCol);
+    const onText = py >= r.cy - 9 && py <= r.cy + 9 && px <= LEDGER.tickerCol - LEDGER.gap;
     let d = onText ? 0 : Infinity;
     for (const c of r.claims) d = Math.min(d, Math.hypot(c.x - px, c.y - py));
     if (r.bar) d = Math.min(d, distanceToBar(px, py, r.bar.x, r.bar.y1, r.bar.y2));

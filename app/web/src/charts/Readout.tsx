@@ -21,15 +21,26 @@ export function pickHint(noun: string, plural: string, action: string, coarse: b
 }
 
 /**
- * The readout line under a chart's title: it shows the picked row, and says how to pick one until then (the hint
- * matches the device). It is a fixed band (no floating tooltip), polite for screen readers, and keeps its height so
- * picking never moves the chart.
+ * The readout band under a chart's title: it shows the picked row, and says how to pick one until then (the hint
+ * matches the device). It is a fixed band, not a floating tooltip, and its height is one fixed height at each width:
+ * every possible content (the hint and the readout of every row) is laid out in the same cell, invisible and hidden
+ * from assistive technology, so the cell is as tall as the longest of them and picking never moves the chart.
+ * Only the picked content is visible, in a polite live region.
  */
-export function Readout({ noun, plural, action = "read it", children }: { noun: string; plural: string; action?: string; children?: ReactNode }) {
+export function Readout({ noun, plural, action = "read it", items, index }: { noun: string; plural: string; action?: string; items: readonly ReactNode[]; index: number | null }) {
   const coarse = useCoarsePointer();
+  const hint = <p className="max-w-measure-13 text-13 text-pretty text-ink-3">{pickHint(noun, plural, action, coarse)}</p>;
+  const shown = index === null ? null : (items[index] ?? null);
   return (
-    <div role="status" aria-live="polite" className="min-h-20 border-y border-hair py-3">
-      {children ?? <p className="max-w-measure-13 text-13 text-pretty text-ink-3">{pickHint(noun, plural, action, coarse)}</p>}
+    <div className="grid border-y border-hair py-3" data-readout>
+      {[hint, ...items].map((content, i) => (
+        <div key={i} aria-hidden inert className="invisible col-start-1 row-start-1" data-readout-sizer>
+          {content}
+        </div>
+      ))}
+      <div role="status" aria-live="polite" className="col-start-1 row-start-1">
+        {shown ?? hint}
+      </div>
     </div>
   );
 }

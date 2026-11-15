@@ -19,13 +19,37 @@ const signed = (v: number | null, decimals = 2) => (v === null ? dash : `${v > 0
 
 export function baselineColumns(): Column<BaselineRow>[] {
   return [
-    { id: "model", header: "Model", kind: "text", sample: "Nearest neighbours, all features", cell: (r) => r.label },
+    {
+      id: "model",
+      header: "Model",
+      kind: "text",
+      nowrap: true,
+      sample: "Nearest neighbours",
+      // Two lines for every row (the family, then the features), so all rows share one height; the frozen model carries a short marker.
+      cell: (r) => (
+        <span className="block">
+          <span className="block">
+            {r.family}
+            {r.frozen ? (
+              <>
+                {" "}
+                <span aria-hidden className="text-12 text-ink-3">
+                  frozen
+                </span>
+                <span className="sr-only"> (frozen for the live test)</span>
+              </>
+            ) : null}
+          </span>
+          <span className="block text-ink-2">{r.features}</span>
+        </span>
+      ),
+    },
     { id: "diff", header: "Difference, points", kind: "num", strong: true, sample: "−0.03", cell: (r) => signed(r.diff, 3) },
     { id: "low", header: "Interval low", kind: "num", sample: "−0.12", cell: (r) => signed(r.low, 3) },
     { id: "high", header: "Interval high", kind: "num", sample: "+0.05", cell: (r) => signed(r.high, 3) },
-    { id: "p", header: "p", kind: "num", sample: "0.43", cell: (r) => (r.p === null ? dash : formatFixed(r.p, 3)) },
+    { id: "p", header: "p (unadjusted)", kind: "num", sample: "0.43", cell: (r) => (r.p === null ? dash : formatFixed(r.p, 3)) },
+    { id: "holm", header: "p (Holm-adjusted)", kind: "num", sample: "1.00", cell: (r) => (r.pHolm === null ? dash : formatFixed(r.pHolm, 3)) },
     { id: "n", header: "Reports", kind: "num", sample: "735", cell: (r) => formatCount(r.n) },
-    { id: "frozen", header: "Live test", kind: "text", sample: "frozen for the live test", cell: (r) => (r.frozen ? "frozen for the live test" : "") },
   ];
 }
 
@@ -48,37 +72,42 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
   const layout = useMemo(() => layoutBaseline(rows, width, forest), [rows, width, forest]);
   const { index, bind } = usePick({ count: rows.length, locate: (x, y) => baselineHit(layout, x, y) });
   const title = baselineFinding(rows);
+  const readouts = useMemo(
+    () =>
+      rows.map((r) => (
+        <div key={r.model} className="grid gap-1">
+          <p className="text-15 font-semibold">{r.label}</p>
+          <p className="text-13 text-ink-2 tnum">
+            Average miss {r.mae === null ? dash : formatFixed(r.mae, 2)} points, {signed(r.diff, 3)} against the baseline
+            {r.low !== null && r.high !== null ? `, 95% interval ${signed(r.low, 3)} to ${signed(r.high, 3)}` : ""}, {formatP(r.p)}
+            {r.pHolm === null ? "" : `, Holm-adjusted ${formatFixed(r.pHolm, 2)}`}, {formatCount(r.n)} reports.
+          </p>
+          {r.frozen ? <p className="text-13 text-ink-2">This is the model frozen for the live test.</p> : null}
+        </div>
+      )),
+    [rows],
+  );
   const label = useChartLabel(title, "One row per model: a dot at its average miss minus the baseline's, in percentage points, and a line for its 95% interval. Left of the zero line is better than the baseline. The arrow keys move between models.");
 
   if (rows.length === 0) return <Figure state={<EmptyState title={title}>Validation results appear once a model has been scored against the baseline.</EmptyState>} />;
 
   const picked = index === null ? null : rows[index];
+  const nModels = rows.length;
   const decimals = tickDecimals(layout.bound);
   const { plot } = layout;
   const withInterval = rows.filter((r) => r.low !== null && r.high !== null).length;
   const closest = rows[0];
   const relative = closest?.pctVsB0 == null ? "" : ` The closest model has a ${formatPercent(Math.abs(closest.pctVsB0), 1)} ${closest.pctVsB0 < 0 ? "lower" : "higher"} average miss than the baseline.`;
-  const subtitle = `Each dot is a model’s average miss minus the baseline’s, in percentage points${withInterval > 0 ? "; the line is its 95% interval" : ""}. Left of zero is better than the baseline.${relative}`;
+  const subtitle = `Each dot is a model’s average miss minus the baseline’s, in percentage points${withInterval > 0 ? "; the line is its 95% interval" : ""}. Left of zero is better than the baseline.${relative}${withInterval === 0 ? " 95% interval not available for these models." : ""}`;
   return (
     <Figure
       title={title}
       headingLevel={headingLevel}
       subtitle={subtitle}
-      source={sourceNote("Mean absolute error on the validation years, 2022 to 2023; the test years are never read here. Paired t-test against the baseline, exploratory; seven models are compared at once, so a model beats the baseline only if its interval is left of zero and its Holm-adjusted p-value is under 0.05.", null, false)}
+      source={sourceNote(`Mean absolute error on the validation years, 2022 to 2023; the test years are never read here. Paired t-test against the baseline, exploratory; ${nModels} models are compared at once, so a model beats the baseline only if its interval is left of zero and its Holm-adjusted p-value is under 0.05.`, null, false)}
       table={<Table caption="Each model’s average miss minus the baseline’s, with its 95% interval, in percentage points" columns={baselineColumns()} rows={rows} rowKey={(r) => r.model} />}
     >
-      <Readout noun="a model" plural="models" action="read its difference and interval">
-        {picked ? (
-          <div className="grid gap-1">
-            <p className="text-15 font-semibold">{picked.label}</p>
-            <p className="text-13 text-ink-2 tnum">
-              Average miss {picked.mae === null ? dash : formatFixed(picked.mae, 2)} points, {signed(picked.diff, 3)} against the baseline
-              {picked.low !== null && picked.high !== null ? `, 95% interval ${signed(picked.low, 3)} to ${signed(picked.high, 3)}` : ""}, {formatP(picked.p)}, {formatCount(picked.n)} reports.
-            </p>
-            {picked.frozen ? <p className="text-13 text-ink-2">This is the model frozen for the live test.</p> : null}
-          </div>
-        ) : null}
-      </Readout>
+      <Readout noun="a model" plural="models" action="read its difference and interval" items={readouts} index={index} />
       <div ref={ref} className="mt-4">
         {label.description}
         <svg width={width || "100%"} height={layout.height} role="group" {...label.svg} className="block select-none" {...bind}>
@@ -95,14 +124,14 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
               </TickLabel>
               {layout.forest ? (
                 <TickLabel x={layout.width} y={BASELINE.headerY} anchor="end">
-                  p-value
+                  p (unadjusted)
                 </TickLabel>
               ) : null}
               {layout.forest ? (
                 <>
                   {/* The forest form: gridlines and the zero line run the full height of the plot. */}
                   <VGrid xs={layout.ticks.filter((t) => t !== 0).map((t) => layout.x(t))} top={plot.top} bottom={plot.bottom} />
-                  <line x1={layout.zero} x2={layout.zero} y1={plot.top - 6} y2={plot.bottom} className="stroke-ink-3" strokeWidth={1} />
+                  <line x1={layout.zero} x2={layout.zero} y1={plot.top - 6} y2={plot.bottom} className="stroke-hair-strong" strokeWidth={1} />
                 </>
               ) : null}
               {layout.rows.map((r) => (
@@ -124,7 +153,7 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
                     <>
                       {/* The stacked form: gridlines run through each row's strip only, never through its name above. */}
                       <VGrid xs={layout.ticks.filter((t) => t !== 0).map((t) => layout.x(t))} top={r.cy - BASELINE.strip} bottom={r.cy + BASELINE.strip} />
-                      <line x1={layout.zero} x2={layout.zero} y1={r.cy - BASELINE.strip} y2={r.cy + BASELINE.strip} className="stroke-ink-3" strokeWidth={1} />
+                      <line x1={layout.zero} x2={layout.zero} y1={r.cy - BASELINE.strip} y2={r.cy + BASELINE.strip} className="stroke-hair-strong" strokeWidth={1} />
                     </>
                   ) : null}
                   {r.interval ? (
@@ -149,7 +178,6 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
             </>
           ) : null}
         </svg>
-        {withInterval === 0 ? <p className="mt-3 max-w-measure-13 text-13 text-pretty text-ink-2">95% interval not available for these models.</p> : null}
       </div>
     </Figure>
   );

@@ -11,15 +11,16 @@ export const RUNNING = {
   top: 36,
   bottom: 52,
   left: 36,
-  /** The right gutter holds the end labels ("Options 3.91"), so a line is never named on top of itself. */
+  /** The right margin reserved for the end labels ("Options 3.91"): the plot stops short of it, and every label sits wholly inside it. */
   right: 92,
+  /** Gap between the plot's edge and the end labels. */
+  labelInset: 8,
   labelGap: 14,
-  labelRoom: 80,
-  /** Below this width the x axis covers the sessions that have data plus two empty ones, and only end marks are drawn. */
-  wide: 480,
   /** Empty sessions kept after the last one with data on a narrow chart. */
   spare: 2,
 } as const;
+/** The viewport width from which the axis covers the whole window and every day has a mark; below it, the sessions with data plus two, and end marks only. */
+export const WIDE_FROM = 480;
 export const RUNNING_HEIGHT = RUNNING.top + RUNNING.plot + RUNNING.bottom;
 
 /** A predictor's cumulative miss on a day, or null when it has no score that day (a gap in its line, never a zero). */
@@ -35,8 +36,8 @@ export type RunningSeries = {
   path: string;
   /** The marks drawn: one per day from 480px, only the end mark below. */
   marks: { index: number; day: string; x: number; y: number; value: number }[];
-  /** Named at its last point: to the right while there is room, else to its left. */
-  label: { text: string; x: number; y: number; value: number; anchor: "start" | "end" };
+  /** Named in the right margin, at the height of its last point (spread 14px apart); a hairline leads from the point to the label. */
+  label: { text: string; x: number; y: number; value: number; anchor: "start"; leader: { x1: number; y1: number; x2: number; y2: number } | null };
 };
 
 export type RunningLayout = {
@@ -106,34 +107,33 @@ export function shortDay(iso: string): string {
   return `${SHORT[Number(iso.slice(5, 7)) - 1] ?? ""} ${Number(iso.slice(8, 10))}`;
 }
 
-const LABEL_GAP = 48;
+/** About how wide an axis label ("Nov 16") is at 12px. */
+const labelWidth = (text: string): number => text.length * 6.5;
+const LABEL_PAD = 6;
 
 /**
- * The x-axis labels: the first day with data, and Mondays (every week if they stay 48px apart, else every second, third
- * or fourth, so the spacing is even); a Monday that would crowd the first label is dropped, never the label.
+ * The x-axis labels: the first day with data and every Monday, at every width. Where two would touch (label width plus
+ * a 6px gap), the Monday is left out, never the first day.
  */
 export function axisLabels(sessions: readonly string[], x: LinearScale, firstData: number | null): { text: string; x: number }[] {
   const first = firstData === null ? undefined : sessions[firstData];
-  const firstX = firstData === null ? 0 : x(firstData);
-  // A Monday that would crowd the first label is left out, so it never takes the label's place.
-  const mondays = sessions.flatMap((s, i) => (new Date(`${s}T00:00:00Z`).getUTCDay() === 1 && s !== first && (firstData === null || Math.abs(x(i) - firstX) >= LABEL_GAP) ? [{ s, px: x(i) }] : []));
-  let chosen = mondays;
-  for (const step of [1, 2, 3, 4]) {
-    chosen = mondays.filter((_, k) => k % step === 0);
-    if (chosen.every((m, k) => k === 0 || m.px - (chosen[k - 1]?.px ?? 0) >= LABEL_GAP)) break;
+  const candidates = sessions.flatMap((s, i) => (new Date(`${s}T00:00:00Z`).getUTCDay() === 1 || s === first ? [{ s, px: x(i), text: shortDay(s), keep: s === first }] : []));
+  const out: { text: string; x: number; keep: boolean }[] = candidates.filter((c) => c.keep).map((c) => ({ text: c.text, x: c.px, keep: true }));
+  for (const c of candidates) {
+    if (c.keep) continue;
+    const clear = out.every((o) => Math.abs(o.x - c.px) >= (labelWidth(o.text) + labelWidth(c.text)) / 2 + LABEL_PAD);
+    if (clear) out.push({ text: c.text, x: c.px, keep: false });
   }
-  const labels = chosen.map((m) => ({ text: shortDay(m.s), x: m.px }));
-  if (first !== undefined) labels.push({ text: shortDay(first), x: firstX });
-  return labels.sort((a, b) => a.x - b.x);
+  return out.sort((a, b) => a.x - b.x).map(({ text, x: px }) => ({ text, x: px }));
 }
 
 /** Where every line, mark, label and tick of the running error goes at a given width. */
-export function layoutRunning(points: readonly RunningPoint[], allSessions: readonly string[], width: number): RunningLayout {
+export function layoutRunning(points: readonly RunningPoint[], allSessions: readonly string[], width: number, wide: boolean): RunningLayout {
   const scored = [...points].filter((p) => MODEL_KEYS.some((k) => typeof p.mae[k] === "number")).sort((a, b) => a.reaction_day.localeCompare(b.reaction_day));
   const unplaced = scored.filter((p) => !allSessions.includes(p.reaction_day)).map((p) => p.reaction_day);
   const placed = scored.filter((p) => allSessions.includes(p.reaction_day));
   const lastIndex = placed.reduce((m, p) => Math.max(m, allSessions.indexOf(p.reaction_day)), -1);
-  const narrow = width < RUNNING.wide;
+  const narrow = !wide;
   const sessions = narrow && lastIndex >= 0 ? allSessions.slice(0, Math.min(allSessions.length, lastIndex + 1 + RUNNING.spare)) : [...allSessions];
 
   const left = RUNNING.left;
@@ -157,10 +157,9 @@ export function layoutRunning(points: readonly RunningPoint[], allSessions: read
     return { index, day: p.reaction_day, n: p.n, x: x(index), values };
   });
 
-  const lastDay = days[days.length - 1];
   const ends = MODEL_KEYS.map((k) => [...days].reverse().find((d) => d.values[k] !== null)?.values[k]?.y ?? bottom);
   const labelY = dodge(ends, RUNNING.labelGap, top + 8, bottom - 8);
-  const roomRight = (lastDay?.x ?? left) + 10 + RUNNING.labelRoom <= width;
+  const labelX = right + RUNNING.labelInset;
   const series = MODEL_KEYS.map((key, i): RunningSeries => {
     const pts = days.flatMap((d) => {
       const v = d.values[key];
@@ -174,20 +173,21 @@ export function layoutRunning(points: readonly RunningPoint[], allSessions: read
       marks: narrow ? (end ? [end] : []) : pts,
       label: {
         text: `${MODELS[key].name} ${(end?.value ?? 0).toFixed(2)}`,
-        x: (end?.x ?? left) + (roomRight ? 10 : -10),
+        x: labelX,
         y: labelY[i] ?? bottom,
         value: end?.value ?? 0,
-        anchor: roomRight ? "start" : "end",
+        anchor: "start",
+        leader: end ? { x1: end.x + 6, y1: end.y, x2: labelX - 4, y2: labelY[i] ?? bottom } : null,
       },
     };
   });
 
   const crossing = days.find((d) => d.n >= RANKING_MINIMUM);
   const tooFew = days.length === 0 ? null : { x1: left, x2: crossing ? crossing.x : right };
-  const labelX = left + 8;
+  const tooFewX = left + 8;
   const tooFewLabel =
     tooFew && tooFew.x2 - tooFew.x1 >= LABEL_WIDTH + 16
-      ? ([top + 22, bottom - 16, top + 22 + 36].map((yy) => ({ x: labelX, y: yy })).find((c) => !crossed(series, c.x, c.x + LABEL_WIDTH, c.y, 10)) ?? null)
+      ? ([top + 22, bottom - 16, top + 22 + 36].map((yy) => ({ x: tooFewX, y: yy })).find((c) => !crossed(series, c.x, c.x + LABEL_WIDTH, c.y, 10)) ?? null)
       : null;
   const firstData = days[0]?.index ?? null;
   return {
@@ -225,5 +225,5 @@ export function runningHit(layout: RunningLayout, px: number, py: number): numbe
   return best !== null && bestD <= HIT ? best : null;
 }
 
-/** "Fri, Nov 13: 15 reports". */
-export const runningDayLabel = (d: RunningDay): string => `${formatDay(d.day)}, ${d.n} ${d.n === 1 ? "report" : "reports"}`;
+/** "Fri, Nov 13, after 15 reports". */
+export const runningDayLabel = (d: RunningDay): string => `${formatDay(d.day)}, after ${d.n} ${d.n === 1 ? "report" : "reports"}`;

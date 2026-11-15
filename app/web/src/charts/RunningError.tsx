@@ -5,10 +5,12 @@ import { HGrid, HaloText, TickLabel, sourceNote, useChartLabel } from "./parts";
 import { ClaimMark } from "./marks";
 import { runningFinding } from "./findings";
 import { Readout } from "./Readout";
-import { RUNNING, layoutRunning, runningDayLabel, runningHit, type RunningDay } from "./running";
+import { WIDE_FROM, layoutRunning, runningDayLabel, runningHit, type RunningDay } from "./running";
 import { MODELS, MODEL_KEYS, type LivePayload, type MetaPayload } from "./types";
 import { usePick } from "./usePick";
 import { useChartWidth } from "./useChartWidth";
+import { useMinWidth } from "./useMinWidth";
+import { tickDecimalsOf, tickText } from "./geometry";
 
 const EMPTY_HEIGHT = 120;
 const LINE: Record<(typeof MODEL_KEYS)[number], string> = { B0: "stroke-b0", v0: "stroke-v0", implied: "stroke-implied" };
@@ -32,12 +34,30 @@ export function runningColumns(): Column<RunningDay>[] {
 export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePayload; meta: MetaPayload; headingLevel?: 2 | 3 }) {
   const sessions = meta.live_window.session_dates;
   const [ref, width] = useChartWidth<HTMLDivElement>();
-  const layout = useMemo(() => layoutRunning(live.running_error, sessions, width), [live.running_error, sessions, width]);
+  const wide = useMinWidth(WIDE_FROM);
+  const layout = useMemo(() => layoutRunning(live.running_error, sessions, width, wide), [live.running_error, sessions, width, wide]);
   const { index, bind } = usePick({ count: layout.days.length, locate: (x, y) => runningHit(layout, x, y) });
   const title = runningFinding(live.running_error);
   const label = useChartLabel(title, "Three lines, one per predictor: the average miss so far, from zero, after each day that added a report. The shaded stretch is too early to rank. The arrow keys move between days.");
   const picked = index === null ? null : layout.days[index];
   const { plot } = layout;
+  const readouts = useMemo(
+    () =>
+      layout.days.map((d) => (
+        <div key={d.day} className="grid gap-1">
+          <p className="text-15 font-semibold">{runningDayLabel(d)}</p>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-13 tnum">
+            {MODEL_KEYS.map((k) => (
+              <li key={k} className="flex items-center gap-2">
+                <Mark kind={MODELS[k].mark} />
+                {MODELS[k].name} {d.values[k] ? formatFixed(d.values[k].value, 2) : "no score"}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )),
+    [layout.days],
+  );
 
   if (layout.unplaced.length > 0) {
     return (
@@ -45,7 +65,7 @@ export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePaylo
     );
   }
 
-  const narrow = width < RUNNING.wide;
+  const narrow = !wide;
   const { sessions: total, sessions_done: done } = meta.live_window;
   return (
     <Figure
@@ -55,21 +75,7 @@ export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePaylo
       source={sourceNote("Cumulative mean absolute error on the reports all three predicted, by reaction day.", live.data_as_of, live.provisional)}
       table={<Table caption="Cumulative average miss by reaction day, in percentage points" columns={runningColumns()} rows={layout.days} rowKey={(d) => d.day} />}
     >
-      <Readout noun="a day" plural="days" action="read the scores after it">
-        {picked ? (
-          <div className="grid gap-1">
-            <p className="text-15 font-semibold">{runningDayLabel(picked)}</p>
-            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-13 tnum">
-              {MODEL_KEYS.map((k) => (
-                <li key={k} className="flex items-center gap-2">
-                  <Mark kind={MODELS[k].mark} />
-                  {MODELS[k].name} {picked.values[k] ? formatFixed(picked.values[k].value, 2) : "no score"}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-      </Readout>
+      <Readout noun="a day" plural="days" action="read the scores after it" items={readouts} index={index} />
       <div ref={ref} className="mt-4">
         {label.description}
         <svg width={width || "100%"} height={layout.days.length === 0 ? EMPTY_HEIGHT : layout.height} role="group" {...label.svg} className="block select-none" {...bind}>
@@ -95,7 +101,7 @@ export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePaylo
               ))}
               {[0, ...layout.yTicks].map((t) => (
                 <TickLabel key={t} x={plot.left - 6} y={layout.y(t) + 4} anchor="end">
-                  {t}
+                  {tickText(t, tickDecimalsOf(layout.yTicks))}
                 </TickLabel>
               ))}
               {layout.xTicks.map((t) => (
@@ -123,9 +129,12 @@ export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePaylo
               ))}
               {layout.series.map((s) =>
                 s.points.length > 0 ? (
-                  <HaloText key={s.key} x={s.label.x} y={s.label.y} anchor={s.label.anchor} className={`${LABEL[s.key]} font-sans text-12 font-semibold tnum`}>
-                    {s.label.text}
-                  </HaloText>
+                  <g key={s.key}>
+                    {s.label.leader ? <line x1={s.label.leader.x1} y1={s.label.leader.y1} x2={s.label.leader.x2} y2={s.label.leader.y2} className="stroke-hair-strong" strokeWidth={1} /> : null}
+                    <HaloText x={s.label.x} y={s.label.y} anchor={s.label.anchor} className={`${LABEL[s.key]} font-sans text-12 font-semibold tnum`}>
+                      {s.label.text}
+                    </HaloText>
+                  </g>
                 ) : null,
               )}
             </>

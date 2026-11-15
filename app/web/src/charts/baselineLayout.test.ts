@@ -123,16 +123,16 @@ describe("layoutBaseline, stacked at 300px (below 768px)", () => {
 describe("layoutBaseline, forest at 720px (768px and wider)", () => {
   const rows = baselineRows(FIXTURES.validation);
   const l = layoutBaseline(rows, 720, true);
-  // Name column 208 + gap 20 on the left, gap 20 + p-value column 56 on the right: the axis runs 228 to 644.
+  // Name column 208 + gap 20 on the left, gap 20 + p-value column 88 on the right: the axis runs 228 to 612.
   it("keeps the axis between the name column and the p-value column", () => {
     expect(l.plot.left).toBe(228);
-    expect(l.plot.right).toBe(644);
-    expect(l.zero).toBe(436);
+    expect(l.plot.right).toBe(612);
+    expect(l.zero).toBe(420);
   });
   it("puts the dot and its interval on the name's own line, rows 40px apart", () => {
     l.rows.forEach((r, i) => {
       expect(r.dot.y).toBe(r.top + 20);
-      expect(r.dot.x).toBeCloseTo(436 + (rows[i]!.diff / 0.3) * 208, 8);
+      expect(r.dot.x).toBeCloseTo(420 + (rows[i]!.diff / 0.3) * 192, 8);
       expect(r.interval!.y).toBe(r.cy);
       if (r.noteY === null) expect(r.nameY).toBe(r.cy);
     });
@@ -152,7 +152,7 @@ describe("layoutBaseline, forest at 720px (768px and wider)", () => {
   });
 });
 
-describe("baselineHit (within 24px of a dot or interval, or on a name or p-value)", () => {
+describe("baselineHit (within 24px of a dot or interval, or on a row's own name)", () => {
   const rows = baselineRows(FIXTURES.validation);
   for (const forest of [false, true]) {
     const l = layoutBaseline(rows, forest ? 720 : 300, forest);
@@ -166,9 +166,10 @@ describe("baselineHit (within 24px of a dot or interval, or on a name or p-value
       expect(baselineHit(l, l.x(-l.bound), r1.cy + (forest ? 0 : 8))).toBeNull();
     });
   }
-  it("picks the row from its name (forest) and from its p-value", () => {
+  it("picks the row from its own name text, and nothing from its p-value", () => {
     const l = layoutBaseline(rows, 720, true);
     expect(baselineHit(l, 20, l.rows[2]!.cy)).toBe(2);
-    expect(baselineHit(l, 715, l.rows[3]!.cy)).toBe(3);
+    expect(baselineHit(l, 715, l.rows[3]!.cy)).toBeNull();
+    expect(baselineHit(l, 190, l.rows[2]!.cy + 14)).toBeNull();
   });
 });

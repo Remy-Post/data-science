@@ -96,7 +96,7 @@ const SHAPES: { [K in keyof ResourceMap]?: (body: Rec) => boolean } = {
     isRec(b["live_window"]) &&
     isDay(b["live_window"]["start"]) &&
     isDay(b["live_window"]["end"]) &&
-    String(b["live_window"]["start"]) <= String(b["live_window"]["end"]) &&
+    b["live_window"]["start"] <= b["live_window"]["end"] &&
     isNum(b["live_window"]["sessions"]) &&
     isNum(b["live_window"]["sessions_done"]) &&
     isArrayOf(b["live_window"]["session_dates"], isDay) &&

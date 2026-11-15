@@ -129,11 +129,11 @@ export function baselineFinding(rows: readonly BaselineRow[]): string {
   if (!closest) return "No model has been validated against the baseline yet.";
   const winners = rows.filter(beatsBaseline);
   if (winners.length > 0) {
-    const names = join(winners.map((r) => r.label));
+    const names = capitalize(join(winners.map((r) => r.words)));
     return winners.length === 1
       ? `${names} beats the baseline on validation: its 95% interval lies left of zero and the adjusted test agrees.`
       : `${names} beat the baseline on validation: their 95% intervals lie left of zero and the adjusted test agrees.`;
   }
   const how = `is ${formatPoints(closest.diff)} ${closest.diff < 0 ? "better" : "worse"}`;
-  return `No model beats the baseline on validation. The closest, ${closest.label}, ${how} (${formatP(closest.p)}).`;
+  return `No model beats the baseline on validation. The closest, ${closest.words}, ${how} (${formatP(closest.p)}).`;
 }
