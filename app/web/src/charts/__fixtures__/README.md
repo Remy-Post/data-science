@@ -35,6 +35,6 @@ them. `generated_at_utc` is 2026-11-14T22:00:00Z.
 | `live-unconfirmed.json` | a report whose day is not confirmed by a filing, with its basis note |
 | `live-missing-prediction.json` | a report where v0 made no prediction (left out of the common set) |
 | `live-ranked.json` | 22 common reports: the scoreboard ranks from 20 on |
-| `validation-one-beats.json` | one model whose whole 95% interval lies left of zero |
+| `validation-one-beats.json` | one model whose whole 95% interval lies left of zero and whose Holm-adjusted p-value is 0.007 |
 | `validation-no-interval.json` | paired t-test rows without `ci95_low` and `ci95_high` |
 | `validation-empty.json` | only the baseline was run |

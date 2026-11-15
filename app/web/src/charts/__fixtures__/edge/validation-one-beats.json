@@ -139,7 +139,7 @@
    "n": 735,
    "mean_diff": -0.0024,
    "p_value": 0.001,
-   "p_holm": 1.0,
+   "p_holm": 0.007,
    "effect_size_name": "cohens_dz",
    "effect_size": 0.0,
    "note": null,

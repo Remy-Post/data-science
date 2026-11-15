@@ -1,4 +1,4 @@
-import { formatDay, formatFixed, formatPercent } from "../lib/format";
+import { formatDay, formatFixed } from "../lib/format";
 import { beatsBaseline, type BaselineRow } from "./baseline";
 import { MODELS, MODEL_KEYS, RANKING_MINIMUM, type CommonScore, type LiveReport, type ModelKey, type RunningPoint } from "./types";
 
@@ -28,20 +28,37 @@ export function leaders(mae: Readonly<Record<string, number | null | undefined>>
   return known.filter((e) => e.v - best <= LEVEL).map((e) => e.k);
 }
 
-/** A scored report that can be compared with the options market: it has an outcome and an implied move. */
-export function isComparable(r: LiveReport): boolean {
-  return r.status === "scored" && r.realized !== null && r.implied !== null;
+/** A report that has an outcome. */
+export function isScored(r: LiveReport): boolean {
+  return r.status === "scored" && r.realized !== null;
 }
 
-/** Chart 1. "In {k} of {n} scored reports the stock moved more than options had priced." */
+/** A scored report that can be compared with the options market: it has an outcome and an implied move. */
+export function isComparable(r: LiveReport): boolean {
+  return isScored(r) && r.implied !== null;
+}
+
+const reportsWord = (n: number): string => (n === 1 ? "report" : "reports");
+
+/**
+ * Chart 1. The counts always agree with the rows drawn: n is the scored reports that have an options estimate, and the
+ * title says so when some scored reports do not.
+ */
 export function ledgerFinding(reports: readonly LiveReport[]): string {
-  const scored = reports.filter(isComparable);
+  const scored = reports.filter(isScored);
   if (scored.length === 0) {
     const m = reports.length;
     return `${m === 1 ? "1 prediction is" : `${m} predictions are`} locked. None has been scored yet.`;
   }
-  const more = scored.filter((r) => (r.realized ?? 0) > (r.implied ?? 0)).length;
-  return `In ${more} of ${scored.length} scored ${scored.length === 1 ? "report" : "reports"} the stock moved more than options had priced.`;
+  const comparable = scored.filter(isComparable);
+  if (comparable.length === 0) {
+    return `${scored.length === 1 ? "1 report is" : `${scored.length} reports are`} scored. None has an options estimate to compare.`;
+  }
+  const more = comparable.filter((r) => (r.realized ?? 0) > (r.implied ?? 0)).length;
+  const n = comparable.length;
+  const all = n === scored.length;
+  const of = all ? `${n} scored ${reportsWord(n)}` : `the ${n} scored ${reportsWord(n)} with an options estimate`;
+  return `In ${more} of ${of} the stock moved more than options had priced.`;
 }
 
 /** Chart 2. Nothing is ranked under {@link RANKING_MINIMUM} common reports. */
@@ -60,20 +77,29 @@ export function scoreboardFinding(common: Pick<CommonScore, "n" | "mae">): strin
     : `On the ${n} reports all three called, ${lead} has the smallest average miss.`;
 }
 
-/** Chart 3. Who has led, and since when. */
+const NOT_YET = "Scores begin after the first reports are in.";
+
+/**
+ * Chart 3. Under {@link RANKING_MINIMUM} common reports nothing is ranked, so the title says so first and only then says
+ * who is ahead so far. From then on: who has led, and since when.
+ */
 export function runningFinding(points: readonly RunningPoint[]): string {
-  if (points.length < 2) return "Scores begin after the first reports are in.";
-  const days = [...points].sort((a, b) => a.reaction_day.localeCompare(b.reaction_day));
-  const lead = days.map((p) => leaders(p.mae));
+  const days = [...points].filter((p) => leaders(p.mae).length > 0).sort((a, b) => a.reaction_day.localeCompare(b.reaction_day));
   const last = days[days.length - 1];
+  if (!last) return NOT_YET;
+  const lead = days.map((p) => leaders(p.mae));
   const now = lead[lead.length - 1] ?? [];
+  if (last.n < RANKING_MINIMUM) {
+    const names = join(now.map(plain));
+    const so = now.length > 1 ? `${names} are level for the smallest average miss` : `${names} has the smallest average miss`;
+    return `Too few to rank: ${last.n} of the ${RANKING_MINIMUM} reports needed. So far ${so}.`;
+  }
   const before = lead[lead.length - 2] ?? [];
-  if (!last || now.length === 0) return "Scores begin after the first reports are in.";
   const day = formatDay(last.reaction_day);
   if (now.length > 1) return `${capitalize(join(now.map(plain)))} are level on ${day}.`;
   const [who] = now;
   const same = (a: readonly string[]) => a.length === 1 && a[0] === who;
-  if (!same(before)) return `${capitalize(plain(who ?? ""))} moved ahead on ${day}.`;
+  if (days.length > 1 && !same(before)) return `${capitalize(plain(who ?? ""))} moved ahead on ${day}.`;
   let from = lead.length - 1;
   while (from > 0 && same(lead[from - 1] ?? [])) from -= 1;
   return `${capitalize(plain(who ?? ""))} has had the smallest average miss since ${formatDay(days[from]?.reaction_day)}.`;
@@ -89,7 +115,15 @@ export function formatP(p: number | null): string {
   return `p\u00A0=\u00A0${formatFixed(p, p < 0.01 ? 3 : 2)}`;
 }
 
-/** Chart 7. Did any model beat the baseline on validation? */
+/** A difference in percentage points, two decimals: "0.03 points". */
+export function formatPoints(value: number): string {
+  return `${formatFixed(Math.abs(value), 2)}\u00A0points`;
+}
+
+/**
+ * Chart 7. Did any model beat the baseline on validation? In the axis's unit (points), never a relative percentage; the
+ * relative figure belongs in the subtitle.
+ */
 export function baselineFinding(rows: readonly BaselineRow[]): string {
   const closest = [...rows].sort((a, b) => a.diff - b.diff)[0];
   if (!closest) return "No model has been validated against the baseline yet.";
@@ -97,10 +131,9 @@ export function baselineFinding(rows: readonly BaselineRow[]): string {
   if (winners.length > 0) {
     const names = join(winners.map((r) => r.label));
     return winners.length === 1
-      ? `${names} beats the baseline on validation: its 95% interval lies left of zero.`
-      : `${names} beat the baseline on validation: their 95% intervals lie left of zero.`;
+      ? `${names} beats the baseline on validation: its 95% interval lies left of zero and the adjusted test agrees.`
+      : `${names} beat the baseline on validation: their 95% intervals lie left of zero and the adjusted test agrees.`;
   }
-  const pct = closest.pctVsB0 === null ? null : formatPercent(Math.abs(closest.pctVsB0), 1);
-  const how = pct === null ? "is nearest" : `is ${pct} ${closest.diff < 0 ? "better" : "worse"}`;
+  const how = `is ${formatPoints(closest.diff)} ${closest.diff < 0 ? "better" : "worse"}`;
   return `No model beats the baseline on validation. The closest, ${closest.label}, ${how} (${formatP(closest.p)}).`;
 }

@@ -270,7 +270,7 @@ describe("RunningError", () => {
   });
   it("states the leader and since when", () => {
     render(<RunningError live={live} meta={meta} />);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Each stock’s own history (B0) has had the smallest average miss since Thu, Nov 5.");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Too few to rank: 15 of the 20 reports needed. So far each stock’s own history (B0) has the smallest average miss.");
   });
   it("says the stretch before twenty reports is too few to rank", () => {
     const { container } = render(<RunningError live={live} meta={meta} />);
@@ -311,7 +311,9 @@ describe("RunningError", () => {
 describe("BaselineChart", () => {
   it("states the finding as the title", () => {
     render(<BaselineChart validation={validation} />);
-    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("No model beats the baseline on validation. The closest, Linear, v0 features, is 1.0% better (p = 0.43).");
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
+      "No model beats the baseline on validation. The closest, Linear, v0 features, is 0.03\u00A0points better (p\u00A0=\u00A00.43).",
+    );
   });
   it("draws a dot for every model, an interval for each that has one, and the p-value at the right", () => {
     const { container } = render(<BaselineChart validation={validation} />);
@@ -336,7 +338,7 @@ describe("BaselineChart", () => {
   });
   it("names the model whose interval lies left of zero", () => {
     render(<BaselineChart validation={validationEdge["One model beats the baseline"]} />);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Linear, v0 features beats the baseline on validation: its 95% interval lies left of zero.");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Linear, v0 features beats the baseline on validation: its 95% interval lies left of zero and the adjusted test agrees.");
   });
   it("replaces the title with an empty state when no model was validated", () => {
     render(<BaselineChart validation={validationEdge["No models yet"]} />);
@@ -392,7 +394,7 @@ describe("the charts wired to the API", () => {
   it("load the running error from live and meta together", async () => {
     vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(json(url.includes("meta") ? meta : live))));
     render(wrap(<LiveRunningError />));
-    expect(await screen.findByRole("heading", { level: 2 })).toHaveTextContent("has had the smallest average miss since Thu, Nov 5");
+    expect(await screen.findByRole("heading", { level: 2 })).toHaveTextContent("So far each stock’s own history (B0) has the smallest average miss");
   });
   it("load the baseline comparison from validation", async () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json(validation))));

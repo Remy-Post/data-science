@@ -20,6 +20,8 @@ export type BaselineRow = {
   high: number | null;
   /** The paired t-test p-value. */
   p: number | null;
+  /** The same p-value adjusted for the seven models compared at once (Holm). */
+  pHolm: number | null;
   n: number;
   /** Mean absolute error, percentage points. */
   mae: number | null;
@@ -55,6 +57,7 @@ export function baselineRows(validation: ValidationPayload): BaselineRow[] {
       low: test?.ci95_low != null ? toPoints(test.ci95_low) : null,
       high: test?.ci95_high != null ? toPoints(test.ci95_high) : null,
       p: test?.p_value ?? r.t_p,
+      pHolm: test?.p_holm ?? null,
       n: test?.n ?? r.n,
       mae: r.mae !== null ? toPoints(r.mae) : null,
       pctVsB0: r.pct_mae_vs_b0,
@@ -64,9 +67,14 @@ export function baselineRows(validation: ValidationPayload): BaselineRow[] {
   return rows.sort((a, b) => a.diff - b.diff);
 }
 
-/** Does this model clearly beat the baseline? Its whole 95% interval lies left of zero; with no interval, a p-value under 0.05 and a negative difference. */
+/** The adjusted p-value a model's test has to stay under, because seven models are compared at once. */
+export const HOLM_LEVEL = 0.05;
+
+/**
+ * Does this model beat the baseline? Only if its whole 95% interval lies left of zero and its Holm-adjusted p-value is
+ * under {@link HOLM_LEVEL} (docs/v1/CHARTS.md, chart 7). No interval or no adjusted p-value means it cannot be shown.
+ */
 export function beatsBaseline(row: BaselineRow): boolean {
-  if (row.diff >= 0) return false;
-  if (row.high !== null) return row.high < 0;
-  return row.p !== null && row.p < 0.05;
+  if (row.diff >= 0 || row.high === null || row.pHolm === null) return false;
+  return row.high < 0 && row.pHolm < HOLM_LEVEL;
 }
