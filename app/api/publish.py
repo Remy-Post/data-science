@@ -83,6 +83,18 @@ _SCHEME = r"[a-z][a-z0-9+.\-]*://"
 MESSAGE_LIMIT = 1000        # characters of an error message that are scrubbed; the published summary is 200 at most
 
 
+def _cap(msg: str) -> str:
+    """`msg` cut at MESSAGE_LIMIT characters. When the cut falls inside a quoted URL or an angle-bracket one,
+    its closing delimiter is lost and the scrubbing patterns, which look for it, would leave the text after
+    the URL's first space visible; so everything from that unterminated opening quote or `<` is dropped."""
+    if len(msg) <= MESSAGE_LIMIT:
+        return msg
+    msg = msg[:MESSAGE_LIMIT]
+    opens = [m.start() for m in (re.search(rf"(['\"]){_SCHEME}(?:(?!\1).)*\Z", msg, flags=re.I | re.S),
+                                 re.search(rf"<{_SCHEME}[^>]*\Z", msg, flags=re.I)) if m]
+    return msg[:min(opens)] if opens else msg
+
+
 def _scrub_urls(msg: str) -> str:
     """Replace every URL with `<url>`, without leaking a tail and without leaving a stray quote.
 
@@ -92,8 +104,8 @@ def _scrub_urls(msg: str) -> str:
     (`)`, `]`, `>`, a quote, `.`, `,`, `;`, `:`) is kept, since it belongs to the sentence.
 
     Quadratic on an adversarial message (`http://` and 32,000 dots took 5 s), so the message is cut at
-    MESSAGE_LIMIT characters first; what lies beyond could never reach the 200-character summary."""
-    msg = msg[:MESSAGE_LIMIT]
+    MESSAGE_LIMIT characters first (`_cap`); what lies beyond could never reach the 200-character summary."""
+    msg = _cap(msg)
     msg = re.sub(rf"(['\"]){_SCHEME}.*?\1", r"\1<url>\1", msg, flags=re.I)
     msg = re.sub(rf"<{_SCHEME}[^>\n]*>", "<url>", msg, flags=re.I)
     msg = re.sub(r"\bfile://[^\n]*", "<url>", msg, flags=re.I)
@@ -101,7 +113,7 @@ def _scrub_urls(msg: str) -> str:
 
 
 def _error_summary(e: BaseException) -> str:
-    msg = str(e)[:MESSAGE_LIMIT]                            # before any pattern runs: see `_scrub_urls`
+    msg = _cap(str(e))                                      # before any pattern runs: see `_scrub_urls`
     try:
         cwd = os.getcwd()                                   # raises when the working directory was deleted
     except OSError:

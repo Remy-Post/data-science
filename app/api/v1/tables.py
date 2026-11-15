@@ -89,14 +89,15 @@ def _frozen_row(artifact: dict, regression: list[dict], selected: dict) -> str |
     The artifact (`models/<version>.json`, written by `src.models freeze`) names its `label` and its `spec`.
     The row is the one called `label`; when no row has that name, the one row whose selected spec
     (`reports/tables/selected_specs.json`) equals the artifact's spec. Either way it must really describe the
-    same model: its family and feature set equal the artifact's and, where a selected spec is on file for
-    it, every key of that spec is equal. A spec that was changed after the freeze therefore gives None,
-    not a row that no longer describes the frozen model."""
+    same model: its family and feature set equal the artifact's and the selected spec on file for it equals
+    the artifact's spec in every key. A spec that was changed after the freeze, a row with no selected spec
+    (or no selected_specs.json) to check it against, and an artifact whose label is not a string all give
+    None: what cannot be verified is not derived."""
     spec = artifact.get("spec")
-    if not isinstance(spec, dict):
+    label = artifact.get("label")
+    if not isinstance(spec, dict) or not isinstance(label, str):
         return None
     rows = {r["model"]: r for r in regression}
-    label = artifact.get("label")
     if label in rows:
         names = [label]
     else:
@@ -107,7 +108,7 @@ def _frozen_row(artifact: dict, regression: list[dict], selected: dict) -> str |
     row = rows[name]
     if row.get("family") != spec.get("family") or row.get("feature_set") != spec.get("feature_set"):
         return None
-    if isinstance(selected.get(name), dict) and not _same_spec(selected[name], spec):
+    if not isinstance(selected.get(name), dict) or not _same_spec(selected[name], spec):
         return None
     return name
 

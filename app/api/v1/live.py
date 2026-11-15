@@ -312,7 +312,12 @@ class RecentFilings(NamedTuple):
 
 
 def recent_filings(filings: pd.DataFrame, record: dict, now_utc: datetime) -> RecentFilings:
-    """The filings of the last RECENT_FILINGS_DAYS (before the newest one) as the row guard sees them.
+    """The filings of the last RECENT_FILINGS_DAYS as the row guard sees them.
+
+    The window ends at the newest filing accepted no later than `now_utc` (the build time), never at a
+    filing dated in the future: an acceptance time cannot be after the build, so a row that says so is
+    damaged, however well it parses. Such a row is not among the readable ones here, and cannot move the
+    window past every recorded id (one future date would otherwise switch the damage cap off).
 
     A recorded filing whose row is damaged now (its accession number is in the file, but the row is not
     among the readable ones) is carried in the record while it is inside the window: forgetting it at once
@@ -321,15 +326,17 @@ def recent_filings(filings: pd.DataFrame, record: dict, now_utc: datetime) -> Re
     A damaged row's age is the acceptance day recorded while it was still readable; an id recorded without
     a date (an older record) is stamped with today's build date, so it ages out 60 days after that.
     """
-    accepted = filings["accepted"]
-    cutoff = accepted.max() - pd.Timedelta(days=RECENT_FILINGS_DAYS) if len(filings) else None
-    recent = filings[accepted >= cutoff] if cutoff is not None else filings.iloc[0:0]
+    now = pd.Timestamp(now_utc)
+    now = now.tz_localize("UTC") if now.tzinfo is None else now.tz_convert("UTC")
+    readable = filings[filings["accepted"] <= now]                 # a future-dated row is damaged, not recent
+    anchor = readable["accepted"].max() if len(readable) else now
+    cutoff = anchor - pd.Timedelta(days=RECENT_FILINGS_DAYS)
+    recent = readable[readable["accepted"] >= cutoff]
     recent_dates = dict(zip(recent["accession"], recent["accepted"].dt.strftime("%Y-%m-%d")))
     recorded = sources.recorded_ids("filings", record) & filings.attrs["accessions"]
     when = sources.recorded_dates("filings", record)
     today = sources.now_utc_str(now_utc)[:10]
-    damaged = {i for i in recorded - set(filings["accession"])
-               if cutoff is None or when.get(i, today) >= cutoff.strftime("%Y-%m-%d")}
+    damaged = {i for i in recorded - set(readable["accession"]) if when.get(i, today) >= cutoff.strftime("%Y-%m-%d")}
     known = (recorded & set(recent_dates)) | damaged
     return RecentFilings(known, damaged, max(DAMAGED_MIN, DAMAGED_SHARE * len(known)),
                          {**recent_dates, **{i: when.get(i, today) for i in damaged}})
@@ -364,8 +371,8 @@ def build_live_pending(now_utc: datetime | None = None, source: str = "live"):
     pred_ids = sorted(set(raw["prediction_id"].astype(str)))
     all_acc = filings.attrs["accessions"]
     record = sources.load_record()                                   # loaded (and, if unusable, logged) once per build
-    sources.guard_rows("predictions", len(pred_ids), pred_ids, record)      # append-only inputs never lose an id
-    sources.guard_rows("filings", len(all_acc), all_acc, record)
+    sources.guard_rows("predictions", len(pred_ids), pred_ids, record, rows=len(raw))      # append-only inputs never lose an id
+    sources.guard_rows("filings", len(all_acc), all_acc, record, rows=filings.attrs["rows"])
     window = recent_filings(filings, record, now_utc)
     if len(window.damaged) > window.cap:                             # one bad row is skipped; a wave of them is a bad file
         raise ValueError(f"filings: {len(window.damaged)} of the {len(window.known)} filings of the last {RECENT_FILINGS_DAYS} days "

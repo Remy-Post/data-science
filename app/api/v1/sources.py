@@ -182,17 +182,18 @@ def recorded_dates(name: str, record: dict | None = None) -> dict[str, str]:
     return {str(k): v for k, v in dates.items() if isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v)}
 
 
-def guard_rows(name: str, n: int, ids=(), record: dict | None = None) -> None:
+def guard_rows(name: str, n: int, ids=(), record: dict | None = None, rows: int | None = None) -> None:
     """Raise when the append-only input `name` (predictions, filings) has lost rows since the last good
     payload, whatever its header says. `n` is the number of UNIQUE ids in the input (duplicate rows do
     not count twice) and `ids` the ids present. Against the record of the last good build:
       * every recorded id (a prediction id, a recent filing's accession number) must still be present,
         so slow losses (34 -> 31 -> 30 -> 29) are caught at the first missing id; this runs first, before
         the recorded count is even parsed;
-      * the unique-id count must not fall below 90 % of the recorded count. An older record is checked by
-        ids only, since its count may be of raw rows (more than the unique ids): one without a `version`
-        (written before `n` counted unique ids), and an entry that is a bare count (the oldest format, no
-        ids at all). The next good build rewrites it in the current format.
+      * the unique-id count must not fall below 90 % of the recorded count. A record without a `version`
+        (written before `n` counted unique ids) is checked by ids only, since its count may be of raw rows;
+        the next good build rewrites it. An entry that is a bare count (the oldest format, no ids at all)
+        counted raw rows, so what is compared with 90 % of it is the larger of the unique ids and `rows`
+        (the number of raw rows in the input, which callers pass); a negative count is unusable.
     Growth always passes. The record belongs to this checkout (`paths.cache_dir`). A record entry that
     cannot be read raises, with the reset hint; a file that is not JSON is logged by `load_record`.
     `record` is the loaded record (a build loads it once); None loads it here.
@@ -205,8 +206,15 @@ def guard_rows(name: str, n: int, ids=(), record: dict | None = None) -> None:
     if missing:
         raise ValueError(f"{name}: {len(missing)} id(s) of the last good payload are gone (e.g. "
                          f"{', '.join(missing[:3])}). {RESET_HINT}")
-    if record.get("version") != RECORD_VERSION or not isinstance(record.get(name), dict):
-        return                                              # old format (no version, or a bare count): ids only
+    if not isinstance(record.get(name), dict):              # a bare count (the oldest format): it counted raw rows
+        if last < 0:
+            raise ValueError(f"{RECORD} has an unusable count for {name}. {RESET_HINT}")
+        seen = max(n, rows or 0)
+        if last and seen < ROW_DROP_LIMIT * last:
+            raise ValueError(f"{name} has {seen} rows, down from {last} at the last good payload. {RESET_HINT}")
+        return
+    if record.get("version") != RECORD_VERSION:
+        return                                              # old format (no version): ids only
     if isinstance(last, bool) or not isinstance(last, int) or last < 0:
         raise ValueError(f"{RECORD} has an unusable count for {name}. {RESET_HINT}")
     if last and n < ROW_DROP_LIMIT * last:

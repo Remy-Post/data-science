@@ -201,37 +201,49 @@ def test_the_guard_catches_the_loss_of_any_recorded_row_not_only_a_sharp_drop(tm
     sources.guard_rows("predictions", 1, ["x"])                          # unreadable record: no check, no crash
 
 
-def test_an_old_style_count_only_record_is_migrated_not_failed(tmp_path, monkeypatch):
+def test_a_bare_count_record_is_migrated_but_a_real_drop_still_fails(tmp_path, monkeypatch):
     monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path))
     folder = paths.cache_dir()
     folder.mkdir(parents=True)
-    (folder / sources.RECORD).write_text('{"filings": 100, "predictions": 38}')
-    sources.guard_rows("filings", 95, [])
-    sources.guard_rows("predictions", 34, [f"P{i}" for i in range(34)])   # 38 raw rows were counted, only 34 ids are unique: not a loss
-    sources.guard_rows("filings", 50, [])                                 # no ids to compare, so only the migration is possible
-    sources.record_rows({"predictions": (34, [f"P{i}" for i in range(34)])})
+    ids = [f"P{i}" for i in range(34)]
+    (folder / sources.RECORD).write_text('{"filings": 100, "predictions": 38}')    # the oldest format: a count of raw rows
+    sources.guard_rows("filings", 95, [])                                 # a small change passes
+    sources.guard_rows("predictions", 34, ids, rows=38)                   # 38 raw rows, 34 unique: the same 38 as recorded
+    with pytest.raises(ValueError, match="down from 38"):
+        sources.guard_rows("predictions", 34, ids, rows=34)               # fewer rows than 90 % of the count: a loss
+    with pytest.raises(ValueError, match="down from 100"):
+        sources.guard_rows("filings", 50, [])                             # the migrating build is guarded too
+    with pytest.raises(ValueError, match="down from 34"):                 # 10 ids against a bare 34
+        sources.guard_rows("predictions", 10, ids[:10], {"version": 2, "predictions": 34})
+    sources.guard_rows("predictions", 33, ids[1:], {"predictions": 34})          # 33 is within 90 % of 34: passes
+    for bad in (-1, -34):
+        with pytest.raises(ValueError, match="unusable count"):
+            sources.guard_rows("predictions", 34, ids, {"predictions": bad})       # a negative count is unusable
+    sources.record_rows({"predictions": (34, ids)})                       # the next good build migrates it
     rec = json.loads((folder / sources.RECORD).read_text())
     assert rec["version"] == sources.RECORD_VERSION and rec["predictions"]["n"] == 34 and rec["filings"] == 100
     with pytest.raises(ValueError, match="down from 34"):
-        sources.guard_rows("predictions", 20, [f"P{i}" for i in range(34)])   # migrated: the count rule applies
-    sources.guard_rows("filings", 50, [])                                 # the other entry is still a bare count
+        sources.guard_rows("predictions", 20, ids)                        # migrated: the unique-id rule applies
     sources.record_rows({"filings": (95, ["a"])})
     with pytest.raises(ValueError, match="down from 95"):
         sources.guard_rows("filings", 50, ["a"])
 
 
 @web
-def test_a_live_build_migrates_a_bare_count_record_with_more_rows_than_unique_ids(tmp_path, monkeypatch):
+def test_a_live_build_migrates_a_bare_count_record_of_raw_rows_and_refuses_one_that_dropped(tmp_path, monkeypatch):
     monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
     folder = paths.cache_dir()
     folder.mkdir(parents=True)
     raw = pd.read_csv(live.PREDICTIONS, usecols=["prediction_id"])
-    (folder / sources.RECORD).write_text(json.dumps({"predictions": len(raw) * 3, "filings": 100_000}))   # counted rows, not ids
-    live.build_live(NOW)                                                  # does not fail
+    (folder / sources.RECORD).write_text(json.dumps({"predictions": len(raw), "filings": len(pd.read_csv(live.SEC_FILINGS))}))
+    live.build_live(NOW)                                                  # a bare count of raw rows: migrated, not failed
     rec = json.loads((folder / sources.RECORD).read_text())
     assert rec["version"] == sources.RECORD_VERSION
     assert rec["predictions"]["n"] == raw["prediction_id"].nunique() == len(rec["predictions"]["ids"])
     assert isinstance(rec["filings"], dict) and rec["filings"]["ids"]
+    (folder / sources.RECORD).write_text(json.dumps({"predictions": len(raw) * 3}))            # three times the rows there now
+    with pytest.raises(ValueError, match="down from"):
+        live.build_live(NOW)
 
 
 def test_two_checkouts_never_share_a_cache_folder_so_neither_trips_the_others_guard(tmp_path, monkeypatch):
@@ -386,6 +398,79 @@ def test_a_filing_row_that_stays_damaged_ages_out_of_the_cap_and_the_record(tmp_
     live.build_live(NOW)                                                 # and it stays cleared on the next build
     monkeypatch.setattr(live, "SEC_FILINGS", damaged_filings_copy(tmp_path, recent[: int(cap)], "tickers"))   # a new wave is judged on its own
     live.build_live(NOW)
+
+
+REAL_FILINGS = live.SEC_FILINGS      # the committed list, whatever a test has patched `live.SEC_FILINGS` to
+
+
+def filings_with(path, damaged=(), future=(), when="2030-01-01T00:00:00Z"):
+    """A copy of the real filing list with `damaged` rows' acceptance time blanked and `future` rows' set to `when`."""
+    f = pd.read_csv(REAL_FILINGS, dtype=str)
+    f.loc[f["accession"].isin(damaged), "acceptance_utc"] = None
+    f.loc[f["accession"].isin(future), "acceptance_utc"] = when
+    f.to_csv(path, index=False)
+    return path
+
+
+def record_text():
+    return (paths.cache_dir() / sources.RECORD).read_text()
+
+
+@web
+@pytest.mark.parametrize("when", ["2030-01-01T00:00:00Z", "2206-01-01T00:00:00Z", "2026-11-14T15:00:01Z"])
+def test_one_future_dated_filing_cannot_switch_the_damage_cap_off(tmp_path, monkeypatch, when):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    live.build_live(NOW)
+    before = record_text()
+    recent = sorted(sources.recorded_ids("filings"))
+    ancient = next(a for a in pd.read_csv(REAL_FILINGS, dtype=str)["accession"] if a not in recent)
+    cap = max(live.DAMAGED_MIN, live.DAMAGED_SHARE * len(recent))
+    assert 20 > cap
+    monkeypatch.setattr(live, "SEC_FILINGS", filings_with(tmp_path / "a.csv", recent[:20], [ancient], when))
+    with pytest.raises(ValueError, match="damaged") as e:                # 20 damaged rows and one dated after the build
+        live.build_live(NOW)
+    assert "Repair the input file first" in str(e.value)
+    assert record_text() == before                                       # a failed build never rewrites the record
+    monkeypatch.setattr(live, "SEC_FILINGS", filings_with(tmp_path / "b.csv", [], [ancient], when))
+    live.build_live(NOW)                                                 # the future row alone is no wave of damage
+    assert len(json.loads(record_text())["filings"]["ids"]) == len(recent)
+    monkeypatch.setattr(live, "SEC_FILINGS", filings_with(tmp_path / "c.csv", recent[:3], [], when))
+    live.build_live(NOW)                                                 # and a few damaged rows are still skipped
+    monkeypatch.setattr(live, "SEC_FILINGS", REAL_FILINGS)
+    live.build_live(NOW)                                                 # a normal file passes
+
+
+@web
+def test_a_recorded_filing_that_turns_up_dated_in_the_future_counts_as_damaged(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    live.build_live(NOW)
+    recent = sorted(sources.recorded_ids("filings"))
+    cap = max(live.DAMAGED_MIN, live.DAMAGED_SHARE * len(recent))
+    monkeypatch.setattr(live, "SEC_FILINGS", filings_with(tmp_path / "a.csv", [], recent[: int(cap)]))
+    live.build_live(NOW)                                                 # up to the cap: tolerated, as damaged rows are
+    before = record_text()
+    monkeypatch.setattr(live, "SEC_FILINGS", filings_with(tmp_path / "b.csv", [], recent[: int(cap) + 1]))
+    with pytest.raises(ValueError, match="damaged"):                     # one more than the cap: dated after the build counts
+        live.build_live(NOW)
+    assert record_text() == before
+
+
+def test_the_filing_window_ends_at_the_build_time_not_at_the_newest_date_in_the_file():
+    now = datetime(2026, 11, 14, 15, 0, tzinfo=timezone.utc)
+    acc = ["old", "new", "future"]
+    when = ["2026-08-01T12:00:00Z", "2026-11-12T12:00:00Z", "2030-01-01T00:00:00Z"]
+    f = pd.DataFrame({"accession": acc, "acceptance_utc": when, "accepted": pd.to_datetime(when, utc=True),
+                      "tickers": [frozenset({"A"})] * 3})
+    f.attrs["accessions"] = set(acc)
+    record = {"version": sources.RECORD_VERSION, "filings": {"n": 3, "ids": acc,
+              "dates": {"old": "2026-08-01", "new": "2026-11-12", "future": "2026-11-13"}}}
+    w = live.recent_filings(f, record, now)
+    assert w.damaged == {"future"}                                       # dated after the build: damaged
+    assert set(w.record_ids) == {"new", "future"}                        # "old" is older than 60 days before the build
+    assert w.known == {"new", "future"}
+    far = f.copy()
+    far.loc[far["accession"].eq("future"), "accepted"] = pd.Timestamp("2206-01-01", tz="UTC")
+    assert live.recent_filings(far, record, now).damaged == {"future"}   # however far ahead
 
 
 @web
@@ -1116,6 +1201,34 @@ def test_an_adversarial_error_message_is_cut_before_it_is_scrubbed_so_it_cannot_
     assert time.perf_counter() - start < 1.0
 
 
+@pytest.mark.parametrize("opening,url,tail", [
+    ('"', "https://h/a?token=SECRET", " and more text with SECRET inside"),
+    ("'", "http://h/a b", " c?token=SECRET d"),
+    ("<", "https://h/a?token=SECRET", " trailing words SECRET"),
+    ('"', "HTTPS://h/a", " SECRET"),
+])
+def test_a_cut_inside_a_quoted_or_bracketed_url_leaves_no_tail_behind(opening, url, tail):
+    limit = publish.MESSAGE_LIMIT
+    for inside in range(url.index("://") + 3, len(url) + len(tail)):                  # the cut falls at every point after the scheme
+        pad = "x " * ((limit - len(opening) - inside) // 2) + "x" * ((limit - len(opening) - inside) % 2)
+        message = pad + opening + url + tail + " z" * limit
+        assert len(pad) + len(opening) + inside == limit
+        assert publish._cap(message) == pad, inside                              # everything from the unterminated opening is gone
+        assert publish._scrub_urls(message) == pad, inside                      # nothing of the URL or its tail is left
+
+
+def test_the_cap_drops_from_an_unterminated_quote_or_bracket_only_when_it_cut_something():
+    limit = publish.MESSAGE_LIMIT
+    pad = "x " * ((limit - 60) // 2)
+    cut = publish._cap(pad + 'see "https://h/a b c d e f g h' + " tail" * 100)
+    assert cut == pad + "see "                                           # from the opening quote on
+    assert publish._cap(pad + "see <https://h/a b c" + " tail" * 100) == pad + "see "
+    terminated = pad + 'see "https://h/a" done' + " x" * limit
+    assert publish._cap(terminated).startswith(pad + 'see "https://h/a" done')     # a closed URL is kept for the patterns
+    assert publish._cap("short 'https://h/a b") == "short 'https://h/a b"          # nothing was cut: untouched
+    assert publish._cap(pad + "it's fine " + "y" * limit).endswith("it's fine " + "y" * (limit - len(pad) - len("it's fine ")))
+
+
 def test_the_message_cap_keeps_a_url_near_the_start_scrubbed_and_drops_what_lies_beyond_it():
     secret = "https://h/a?token=SECRET"
     out = publish.error_summary(RuntimeError(f"GET {secret} failed " + "x" * 5000 + secret))
@@ -1233,7 +1346,9 @@ def test_the_frozen_models_row_comes_from_its_artifact_not_from_a_name_in_the_co
     assert frozen == {"ridge_v1"}                                # the baseline has no artifact: not "frozen"
     write_artifact(tmp_path, "v1-2026-12-01", label="renamed_in_the_label", spec=SPEC_RIDGE)   # no row of that name:
     assert tables.live_model_rows(VALIDATION_ROWS, SELECTED, tmp_path, LIVE)[0]["v1"] == "ridge_v1"   # found by its spec
-    assert tables.live_model_rows(VALIDATION_ROWS, None, tmp_path, LIVE) == ({"B0": "b0"}, set())      # no selected specs: no match
+    assert tables.live_model_rows(VALIDATION_ROWS, None, tmp_path, LIVE) == ({"B0": "b0"}, set())      # no selected specs: not verifiable, so not derived
+    write_artifact(tmp_path, "v1-2026-12-01", label="ridge_v1", spec=SPEC_RIDGE)
+    assert tables.live_model_rows(VALIDATION_ROWS, None, tmp_path, LIVE) == ({"B0": "b0"}, set())      # not even by its own label
 
 
 @pytest.mark.parametrize("why,artifact,selected", [
@@ -1242,6 +1357,16 @@ def test_the_frozen_models_row_comes_from_its_artifact_not_from_a_name_in_the_co
     ("artifact without a spec", {"label": "ridge_v1"}, SELECTED),
     ("a spec changed after the freeze", {"label": "ridge_v1", "spec": {**SPEC_RIDGE, "params": {"alpha": 9.0}}}, SELECTED),
     ("a label whose row is another family", {"label": "knn_v1", "spec": SPEC_RIDGE}, SELECTED),
+    ("a different log_target and no selected specs to check it", {"label": "ridge_v1", "spec": {**SPEC_RIDGE, "log_target": True}}, None),
+    ("a different log_target and no selected entry for the row", {"label": "ridge_v1", "spec": {**SPEC_RIDGE, "log_target": True}},
+     {"regression": {"knn_v1": SELECTED["regression"]["knn_v1"]}}),
+    ("selected specs without a regression section", {"label": "ridge_v1", "spec": SPEC_RIDGE}, {"classification": {}}),
+    ("a different log_target in the selected spec", {"label": "ridge_v1", "spec": {**SPEC_RIDGE, "log_target": True}}, SELECTED),
+    ("a label that is a list", {"label": ["ridge_v1"], "spec": SPEC_RIDGE}, SELECTED),
+    ("a label that is a number", {"label": 5, "spec": SPEC_RIDGE}, SELECTED),
+    ("a label that is null", {"label": None, "spec": SPEC_RIDGE}, SELECTED),
+    ("an artifact without a label", {"spec": SPEC_RIDGE}, SELECTED),
+    ("a dict label", {"label": {"a": 1}, "spec": SPEC_RIDGE}, SELECTED),
     ("no row has that label or spec", {"label": "gone", "spec": {**SPEC_RIDGE, "feature_set": "zz"}}, SELECTED),
     ("two rows with the same spec", {"label": "gone", "spec": SPEC_RIDGE},
      {"regression": {"ridge_v1": SPEC_RIDGE, "knn_v1": SPEC_RIDGE}}),
