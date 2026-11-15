@@ -41,23 +41,24 @@ describe("layoutRunning, one hand-made day at 300px", () => {
   const sessions = ["2026-11-05", "2026-11-06", "2026-11-09"];
   const points = [{ reaction_day: "2026-11-06", n: 3, mae: { B0: 0.02, v0: 0.03, implied: 0.04 } }];
   const l = layoutRunning(points, sessions, 300, false);
-  it("runs the y axis from zero to the largest score rounded up to a whole point, 240px tall", () => {
-    expect(l.upper).toBe(4);
-    expect(l.yTicks).toEqual([1, 2, 3, 4]);
+  it("runs the y axis from zero to the largest score plus 8% headroom, rounded up to a whole point, 240px tall", () => {
+    // The largest score is 4.00; 4.32 rounds up to 5, so a line at 4 does not sit on the top gridline.
+    expect(l.upper).toBe(5);
+    expect(l.yTicks).toEqual([1, 2, 3, 4, 5]);
     expect(l.plot).toEqual({ left: 36, right: 208, top: 36, bottom: 276 });
     expect(l.plot.bottom - l.plot.top).toBeGreaterThanOrEqual(240);
     expect(l.height).toBe(RUNNING_HEIGHT);
     expect(l.x(0)).toBe(36);
     expect(l.x(2)).toBe(208);
     expect(l.y(0)).toBe(276);
-    expect(l.y(4)).toBe(36);
+    expect(l.y(5)).toBe(36);
   });
   it("puts each mark at its session and score", () => {
     const d = l.days[0]!;
     expect(d.index).toBe(1);
     expect(d.x).toBe(36 + 86);
-    expect(d.values.B0!.y).toBeCloseTo(276 - (2 / 4) * 240, 8);
-    expect(d.values.implied!.y).toBeCloseTo(276 - (4 / 4) * 240, 8);
+    expect(d.values.B0!.y).toBeCloseTo(276 - (2 / 5) * 240, 8);
+    expect(d.values.implied!.y).toBeCloseTo(276 - (4 / 5) * 240, 8);
   });
   it("names each line in the right margin, 8px past the plot's edge, with a hairline from its last point", () => {
     const b0 = l.series.find((s) => s.key === "B0")!;
@@ -87,7 +88,7 @@ describe("layoutRunning, gaps and days it cannot place", () => {
   });
   it("does not let a missing score pull the axis to zero or move the other lines", () => {
     const l = layoutRunning([{ reaction_day: "2026-11-05", n: 1, mae: { B0: 0.02 } }], sessions, 600, true);
-    expect(l.upper).toBe(2);
+    expect(l.upper).toBe(3);
     expect(l.series.find((s) => s.key === "v0")!.points).toEqual([]);
   });
   it("reports a scored day outside the session list instead of dropping it", () => {
@@ -100,6 +101,13 @@ describe("layoutRunning, gaps and days it cannot place", () => {
 });
 
 describe("layoutRunning on the real payload", () => {
+  it("leaves headroom: the highest line (3.97) is a gridline below the top", () => {
+    const real = layoutRunning(FIXTURES.live.running_error, SESSIONS, 600, true);
+    const highest = Math.max(...real.days.flatMap((d) => [d.values.B0, d.values.v0, d.values.implied].map((v) => v?.value ?? 0)));
+    expect(highest).toBeGreaterThan(3.9);
+    expect(real.upper).toBeGreaterThan(highest);
+    expect(real.y(highest) - real.plot.top).toBeGreaterThan(20);
+  });
   const sessions = SESSIONS;
   const l = layoutRunning(FIXTURES.live.running_error, sessions, 300, false);
   it("has a mark for every report day, at the right session", () => {

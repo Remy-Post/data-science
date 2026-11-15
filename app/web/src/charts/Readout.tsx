@@ -36,6 +36,8 @@ export function Readout({ noun, plural, action = "read it", rest, items, index }
     </div>
   );
   const shown = index === null ? null : (items[index] ?? null);
+  // Where a chart has no legend the hint sits at the bottom of the band, next to the chart.
+  const hintAtBottom = shown === null && rest === undefined;
   return (
     <div className="readout-band grid border-y border-hair py-2" data-readout>
       {[resting, ...items].map((content, i) => (
@@ -43,7 +45,7 @@ export function Readout({ noun, plural, action = "read it", rest, items, index }
           {content}
         </div>
       ))}
-      <div role="status" aria-live="polite" className="col-start-1 row-start-1">
+      <div role="status" aria-live="polite" className={`col-start-1 row-start-1 ${hintAtBottom ? "self-end" : ""}`}>
         {shown ?? resting}
       </div>
     </div>

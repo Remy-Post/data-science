@@ -26,6 +26,8 @@ export const RUNNING = {
 } as const;
 /** The viewport width from which the axis covers the whole window and every day has a mark; below it, the sessions with data plus two, and end marks only. */
 export const WIDE_FROM = 480;
+/** The axis stops this much above the largest score (8%), so no line hugs the top gridline. */
+export const HEADROOM = 1.08;
 export const RUNNING_HEIGHT = RUNNING.top + RUNNING.plot + RUNNING.bottom;
 
 /** A predictor's cumulative miss on a day, or null when it has no score that day (a gap in its line, never a zero). */
@@ -149,7 +151,8 @@ export function layoutRunning(points: readonly RunningPoint[], allSessions: read
   const x = linear([0, Math.max(1, sessions.length - 1)], [left, right]);
   const num = (p: RunningPoint, k: ModelKey): number | null => (typeof p.mae[k] === "number" ? toPoints(p.mae[k]) : null);
   const largest = Math.max(0, ...placed.flatMap((p) => MODEL_KEYS.map((k) => num(p, k) ?? 0)));
-  const upper = niceUpper(largest, 1);
+  // Headroom: a line at 3.97 must not sit on the top gridline, so the axis tops out above the largest value.
+  const upper = niceUpper(largest * HEADROOM, 1);
   const y = linear([0, upper], [bottom, top]);
 
   const days: RunningDay[] = placed.map((p) => {

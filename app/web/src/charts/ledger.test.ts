@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatDay } from "../lib/format";
 import { FIXTURES } from "./fixtures";
-import { LEDGER, filedShift, layoutLedger, ledgerHit, ledgerRows } from "./ledger";
+import { LEDGER, daysLater, layoutLedger, ledgerHit, ledgerRows, resultsLate, resultsMoment } from "./ledger";
 
 const layout = (reports: Parameters<typeof ledgerRows>[0], width = 300) => layoutLedger(ledgerRows(reports), width, formatDay);
 
@@ -152,30 +152,83 @@ describe("ledgerHit (a pick needs the pointer within 24px of a mark)", () => {
   });
 });
 
-describe("filedShift counts trading sessions, not calendar days", () => {
+describe("resultsMoment: the day and part of day the results came, in New York time", () => {
+  it("reads Cisco's filing (21:06 UTC on Nov 12) as Thu Nov 12, after close", () => {
+    expect(resultsMoment("2026-11-12T21:06:24Z")).toEqual({ day: "2026-11-12", part: "after close" });
+  });
+  it("puts the edges where the market does: before 09:30, from 16:00", () => {
+    expect(resultsMoment("2026-11-12T14:29:00Z")?.part).toBe("before open"); // 09:29 EST
+    expect(resultsMoment("2026-11-12T14:30:00Z")?.part).toBe("during trading hours"); // 09:30 EST
+    expect(resultsMoment("2026-11-12T20:59:00Z")?.part).toBe("during trading hours"); // 15:59 EST
+    expect(resultsMoment("2026-11-12T21:00:00Z")?.part).toBe("after close"); // 16:00 EST
+  });
+  it("takes the New York day, not the UTC day", () => {
+    expect(resultsMoment("2026-11-13T02:30:00Z")).toEqual({ day: "2026-11-12", part: "after close" }); // 21:30 on Nov 12
+    expect(resultsMoment("2026-11-12T03:00:00Z")).toEqual({ day: "2026-11-11", part: "after close" }); // 22:00 on Nov 11
+  });
+  it("follows daylight saving time", () => {
+    expect(resultsMoment("2026-07-01T13:29:00Z")?.part).toBe("before open"); // 09:29 EDT
+    expect(resultsMoment("2026-07-01T20:00:00Z")?.part).toBe("after close"); // 16:00 EDT
+  });
+  it("is null without a usable time", () => {
+    expect(resultsMoment(null)).toBeNull();
+    expect(resultsMoment("")).toBeNull();
+    expect(resultsMoment("soon")).toBeNull();
+  });
+});
+
+describe("daysLater counts trading days, not calendar days", () => {
   const sessions = FIXTURES.meta.live_window.session_dates;
-  const day = (expected: string, filed: string | null) => ({ reaction_day_expected: expected, reaction_day_filed: filed });
-  it("is null when the filing agrees with the calendar or there is no filing", () => {
-    expect(filedShift(day("2026-11-12", "2026-11-12"), sessions)).toBeNull();
-    expect(filedShift(day("2026-11-12", null), sessions)).toBeNull();
+  it("is null for the same day", () => {
+    expect(daysLater("2026-11-12", "2026-11-12", sessions)).toBeNull();
   });
-  it("says a day later for the next calendar day (Cisco: Thu Nov 12 to Fri Nov 13)", () => {
-    expect(filedShift(day("2026-11-12", "2026-11-13"), sessions)).toBe("a day later");
+  it("says a day later for the next calendar day", () => {
+    expect(daysLater("2026-11-11", "2026-11-12", sessions)).toBe("a day later");
   });
-  it("says a session later across a weekend (Friday to Monday is one session, not three days)", () => {
-    expect(filedShift(day("2026-11-13", "2026-11-16"), sessions)).toBe("a session later");
+  it("says a trading day later across a weekend (Friday to Monday is one, not three days)", () => {
+    expect(daysLater("2026-11-13", "2026-11-16", sessions)).toBe("a trading day later");
   });
-  it("says a session later across Thanksgiving (Wed Nov 25 to Fri Nov 27 is one session, not two days)", () => {
-    expect(filedShift(day("2026-11-25", "2026-11-27"), sessions)).toBe("a session later");
+  it("says a trading day later across Thanksgiving (Wed Nov 25 to Fri Nov 27 is one, not two days)", () => {
+    expect(daysLater("2026-11-25", "2026-11-27", sessions)).toBe("a trading day later");
   });
-  it("counts several sessions, and earlier ones", () => {
-    expect(filedShift(day("2026-11-12", "2026-11-17"), sessions)).toBe("3 sessions later");
-    expect(filedShift(day("2026-11-13", "2026-11-11"), sessions)).toBe("2 sessions earlier");
-    expect(filedShift(day("2026-11-13", "2026-11-12"), sessions)).toBe("a day earlier");
+  it("counts several, and earlier ones", () => {
+    expect(daysLater("2026-11-12", "2026-11-17", sessions)).toBe("3 trading days later");
+    expect(daysLater("2026-11-13", "2026-11-11", sessions)).toBe("2 trading days earlier");
+    expect(daysLater("2026-11-13", "2026-11-12", sessions)).toBe("a day earlier");
   });
   it("falls back to plain words when a day is outside the session list", () => {
-    expect(filedShift(day("2026-11-12", "2026-11-13"), [])).toBe("later than the calendar said");
-    expect(filedShift(day("2026-11-13", "2026-11-12"), [])).toBe("earlier than the calendar said");
-    expect(filedShift(day("2026-11-12", "2026-12-30"), sessions)).toBe("later than the calendar said");
+    expect(daysLater("2026-11-12", "2026-11-13", [])).toBe("later than scheduled");
+    expect(daysLater("2026-11-13", "2026-11-12", [])).toBe("earlier than scheduled");
+    expect(daysLater("2026-11-12", "2026-12-30", sessions)).toBe("later than scheduled");
+  });
+});
+
+describe("resultsLate: the plain-word note for results that came on another day", () => {
+  const sessions = FIXTURES.meta.live_window.session_dates;
+  const find = (t: string) => FIXTURES.live.reports.find((r) => r.ticker === t)!;
+  it("explains Cisco in words a reader outside finance knows", () => {
+    const late = resultsLate(find("CSCO"), sessions)!;
+    expect(late.note).toBe("Scheduled to report after close on Wed, Nov 11. The results came a day later, after close on Thu, Nov 12, so the move is measured on Fri, Nov 13.");
+    expect(late.flag).toBe("results a day later");
+    // The "when" line shows the day the results actually came.
+    expect(late.when).toBe("Thu, Nov 12, after close");
+    for (const text of [late.note, late.flag]) expect(text).not.toMatch(/8-K|filed|calendar/i);
+  });
+  it("is null when the results came as scheduled (Applied Materials, after close on the day) or no filing is on file (Nebius)", () => {
+    expect(resultsLate(find("AMAT"), sessions)).toBeNull();
+    expect(resultsLate(find("NBIS"), sessions)).toBeNull();
+  });
+  it("says so when the results came the same day but in another part of it", () => {
+    const report = { ...find("AMAT"), report_date: "2026-11-12", session: "pre_market" as const, reaction_day: "2026-11-13", reaction_day_expected: "2026-11-12", reaction_day_filed: "2026-11-13", filing_accepted_utc: "2026-11-12T21:00:00Z" };
+    const late = resultsLate(report, sessions)!;
+    expect(late.note).toBe("Scheduled to report before open on Thu, Nov 12. The results came after close the same day, so the move is measured on Fri, Nov 13.");
+    expect(late.flag).toBe("results after close");
+    expect(late.when).toBe("Thu, Nov 12, after close");
+  });
+  it("counts trading days when the delay crosses a weekend", () => {
+    const report = { ...find("CSCO"), report_date: "2026-11-13", session: "after_close" as const, reaction_day_expected: "2026-11-16", reaction_day_filed: "2026-11-17", reaction_day: "2026-11-17", filing_accepted_utc: "2026-11-16T21:30:00Z" };
+    const late = resultsLate(report, sessions)!;
+    expect(late.flag).toBe("results a trading day later");
+    expect(late.note).toContain("The results came a trading day later, after close on Mon, Nov 16");
   });
 });

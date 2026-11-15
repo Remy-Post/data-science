@@ -70,19 +70,21 @@ export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePaylo
   }
 
   const narrow = !wide;
+  // With no scores there is nothing to pick: no readout band, and the chart is not a tab stop.
+  const empty = layout.days.length === 0;
   const { sessions: total, sessions_done: done } = meta.live_window;
   return (
     <Figure
       title={title}
       headingLevel={headingLevel}
-      subtitle={`The average miss so far, in percentage points, after each day that added a report.${narrow ? ` The test has run ${done}\u00A0of\u00A0${total} sessions.` : ""}`}
+      subtitle={`The average miss so far, in percentage points, after each day that added a report.${narrow ? ` ${done}\u00A0of\u00A0${total} trading sessions have passed.` : ""}`}
       source={sourceNote("Cumulative mean absolute error on the reports all three predicted, by reaction day.", live.data_as_of, live.provisional)}
       table={<Table caption="Cumulative average miss by reaction day, in percentage points" columns={runningColumns()} rows={layout.days} rowKey={(d) => d.day} fit />}
     >
-      <Readout noun="a day" plural="days" action="read the scores after it" items={readouts} index={index} />
+      {empty ? null : <Readout noun="a day" plural="days" action="read the scores after it" items={readouts} index={index} />}
       <div ref={ref} className="mt-4">
         {label.description}
-        <svg width={width || "100%"} height={layout.days.length === 0 ? EMPTY_HEIGHT : layout.height} role="group" {...label.svg} className="block select-none" {...bind}>
+        <svg width={width || "100%"} height={empty ? EMPTY_HEIGHT : layout.height} role={empty ? "img" : "group"} {...label.svg} className="block select-none" {...(empty ? {} : bind)}>
           {width > 0 && layout.days.length === 0 ? (
             <text x={width / 2} y={EMPTY_HEIGHT / 2} dy="0.32em" textAnchor="middle" className="fill-ink-3 font-sans text-15">
               No scores yet

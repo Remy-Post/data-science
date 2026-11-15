@@ -106,12 +106,15 @@ export function runningFinding(points: readonly RunningPoint[]): string {
 }
 
 /**
- * Decimals for a p-value: two, three below 0.01 (so 0.004 is not "0.00"), and three just under 0.05 (so a winner at 0.049
- * is not shown as "0.05", which is not below the line).
+ * Decimals for a p-value: two, three below 0.01 (so 0.004 is not "0.00"), and more just under 0.05 (so a winner at 0.049 or
+ * 0.0496 is never shown as 0.05 or 0.050, which are not below the line).
  */
 function pDecimals(p: number): number {
   if (p < 0.01) return 3;
-  return p < 0.05 && Math.round(p * 100) / 100 >= 0.05 ? 3 : 2;
+  if (p >= 0.05) return 2;
+  // Under 0.05 the figure must stay under 0.05: as many decimals as it takes (0.049 needs three, 0.0496 four, 0.04999 five).
+  for (let d = 2; d < 6; d += 1) if (Math.round(p * 10 ** d) / 10 ** d < 0.05) return d;
+  return 6;
 }
 
 /**

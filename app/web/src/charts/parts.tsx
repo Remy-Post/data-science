@@ -57,8 +57,8 @@ export function useChartLabel(title: string, how: string): { svg: { "aria-label"
   return { svg: { "aria-label": title, "aria-describedby": id }, description: <p id={id} className="sr-only">{how}</p> };
 }
 
-/** The legend: short labels on one line at 390px (B0, v0, Options, Realized), with an optional extra item. */
-export function Legend({ extra }: { extra?: ReactNode }) {
+/** The legend: short labels on one line at 390px (B0, v0, Options, Realized). "Realized" is left out when nothing is scored: there is no bar to name. */
+export function Legend({ realized = true }: { realized?: boolean }) {
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-13 text-ink-2" data-legend>
       {MODEL_KEYS.map((k) => (
@@ -67,11 +67,12 @@ export function Legend({ extra }: { extra?: ReactNode }) {
           {MODELS[k].name}
         </li>
       ))}
-      <li className="flex items-center gap-2 whitespace-nowrap">
-        <Mark kind="real" />
-        Realized
-      </li>
-      {extra}
+      {realized ? (
+        <li className="flex items-center gap-2 whitespace-nowrap">
+          <Mark kind="real" />
+          Realized
+        </li>
+      ) : null}
     </ul>
   );
 }

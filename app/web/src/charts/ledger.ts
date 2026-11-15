@@ -1,4 +1,4 @@
-import { formatFixed, parseCalendarDate } from "../lib/format";
+import { formatDay, formatFixed, parseCalendarDate } from "../lib/format";
 import { FONT, textWidth } from "../lib/textWidth";
 import { HIT, axisTicks, distanceToBar, linear, niceUpper, toPoints, type LinearScale } from "./geometry";
 import { MODEL_KEYS, type LiveReport, type ModelKey } from "./types";
@@ -31,28 +31,68 @@ export const LEDGER = {
   bottomPlain: 8,
 } as const;
 
+/** Where in the trading day a moment falls, New York time: before 09:30 "before open", from 16:00 "after close", otherwise "during trading hours". */
+export type DayPart = "before open" | "during trading hours" | "after close";
+
 /**
- * When the report was filed on a different trading day from the calendar's: "a day later" (the next calendar day), "a
- * session later" (the next trading day, across a weekend or a holiday), "2 sessions later", "a day earlier"; or, when a
- * day is not in the session list, "later than the calendar said". Null when the filing agrees with the calendar or no
- * filing is on file. Sessions are counted, not calendar days: Friday to Monday is one session.
+ * The day and the part of the trading day (New York time) at which the results came, from the filing's acceptance time
+ * (`filing_accepted_utc`); null without a usable time. A filing accepted at 21:06 UTC on Nov 12 is 16:06 in New York: Thu,
+ * Nov 12, after close.
  */
-export function filedShift(report: Pick<LiveReport, "reaction_day_expected" | "reaction_day_filed">, sessions: readonly string[]): string | null {
-  const filed = report.reaction_day_filed;
-  const expected = report.reaction_day_expected;
-  const filedDate = parseCalendarDate(filed);
-  const expectedDate = parseCalendarDate(expected);
-  if (!filed || !filedDate || !expectedDate || filed === expected) return null;
-  const later = filed > expected;
-  const from = sessions.indexOf(expected);
-  const to = sessions.indexOf(filed);
-  if (from === -1 || to === -1) return `${later ? "later" : "earlier"} than the calendar said`;
-  const n = Math.abs(to - from);
-  if (n === 1) {
-    const calendarDays = Math.round(Math.abs(filedDate.getTime() - expectedDate.getTime()) / 86_400_000);
-    return `${calendarDays === 1 ? "a day" : "a session"} ${later ? "later" : "earlier"}`;
-  }
-  return `${n} sessions ${later ? "later" : "earlier"}`;
+export function resultsMoment(acceptedUtc: string | null | undefined): { day: string; part: DayPart } | null {
+  if (!acceptedUtc) return null;
+  const at = new Date(acceptedUtc);
+  if (Number.isNaN(at.getTime())) return null;
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(at);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  const minutes = Number(get("hour")) * 60 + Number(get("minute"));
+  const part: DayPart = minutes < 9 * 60 + 30 ? "before open" : minutes >= 16 * 60 ? "after close" : "during trading hours";
+  return { day: `${get("year")}-${get("month")}-${get("day")}`, part };
+}
+
+/** "before open" / "after close" for the API's session codes. */
+export function sessionPart(session: string): string {
+  if (session === "pre_market") return "before open";
+  if (session === "after_close") return "after close";
+  return session.replaceAll("_", " ");
+}
+
+/**
+ * How much later (or earlier) one day is than another, in words: "a day later" (the next calendar day), "a trading day
+ * later" (the next trading day, across a weekend or a holiday), "3 trading days later", "a day earlier"; or "later than
+ * scheduled" when a day is not in the session list. Trading days are counted, not calendar days: Friday to Monday is one.
+ */
+export function daysLater(from: string, to: string, sessions: readonly string[]): string | null {
+  const a = parseCalendarDate(from);
+  const b = parseCalendarDate(to);
+  if (!a || !b || from === to) return null;
+  const later = to > from;
+  const i = sessions.indexOf(from);
+  const j = sessions.indexOf(to);
+  if (i === -1 || j === -1) return `${later ? "later" : "earlier"} than scheduled`;
+  const n = Math.abs(j - i);
+  const direction = later ? "later" : "earlier";
+  if (n === 1) return `${Math.round(Math.abs(b.getTime() - a.getTime()) / 86_400_000) === 1 ? "a day" : "a trading day"} ${direction}`;
+  return `${n} trading days ${direction}`;
+}
+
+/**
+ * When the results came on a day or in a part of the day other than the one scheduled (a filing on file whose time does
+ * not match the report's day and session, so the move is measured on another day than the schedule implied); null when
+ * they came as scheduled or no filing is on file. Words a reader outside finance knows: no "8-K", no "calendar".
+ */
+export function resultsLate(
+  report: Pick<LiveReport, "report_date" | "session" | "reaction_day" | "reaction_day_expected" | "reaction_day_filed" | "filing_accepted_utc">,
+  sessions: readonly string[],
+): { flag: string; note: string; when: string } | null {
+  const came = resultsMoment(report.filing_accepted_utc);
+  if (!came || report.reaction_day_filed === null || report.reaction_day_filed === report.reaction_day_expected) return null;
+  const shift = daysLater(report.report_date, came.day, sessions);
+  const scheduled = `Scheduled to report ${sessionPart(report.session)} on ${formatDay(report.report_date)}.`;
+  const measured = `so the move is measured on ${formatDay(report.reaction_day)}.`;
+  return shift
+    ? { flag: `results ${shift}`, note: `${scheduled} The results came ${shift}, ${came.part} on ${formatDay(came.day)}, ${measured}`, when: `${formatDay(came.day)}, ${came.part}` }
+    : { flag: `results ${came.part}`, note: `${scheduled} The results came ${came.part} the same day, ${measured}`, when: `${formatDay(report.report_date)}, ${came.part}` };
 }
 
 export type LedgerRow = {

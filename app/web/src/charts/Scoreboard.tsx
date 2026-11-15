@@ -23,20 +23,20 @@ export function scoreColumns(): Column<ScoreItem>[] {
   return [
     // The predictor's name, then a 12px line saying what it is, so every row has the same two lines.
     { id: "model", header: "Predictor", kind: "text", cell: (i) => <RowHead main={MODELS[i.key].name} sub={[SHORT_WHAT[i.key]]} /> },
-    { id: "common", header: "Average, all three called", kind: "num", strong: true, cell: (i) => score(i.mae) },
-    { id: "own", header: "Average, its own reports", kind: "num", cell: (i) => score(i.own.mae) },
-    { id: "n", header: "Its reports", kind: "num", cell: (i) => formatCount(i.own.n) },
+    { id: "common", header: "All three called", kind: "num", strong: true, cell: (i) => score(i.mae) },
+    { id: "own", header: "Its own reports", kind: "num", cell: (i) => score(i.own.mae) },
+    { id: "n", header: "Reports", kind: "num", cell: (i) => formatCount(i.own.n) },
   ];
 }
 
-function ScoreNote({ live }: { live: LivePayload }) {
+function ScoreNote({ live, className = "mt-4" }: { live: LivePayload; className?: string }) {
   const { common } = live.scoreboard;
   const left = common.excluded.length;
   return (
-    <p className="mt-4 max-w-measure-15 text-15 text-pretty text-ink-2">
+    <p className={`${className} max-w-measure-15 text-15 text-pretty text-ink-2`}>
       Averaged over the {common.n} {common.n === 1 ? "report" : "reports"} all three called.{" "}
       {left > 0 ? `${left} ${left === 1 ? "report is" : "reports are"} left out because a predictor made no prediction for ${left === 1 ? "it" : "them"}. ` : ""}
-      {common.n_unconfirmed > 0 ? `${common.n_unconfirmed} of the ${common.n} ${common.n_unconfirmed === 1 ? "is" : "are"} not confirmed by a filing: the report day comes from the earnings calendar.` : ""}
+      {common.n_unconfirmed > 0 ? `${common.n_unconfirmed} of the ${common.n} ${common.n_unconfirmed === 1 ? "has" : "have"} no official filing, so the day comes from the earnings calendar.` : ""}
     </p>
   );
 }
@@ -52,7 +52,7 @@ function ScoreTable({ live, items }: { live: LivePayload; items: ScoreItem[] }) 
     // grid-cols-1 is a column that can shrink (minmax(0, 1fr)): a wide table scrolls inside it instead of widening the page.
     <div className="grid grid-cols-1 gap-8">
       <div className="min-w-0">
-        <Table caption="Average miss per predictor in percentage points: on the reports all three called, and on every report each predicted" columns={scoreColumns()} rows={items} rowKey={(i) => i.key} fit />
+        <Table caption="Average miss per predictor in percentage points: on the reports all three called, and on every report each predicted" columns={scoreColumns()} rows={items} rowKey={(i) => i.key} fit numCol="m" />
       </div>
       {excluded.length > 0 ? (
         <div className="min-w-0">
@@ -60,6 +60,7 @@ function ScoreTable({ live, items }: { live: LivePayload; items: ScoreItem[] }) 
           <Table caption="Reports left out of the common set" columns={missing} rows={excluded} rowKey={(r) => r.ticker + r.report_date} fit />
         </div>
       ) : null}
+      <ScoreNote live={live} className="mt-0" />
     </div>
   );
 }

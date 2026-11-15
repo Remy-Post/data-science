@@ -3,7 +3,7 @@ import { formatDay, formatFixed } from "../lib/format";
 import { companyName } from "../lib/companyName";
 import { EmptyState, Figure, Mark, RowHead, Seal, Table, type Column } from "../ui";
 import { ClaimMark, OutcomeBar } from "./marks";
-import { LEDGER, filedShift, layoutLedger, ledgerHit, ledgerRows, type LedgerRow, type LedgerRowLayout } from "./ledger";
+import { LEDGER, layoutLedger, ledgerHit, ledgerRows, resultsLate, type LedgerRow, type LedgerRowLayout } from "./ledger";
 import { ledgerFinding } from "./findings";
 import { Legend, TickLabel, VGrid, sessionText, sourceNote, useChartLabel } from "./parts";
 import { Readout } from "./Readout";
@@ -16,42 +16,37 @@ import { useChartWidth } from "./useChartWidth";
 const dash = "–";
 const points = (v: number | null) => (v === null ? dash : formatFixed(v, 1));
 
-/** The 12px flag under a row's ticker in the table, for how the report day was settled; null when it needs none. */
-export function dayFlag(row: LedgerRow, sessions: readonly string[], short = false): string | null {
-  const shift = filedShift(row.report, sessions);
-  // On a phone the flag is "filed later" / "filed earlier": the exact count is in the readout.
-  if (shift) return short ? `filed ${shift.includes("earlier") ? "earlier" : "later"}` : `filed ${shift}`;
-  return row.confirmed ? null : "not confirmed";
+/** The short flag under a row's ticker in the table; null when the row needs none. Only a scored report can be "not confirmed": a pending one has no filing yet, and that is not a doubt. */
+export function dayFlag(row: LedgerRow, sessions: readonly string[]): string | null {
+  const late = resultsLate(row.report, sessions);
+  if (late) return late.flag;
+  return row.scored && !row.confirmed ? "not confirmed" : null;
 }
 
 /**
  * The ledger's table view. It never scrolls sideways: the essential columns (ticker, realized, B0, v0, options) fit at
- * 320px, the lock time is added where there is room (from 768px). The report day (with its session from 480px) and any flag are a
- * 12px sub-line in the ticker cell: every row has the same two sub-lines, so all rows are one height.
+ * 320px, the lock time is added where there is room (from 768px). Under the ticker, a 12px sub-line leads with the
+ * reaction day in the chart's format, so the table reads in the chart's order, then one flag where the report day needs
+ * one ("results a day later", "not confirmed"). Rows are as tall as their own content.
  */
-export function ledgerColumns(sessions: readonly string[], withLock: boolean, withSession = true): Column<LedgerRow>[] {
+export function ledgerColumns(sessions: readonly string[], withLock: boolean): Column<LedgerRow>[] {
   const cols: Column<LedgerRow>[] = [
-    {
-      id: "ticker",
-      header: "Ticker",
-      kind: "id",
-      cell: (r) => <RowHead mono main={r.report.ticker} sub={[withSession ? `${shortDay(r.report.report_date)}, ${sessionText(r.report.session)}` : shortDay(r.report.report_date), dayFlag(r, sessions, !withSession)]} />,
-    },
+    { id: "ticker", header: "Ticker", kind: "id", cell: (r) => <RowHead mono main={r.report.ticker} sub={[formatDay(r.report.reaction_day), dayFlag(r, sessions)]} /> },
     { id: "realized", header: "Realized", kind: "num", strong: true, cell: (r) => points(r.realized) },
     { id: "B0", header: "B0", kind: "num", cell: (r) => points(r.values.B0) },
     { id: "v0", header: "v0", kind: "num", cell: (r) => points(r.values.v0) },
     { id: "implied", header: "Options", kind: "num", cell: (r) => points(r.values.implied) },
   ];
-  if (withLock) cols.push({ id: "locked", header: "Locked", kind: "text", nowrap: true, cell: (r) => <Seal lockedAt={r.report.locked_at_utc} /> });
+  // The column head says "Locked": the cell shows the seal and the time.
+  if (withLock) cols.push({ id: "locked", header: "Locked", kind: "text", nowrap: true, cell: (r) => <Seal bare lockedAt={r.report.locked_at_utc} /> });
   return cols;
 }
 
-/** The short note a readout adds when the report day was not simply the calendar's, or null. */
+/** The short note a readout adds when the day needs explaining, in plain words, or null. */
 export function dayNote(row: LedgerRow, sessions: readonly string[]): string | null {
-  const r = row.report;
-  const shift = filedShift(r, sessions);
-  if (shift) return `Calendar said ${formatDay(r.reaction_day_expected)}; filed ${shift}, so the reaction day is ${formatDay(r.reaction_day)}.`;
-  if (row.scored && !row.confirmed) return "No 8-K on file; the reaction day is the calendar\u2019s.";
+  const late = resultsLate(row.report, sessions);
+  if (late) return late.note;
+  if (row.scored && !row.confirmed) return "No official filing was found, so the day comes from the earnings calendar.";
   return null;
 }
 
@@ -59,6 +54,8 @@ export function dayNote(row: LedgerRow, sessions: readonly string[]): string | n
 function ReadoutRow({ row, sessions }: { row: LedgerRow; sessions: readonly string[] }) {
   const r = row.report;
   const note = dayNote(row, sessions);
+  // When the results came on another day than scheduled, the "when" line shows the day they actually came.
+  const when = resultsLate(r, sessions)?.when ?? `${shortDay(r.report_date)}, ${sessionText(r.session)}`;
   const values: { key: string; kind: "b0" | "v0" | "implied" | "real"; name: string; value: string }[] = [
     ...MODEL_KEYS.map((k) => ({ key: k, kind: MODELS[k].mark, name: MODELS[k].name, value: points(row.values[k]) })),
     { key: "real", kind: "real" as const, name: "Realized", value: row.scored ? points(row.realized) : dash },
@@ -70,9 +67,7 @@ function ReadoutRow({ row, sessions }: { row: LedgerRow; sessions: readonly stri
         {r.company ? <span className="text-ink-2"> {companyName(r.company)}</span> : null}
       </p>
       <div className="flex flex-wrap items-center gap-x-3 text-13 text-ink-2">
-        <span>
-          {shortDay(r.report_date)}, {sessionText(r.session)}
-        </span>
+        <span>{when}</span>
         <Seal lockedAt={r.locked_at_utc} />
       </div>
       <dl className="grid max-w-measure-13 grid-cols-4 gap-x-2">
@@ -138,8 +133,6 @@ export function LedgerStrip({ live, sessions = [], headingLevel = 2 }: { live: L
   const title = ledgerFinding(live.reports);
   const readouts = useMemo(() => rows.map((row) => <ReadoutRow key={row.report.ticker + row.report.report_date} row={row} sessions={sessions} />), [rows, sessions]);
   const withLock = useMinWidth(768);
-  // Below 480px the sub-line is the day alone (the session is in the readout): "Nov 12, before open" does not fit beside five columns at 320px.
-  const withSession = useMinWidth(480);
   const label = useChartLabel(title, "One row per report, newest first. The marks are what each source predicted, the bar is what happened. The arrow keys move between rows.");
 
   if (rows.length === 0) return <Figure state={<EmptyState title={title}>The first prediction is locked before the next company reports.</EmptyState>} />;
@@ -153,9 +146,9 @@ export function LedgerStrip({ live, sessions = [], headingLevel = 2 }: { live: L
       headingLevel={headingLevel}
       subtitle="Each row is one report: the marks are what each source predicted, the bar is what happened. Pending reports show the predictions only."
       source={sourceNote("Absolute move in percentage points; the outcome is measured on the reaction day.", live.data_as_of, live.provisional)}
-      table={<Table caption="Predictions and outcomes, one row per report, in percentage points" columns={ledgerColumns(sessions, withLock, withSession)} rows={rows} rowKey={(r) => r.report.ticker + r.report.report_date} fit />}
+      table={<Table caption="Predictions and outcomes, one row per report, in percentage points" columns={ledgerColumns(sessions, withLock)} rows={rows} rowKey={(r) => r.report.ticker + r.report.report_date} fit />}
     >
-      <Readout noun="a row" plural="rows" rest={<Legend />} items={readouts} index={index} />
+      <Readout noun="a row" plural="rows" rest={<Legend realized={rows.some((r) => r.scored)} />} items={readouts} index={index} />
       <div ref={ref} className="mt-4">
         {label.description}
         <svg width={width || "100%"} height={layout.height} role="group" {...label.svg} className="block select-none" {...bind}>

@@ -29,7 +29,7 @@ them. `generated_at_utc` is 2026-11-14T22:00:00Z.
 
 | File | What it covers |
 |---|---|
-| `live-nothing-scored.json` | three locked predictions, none scored: pending rows, an empty common set |
+| `live-nothing-scored.json` | three locked predictions, none scored: pending rows (`confirmed: false`, as the API sends for every report without a filing), an empty common set |
 | `live-one-report.json` | a single scored report |
 | `live-ties.json` | claims equal to each other and to the outcome; two predictors level for the best score |
 | `live-unconfirmed.json` | a report whose day is not confirmed by a filing, with its basis note |

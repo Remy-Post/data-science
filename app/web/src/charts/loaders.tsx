@@ -1,5 +1,5 @@
 import { useApiResource } from "../api";
-import { ChartSkeleton } from "../ui";
+import { ChartSkeleton, Figure } from "../ui";
 import { BaselineChart } from "./BaselineChart";
 import { LedgerStrip } from "./LedgerStrip";
 import { RunningError } from "./RunningError";
@@ -12,10 +12,13 @@ import { BaselineSkeleton, RunningSkeleton, ScoreboardSkeleton } from "./skeleto
 
 export function LiveLedger({ headingLevel }: { headingLevel?: 2 | 3 }) {
   const live = useApiResource("live");
-  // The session list only words how late a filing was; the ledger does not wait for it.
+  // The session list words how late the results came, so the ledger waits for it too (its wording and its readout band
+  // must not change when meta arrives after live). If meta fails, the ledger still draws, with plainer words.
   const meta = useApiResource("meta");
-  const early = figureState([live], <ChartSkeleton rows={8} label="Loading the ledger" />, "the ledger");
+  const skeleton = <ChartSkeleton rows={8} label="Loading the ledger" />;
+  const early = figureState([live], skeleton, "the ledger");
   if (early) return early;
+  if (meta.isPending) return <Figure loading>{skeleton}</Figure>;
   return live.data ? <LedgerStrip live={live.data.data} sessions={meta.data?.data.live_window.session_dates ?? []} {...(headingLevel ? { headingLevel } : {})} /> : null;
 }
 

@@ -7,8 +7,10 @@ export type Column<T> = {
   cell: (row: T) => ReactNode;
   /** `text` is secondary ink, left; `id` is a ticker or hash in the mono face, left; `num` is right-aligned tabular figures. */
   kind?: "text" | "id" | "num";
-  /** A text column that never wraps: dates, times and short markers. Every row then keeps one height. */
+  /** A text column that never wraps: dates, times and short markers. */
   nowrap?: boolean;
+  /** A numeric column wider than the table's common numeric width (an interval): it takes its content's width. */
+  wide?: boolean;
   /** Bold: for the outcome column only. */
   strong?: boolean;
   /** A typical value, used to size this column's placeholder while loading so the table does not jump when data arrives. */
@@ -36,6 +38,8 @@ type TableProps<T> = {
    * row header and takes the room that is left; its cell may carry sub-lines (see {@link RowHead}).
    */
   fit?: boolean;
+  /** The fixed width of the numeric columns of a `fit` table: "s" 3rem (default), "m" 3.5rem, "l" 4.5rem, for longer heads. */
+  numCol?: "s" | "m" | "l";
   /** Narrow number columns and a narrow first column (a ticker), so the numbers fit beside the frozen columns on a phone. */
   dense?: boolean;
 };
@@ -212,14 +216,14 @@ function ScrollTable<T>({ caption, columns, rows, rowKey, loadingRows, empty, fr
 }
 
 
-/** Two or three lines in a row's first cell (`wrap`: a long name that may take three lines on a phone, `wrapSub`: a sub-line that may take two, which the row keeps room for): the main line, then 12px sub-lines for the date, flag or count that is not the point. */
-export function RowHead({ main, sub, mono = false, wrap = false, wrapSub = false }: { main: ReactNode; sub?: readonly ReactNode[]; mono?: boolean; wrap?: boolean; wrapSub?: boolean }) {
+/** A row's first cell: the label, then 12px sub-lines directly under it (a date, a flag, a count); an empty sub-line is left out. */
+export function RowHead({ main, sub, mono = false }: { main: ReactNode; sub?: readonly ReactNode[]; mono?: boolean }) {
   return (
     <span className="block">
-      <span className={`${mono ? "font-mono text-13 font-medium" : ""} ${wrap ? "row-main" : ""} block`}>{main}</span>
-      {(sub ?? []).map((line, i) => (
-        <span key={i} className={`sub-line ${wrapSub ? "sub-wrap" : ""} block font-sans text-12 font-normal text-ink-3`}>
-          {line ?? "\u00A0"}
+      <span className={`${mono ? "font-mono text-13 font-medium" : ""} block`}>{main}</span>
+      {(sub ?? []).filter((line) => line !== null && line !== undefined && line !== false).map((line, i) => (
+        <span key={i} className="sub-line block font-sans text-12 font-normal text-ink-3">
+          {line}
         </span>
       ))}
     </span>
@@ -234,18 +238,18 @@ export function Table<T>(props: TableProps<T>) {
   return props.fit ? <FitTable {...props} /> : <ScrollTable {...props} />;
 }
 
-function FitTable<T>({ caption, columns, rows, rowKey, empty }: TableProps<T>) {
+function FitTable<T>({ caption, columns, rows, rowKey, empty, numCol = "s" }: TableProps<T>) {
   if (rows.length === 0) return <>{empty ?? <EmptyState title="Nothing to show." />}</>;
   const kind = (c: Column<T>) => c.kind ?? "text";
   const [first, ...rest] = columns;
   return (
     <div className="table-fit">
-      <table className="data-table data-table-fit">
+      <table className="data-table data-table-fit" data-num={numCol}>
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr>
             {columns.map((c) => (
-              <th key={c.id} scope="col" data-kind={kind(c)}>
+              <th key={c.id} scope="col" data-kind={kind(c)} data-wide={c.wide || c.nowrap ? "" : undefined}>
                 {c.header}
               </th>
             ))}
@@ -260,7 +264,7 @@ function FitTable<T>({ caption, columns, rows, rowKey, empty }: TableProps<T>) {
                 </th>
               ) : null}
               {rest.map((c) => (
-                <td key={c.id} data-kind={kind(c)} data-strong={c.strong ? "" : undefined} data-nowrap={c.nowrap ? "" : undefined}>
+                <td key={c.id} data-kind={kind(c)} data-strong={c.strong ? "" : undefined} data-nowrap={c.nowrap ? "" : undefined} data-wide={c.wide ? "" : undefined}>
                   {c.cell(row)}
                 </td>
               ))}

@@ -189,6 +189,10 @@ describe("baselineFinding", () => {
     expect(formatP(null)).toBe("p not available");
     // A winner just under 0.05 is not shown as 0.05; the figure alone follows the same rules.
     expect(formatP(0.049)).toBe("p\u00A0=\u00A00.049");
+    expect(formatP(0.0496)).toBe("p\u00A0=\u00A00.0496");
+    expect(formatP(0.04999)).toBe("p\u00A0=\u00A00.04999");
+    expect(pNumber(0.0496)).toBe("0.0496");
+    expect(pNumber(0.0499)).toBe("0.0499");
     expect(formatP(0.051)).toBe("p\u00A0=\u00A00.05");
     expect(formatP(0.007)).toBe("p\u00A0=\u00A00.007");
     expect(pNumber(0.049)).toBe("0.049");

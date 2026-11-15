@@ -28,7 +28,7 @@ export function tableShared(rows: readonly BaselineRow[]): { sameN: boolean; sam
   const parts: string[] = [];
   if (sameN) parts.push(`Every model is scored on the same ${formatCount(first.n)} reports.`);
   const holm = first?.pHolm;
-  if (sameHolm && holm !== null && holm !== undefined) parts.push(`The Holm-adjusted p-value is ${pNumber(holm)} for every model.`);
+  if (sameHolm && holm !== null && holm !== undefined) parts.push(`The Holm\u2011adjusted p\u2011value is ${pNumber(holm)} for every model.`);
   return { sameN, sameHolm, note: parts.join(" ") };
 }
 
@@ -45,20 +45,23 @@ export function baselineColumns(rows: readonly BaselineRow[], intervalColumn: bo
       id: "model",
       header: "Model",
       kind: "text",
-      cell: (r) => <RowHead wrap wrapSub main={r.label} sub={[[r.frozen ? "frozen for the live test" : null, sameN ? null : `${formatCount(r.n)} reports`].filter(Boolean).join(", ") || null]} />,
+      cell: (r) => <RowHead main={r.label} sub={[[r.frozen ? "frozen for the live test" : null, sameN ? null : `${formatCount(r.n)} reports`].filter(Boolean).join(", ") || null]} />,
     },
     {
       id: "diff",
       header: "Difference, points",
       kind: "num",
       strong: true,
+      // Below 480px the interval is a second line under the difference: that cell is as wide as the interval.
+      wide: !intervalColumn,
       cell: (r) => (intervalColumn ? signed(r.diff, 3) : <RowHead main={signed(r.diff, 3)} sub={[intervalText(r)]} />),
     },
   ];
-  if (intervalColumn) cols.push({ id: "interval", header: "95% interval", kind: "num", nowrap: true, cell: (r) => intervalText(r) ?? dash });
+  if (intervalColumn) cols.push({ id: "interval", header: "95% interval", kind: "num", wide: true, nowrap: true, cell: (r) => intervalText(r) ?? dash });
   cols.push({
     id: "p",
-    header: "p (unadjusted)",
+    // Two lines, "p-value" and "(unadjusted)", never a lone "p" (the hyphen does not break).
+    header: "p\u2011value (unadjusted)",
     kind: "num",
     cell: (r) => (sameHolm ? pNumberOrDash(r.p) : <RowHead main={pNumberOrDash(r.p)} sub={[r.pHolm === null ? null : `adjusted ${pNumber(r.pHolm)}`]} />),
   });
@@ -92,7 +95,7 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
           </p>
           <p className="max-w-measure-13 text-13 text-pretty text-ink-2 tnum">
             {formatP(r.p)}
-            {r.pHolm === null ? "" : `; Holm-adjusted ${formatP(r.pHolm)}`}; {formatCount(r.n)} reports{r.frozen ? "; frozen for the live test" : ""}.
+            {r.pHolm === null ? "" : `; Holm\u2011adjusted ${formatP(r.pHolm)}`}; {formatCount(r.n)} reports{r.frozen ? "; frozen for the live test" : ""}.
           </p>
         </div>
       )),
@@ -117,10 +120,10 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
       title={title}
       headingLevel={headingLevel}
       subtitle={subtitle}
-      source={sourceNote(`Mean absolute error on the validation years, 2022 to 2023; the test years are never read here. Paired t-test against the baseline, exploratory; ${nModels} models are compared at once, so a model beats the baseline only if its interval is left of zero and its Holm-adjusted p-value is under 0.05.`, null, false)}
+      source={sourceNote(`Mean absolute error on the validation years, 2022 to 2023; the test years are never read here. Paired t\u2011test against the baseline, exploratory; ${nModels} models are compared at once, so a model beats the baseline only if its interval is left of zero and its Holm\u2011adjusted p\u2011value is under 0.05.`, null, false)}
       table={
         <>
-          <Table caption="Each model’s average miss minus the baseline’s, with its 95% interval, in percentage points" columns={baselineColumns(rows, intervalColumn)} rows={rows} rowKey={(r) => r.model} fit />
+          <Table caption="Each model’s average miss minus the baseline’s, with its 95% interval, in percentage points" columns={baselineColumns(rows, intervalColumn)} rows={rows} rowKey={(r) => r.model} fit numCol="l" />
           {shared.note ? <p className="mt-3 max-w-measure-13 text-13 text-pretty text-ink-2">{shared.note}</p> : null}
         </>
       }
