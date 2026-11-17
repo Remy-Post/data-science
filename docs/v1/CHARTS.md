@@ -218,6 +218,33 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
 - Finding: "Options priced {peak}% a day before the report and {after}% after it." or, before the
   report, "Options are pricing {now}% a day, up from {then}% on {day}."
 
+### 10. The break — the story's opening (wide)
+- Question: "what happened on this company's earnings day, against what each source expected?"
+- Data: one scored report from `live.reports`, with its price path (`price_path`: closes for trading
+  days -20 to +3 around the reaction day, indexed to the pre-report close = 100; an API follow-up).
+- x: trading days. y: the indexed close; it does not start at zero, and the axis title says
+  "Close, day before the report = 100".
+- The line runs to the last close before the report and stops. At the reaction day it resumes at the
+  new level; the vertical distance between the two is the realized move, labelled with its signed
+  value in ink ("-6.2%") and marked with the realized bar's ink.
+- In the gap between the two, three brackets centred on 100, one per source in its lane, colour and
+  shape: a hairline from 100 minus the predicted move to 100 plus it with a short tick and the entity
+  mark at each end, labelled once at the right ("Options, 8.9% either way"). Predictions are sizes of
+  move, so the brackets are symmetric: say "either way". A missing prediction has no bracket and its
+  label says so.
+- A faint band of one typical day (sigma20) either side of 100 before the report shows what ordinary
+  looks like.
+- Finding, computed: "{Company} {rose|fell} {x}% on its earnings day. Options had priced {o}% either
+  way; its own history said {b}%." (plus the model when it predicted). Not confirmed: says so.
+- Stepper under the chart: previous and next scored report by reaction day (buttons, arrow keys,
+  swipe), with the company's name between them; the readout band above carries the picked report's
+  values and its lock seal. Opens on the newest scored report.
+- Motion: on first render and on each step the line draws to the release and breaks to the outcome
+  once, about 600 ms, then rests. Under reduced motion it appears complete.
+- Phone: 280px tall plot, days -10 to +3, bracket labels in a right margin; never smaller than three
+  readable brackets.
+- Table view: the picked report's row as in the ledger table, plus the closes.
+
 ## Not possible yet (needs pipeline output)
 - Predicted against actual scatter and per-report validation errors: `src.evaluate` writes summary
   tables only.
@@ -234,4 +261,8 @@ a position are all reachable by pointer: the readout lists every mark at that po
 - `companies/{ticker}.price_paths`: include `sigma20` at each event.
 - `surface`: expose the session index of each company's report and its group (reported, soon, rest).
 - `meta.live_window`: expose the list of session dates, so the client does not derive the calendar.
+- `live.reports[]`: add `price_path` (closes for trading days -20 to +3 around the reaction day,
+  indexed to the pre-report close = 100, null where a bar is missing), `sigma20` at the report, and
+  the day and part of day the results came (`results_day`, `results_session`) derived by the
+  project's own calendar rules from the filing time.
 - `validation`: flag the row of the model frozen for the live test, and map live model ids to it.

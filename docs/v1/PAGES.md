@@ -85,7 +85,7 @@ figure, at most three short paragraphs, and a link to the page that holds the de
 
 | Chapter | Finding comes from | Figure |
 |---|---|---|
-| Opening | the scoreboard's finding, as the page's verdict | Scoreboard (chart 2); from F4 the opening cut in 3D with this as its flat twin |
+| Opening | the page title is the question; the lede is the scoreboard's finding, as the verdict so far | The break (chart 10), wide, opening on the newest scored report; the scoreboard follows it as the first figure of the live-test chapter |
 | The question | one well-known company's largest recent earnings move | Gap path, single (chart 4) |
 | The data | the event field's finding, plus counts of filings, events, companies | Event field (chart 5), then the sources table from `/health` in brief |
 | The market's guess | the heatmap's finding | Implied-move heatmap (chart 8); from F4 the 3D surface with this as its flat twin |

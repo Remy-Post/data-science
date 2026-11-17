@@ -11,6 +11,29 @@ earnings-day move better than its own history and the options market?) told in c
 one graphic, plus working pages (Live, Company, Data, Runs). First reader: the COMP-4112 grader.
 Every screen answers "what is this and what does it show" in its first sentence.
 
+## 1a. The one bold thing
+The foundation is deliberately quiet, so the boldness is spent in exactly one place, taken from the subject itself.
+
+**The break.** On a price chart, earnings day is where the line breaks and resumes at a new level, and
+traders draw the move they expect as a bracket either side of the last price. That picture is the
+whole experiment: three brackets (the stock's own history, the model, the options market) and where
+the price actually landed. It is the opening of the story page, drawn large from real data, and the
+reader steps through the scored reports to watch each one land inside or outside its brackets
+(CHARTS.md, chart 10). The same break is the wordmark's mark and the favicon: two short strokes, the
+second offset from the first.
+
+Everything else stays quiet so that this carries. Consequences:
+- No big-number hero, no stat row at the top of the story: the break is the hero, the verdict is a
+  sentence.
+- One orchestrated motion on the whole site: when a report is shown in the hero, its line draws to the
+  release and breaks to the outcome once (about 600 ms; not under reduced motion). Nothing else moves
+  unless the reader moves it.
+- Rules are structure, never decoration: hairlines live inside tables and figures. There is no rule
+  under a page title; space separates the title block from the content.
+- The mono face stays for tickers and commit hashes only; it
+  is never used for labels, dates or numbers.
+- 3D is not the hero. A 3D version of anything ships only if it shows what the flat chart cannot.
+
 ## 2. Order of work
 1. Type, colour, spacing and layout correct at 320, 360, 390, 768, 1024, 1440 and 1920 px, light and
    dark (320 is the floor: nothing may be cut or overflow there).
@@ -76,7 +99,8 @@ file identifiers only; dates and times are set in the grotesk with tabular figur
 - Figures in columns: `font-variant-numeric: lining-nums tabular-nums`, right-aligned, fixed decimals.
   Standalone figures: proportional lining. Negative numbers use U+2212. Percent values show one
   decimal in tables, two in headline scores.
-- Sentence case everywhere. No tracked capitals, no eyebrow labels above headings.
+- Sentence case everywhere. No tracked capitals, no eyebrow labels above headings, no single word in
+  a headline set in a different weight, style or colour.
 - Hierarchy by weight and space before size. More space above a heading than below it.
 
 ## 5. Layout
