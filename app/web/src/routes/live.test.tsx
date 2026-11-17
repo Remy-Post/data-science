@@ -33,7 +33,7 @@ describe("/live on the real payloads", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "The live test" })).toBeInTheDocument();
     const lede = liveLede(live, meta);
     expect(await screen.findByText(plain(lede))).toBeInTheDocument();
-    expect(lede).toBe(`19${NB}predictions locked, 19 scored, 8${NB}of${NB}27 trading days done.`);
+    expect(lede).toBe(`19${NB}predictions locked, 19 scored, 8${NB}of${NB}27 trading${NB}days${NB}done.`);
 
     const titles = (await screen.findAllByRole("heading", { level: 2 })).map((h) => h.textContent);
     const at = (pattern: RegExp) => titles.findIndex((t) => pattern.test(t));
@@ -132,15 +132,16 @@ describe("/live on the real payloads", () => {
 });
 
 describe("/live in its other states", () => {
-  it("shows two lines of skeleton, and one skeleton per figure, while everything loads", async () => {
+  it("shows two lines of skeleton and the first figure as a skeleton while everything loads", async () => {
     stubFetch({ "/api/v1/live": () => new Promise<Response>(() => undefined), "/api/v1/meta": () => new Promise<Response>(() => undefined) });
     renderApp("/live");
     expect(await screen.findByRole("heading", { level: 1, name: "The live test" })).toBeInTheDocument();
     expect(screen.getByText("Loading the state of the test")).toBeInTheDocument();
-    expect(screen.getByText("Loading the reports to come")).toBeInTheDocument();
-    expect(screen.getByText("Loading the ledger")).toBeInTheDocument();
-    // Definitions need no data, so they are there at once.
-    expect(screen.getByRole("heading", { level: 2, name: "How to read this" })).toBeInTheDocument();
+    expect(screen.getByText("Loading the scoreboard")).toBeInTheDocument();
+    // Only the first figure is drawn until the data is in, so the page does not move when it arrives.
+    expect(screen.queryByText("Loading the ledger")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "How to read this" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Coming up" })).not.toBeInTheDocument();
   });
 
   it("reads the offline copy when the API does not answer, and says the list is from a copy", async () => {

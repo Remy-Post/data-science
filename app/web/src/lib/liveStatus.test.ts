@@ -12,20 +12,20 @@ describe("liveLede", () => {
   const nineteen = { reports: Array.from({ length: 19 }, () => report("scored")) };
 
   it("counts locked and scored reports and the trading days done, inside the window", () => {
-    expect(liveLede(nineteen, window())).toBe(`19${NB}predictions locked, 19 scored, 9${NB}of${NB}27 trading days done.`);
+    expect(liveLede(nineteen, window())).toBe(`19${NB}predictions locked, 19 scored, 9${NB}of${NB}27 trading${NB}days${NB}done.`);
   });
 
   it("says one prediction, singular, and none scored", () => {
-    expect(liveLede({ reports: [report("pending", null)] }, window({ sessions_done: 0 }))).toBe(`1${NB}prediction locked, none scored, 0${NB}of${NB}27 trading days done.`);
+    expect(liveLede({ reports: [report("pending", null)] }, window({ sessions_done: 0 }))).toBe(`1${NB}prediction locked, none scored, 0${NB}of${NB}27 trading${NB}days${NB}done.`);
   });
 
   it("does not count a pending report, or a scored one without an outcome, as scored", () => {
     const reports = [report("scored"), report("pending", null), { status: "scored", realized: null } as never];
-    expect(liveLede({ reports }, window())).toBe(`3${NB}predictions locked, 1 scored, 9${NB}of${NB}27 trading days done.`);
+    expect(liveLede({ reports }, window())).toBe(`3${NB}predictions locked, 1 scored, 9${NB}of${NB}27 trading${NB}days${NB}done.`);
   });
 
   it("says nothing is locked yet when the window is open and the list is empty", () => {
-    expect(liveLede({ reports: [] }, window({ sessions_done: 1 }))).toBe(`No predictions locked yet, 1${NB}of${NB}27 trading days done.`);
+    expect(liveLede({ reports: [] }, window({ sessions_done: 1 }))).toBe(`No predictions locked yet, 1${NB}of${NB}27 trading${NB}days${NB}done.`);
   });
 
   it("names the first day before the window", () => {
@@ -34,7 +34,7 @@ describe("liveLede", () => {
 
   it("counts the window's first and last day as inside it", () => {
     expect(liveLede(nineteen, window({ today: "2026-11-04", sessions_done: 0 }))).toMatch(/^19.predictions locked/);
-    expect(liveLede(nineteen, window({ today: "2026-12-11", sessions_done: 26 }))).toMatch(/26.of.27 trading days done\.$/);
+    expect(liveLede(nineteen, window({ today: "2026-12-11", sessions_done: 26 }))).toMatch(/26.of.27.trading.days.done\.$/);
   });
 
   it("says it has finished, with the scored count, after the window", () => {
@@ -49,7 +49,7 @@ describe("liveLede", () => {
 
   it("reads the real payloads", () => {
     const text = liveLede(FIXTURES.live, FIXTURES.meta);
-    expect(text).toMatch(/^\d+.predictions? locked, (\d+|none) scored, \d+.of.27 trading days done\.$/);
+    expect(text).toMatch(/^\d+.predictions? locked, (\d+|none) scored, \d+.of.27.trading.days.done\.$/);
   });
 });
 

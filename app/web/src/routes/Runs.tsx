@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cancelRun, loadJobs, startRun, type JobInfo, type RunInfo, type RunStatus } from "../api/runs";
 import { useMinWidth } from "../charts/useMinWidth";
 import { formatFixed, formatMoment, parseInstant } from "../lib/format";
@@ -42,12 +42,24 @@ function useElapsed(run: RunInfo | null): string | null {
   return elapsed((end - start.getTime()) / 1000);
 }
 
-function JobCell({ job }: { job: JobInfo }) {
+/**
+ * A job: its title, what it does, its command (it wraps between arguments, never inside one: a broken "--dry-run" cannot
+ * be copied), and, on a phone, its Run button underneath (beside it there is no room for the command).
+ */
+function JobCell({ job, run }: { job: JobInfo; run?: ReactNode }) {
   return (
     <span className="block">
       <span className="block font-medium">{job.title}</span>
       <span className="mt-1 block max-w-measure-13 text-13 text-ink-2">{job.about}</span>
-      <code className="mt-1 block max-w-measure-13 font-mono text-12 break-words text-ink-3">{job.command}</code>
+      <code className="mt-1 block max-w-measure-13 font-mono text-12 text-ink-3">
+        {job.command.split(" ").map((part, i) => (
+          <Fragment key={i}>
+            {i > 0 ? " " : null}
+            <span className="whitespace-nowrap">{part}</span>
+          </Fragment>
+        ))}
+      </code>
+      {run ? <span className="mt-3 block">{run}</span> : null}
     </span>
   );
 }
@@ -137,24 +149,20 @@ export function Runs() {
           ? "The Run buttons stay off while a job is running."
           : null;
 
+  const runButton = (j: JobInfo) => (
+    <Button
+      disabled={!unlocked || busy}
+      onClick={() => {
+        void start(j);
+      }}
+      aria-label={`Run ${j.title}`}
+    >
+      Run
+    </Button>
+  );
   const jobColumns: Column<JobInfo>[] = [
-    { id: "job", header: "Job", cell: (j) => <JobCell job={j} /> },
-    {
-      id: "run",
-      header: <span className="sr-only">Run</span>,
-      nowrap: true,
-      cell: (j) => (
-        <Button
-          disabled={!unlocked || busy}
-          onClick={() => {
-            void start(j);
-          }}
-          aria-label={`Run ${j.title}`}
-        >
-          Run
-        </Button>
-      ),
-    },
+    { id: "job", header: "Job", cell: (j) => <JobCell job={j} {...(wide ? {} : { run: runButton(j) })} /> },
+    ...(wide ? ([{ id: "run", header: <span className="sr-only">Run</span>, nowrap: true, cell: runButton }] satisfies Column<JobInfo>[]) : []),
   ];
 
   const runColumns: Column<RunInfo>[] = [
@@ -211,89 +219,89 @@ export function Runs() {
 
   return (
     <Page title="Runs" lead={unavailable ? "Runs are unavailable: the project Mac is not reachable." : "Jobs run on the project Mac. None spends an API quota, commits or locks a prediction."}>
-      <Section title="Unlock runs" className="mt-8">
-        <RunToken token={token} available={available} />
-      </Section>
+      <div className={jobs.isPending ? "min-h-dvh" : undefined}>
+        <Section title="Unlock runs" className="mt-8">
+          <RunToken token={token} available={available} pending={jobs.isPending} />
+        </Section>
 
-      <Section title="Jobs" lead={reason}>
-        {jobs.isPending ? (
-          <TableSkeleton rows={7} label="Loading the jobs" />
-        ) : jobs.isError ? (
-          <ErrorState title="Could not list the jobs." onRetry={() => void jobs.refetch()} className="max-w-chart">
-            The project Mac did not answer and the offline copy has no job list.
-          </ErrorState>
-        ) : (
-          <PageTable caption="Jobs the page can run" columns={jobColumns} rows={loaded?.data.jobs ?? []} rowKey={(j) => j.id} empty={<Empty title="This server lists no jobs." />} />
-        )}
-        {notice ? (
-          <p role="status" className="mt-4 max-w-measure-15 text-15 text-pretty text-alert">
-            {notice}
-          </p>
-        ) : null}
-      </Section>
-
-      <Section
-        title="Output"
-        lead={
-          active ? (
-            <>
-              {active.title}: <span className={statusClass(active.status)}>{STATUS_WORD[active.status].toLowerCase()}</span>
-              {clock ? `, ${clock}` : ""}
-              {active.exit_code !== null ? `, exit ${formatFixed(active.exit_code, 0)}` : ""}
-            </>
-          ) : undefined
-        }
-      >
-        <div className="max-w-chart">
-          {active?.status === "running" ? (
-            <div className="mb-4">
-              <Button
-                onClick={() => {
-                  void stop();
-                }}
-              >
-                Stop
-              </Button>
-            </div>
-          ) : null}
-          {output.notice ? (
-            <p role="status" className="mb-4 max-w-measure-15 text-15 text-pretty text-alert">
-              {output.notice}
+        <Section title="Jobs" lead={reason}>
+          {jobs.isPending ? (
+            <TableSkeleton rows={7} label="Loading the jobs" />
+          ) : jobs.isError ? (
+            <ErrorState title="Could not list the jobs." onRetry={() => void jobs.refetch()} className="max-w-chart">
+              The project Mac did not answer and the offline copy has no job list.
+            </ErrorState>
+          ) : (
+            <PageTable caption="Jobs the page can run" columns={jobColumns} rows={loaded?.data.jobs ?? []} rowKey={(j) => j.id} empty={<Empty title="This server lists no jobs." />} />
+          )}
+          {notice ? (
+            <p role="status" className="mt-4 max-w-measure-15 text-15 text-pretty text-alert">
+              {notice}
             </p>
           ) : null}
-          <pre
-            ref={pane}
-            tabIndex={0}
-            role="log"
-            aria-live="off"
-            aria-label="Job output"
-            onScroll={(event) => {
-              const el = event.currentTarget;
-              following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-            }}
-            className="output-pane min-h-12 overflow-auto border border-hair bg-surface p-4 font-mono text-13 break-words whitespace-pre-wrap"
-          >
-            {active ? (text ?? (active.status === "running" ? "Waiting for output." : "This run printed nothing.")) : "Start a job to read its output here."}
-          </pre>
-        </div>
-      </Section>
+        </Section>
 
-      <Section title="Recent runs">
-        {jobs.isPending ? (
-          <TableSkeleton rows={3} label="Loading recent runs" />
-        ) : (
+        {jobs.isPending ? null : (
           <>
-            <PageTable
-              caption="Recent runs, newest first"
-              columns={runColumns}
-              rows={recent}
-              rowKey={(r) => r.id}
-              empty={<Empty title={loaded?.fromCopy || jobs.isError ? "Recent runs are not available now." : "No job has run since the server started."} />}
-            />
-            {recent.length > 0 ? <TableNote>The server keeps the last ten runs and their output in memory; a restart clears them.</TableNote> : null}
+            <Section
+              title="Output"
+              lead={
+                active ? (
+                  <>
+                    {active.title}: <span className={statusClass(active.status)}>{STATUS_WORD[active.status].toLowerCase()}</span>
+                    {clock ? `, ${clock}` : ""}
+                    {active.exit_code !== null ? `, exit ${formatFixed(active.exit_code, 0)}` : ""}
+                  </>
+                ) : undefined
+              }
+            >
+              <div className="max-w-chart">
+                {active?.status === "running" ? (
+                  <div className="mb-4">
+                    <Button
+                      onClick={() => {
+                        void stop();
+                      }}
+                    >
+                      Stop
+                    </Button>
+                  </div>
+                ) : null}
+                {output.notice ? (
+                  <p role="status" className="mb-4 max-w-measure-15 text-15 text-pretty text-alert">
+                    {output.notice}
+                  </p>
+                ) : null}
+                <pre
+                  ref={pane}
+                  tabIndex={0}
+                  role="log"
+                  aria-live="off"
+                  aria-label="Job output"
+                  onScroll={(event) => {
+                    const el = event.currentTarget;
+                    following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+                  }}
+                  className="output-pane min-h-12 overflow-auto border border-hair bg-surface p-4 font-mono text-13 break-words whitespace-pre-wrap"
+                >
+                  {active ? (text ?? (active.status === "running" ? "Waiting for output." : "This run printed nothing.")) : "Start a job to read its output here."}
+                </pre>
+              </div>
+            </Section>
+
+            <Section title="Recent runs">
+              <PageTable
+                caption="Recent runs, newest first"
+                columns={runColumns}
+                rows={recent}
+                rowKey={(r) => r.id}
+                empty={<Empty title={loaded?.fromCopy || jobs.isError ? "Recent runs are not available now." : "No job has run since the server started."} />}
+              />
+              {recent.length > 0 ? <TableNote>The server keeps the last ten runs and their output in memory; a restart clears them.</TableNote> : null}
+            </Section>
           </>
         )}
-      </Section>
+      </div>
     </Page>
   );
 }

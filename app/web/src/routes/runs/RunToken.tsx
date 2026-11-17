@@ -14,7 +14,7 @@ const REFUSED: Record<string, string> = {
  * The token field. Locked: a password input (17px, so a phone does not zoom on focus) and Unlock. Unlocked: a sentence and Lock.
  * The token goes to the API in a header to be checked, is held in memory (lib/runToken.ts) and is never stored or shown again.
  */
-export function RunToken({ token, available }: { token: string | null; available: boolean }) {
+export function RunToken({ token, available, pending = false }: { token: string | null; available: boolean; pending?: boolean }) {
   const [value, setValue] = useState("");
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -62,7 +62,7 @@ export function RunToken({ token, available }: { token: string | null; available
       <label htmlFor="run-token" className="block text-15 font-medium">
         Run token
       </label>
-      <div className="mt-2 flex flex-col gap-3 sm:flex-row">
+      <div className="mt-2 flex flex-col gap-3">
         <input
           id="run-token"
           type="password"
@@ -75,14 +75,14 @@ export function RunToken({ token, available }: { token: string | null; available
           onChange={(event) => {
             setValue(event.target.value);
           }}
-          className="min-h-touch w-full rounded-control border border-control bg-bg px-3 text-17 disabled:cursor-not-allowed disabled:border-transparent disabled:bg-surface disabled:text-ink-3 sm:max-w-measure-13"
+          className="min-h-touch w-full max-w-measure-13 rounded-control border border-control bg-bg px-3 text-17 disabled:cursor-not-allowed disabled:border-transparent disabled:bg-surface disabled:text-ink-3"
         />
-        <Button type="submit" disabled={!available || checking || value.trim() === ""}>
+        <Button type="submit" className="self-start" disabled={!available || checking || value.trim() === ""}>
           {checking ? "Checking" : "Unlock"}
         </Button>
       </div>
-      <p id="run-token-note" role="status" className={`mt-2 text-13 text-pretty ${message ? "text-alert" : "text-ink-2"}`}>
-        {message ?? (available ? "Held in this page’s memory only. Reloading or closing the page clears it." : "Runs are unavailable, so there is nothing to unlock.")}
+      <p id="run-token-note" role="status" className={`mt-2 max-w-measure-13 text-13 text-pretty ${message ? "text-alert" : "text-ink-2"}`}>
+        {message ?? (available || pending ? "Held in this page’s memory only. Reloading or closing the page clears it." : "Runs are unavailable, so there is nothing to unlock.")}
       </p>
     </form>
   );

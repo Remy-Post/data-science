@@ -1,6 +1,7 @@
-import { Mark, SealMark, Section, type MarkKind } from "../../ui";
+import type { ReactNode } from "react";
+import { Mark, Nb, SealMark, Section, type MarkKind } from "../../ui";
 
-type Definition = { term: string; mark: MarkKind | "seal"; meaning: string };
+type Definition = { term: string; mark: MarkKind | "seal"; meaning: ReactNode };
 
 /**
  * The five definitions of docs/v1/PAGES.md, in that order, one sentence each. This is the only place the site defines
@@ -8,14 +9,26 @@ type Definition = { term: string; mark: MarkKind | "seal"; meaning: string };
  */
 export const DEFINITIONS: readonly Definition[] = [
   { term: "Locked", mark: "seal", meaning: "A prediction is locked when it is saved, with the time, before the company reports; the seal shows that time." },
-  { term: "Baseline (B0)", mark: "b0", meaning: "The stock’s own typical earnings-day move: the average of its last eight." },
+  {
+    term: "Baseline (B0)",
+    mark: "b0",
+    meaning: (
+      <>
+        The stock’s own typical <Nb>earnings-day</Nb> move: the average of its last eight.
+      </>
+    ),
+  },
   { term: "Model (v0)", mark: "v0", meaning: "A linear model of a stock’s past moves, volatility and report session, frozen when the test began." },
   { term: "Options-implied move", mark: "implied", meaning: "The size of move that option prices implied before the report: what the market expected." },
   {
     term: "Realized move",
     mark: "real",
-    meaning:
-      "How far the stock’s close moved on the reaction day, whichever way and as a share of its previous close; a bar drawn hollow is not confirmed, because no official filing was found to check the report day and the day comes from the earnings calendar.",
+    meaning: (
+      <>
+        How far the stock’s close moved on the reaction day, up or down, as a share of the previous close; a hollow bar is “not confirmed”: no official filing was found to check
+        the report day, so the day comes from the earnings calendar.
+      </>
+    ),
   },
 ];
 

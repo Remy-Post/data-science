@@ -37,7 +37,7 @@ export function liveLede(live: Pick<LivePayload, "reports">, meta: Pick<MetaPayl
       ? "No predictions locked yet"
       : `${count(locked, "prediction", "predictions")} locked, ${scored === 0 ? "none" : scored} scored`;
   if (!window) return `${counts}.`;
-  return `${counts}, ${window.sessions_done}${NBSP}of${NBSP}${window.sessions} trading days done.`;
+  return `${counts}, ${window.sessions_done}${NBSP}of${NBSP}${window.sessions} trading${NBSP}days${NBSP}done.`;
 }
 
 export type UpcomingRow = {

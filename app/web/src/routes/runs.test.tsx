@@ -58,7 +58,7 @@ describe("/runs", () => {
     renderApp("/runs");
     expect(await screen.findByRole("heading", { level: 1, name: "Runs" })).toBeInTheDocument();
     const table = await screen.findByRole("table", { name: /Jobs the page can run/ });
-    expect(within(table).getByText("python -m pytest -q")).toBeInTheDocument();
+    expect(within(table).getByText((_, el) => el?.tagName === "CODE" && el.textContent === "python -m pytest -q")).toBeInTheDocument();
     expect(within(table).getByText("Reads the repository, writes nothing.")).toBeInTheDocument();
     for (const b of within(table).getAllByRole("button")) expect(b).toBeDisabled();
     expect(screen.getByText("The Run buttons stay off until you enter the token.")).toBeInTheDocument();
@@ -268,6 +268,7 @@ describe("/runs when the API is unreachable", () => {
     stubFetch({ "/api/jobs": () => new Promise<Response>(() => undefined) });
     renderApp("/runs");
     expect(await screen.findByText("Loading the jobs")).toBeInTheDocument();
-    expect(screen.getByText("Loading recent runs")).toBeInTheDocument();
+    // Only what is above the fold is drawn until the data is in, so the page does not move when it arrives.
+    expect(screen.queryByRole("heading", { level: 2, name: "Recent runs" })).not.toBeInTheDocument();
   });
 });

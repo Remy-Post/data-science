@@ -186,10 +186,10 @@ function Verdict({ now }: { now: Date | null }) {
   }
   if (health.isError && !health.data) return null;
   return (
-    <span role="status" className="block">
+    <span role="status">
       <span className="sr-only">Loading the state of the pipeline</span>
-      <span aria-hidden className="block">
-        <span className="skeleton-bar w-3/5">&nbsp;</span>
+      <span aria-hidden className="bg-hair box-decoration-clone text-transparent select-none">
+        Collection is on schedule.
       </span>
     </span>
   );
@@ -224,17 +224,25 @@ export function Health() {
             events: <Events health={data} />,
           }
         : null;
-    body = (
+    // While the first load is out, only the first section is drawn (as its skeleton), in a body one screen tall: the footer stays
+    // below the fold and the rest is added in one go when the data is in, so nothing on screen moves (see Live.tsx).
+    body = content ? (
       <>
         {SECTIONS.map((s, i) => (
           <Section key={s.id} title={s.title} className={i === 0 ? "mt-8" : "mt-18"}>
-            {content ? content[s.id] : <TableSkeleton rows={s.rows} label={`Loading ${s.title.toLowerCase()}`} />}
+            {content[s.id]}
           </Section>
         ))}
         <p className="mt-18 max-w-measure-15 text-15 text-pretty text-ink-2">
           To run a job by hand, use the token-protected runner on the <Link to="/runs">runs page</Link>.
         </p>
       </>
+    ) : (
+      <div className="min-h-dvh">
+        <Section title={SECTIONS[0].title} className="mt-8">
+          <TableSkeleton rows={SECTIONS[0].rows} label={`Loading ${SECTIONS[0].title.toLowerCase()}`} />
+        </Section>
+      </div>
     );
   }
 
