@@ -158,8 +158,11 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
 - A band of plus/minus one typical daily move (sigma20 at the event, as percent of 100) around the
   pre-report level, so the gap is seen against an ordinary day.
 - y is an index, so it does not start at zero: the axis title says "Close, pre-report close = 100".
-- Used singly in the story and as small multiples (shared y range per company, two columns on a
-  phone, four on desktop) on the company page for the last eight reports.
+- Used singly in the story and as small multiples (two columns on a phone, four on desktop) on the
+  company page for the last eight reports. The multiples share one y range per company, symmetric
+  around 100 and tight to the data (about 1.2 times the largest move shown), so every break is
+  visible and comparable; labels sit clear of the lines. Single charts each fit their own range,
+  and the axis note says so.
 - Finding (single): "{Company} moved {x}% on {day}, {r} times its typical day." Finding (multiples):
   "{Company}'s last eight reports moved it {median}% at the median, from {min}% to {max}%."
 
@@ -174,6 +177,8 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
 - Control: all / tech / non-tech. Marks keep their place; the others fade to 15%.
 - Finding: "A typical earnings-day move is {median}%. One report in ten moves more than {p90}%."
 - Phone: years every five on the axis; the canvas uses device pixel ratio up to 2.
+  Below 480px the dots are smaller and fainter, and the median and 90th-percentile lines carry a 2px
+  ground-colour casing, so the lines stay readable over the mass of dots in both themes.
 
 ### 6. Tech versus non-tech — "do technology names move more?" (H2)
 - Data: `events`, aggregated in the client.
@@ -215,8 +220,12 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
   reason in the readout. The session of each company's report is marked with an ink tick on the
   cell's top edge.
 - Phone: the first two groups only, with "show all 110" below; row height 20px, ticker labels 12px.
-- Finding: "All {n} companies that reported stood highest at their last close before the report, at
-  a median of {r} times their level afterwards." (computed; if not all, say how many of n).
+- Finding, in plain words, saying exactly what was measured: "For {k} of the {n} companies that have
+  reported, options priced their biggest daily move on the last session before the report." A
+  second sentence in the subtitle gives the size: "Typically {r} times the level after it." Never
+  "stood highest" or "level" without saying of what.
+- The table view lists the same companies the chart shows, or says above the table which subset it
+  lists and why ("19 of 110: the companies that have reported").
 
 ### 9. Implied history — company page
 - Data: the company's `surface` row.
@@ -227,29 +236,43 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
 
 ### 10. The break — the story's opening (wide)
 - Question: "what happened on this company's earnings day, against what each source expected?"
-- Data: one scored report from `live.reports`, with its price path (`price_path`: closes for trading
-  days -20 to +3 around the reaction day, indexed to the pre-report close = 100; an API follow-up).
-- x: trading days. y: the indexed close; it does not start at zero, and the axis title says
-  "Close, day before the report = 100".
-- The line runs to the last close before the report and stops. At the reaction day it resumes at the
-  new level; the vertical distance between the two is the realized move, labelled with its signed
-  value in ink ("-6.2%") and marked with the realized bar's ink.
-- In the gap between the two, three brackets centred on 100, one per source in its lane, colour and
-  shape: a hairline from 100 minus the predicted move to 100 plus it with a short tick and the entity
-  mark at each end, labelled once at the right ("Options, 8.9% either way"). Predictions are sizes of
-  move, so the brackets are symmetric: say "either way". A missing prediction has no bracket and its
-  label says so.
-- A faint band of one typical day (sigma20) either side of 100 before the report shows what ordinary
-  looks like.
+- Data: one scored report from `live.reports`: `price_path` (closes for trading days -20 to +3 around
+  the reaction day, indexed to the last close before the report = 100), `sigma20_preclose`,
+  `results_day`, `results_session`, the three predictions, `realized`.
+- x: trading days, evenly spaced on each side of a gap that stands for the report; the axis is drawn
+  broken there. y: the indexed close; it does not start at zero, and the axis title says
+  "Close, day before the report = 100". The y range is symmetric around 100 and tight to the data
+  and the brackets.
+- **The outcome is the heaviest thing on the page, and only the outcome is ink.** The price line is
+  ink and runs to day -1, ending in a 5px dot at 100. A hairline at 100 carries on across the gap.
+  At day 0 a 3px ink stroke drops (or climbs) from 100 straight to the landing, where a 6px ink dot
+  starts the line again; it continues in ink through whatever later days exist. Beside the stroke,
+  the signed move in the serif at 2rem ("-2.7%"). Later closes that were never collected are simply
+  absent, and the source note says the price files end at the reaction day for most reports.
+- **The claims are quieter and never move.** In the gap, three brackets centred on 100 in fixed
+  slots, always B0, v0, options from left to right: a 1.5px line in the entity colour from 100 minus
+  the predicted move to 100 plus it, with the equal-area entity mark at each end. A missing
+  prediction is a dashed empty slot labelled "no prediction". From each bracket end a faint
+  horizontal tick runs across to the landing column, so the reader sees at once which brackets the
+  price landed inside.
+- Labels: each bracket is labelled once, directly above its top mark, name and number only
+  ("Options 7.4"), with a ground halo. No leader lines, no label margin, no "either way" in labels
+  (the subtitle says the brackets are sizes of move, either way).
+- A faint band of one typical day (`sigma20_preclose`) either side of 100 before the report; no
+  caption inside the plot (the subtitle explains it).
+- Readout band: the company, the day the results came with the session, and the lock seal with its
+  time; the plain-word note when the results came on a different day or no filing was found. It does
+  not repeat the three numbers.
 - Finding, computed: "{Company} {rose|fell} {x}% on its earnings day. Options had priced {o}% either
-  way; its own history said {b}%." (plus the model when it predicted). Not confirmed: says so.
+  way; its own history said {b}% and the model {m}%." (no model clause when it made no prediction;
+  says so when the day is not confirmed).
 - Stepper under the chart: previous and next scored report by reaction day (buttons, arrow keys,
-  swipe), with the company's name between them; the readout band above carries the picked report's
-  values and its lock seal. Opens on the newest scored report.
-- Motion: on first render and on each step the line draws to the release and breaks to the outcome
-  once, about 600 ms, then rests. Under reduced motion it appears complete.
-- Phone: 280px tall plot, days -10 to +3, bracket labels in a right margin; never smaller than three
-  readable brackets.
+  swipe), with the company's name and "Report n of N" between them. Opens on the newest scored
+  report.
+- Motion: on first render and on each step the line draws to the release, then the ink stroke falls
+  to the landing, once, about 600 ms, then rests. Under reduced motion it appears complete.
+- Phone: 280px plot; days -5 to +3; the line takes about 55% of the width; three narrow slots with
+  short labels above the marks ("B0 6.5").
 - Table view: the picked report's row as in the ledger table, plus the closes.
 
 ## Not possible yet (needs pipeline output)
