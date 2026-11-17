@@ -69,7 +69,7 @@ function payloadTime(data: unknown, field: string): string | null {
  * A signal that aborts when `parent` does or after `ms`. Built by hand: `AbortSignal.any` and
  * `AbortSignal.timeout` are missing in older Safari, and a throw there would skip the offline fallback.
  */
-function limited(parent: AbortSignal | undefined, ms: number): { signal: AbortSignal; release: () => void } {
+export function limited(parent: AbortSignal | undefined, ms: number): { signal: AbortSignal; release: () => void } {
   const controller = new AbortController();
   const onParent = () => {
     controller.abort(parent?.reason);

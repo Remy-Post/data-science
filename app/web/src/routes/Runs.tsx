@@ -1,17 +1,299 @@
-import { EmptyState, Nb, Page, Plate } from "../ui";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { cancelRun, loadJobs, startRun, type JobInfo, type RunInfo, type RunStatus } from "../api/runs";
+import { useMinWidth } from "../charts/useMinWidth";
+import { formatFixed, formatMoment, parseInstant } from "../lib/format";
+import { runToken, useRunToken } from "../lib/runToken";
+import { Button, ErrorState, Page, RowHead, Section, type Column } from "../ui";
+import { Empty, PageTable, TableNote, TableSkeleton } from "./pageTables";
+import { RunToken } from "./runs/RunToken";
+import { useRunOutput } from "./runs/useRunOutput";
 
-export function Runs() {
+const JOBS_KEY = ["runs", "jobs"] as const;
+
+/** "0:42", "1:05:09": how long a run has taken. */
+export function elapsed(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
+
+const STATUS_WORD: Record<RunStatus, string> = { running: "Running", ok: "Finished", failed: "Failed", cancelled: "Cancelled", "timed out": "Timed out" };
+const statusClass = (s: RunStatus) => (s === "failed" || s === "timed out" ? "font-semibold text-alert" : s === "ok" || s === "running" ? "font-medium text-ink" : "text-ink-2");
+
+/** How long a run has taken, ticking once a second while it runs and frozen at its end time after. */
+function useElapsed(run: RunInfo | null): string | null {
+  const [now, setNow] = useState(() => Date.now());
+  const running = run?.status === "running";
+  useEffect(() => {
+    if (!running) return;
+    const id = window.setInterval(() => {
+      setNow(Date.now());
+    }, 1000);
+    return () => {
+      window.clearInterval(id);
+    };
+  }, [running]);
+  const start = parseInstant(run?.started_utc);
+  if (!run || !start) return null;
+  const end = run.ended_utc ? (parseInstant(run.ended_utc)?.getTime() ?? now) : now;
+  return elapsed((end - start.getTime()) / 1000);
+}
+
+function JobCell({ job }: { job: JobInfo }) {
   return (
-    <Page title="Runs" lead={
-        <>
-          The operator’s page: start a <Nb>quota-free</Nb> job and read its output.
-        </>
-      }>
-      <Plate>
-        <EmptyState title="This page is not built yet.">
-          It will run the fixed set of jobs behind a bearer token, as the first version did. It never registers a prediction.
-        </EmptyState>
-      </Plate>
+    <span className="block">
+      <span className="block font-medium">{job.title}</span>
+      <span className="mt-1 block max-w-measure-13 text-13 text-ink-2">{job.about}</span>
+      <code className="mt-1 block max-w-measure-13 font-mono text-12 break-words text-ink-3">{job.command}</code>
+    </span>
+  );
+}
+
+/** `/runs`: the operator's job runner, parity with the first version. Not in the main nav; linked from the data page. */
+export function Runs() {
+  const client = useQueryClient();
+  const jobs = useQuery({ queryKey: JOBS_KEY, queryFn: ({ signal }) => loadJobs(signal) });
+  const token = useRunToken();
+  const wide = useMinWidth(768);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const output = useRunOutput({
+    onEnded: () => void client.invalidateQueries({ queryKey: JOBS_KEY }),
+    onRefused: () => {
+      runToken.clear();
+    },
+  });
+  const loaded = jobs.data;
+  const available = loaded !== undefined && !loaded.fromCopy && loaded.data.runs_enabled;
+  const unlocked = available && token !== null;
+  const recent = loaded?.data.runs ?? [];
+  const busy = output.active?.status === "running" || recent.some((r) => r.status === "running");
+  const clock = useElapsed(output.active);
+  const pane = useRef<HTMLPreElement>(null);
+
+  // Pick up a run that is already going (another tab, a reload) once the page is unlocked.
+  const picked = useRef(false);
+  useEffect(() => {
+    if (token === null) {
+      picked.current = false;
+      return;
+    }
+    if (!unlocked || picked.current) return;
+    const going = recent.find((r) => r.status === "running");
+    if (going) {
+      picked.current = true;
+      output.attach(going, token);
+    }
+  }, [unlocked, recent, token, output]);
+
+  // Follow the end of the output unless the reader has scrolled up.
+  const following = useRef(true);
+  useEffect(() => {
+    const el = pane.current;
+    if (el && following.current) el.scrollTop = el.scrollHeight;
+  }, [output.lines]);
+
+  const view = (run: RunInfo) => {
+    if (token === null) return;
+    following.current = true;
+    output.attach(run, token);
+  };
+
+  const start = async (job: JobInfo) => {
+    if (token === null) return;
+    setNotice(null);
+    const result = await startRun(job.id, token);
+    if (result.kind === "started") {
+      following.current = true;
+      output.attach(result.run, token);
+      void client.invalidateQueries({ queryKey: JOBS_KEY });
+    } else if (result.kind === "busy") {
+      setNotice(`Another job is running: ${result.message}`);
+      void client.invalidateQueries({ queryKey: JOBS_KEY });
+    } else if (result.kind === "unauthorized") {
+      runToken.clear();
+      setNotice("The server refused the token. Enter it again.");
+    } else {
+      setNotice(result.message);
+    }
+  };
+
+  const stop = async () => {
+    if (token === null || !output.active) return;
+    if (!(await cancelRun(output.active.id, token))) setNotice("The run could not be stopped; it may have just ended.");
+  };
+
+  const unavailable = loaded !== undefined && (loaded.fromCopy || !loaded.data.runs_enabled);
+  const reason = loaded?.fromCopy
+    ? "Runs are unavailable: the project Mac did not answer, so this is the job list from the offline copy."
+    : loaded && !loaded.data.runs_enabled
+      ? "Runs are unavailable: this server has no run token set."
+      : loaded && token === null
+        ? "The Run buttons stay off until you enter the token."
+        : busy
+          ? "The Run buttons stay off while a job is running."
+          : null;
+
+  const jobColumns: Column<JobInfo>[] = [
+    { id: "job", header: "Job", cell: (j) => <JobCell job={j} /> },
+    {
+      id: "run",
+      header: <span className="sr-only">Run</span>,
+      nowrap: true,
+      cell: (j) => (
+        <Button
+          disabled={!unlocked || busy}
+          onClick={() => {
+            void start(j);
+          }}
+          aria-label={`Run ${j.title}`}
+        >
+          Run
+        </Button>
+      ),
+    },
+  ];
+
+  const runColumns: Column<RunInfo>[] = [
+    {
+      id: "job",
+      header: "Job",
+      cell: (r) => (
+        <RowHead
+          main={<span className="font-medium">{r.title}</span>}
+          sub={[
+            parseInstant(r.started_utc) ? formatMoment(r.started_utc) : null,
+            unlocked && !wide ? (
+              <Button
+                key="view"
+                variant="quiet"
+                className="-ml-4 mt-1"
+                onClick={() => {
+                  view(r);
+                }}
+              >
+                View output
+              </Button>
+            ) : null,
+          ]}
+        />
+      ),
+    },
+    { id: "status", header: "Status", nowrap: true, cell: (r) => <span className={statusClass(r.status)}>{STATUS_WORD[r.status]}</span> },
+    { id: "exit", header: "Exit", kind: "num", cell: (r) => (r.exit_code === null ? "–" : formatFixed(r.exit_code, 0)) },
+    ...(unlocked && wide
+      ? ([
+          {
+            id: "view",
+            header: <span className="sr-only">Output</span>,
+            nowrap: true,
+            cell: (r) => (
+              <Button
+                variant="quiet"
+                onClick={() => {
+                  view(r);
+                }}
+                aria-label={`View output of ${r.title}`}
+              >
+                View output
+              </Button>
+            ),
+          },
+        ] satisfies Column<RunInfo>[])
+      : []),
+  ];
+
+  const text = output.lines.length > 0 ? (output.dropped > 0 ? `[the first ${output.dropped} lines were dropped]\n` : "") + output.lines.join("\n") : null;
+  const active = output.active;
+
+  return (
+    <Page title="Runs" lead={unavailable ? "Runs are unavailable: the project Mac is not reachable." : "Jobs run on the project Mac. None spends an API quota, commits or locks a prediction."}>
+      <Section title="Unlock runs" className="mt-8">
+        <RunToken token={token} available={available} />
+      </Section>
+
+      <Section title="Jobs" lead={reason}>
+        {jobs.isPending ? (
+          <TableSkeleton rows={7} label="Loading the jobs" />
+        ) : jobs.isError ? (
+          <ErrorState title="Could not list the jobs." onRetry={() => void jobs.refetch()} className="max-w-chart">
+            The project Mac did not answer and the offline copy has no job list.
+          </ErrorState>
+        ) : (
+          <PageTable caption="Jobs the page can run" columns={jobColumns} rows={loaded?.data.jobs ?? []} rowKey={(j) => j.id} empty={<Empty title="This server lists no jobs." />} />
+        )}
+        {notice ? (
+          <p role="status" className="mt-4 max-w-measure-15 text-15 text-pretty text-alert">
+            {notice}
+          </p>
+        ) : null}
+      </Section>
+
+      <Section
+        title="Output"
+        lead={
+          active ? (
+            <>
+              {active.title}: <span className={statusClass(active.status)}>{STATUS_WORD[active.status].toLowerCase()}</span>
+              {clock ? `, ${clock}` : ""}
+              {active.exit_code !== null ? `, exit ${formatFixed(active.exit_code, 0)}` : ""}
+            </>
+          ) : undefined
+        }
+      >
+        <div className="max-w-chart">
+          {active?.status === "running" ? (
+            <div className="mb-4">
+              <Button
+                onClick={() => {
+                  void stop();
+                }}
+              >
+                Stop
+              </Button>
+            </div>
+          ) : null}
+          {output.notice ? (
+            <p role="status" className="mb-4 max-w-measure-15 text-15 text-pretty text-alert">
+              {output.notice}
+            </p>
+          ) : null}
+          <pre
+            ref={pane}
+            tabIndex={0}
+            role="log"
+            aria-live="off"
+            aria-label="Job output"
+            onScroll={(event) => {
+              const el = event.currentTarget;
+              following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+            }}
+            className="output-pane min-h-12 overflow-auto border border-hair bg-surface p-4 font-mono text-13 break-words whitespace-pre-wrap"
+          >
+            {active ? (text ?? (active.status === "running" ? "Waiting for output." : "This run printed nothing.")) : "Start a job to read its output here."}
+          </pre>
+        </div>
+      </Section>
+
+      <Section title="Recent runs">
+        {jobs.isPending ? (
+          <TableSkeleton rows={3} label="Loading recent runs" />
+        ) : (
+          <>
+            <PageTable
+              caption="Recent runs, newest first"
+              columns={runColumns}
+              rows={recent}
+              rowKey={(r) => r.id}
+              empty={<Empty title={loaded?.fromCopy || jobs.isError ? "Recent runs are not available now." : "No job has run since the server started."} />}
+            />
+            {recent.length > 0 ? <TableNote>The server keeps the last ten runs and their output in memory; a restart clears them.</TableNote> : null}
+          </>
+        )}
+      </Section>
     </Page>
   );
 }
