@@ -66,6 +66,10 @@ SVG at the container's real width (text in CSS pixels), wrapped in the `Figure` 
    day comes from the earnings calendar." When a note is present the "when" line shows the day the
    results actually came, so the dates on screen never appear to disagree. An empty state has no
    hint. Where a chart has no legend the hint sits at the bottom of the band, next to the chart.
+   A chart with a readout band opens with a sensible default pick (ledger: the newest report;
+   running error: the latest day; baseline: the closest model; the break: the newest scored
+   report), so the band is never an empty slot. The keyboard instructions live in the chart's
+   accessible description, not in the visible flow.
 
 Percent values are fractions in the API (0.062 = 6.2%). Format with one decimal in charts and tables,
 two in headline scores. "Points" means percentage points of move.
@@ -116,9 +120,11 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
   zero to the mark at its value, and the value at the right in the serif at 2rem with two decimals
   and "pts". This is the standard form for ranking a few magnitudes against zero and needs no
   colour-matching. No separate stat row above it.
-- Under 20 common reports nothing is ranked: no "best" styling, and the finding says "Too few to
-  rank: {n} of the 20 reports needed. On those {n}, {leader} is closest." From 20 on: "On the {n}
-  reports all three called, {leader} has the smallest average miss."
+- Under 20 common reports nothing is ranked: no "best" styling, and the finding says "Too early to
+  rank: on the {n} reports all three called, {leader} is closest." The note under it says the site
+  ranks only from 20 common reports, a display threshold and not one of the test's rules. From 20
+  on: "On the {n} reports all three called, {leader} has the smallest average miss." The scoreboard
+  has no readout band: its three rows already carry their values.
 - Always shows n, the excluded reports (count, with names in the table view) and `n_unconfirmed`.
 
 ### 3. Running error — "how has that changed as reports came in?"
@@ -139,9 +145,10 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
   session list is an error state, not a silent omission.
 - Finding: with nothing scored, "Scores begin after the first reports are in." (never when the chart
   shows scores). Under 20 common
-  reports, the same grammar as the scoreboard: "Too few to rank: {n} of the 20 reports needed. So
-  far {leader} has the smallest average miss." (the title must never claim a ranking the shading
-  says cannot be made). From 20 on: "{leader} has had the smallest average miss since {day}." or,
+  reports the title says what the lines show without ranking anyone, and never repeats the
+  scoreboard's sentence: "After {n} reports the three averages are within {gap} points of each
+  other." ({gap} = largest minus smallest cumulative average on the last day; the in-plot label
+  already says "Too few to rank"). From 20 on: "{leader} has had the smallest average miss since {day}." or,
   if the leader changed on the last day, "{leader} moved ahead on {day}."
 
 ### 4. Gap path — "what does an earnings day look like on a price chart?"
