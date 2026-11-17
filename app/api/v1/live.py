@@ -18,6 +18,9 @@ Filed reaction day (the rule, in full)
   (`realized_basis = "filing"`); without such a filing it is measured on the expected day
   (`realized_basis = "calendar"`).
 
+A filing row dated after the build time cannot be real (nothing is accepted in the future), so
+`load_filings` drops it before any matching: it can neither confirm a report nor fix a reaction day.
+
 A report without such a filing is `confirmed: false`, with a note saying which case it is: the company
 has no 8-K history in the project's data (it appears in neither data/processed/events.csv nor the
 Item 2.02 list, so no 8-K will ever confirm its day) or its 8-K is simply not on file yet. Both stay
@@ -30,7 +33,7 @@ from __future__ import annotations
 
 import math
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import NamedTuple
 
 import pandas as pd
@@ -53,8 +56,13 @@ RECENT_FILINGS_DAYS = 60       # filings this recent (before the newest one) mus
 SKIPPED_LIMIT = 0.05            # more malformed filing rows than this share of the file = the file is unusable
 
 
-def load_filings(path=None) -> pd.DataFrame:
+def load_filings(path=None, now_utc: datetime | None = None) -> pd.DataFrame:
     """Item 2.02 8-Ks: columns tickers (frozenset), accession, acceptance_utc (str), accepted (UTC timestamp).
+
+    Rows accepted after `now_utc` (the build time; None = the current time) are dropped and counted in
+    `df.attrs["future"]`: a filing cannot be accepted in the future, so such a row is bad data and must
+    never be matched to a report. They still count in `rows` and `accessions` (the row guard sees the
+    file as it is) but are not among the filings returned.
 
     The file as a whole must be usable or this raises (`sources.read_strict`: missing, empty, header
     only, cut off, wrong columns), so a bad file never turns into an empty list that silently moves
@@ -81,12 +89,16 @@ def load_filings(path=None) -> pd.DataFrame:
     skipped_tickers = sorted({t for v in named for t in re.split(r"[\s,;]+", v)})
     unattributed = skipped - len(named)                  # malformed rows whose company cannot be read
     f = f[~bad]
+    now = pd.Timestamp(now_utc or datetime.now(timezone.utc))
+    now = now.tz_localize("UTC") if now.tzinfo is None else now.tz_convert("UTC")
+    future = f["accepted"] > now
+    f = f[~future]
     has_202 = f["items"].str.split(",").apply(lambda xs: "2.02" in [x.strip() for x in xs])
     f = f[f["form"].eq("8-K") & has_202].copy()
     f["tickers"] = f["tickers"].apply(lambda t: frozenset(re.split(r"[\s,;]+", t.strip())))
     out = f[["tickers", "accession", "acceptance_utc", "accepted"]].reset_index(drop=True)
     out.attrs.update(rows=total, accessions=accessions, skipped=skipped, skipped_tickers=skipped_tickers,
-                     unattributed=unattributed)
+                     unattributed=unattributed, future=int(future.sum()))
     return out
 
 
@@ -367,7 +379,7 @@ def build_live_pending(now_utc: datetime | None = None, source: str = "live"):
         not_null=["prediction_id", "created_at_utc", "model", "ticker", "report_date", "expected_session",
                   "expected_reaction_day"])
     pred = data.dedupe_predictions(raw)
-    filings = load_filings()
+    filings = load_filings(now_utc=now_utc)
     pred_ids = sorted(set(raw["prediction_id"].astype(str)))
     all_acc = filings.attrs["accessions"]
     record = sources.load_record()                                   # loaded (and, if unusable, logged) once per build
@@ -394,6 +406,8 @@ def build_live_pending(now_utc: datetime | None = None, source: str = "live"):
         who = (f" Companies named in them: {', '.join(named)}." if named else "") + (
             f" {filings.attrs['unattributed']} had no readable company." if filings.attrs["unattributed"] else "")
         warnings.append(f"{skipped} of {filings.attrs['rows']} SEC filing rows were malformed and were skipped.{who}")
+    if filings.attrs["future"]:
+        warnings.append(f"{filings.attrs['future']} SEC filing rows are dated after the build time and were ignored.")
     payload = LivePayload.model_validate({
         "generated_at_utc": sources.now_utc_str(now_utc), "source": source, "data_as_of": as_of,
         "provisional": True, "warnings": warnings, "reports": reports, "scoreboard": scoreboard(reports, keys),

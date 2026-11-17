@@ -714,6 +714,45 @@ def test_finite_move_rejects_zero_and_missing_bars(cal):
     assert live.finite_move("C", "2026-11-12", cal, closes) is None
 
 
+# ======================================================================== 1b. filing rows dated after the build
+FUTURE_NOW = datetime(2026, 11, 14, 15, 0, tzinfo=timezone.utc)
+
+
+def test_load_filings_drops_rows_accepted_after_the_build_time_and_counts_them(tmp_path):
+    path = tmp_path / "f.csv"
+    path.write_text(HEADER + filing_row("PAST", "2026-11-12T21:06:24Z", acc="p1")
+                    + filing_row("EDGE", "2026-11-14T15:00:00Z", acc="e1")           # exactly the build time: not after it
+                    + filing_row("LATE", "2026-11-14T15:00:01Z", acc="l1")
+                    + filing_row("FAR", "2099-01-01T00:00:00Z", acc="f1"))
+    f = live.load_filings(path, now_utc=FUTURE_NOW)
+    assert sorted(t for s in f["tickers"] for t in s) == ["EDGE", "PAST"]
+    assert f.attrs["future"] == 2 and f.attrs["skipped"] == 0
+    assert f.attrs["rows"] == 4 and f.attrs["accessions"] == {"p1", "e1", "l1", "f1"}        # the guard still sees the whole file
+    naive = live.load_filings(path, now_utc=FUTURE_NOW.replace(tzinfo=None))                  # a naive time is UTC
+    assert naive.attrs["future"] == 2
+
+
+def test_load_filings_without_a_build_time_uses_the_clock_so_no_caller_can_match_a_future_row(tmp_path):
+    path = tmp_path / "f.csv"
+    path.write_text(HEADER + filing_row("PAST", "2026-11-12T21:06:24Z", acc="p1") + filing_row("FAR", "2099-01-01T00:00:00Z", acc="f1"))
+    f = live.load_filings(path)
+    assert [set(s) for s in f["tickers"]] == [{"PAST"}] and f.attrs["future"] == 1
+
+
+def test_a_filing_dated_after_the_build_never_confirms_a_report(tmp_path, cal):
+    # Accepted Sun 2026-11-15 21:00 UTC: inside the 4-day window and after the lock, so only its date can exclude it.
+    path = tmp_path / "f.csv"
+    path.write_text(HEADER + filing_row("AAA", "2026-11-15T21:00:00Z", acc="x1"))
+    pred = pred_frame(dict(prediction_id="a_b0"))
+    build = lambda now: live.build_reports(pred, cal, StubCloses({}), live.load_filings(path, now_utc=now), {}, None, ["B0"],
+                                           filers={"AAA"})[0]
+    r = build(FUTURE_NOW)
+    assert r["reaction_day_filed"] is None and r["confirmed"] is False and r["realized_basis"] == "calendar"
+    assert r["basis_note"] == live.NOT_ON_FILE
+    later = build(datetime(2026, 11, 16, 12, 0, tzinfo=timezone.utc))                          # the same file once that time has passed
+    assert later["reaction_day_filed"] == "2026-11-16"                                         # a Sunday release rolls to Monday
+
+
 # ======================================================================== 2. scoring arithmetic
 def report(ticker, day, realized, implied, confirmed=True, **preds):
     return {"ticker": ticker, "report_date": "2026-11-05", "reaction_day": day, "realized": realized,
@@ -1693,6 +1732,26 @@ def test_the_cisco_case_in_the_real_payload(bodies, models):
     assert csco.realized == pytest.approx(0.0624, abs=0.002)            # 102.01 -> 95.64, not V0's 1.2 %
     assert "CISCO" in csco.company.upper()
     assert lv.provisional is True and lv.warnings == []
+
+
+@web
+def test_a_future_dated_filing_row_is_ignored_with_a_warning_by_the_live_build(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    real = pd.read_csv(REAL_FILINGS, dtype=str)
+    acc = real.loc[real["tickers"].str.split(r"[\s,;]+").apply(lambda t: "CSCO" in t)
+                   & real["acceptance_utc"].eq("2026-11-12T21:06:24Z"), "accession"]
+    assert len(acc) == 1
+    # Cisco's filing now says it was accepted on 2026-11-15, after NOW: inside the window and after the lock.
+    monkeypatch.setattr(live, "SEC_FILINGS", filings_with(tmp_path / "f.csv", future=acc, when="2026-11-15T21:00:00Z"))
+    lv = live.build_live(NOW)
+    csco = next(r for r in lv.reports if r.ticker == "CSCO")
+    assert csco.reaction_day_filed is None and csco.confirmed is False and csco.realized_basis == "calendar"
+    ahead = int((pd.to_datetime(pd.read_csv(live.SEC_FILINGS)["acceptance_utc"], utc=True) > pd.Timestamp(NOW)).sum())
+    assert ahead >= 1
+    assert any(w.startswith(f"{ahead} SEC filing rows are dated after the build time") for w in lv.warnings)
+    monkeypatch.setattr(live, "SEC_FILINGS", REAL_FILINGS)
+    normal = next(r for r in live.build_live(NOW).reports if r.ticker == "CSCO")                # the real list still confirms it
+    assert normal.reaction_day_filed == date(2026, 11, 13)
 
 
 @web
