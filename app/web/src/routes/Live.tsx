@@ -55,8 +55,8 @@ export function Live() {
             <HowToRead />
             <p className="mt-18 max-w-measure-15 text-15 text-pretty text-ink-2">
               Scoring is provisional: the site shows display values, and the official scorer is separate. Option prices come from Cboe’s
-              delayed chains, prices from Tiingo, filing times from SEC EDGAR and the report calendar from Alpha Vantage. Each source, and
-              how fresh it is, is on the <Link to="/health">data page</Link>.
+              delayed chains, prices from Tiingo, filing times from SEC EDGAR and the report calendar from Alpha Vantage. The{" "}
+              <Link to="/health">data page</Link> lists each source and how fresh it is.
             </p>
           </>
         ) : null}
