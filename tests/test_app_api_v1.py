@@ -549,8 +549,13 @@ def test_a_truncated_or_missing_predictions_file_makes_the_live_build_fail(tmp_p
         live.build_live(NOW)
     path.write_text("prediction_id,created_at_utc,model,ticker,report_date,expected_session,session_source,"
                     "expected_reaction_day,asof_close_date,predicted_abs_move,predicted_big_move,"
-                    "implied_move_at_prediction,notes\n")                  # header only: not a valid list
+                    "sigma20_asof,implied_move_at_prediction,notes\n")                  # header only: not a valid list
     with pytest.raises(ValueError, match="data rows"):
+        live.build_live(NOW)
+    path.write_text("prediction_id,created_at_utc,model,ticker,report_date,expected_session,session_source,"
+                    "expected_reaction_day,asof_close_date,predicted_abs_move,predicted_big_move,"
+                    "implied_move_at_prediction,notes\n")                  # no sigma20_asof column: sigma20 would be silently null
+    with pytest.raises(ValueError, match="sigma20_asof"):
         live.build_live(NOW)
     path.unlink()
     with pytest.raises(FileNotFoundError):
@@ -615,10 +620,10 @@ def test_a_documented_6k_filer_is_only_called_unconfirmable_while_it_has_no_item
 def pred_frame(*rows) -> pd.DataFrame:
     cols = ["prediction_id", "created_at_utc", "model", "ticker", "report_date", "expected_session",
             "session_source", "expected_reaction_day", "asof_close_date", "predicted_abs_move",
-            "predicted_big_move", "implied_move_at_prediction", "notes"]
+            "predicted_big_move", "sigma20_asof", "implied_move_at_prediction", "notes"]
     base = dict(created_at_utc="2026-11-10T18:00:00Z", model="B0", ticker="AAA", report_date="2026-11-11",
                 expected_session="after_close", session_source="av_calendar", expected_reaction_day="2026-11-12",
-                asof_close_date="2026-11-10", predicted_abs_move=0.04, predicted_big_move=0,
+                asof_close_date="2026-11-10", predicted_abs_move=0.04, predicted_big_move=0, sigma20_asof=0.03,
                 implied_move_at_prediction=0.05, notes=None)
     return pd.DataFrame([{**base, **r} for r in rows], columns=cols)
 
@@ -714,7 +719,143 @@ def test_finite_move_rejects_zero_and_missing_bars(cal):
     assert live.finite_move("C", "2026-11-12", cal, closes) is None
 
 
-# ======================================================================== 1b. filing rows dated after the build
+# ======================================================================== 1b. price path, sigma20, results day, future filings
+PATH_DAYS = list(range(-20, 4))
+
+
+def path_bars(cal, reaction_day, base=40.0, step=0.5):
+    """One bar per session for days -20..+3 around `reaction_day`: close(k) = base + step * (k + 1), so day -1 = base."""
+    return series({cal.offset(reaction_day, k).isoformat(): base + step * (k + 1) for k in PATH_DAYS})
+
+
+def one_report(cal, bars, market, *, f=None, **row):
+    pred = pred_frame(dict(prediction_id="a_b0", **row))
+    [r] = live.build_reports(pred, cal, StubCloses({"AAA": bars} if bars is not None else {}),
+                             f if f is not None else filings(), {}, market, ["B0"])
+    return r
+
+
+def test_a_report_carries_its_price_path_indexed_to_the_close_before_the_report(cal):
+    # Expected 11-12 (after the close on 11-11), filed after the close on 11-12: the reaction day is Fri 11-13.
+    rd = date(2026, 11, 13)
+    r = one_report(cal, path_bars(cal, rd), date(2026, 11, 18), f=filings(("AAA", "2026-11-12T21:06:00Z")))
+    p = r["price_path"]
+    assert r["reaction_day"] == "2026-11-13"
+    assert [x["day"] for x in p] == PATH_DAYS and len(p) == 24
+    assert [x["date"] for x in p] == [cal.offset(rd, k).isoformat() for k in PATH_DAYS]
+    assert p[0]["date"] == "2026-10-16" and p[PATH_DAYS.index(-1)]["date"] == "2026-11-12"      # the pre-close day
+    by_day = {x["day"]: x["close"] for x in p}
+    assert by_day[-1] == 100.0
+    assert by_day[0] == pytest.approx(100 * 40.5 / 40.0, abs=1e-4) and by_day[-20] == pytest.approx(100 * 30.5 / 40.0, abs=1e-4)
+    assert by_day[3] == pytest.approx(100 * 42.0 / 40.0, abs=1e-4)
+    assert all(x["close"] is not None for x in p)
+
+
+def test_the_price_path_is_centred_on_the_filed_day_not_the_expected_one(cal):
+    expected, filed = date(2026, 11, 12), date(2026, 11, 13)
+    bars = path_bars(cal, filed)
+    r = one_report(cal, bars, date(2026, 11, 18), f=filings(("AAA", "2026-11-12T21:06:00Z")))
+    assert {x["day"]: x["date"] for x in r["price_path"]}[0] == filed.isoformat()
+    r = one_report(cal, path_bars(cal, expected), date(2026, 11, 18))                          # no filing: the calendar day
+    assert {x["day"]: x["date"] for x in r["price_path"]}[0] == expected.isoformat()
+
+
+def test_a_missing_or_priceless_bar_is_null_in_the_path_and_every_other_point_stays(cal):
+    rd = date(2026, 11, 12)
+    bars = path_bars(cal, rd)
+    bars = bars.drop(pd.Timestamp(cal.offset(rd, -7)))                                         # a missing bar
+    bars[pd.Timestamp(cal.offset(rd, 2))] = float("nan")                                       # a bar without a price
+    r = one_report(cal, bars, date(2026, 11, 18))
+    by_day = {x["day"]: x["close"] for x in r["price_path"]}
+    assert len(r["price_path"]) == 24
+    assert by_day[-7] is None and by_day[2] is None
+    assert sum(v is None for v in by_day.values()) == 2 and by_day[-1] == 100.0
+
+
+def test_the_whole_price_path_is_null_without_the_close_before_the_report(cal):
+    rd = date(2026, 11, 12)
+    no_base = path_bars(cal, rd).drop(pd.Timestamp(cal.offset(rd, -1)))
+    assert one_report(cal, no_base, date(2026, 11, 18))["price_path"] is None
+    nan_base = path_bars(cal, rd)
+    nan_base[pd.Timestamp(cal.offset(rd, -1))] = float("nan")
+    assert one_report(cal, nan_base, date(2026, 11, 18))["price_path"] is None
+    zero_base = path_bars(cal, rd)
+    zero_base[pd.Timestamp(cal.offset(rd, -1))] = 0.0
+    assert one_report(cal, zero_base, date(2026, 11, 18))["price_path"] is None
+    assert one_report(cal, None, date(2026, 11, 18))["price_path"] is None                    # no price file at all
+    r = one_report(cal, no_base, date(2026, 11, 18))
+    assert r["status"] == "bar missing" and r["realized"] is None                              # the rest of the report is as before
+
+
+def test_the_price_path_of_a_report_not_yet_scored_stops_at_the_last_bar_on_file(cal):
+    rd = date(2026, 11, 13)
+    bars = path_bars(cal, rd)
+    bars = bars[bars.index <= pd.Timestamp("2026-11-12")]                                      # last bar: the pre-close day
+    r = one_report(cal, bars, date(2026, 11, 12), expected_reaction_day="2026-11-13")
+    assert r["status"] == "pending"
+    p = r["price_path"]
+    assert p[-1] == {"day": -1, "date": "2026-11-12", "close": 100.0} and len(p) == 20          # days -20..-1; nothing after
+    # the same report once its day has come, but the market is still one bar ahead of this ticker's file: a gap, not a stop
+    r = one_report(cal, bars, date(2026, 11, 13), expected_reaction_day="2026-11-13")
+    assert r["status"] == "bar missing" and r["price_path"][-1] == {"day": 0, "date": "2026-11-13", "close": None}
+    assert len(r["price_path"]) == 21
+    # no market date at all: the ticker's own last bar is the end
+    r = one_report(cal, bars, None, expected_reaction_day="2026-11-13")
+    assert r["price_path"][-1]["day"] == -1
+
+
+def test_a_price_path_whose_day_before_the_report_has_not_closed_yet_is_null(cal):
+    rd = date(2026, 11, 20)                       # reaction day in the future: day -1 is 11-19
+    bars = path_bars(cal, rd)
+    bars = bars[bars.index <= pd.Timestamp("2026-11-17")]
+    r = one_report(cal, bars, date(2026, 11, 17), expected_reaction_day="2026-11-20")
+    assert r["status"] == "pending" and r["price_path"] is None
+
+
+def test_a_scored_report_stops_at_the_last_day_that_has_happened(cal):
+    rd = date(2026, 11, 13)
+    bars = path_bars(cal, rd)
+    bars = bars[bars.index <= pd.Timestamp("2026-11-16")]                                      # day +1 is the newest bar
+    r = one_report(cal, bars, date(2026, 11, 16), f=filings(("AAA", "2026-11-12T21:06:00Z")))
+    assert r["status"] == "scored"
+    assert [x["day"] for x in r["price_path"]] == list(range(-20, 2))                          # +2 and +3 have not happened
+
+
+def test_sigma20_is_the_one_recorded_with_the_locked_prediction(cal):
+    pred = pred_frame(
+        dict(prediction_id="a_b0", created_at_utc="2026-11-10T09:00:00Z", sigma20_asof=0.021),
+        dict(prediction_id="a_v0", created_at_utc="2026-11-10T20:00:00Z", model="v0", sigma20_asof=0.024))
+    [r] = live.build_reports(pred, cal, StubCloses({}), filings(), {}, None, ["B0", "v0"])
+    assert r["sigma20"] == 0.021 and r["locked_at_utc"] == "2026-11-10T09:00:00Z"            # the earliest row's, like asof_close_date
+    for missing in (float("nan"), None):
+        [r] = live.build_reports(pred_frame(dict(prediction_id="x", sigma20_asof=missing)), cal, StubCloses({}),
+                                 filings(), {}, None, ["B0"])
+        assert r["sigma20"] is None
+
+
+@pytest.mark.parametrize("accepted, report_date, day, session, reaction", [
+    ("2026-11-12T21:06:24Z", "2026-11-11", "2026-11-12", "after_close", "2026-11-13"),    # Cisco: 16:06 ET, a day after the calendar
+    ("2026-11-09T11:53:11Z", "2026-11-09", "2026-11-09", "pre_market", "2026-11-09"),     # 06:53 ET
+    ("2026-11-12T15:00:00Z", "2026-11-12", "2026-11-12", "intraday", "2026-11-12"),       # 10:00 ET
+    ("2026-11-14T15:00:00Z", "2026-11-13", "2026-11-14", "pre_market", "2026-11-16"),     # Saturday: rolls to Monday
+    ("2026-11-12T01:30:00Z", "2026-11-11", "2026-11-11", "after_close", "2026-11-12"),    # UTC says the 12th; New York is the 11th, 20:30
+    ("2026-11-27T18:30:00Z", "2026-11-27", "2026-11-27", "after_close", "2026-11-30"),    # 13:30 ET: after the early close
+])
+def test_results_day_and_session_are_the_new_york_day_and_part_of_day_of_the_filing(cal, accepted, report_date, day, session, reaction):
+    pred = pred_frame(dict(prediction_id="a_b0", report_date=report_date, expected_reaction_day=reaction,
+                           created_at_utc="2026-11-08T18:00:00Z"))                              # locked before every filing below
+    [r] = live.build_reports(pred, cal, StubCloses({}), filings(("AAA", accepted)), {}, None, ["B0"])
+    assert (r["results_day"], r["results_session"]) == (day, session)
+    assert r["reaction_day_filed"] == reaction and r["filing_accepted_utc"] == accepted
+
+
+def test_results_day_and_session_are_null_without_a_filing_on_file(cal):
+    for f in (filings(), filings(("AAA", "2026-11-10T17:00:00Z")), filings(("OTHR", "2026-11-12T21:00:00Z"))):  # none; before the lock; other company
+        r = one_report(cal, None, None, f=f)
+        assert r["reaction_day_filed"] is None
+        assert r["results_day"] is None and r["results_session"] is None
+
+
 FUTURE_NOW = datetime(2026, 11, 14, 15, 0, tzinfo=timezone.utc)
 
 
@@ -748,9 +889,10 @@ def test_a_filing_dated_after_the_build_never_confirms_a_report(tmp_path, cal):
                                            filers={"AAA"})[0]
     r = build(FUTURE_NOW)
     assert r["reaction_day_filed"] is None and r["confirmed"] is False and r["realized_basis"] == "calendar"
-    assert r["basis_note"] == live.NOT_ON_FILE
+    assert r["results_day"] is None and r["basis_note"] == live.NOT_ON_FILE
     later = build(datetime(2026, 11, 16, 12, 0, tzinfo=timezone.utc))                          # the same file once that time has passed
-    assert later["reaction_day_filed"] == "2026-11-16"                                         # a Sunday release rolls to Monday
+    assert later["reaction_day_filed"] == "2026-11-16" and later["results_day"] == "2026-11-15"
+    assert later["results_session"] == "pre_market"                                            # a Sunday release
 
 
 # ======================================================================== 2. scoring arithmetic
@@ -1735,6 +1877,57 @@ def test_the_cisco_case_in_the_real_payload(bodies, models):
 
 
 @web
+def test_the_cisco_report_carries_the_data_for_the_break(bodies, models):
+    lv = models.LivePayload.model_validate_json(bodies["live"])
+    csco = next(r for r in lv.reports if r.ticker == "CSCO")
+    assert csco.results_day == date(2026, 11, 12) and csco.results_session == "after_close"
+    assert csco.reaction_day == date(2026, 11, 13)
+    by_day = {x.day: x for x in csco.price_path}
+    assert by_day[-1].date == date(2026, 11, 12) and by_day[-1].close == 100.0     # the last close before the report
+    assert by_day[0].date == date(2026, 11, 13)
+    assert by_day[0].close == pytest.approx(93.76, abs=0.01)                         # 102.01 -> 95.64
+    assert by_day[0].close == pytest.approx(100 * 95.64 / 102.01, abs=0.01)
+    assert min(by_day) == -20 and csco.sigma20 == pytest.approx(0.0275, abs=0.0001)
+
+
+@web
+def test_every_live_reports_path_sigma_and_results_day_agree_with_their_sources(bodies, models, cal):
+    from zoneinfo import ZoneInfo
+    from src.live import sigma20_asof
+    lv = models.LivePayload.model_validate_json(bodies["live"])
+    last_bar = models.Meta.model_validate_json(bodies["meta"]).data_through
+    closes = data.Closes()
+    assert lv.reports
+    for r in lv.reports:
+        # results day and session: the New York day and part of day of the filing, and only with a filing
+        assert (r.results_day is None) == (r.results_session is None) == (r.reaction_day_filed is None), r.ticker
+        if r.filing_accepted_utc:
+            ts = pd.Timestamp(r.filing_accepted_utc).tz_convert(ZoneInfo("America/New_York"))
+            assert r.results_day == ts.date() and r.results_session == cal.session_of(ts.to_pydatetime())[0], r.ticker
+            assert r.reaction_day_filed == cal.reaction_day(ts.to_pydatetime()), r.ticker
+        # sigma20: the project's own function over the price files, as of the last close the prediction saw
+        if r.sigma20 is not None:
+            assert 0 < r.sigma20 < 0.2, r.ticker
+            assert r.sigma20 == pytest.approx(sigma20_asof(r.ticker, r.asof_close_date)[0], abs=1e-4), r.ticker
+        # the price path: contiguous days from -20, real sessions, indexed to the day -1 close, nothing past the last bar
+        if r.price_path is None:
+            continue
+        p = r.price_path
+        assert [x.day for x in p] == list(range(-20, -20 + len(p))) and p[-1].day <= 3 and p[-1].day >= -1, r.ticker
+        assert [x.date for x in p] == [cal.offset(r.reaction_day, x.day) for x in p], r.ticker
+        assert p[-1].date <= max(last_bar, closes.get(r.ticker).index.max().date()), r.ticker
+        s = closes.get(r.ticker)
+        base = float(s[pd.Timestamp(cal.pre_close_day(r.reaction_day))])
+        assert next(x for x in p if x.day == -1).close == 100.0
+        for x in p:
+            bar = s.get(pd.Timestamp(x.date))
+            assert x.close == (None if bar is None or pd.isna(bar) else pytest.approx(100 * float(bar) / base, abs=1e-3)), (r.ticker, x.day)
+        if r.status == "scored":
+            day0 = next(x for x in p if x.day == 0).close
+            assert abs(day0 / 100 - 1) == pytest.approx(r.realized, abs=1e-3), r.ticker        # the gap the chart draws is the score
+
+
+@web
 def test_a_future_dated_filing_row_is_ignored_with_a_warning_by_the_live_build(tmp_path, monkeypatch):
     monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
     real = pd.read_csv(REAL_FILINGS, dtype=str)
@@ -1746,12 +1939,13 @@ def test_a_future_dated_filing_row_is_ignored_with_a_warning_by_the_live_build(t
     lv = live.build_live(NOW)
     csco = next(r for r in lv.reports if r.ticker == "CSCO")
     assert csco.reaction_day_filed is None and csco.confirmed is False and csco.realized_basis == "calendar"
+    assert csco.results_day is None and csco.results_session is None
     ahead = int((pd.to_datetime(pd.read_csv(live.SEC_FILINGS)["acceptance_utc"], utc=True) > pd.Timestamp(NOW)).sum())
     assert ahead >= 1
     assert any(w.startswith(f"{ahead} SEC filing rows are dated after the build time") for w in lv.warnings)
     monkeypatch.setattr(live, "SEC_FILINGS", REAL_FILINGS)
     normal = next(r for r in live.build_live(NOW).reports if r.ticker == "CSCO")                # the real list still confirms it
-    assert normal.reaction_day_filed == date(2026, 11, 13)
+    assert normal.reaction_day_filed == date(2026, 11, 13) and normal.results_day == date(2026, 11, 12)
 
 
 @web
@@ -2042,6 +2236,12 @@ def test_openapi_describes_every_endpoint_the_errors_and_nullability_exactly():
     assert not any({"type": "null"} in report["properties"][k].get("anyOf", []) for k in
                    ("ticker", "report_date", "reaction_day", "realized_basis", "status", "confirmed"))
     assert "fraction" in report["properties"]["realized"]["description"]
+    for name in ("price_path", "sigma20", "results_day", "results_session"):             # always present, null when unknown
+        assert name in report["required"] and {"type": "null"} in report["properties"][name]["anyOf"], name
+    point = schemas["LivePricePoint"]
+    assert set(point["required"]) == {"day", "date", "close"} and point["properties"]["day"]["type"] == "integer"
+    assert {"type": "null"} in point["properties"]["close"]["anyOf"]
+    assert not any({"type": "null"} in point["properties"][k].get("anyOf", []) for k in ("day", "date"))
     assert "provisional" in schemas["LivePayload"]["required"]
     for name in ("Meta", "LivePayload", "CompaniesPayload", "CompanyPayload", "EventsPayload", "ValidationPayload",
                  "SurfacePayload", "HealthPayload"):
@@ -2069,6 +2269,8 @@ def test_publish_writes_every_v1_payload_a_status_and_leaves_v0_as_it_was(publis
         assert m.source == "static", name
     c = models.CompanyPayload.model_validate_json((v1 / "companies" / "CSCO.json").read_text())
     assert c.source == "static" and c.ticker == "CSCO"
+    csco = next(r for r in models.LivePayload.model_validate_json((v1 / "live.json").read_text()).reports if r.ticker == "CSCO")
+    assert csco.results_day == date(2026, 11, 12) and csco.price_path[0].day == -20      # the static copy carries the new fields
     status = json.loads((v1 / "_status.json").read_text())
     assert status["ok"] is True and status["stale"] is False and status["error"] is None
     # V0 files: written as before

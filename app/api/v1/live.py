@@ -26,6 +26,14 @@ has no 8-K history in the project's data (it appears in neither data/processed/e
 Item 2.02 list, so no 8-K will ever confirm its day) or its 8-K is simply not on file yet. Both stay
 in the scores.
 
+Fields for the story's opening chart (`price_path`, `sigma20`, `results_day`, `results_session`)
+  `price_path`: adjusted closes for trading days -20..+3 around the reaction day actually used, indexed so
+  the last close before the report = 100 (`pricepath.indexed_closes`), cut at the newest bar on file.
+  `sigma20`: read from predictions.csv (`sigma20_asof`, written by `src.live.sigma20_asof` as of the
+  `asof_close_date` the locked prediction saw), not recomputed here.
+  `results_day`, `results_session`: the New York day and part of day of the filing's acceptance time, by
+  `TradingCalendar.session_of`; null without a qualifying filing.
+
 This module and everything it calls need only pandas (no FastAPI, no pydantic): the pydantic
 models are imported inside `build_live`, so the logic is tested in CI.
 """
@@ -43,11 +51,12 @@ from src.live import LIVE_END, LIVE_MODELS, LIVE_START, PREDICTIONS
 from src.tradingcal import TradingCalendar, to_et
 
 from .. import data
-from . import sources
+from . import pricepath, sources
 
 FILING_WINDOW_DAYS = 4          # |acceptance date (ET) - expected report date| must not exceed this
 IMPLIED = "implied"
 UPCOMING_LIMIT = 40             # V0 shows the next 40 calendar reports
+PRICE_PATH_DAYS = list(range(-20, 4))     # trading days around the reaction day drawn by the story's opening chart
 
 
 # ------------------------------------------------------------------------------------ filings
@@ -180,6 +189,24 @@ def finite_move(ticker: str, day: str, cal: TradingCalendar, closes: data.Closes
     return v if v is not None and math.isfinite(v) else None
 
 
+def report_price_path(series: pd.Series | None, cal: TradingCalendar, reaction_day: date,
+                      market: date | None) -> list[dict] | None:
+    """Closes for PRICE_PATH_DAYS around `reaction_day`, indexed to the last close before the report = 100.
+
+    One dict per day (day offset, session date, indexed close; None where the bar is missing). The path
+    stops at the newest bar on file, the ticker's or the market's (`market`, the newest QQQ bar), whichever
+    is later: days after it have not happened yet, so they are left out, while a past day with no bar of the
+    ticker's own stays as a null. None as a whole when the day -1 bar is missing (`pricepath.indexed_closes`).
+    """
+    rows = pricepath.indexed_closes(series, cal, reaction_day, PRICE_PATH_DAYS)
+    if rows is None:
+        return None
+    last = [d for d in (market, series.index.max().date() if series is not None and len(series) else None) if d]
+    newest = max(last) if last else None
+    return [{"day": k, "date": d.isoformat(), "close": v} for k, d, v in rows
+            if d is not None and newest is not None and d <= newest]
+
+
 def model_keys(pred: pd.DataFrame) -> list[str]:
     """Models in display order: the frozen set first, then any other model found in the file."""
     known = [m for m, _ in LIVE_MODELS]
@@ -212,6 +239,7 @@ def build_reports(pred: pd.DataFrame, cal: TradingCalendar, closes: data.Closes,
             status = "bar missing"
         else:
             status = "pending"
+        path = report_price_path(closes.get(ticker), cal, date.fromisoformat(used[:10]), market)
         preds = {m: data.clean(v) for m, v in g.groupby("model")["predicted_abs_move"].first().items()}
         big = {m: data.clean(v) for m, v in g.groupby("model")["predicted_big_move"].first().items()}
         out.append({
@@ -229,6 +257,10 @@ def build_reports(pred: pd.DataFrame, cal: TradingCalendar, closes: data.Closes,
             "realized_basis": "filing" if filed else "calendar", "confirmed": filed is not None,
             "basis_note": None if filed else basis_note(ticker, filings, date.fromisoformat(str(report_date)), locked, filers),
             "status": status,
+            "price_path": path,
+            "sigma20": data.clean(first.get("sigma20_asof")),
+            "results_day": filed["report_date"].isoformat() if filed else None,
+            "results_session": filed["session"] if filed else None,
         })
     return sorted(out, key=lambda r: (r["report_date"], r["ticker"]), reverse=True)
 
@@ -375,7 +407,7 @@ def build_live_pending(now_utc: datetime | None = None, source: str = "live"):
     raw = sources.read_strict(
         PREDICTIONS, ["prediction_id", "created_at_utc", "model", "ticker", "report_date", "expected_session",
                       "session_source", "expected_reaction_day", "asof_close_date", "predicted_abs_move",
-                      "predicted_big_move", "implied_move_at_prediction", "notes"],
+                      "predicted_big_move", "sigma20_asof", "implied_move_at_prediction", "notes"],
         not_null=["prediction_id", "created_at_utc", "model", "ticker", "report_date", "expected_session",
                   "expected_reaction_day"])
     pred = data.dedupe_predictions(raw)
