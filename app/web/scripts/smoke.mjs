@@ -2,12 +2,15 @@
 //
 //   npm run build && npm run smoke
 //
-// Serves dist/ with `vite preview` (which sends the exact CSP from csp.ts), loads every route in Chromium and
-// fails on any console error, page error, failed request, CSP violation or HTTP error, and when the
-// theme choice stored before load is not applied before first paint. Requests to /api/v1 and /data/v1 may fail
-// (no API runs here: that is the offline path); nothing else may.
+// Serves dist/ with `vite preview` (which sends the exact CSP from csp.ts) and loads every route in Chromium in both colour
+// schemes and in the two states the site really has. It needs no API: the browser's `/api/*` and `/data/*` requests are
+// answered here from the payload fixtures in the repository (`API answering`), or the API is refused with a 502 and the offline
+// copy answers from the same fixtures (`API down`). Any request that is not one of those, an unexpected `/api` or `/data`
+// path included (it gets a 404), any console error, page error, failed request, CSP violation or HTTP error fails the run,
+// and so does a footer that does not say which of the two states it is in. The theme choice stored before load must also be
+// applied before first paint.
 import { chromium } from "@playwright/test";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { preview } from "vite";
 
 if (!existsSync("dist/index.html")) {
@@ -15,55 +18,94 @@ if (!existsSync("dist/index.html")) {
   process.exit(2);
 }
 
+const fixture = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+const meta = fixture("../src/charts/__fixtures__/meta.json");
+const live = fixture("../src/charts/__fixtures__/live.json");
+const health = fixture("../src/routes/__fixtures__/health.json");
+const jobs = fixture("../src/routes/__fixtures__/jobs.json");
+const offlineJobs = JSON.stringify({ ...JSON.parse(jobs), runs_enabled: false });
+
+// What each URL path answers. Nothing else under /api or /data exists in a smoke run.
+const API = { "/api/v1/meta": meta, "/api/v1/live": live, "/api/v1/health": health, "/api/jobs": jobs };
+const OFFLINE = { "/data/v1/meta.json": meta, "/data/v1/live.json": live, "/data/v1/health.json": health, "/data/jobs.json": offlineJobs };
+
+const safePath = (url) => {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return "";
+  }
+};
+
+const STATES = [
+  // The API answers; there is no offline copy to ask for.
+  { name: "API answering", answers: API, footer: /Live data/, expected: () => false },
+  // The API is refused (a sleeping Mac behind the tunnel answers 502); the offline copy answers. The refused /api requests are
+  // the state under test, so they, and only they, are allowed to fail.
+  { name: "API down", answers: OFFLINE, footer: /Offline copy/, expected: (url) => /^\/api\//.test(safePath(url)) },
+];
+
 const ROUTES = ["/", "/live", "/health", "/runs", "/company/NVDA", "/no/such/page"];
 const server = await preview({ root: process.cwd(), logLevel: "error", preview: { port: 4176, strictPort: true, open: false } });
 const origin = "http://localhost:4176";
 const browser = await chromium.launch();
 const failures = [];
 
-// The footer reads /api/v1/meta on every route. `vite preview` never finishes its 404 for a proxied API that is
-// not running, so "network idle" cannot be used: wait for the footer to say where its data came from instead.
+// The footer reads /api/v1/meta on every route and says where its data came from; wait for that before judging the page.
 async function settle(page) {
   await page.waitForFunction(() => /Live data|Offline copy|Last live data|No data source can be reached/.test(document.querySelector("footer")?.textContent ?? ""), null, { timeout: 15000 });
 }
 
-const expected = (url) => /\/(api|data)\/v1\//.test(url);
+const isApiOrData = (url) => url.origin === origin && /^\/(api|data)\//.test(url.pathname);
 
 try {
-  for (const scheme of ["light", "dark"]) {
-    for (const route of ROUTES) {
-      const context = await browser.newContext({ colorScheme: scheme, viewport: { width: 390, height: 800 } });
-      // A reader who forced dark on a light system: the stored choice must win before first paint.
-      await context.addInitScript(() => {
-        try {
-          localStorage.setItem("earnings-theme", "dark");
-        } catch {
-          /* blocked storage */
-        }
-        document.addEventListener("readystatechange", () => {
-          window.__themeAtFirstState ??= document.documentElement.getAttribute("data-theme");
+  for (const state of STATES) {
+    for (const scheme of ["light", "dark"]) {
+      for (const route of ROUTES) {
+        const context = await browser.newContext({ colorScheme: scheme, viewport: { width: 390, height: 800 } });
+        // Every /api and /data request is answered here, never by a server: from the fixtures, a 502 for the API when it is down,
+        // and a 404 for any path that is not one the pages are known to ask for (which then fails the run below).
+        await context.route(isApiOrData, (r) => {
+          const path = new URL(r.request().url()).pathname;
+          const body = state.answers[path];
+          if (body !== undefined) return r.fulfill({ status: 200, contentType: "application/json", body });
+          const down = state === STATES[1] && path.startsWith("/api/");
+          return r.fulfill({ status: down ? 502 : 404, contentType: "text/plain", body: down ? "Bad gateway" : "Not found" });
         });
-      });
-      const page = await context.newPage();
-      const here = (message) => failures.push(`${scheme} ${route}: ${message}`);
-      page.on("console", (m) => {
-        if (m.type() === "error" && !expected(m.location().url ?? "")) here(`console error: ${m.text()}`);
-      });
-      page.on("pageerror", (e) => here(`page error: ${e.message}`));
-      page.on("requestfailed", (r) => {
-        if (!expected(r.url())) here(`request failed: ${r.url()}`);
-      });
-      page.on("response", (r) => {
-        // The unknown route is served index.html with 200 by the preview server; nothing else may fail.
-        if (r.status() >= 400 && !expected(r.url())) here(`HTTP ${r.status()}: ${r.url()}`);
-      });
-      await page.goto(origin + route, { waitUntil: "load" });
-      await settle(page);
-      const h1 = await page.locator("h1").first().innerText();
-      if (!h1) here("page has no h1");
-      const theme = await page.evaluate(() => ({ first: window.__themeAtFirstState, now: document.documentElement.getAttribute("data-theme") }));
-      if (theme.first !== "dark" || theme.now !== "dark") here(`stored dark theme not applied before first paint (${JSON.stringify(theme)})`);
-      await context.close();
+        // A reader who forced dark on a light system: the stored choice must win before first paint.
+        await context.addInitScript(() => {
+          try {
+            localStorage.setItem("earnings-theme", "dark");
+          } catch {
+            /* blocked storage */
+          }
+          document.addEventListener("readystatechange", () => {
+            window.__themeAtFirstState ??= document.documentElement.getAttribute("data-theme");
+          });
+        });
+        const page = await context.newPage();
+        const here = (message) => failures.push(`${state.name}, ${scheme} ${route}: ${message}`);
+        page.on("console", (m) => {
+          if (m.type() === "error" && !state.expected(m.location().url ?? origin)) here(`console error: ${m.text()}`);
+        });
+        page.on("pageerror", (e) => here(`page error: ${e.message}`));
+        page.on("requestfailed", (r) => {
+          if (!state.expected(r.url())) here(`request failed: ${r.url()}`);
+        });
+        page.on("response", (r) => {
+          // The unknown route is served index.html with 200 by the preview server; nothing else may fail.
+          if (r.status() >= 400 && !state.expected(r.url())) here(`HTTP ${r.status()}: ${r.url()}`);
+        });
+        await page.goto(origin + route, { waitUntil: "load" });
+        await settle(page);
+        const footer = await page.locator("footer").innerText();
+        if (!state.footer.test(footer)) here(`the footer does not say ${state.footer} (${JSON.stringify(footer.slice(0, 120))})`);
+        const h1 = await page.locator("h1").first().innerText();
+        if (!h1) here("page has no h1");
+        const theme = await page.evaluate(() => ({ first: window.__themeAtFirstState, now: document.documentElement.getAttribute("data-theme") }));
+        if (theme.first !== "dark" || theme.now !== "dark") here(`stored dark theme not applied before first paint (${JSON.stringify(theme)})`);
+        await context.close();
+      }
     }
   }
 } finally {
@@ -76,4 +118,4 @@ if (failures.length > 0) {
   for (const f of failures) console.error(`  - ${f}`);
   process.exit(1);
 }
-console.log(`smoke: ${ROUTES.length} routes x 2 colour schemes load under the production CSP with no errors.`);
+console.log(`smoke: ${ROUTES.length} routes x 2 colour schemes x ${STATES.length} states (${STATES.map((x) => x.name).join(", ")}) load under the production CSP with no errors.`);
