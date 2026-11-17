@@ -12,7 +12,7 @@ export { Plate } from "./Plate";
 export { Prose } from "./Prose";
 export { Seal, SealMark } from "./Seal";
 export { Section } from "./Section";
-export { ChartSkeleton, Skeleton } from "./Skeleton";
+export { ChartSkeleton, Skeleton, TextSkeleton } from "./Skeleton";
 export { SourceBadge } from "./SourceBadge";
 export { Stat } from "./Stat";
 export { RowHead, Table, type Column } from "./Table";

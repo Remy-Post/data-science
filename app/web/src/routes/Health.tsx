@@ -6,7 +6,7 @@ import { useMinuteClock } from "../lib/clock";
 import { agreementText, calendarDay, coverageLead, priceDays, pricesLead, processedLead, sectionOf, type Health as HealthPayload } from "../lib/healthView";
 import { formatCount, formatDay, formatMoment, MISSING, NBSP, parseInstant } from "../lib/format";
 import { GRACE_HOURS, jobStatuses, pipelineVerdict, scheduleText, triggerText, type JobStatus } from "../lib/pipeline";
-import { ErrorState, Page, RowHead, Section, type Column } from "../ui";
+import { ErrorState, Page, RowHead, Section, TextSkeleton, type Column } from "../ui";
 import { FactTable, stateClass } from "./health/tables";
 import { Empty, PageTable, TableNote, TableSkeleton } from "./pageTables";
 
@@ -185,14 +185,7 @@ function Verdict({ now }: { now: Date | null }) {
     return jobs ? <>{pipelineVerdict(jobStatuses(jobs, now))}</> : null;
   }
   if (health.isError && !health.data) return null;
-  return (
-    <span role="status">
-      <span className="sr-only">Loading the state of the pipeline</span>
-      <span aria-hidden className="bg-hair box-decoration-clone text-transparent select-none">
-        Collection is on schedule.
-      </span>
-    </span>
-  );
+  return <TextSkeleton label="Loading the state of the pipeline" like="Collection is on schedule." />;
 }
 
 /** `/health`, nav label "Data": can the numbers be trusted today? Tables only. */
@@ -233,9 +226,6 @@ export function Health() {
             {content[s.id]}
           </Section>
         ))}
-        <p className="mt-18 max-w-measure-15 text-15 text-pretty text-ink-2">
-          To run a job by hand, use the token-protected runner on the <Link to="/runs">runs page</Link>.
-        </p>
       </>
     ) : (
       <div className="min-h-dvh">
@@ -249,6 +239,9 @@ export function Health() {
   return (
     <Page title="Data" lead={<Verdict now={now} />}>
       {body}
+      <p className="mt-18 max-w-measure-15 text-15 text-pretty text-ink-2">
+        To run a job by hand, use the token-protected runner on the <Link to="/runs">runs page</Link>.
+      </p>
     </Page>
   );
 }

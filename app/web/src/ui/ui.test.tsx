@@ -6,7 +6,7 @@ import { payload } from "../api/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
-import { BreakMark, Button, ChartSkeleton, companyPath, EmptyState, ErrorState, Figure, Footer, Mark, Nav, Page, Seal, SealMark, Section, Skeleton, SourceBadge, Stat, Table, ThemeToggle, TickerLink, type Column } from ".";
+import { BreakMark, Button, ChartSkeleton, companyPath, EmptyState, ErrorState, Figure, Footer, Mark, Nav, Page, Seal, SealMark, Section, Skeleton, SourceBadge, Stat, Table, TextSkeleton, ThemeToggle, TickerLink, type Column } from ".";
 
 type Row = { t: string; v: number };
 const rows: Row[] = [
@@ -468,5 +468,20 @@ describe("SealMark", () => {
     const { container } = render(<SealMark />);
     expect(container.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     expect(container.querySelector("svg")).toHaveClass("text-gilt");
+  });
+});
+
+describe("TextSkeleton", () => {
+  it("is blanks the shape of a sentence, hidden from assistive technology, with the label said once and none of the sentence's words in it", () => {
+    render(
+      <p>
+        <TextSkeleton like={"19\u00A0predictions locked, 19 scored."} label="Loading the state of the test" />
+      </p>,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Loading the state of the test");
+    const blanks = screen.getByRole("status").querySelector("[aria-hidden]")!;
+    // Letters become blanks; spaces, the no-break space and punctuation positions are kept (so the lines wrap the same).
+    expect(blanks.textContent).toBe("xx\u00A0xxxxxxxxxxx xxxxxx, xx xxxxxx.".replace(/,|\./g, "x"));
+    expect(screen.queryByText(/predictions/)).not.toBeInTheDocument();
   });
 });

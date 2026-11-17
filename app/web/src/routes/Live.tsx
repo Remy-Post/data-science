@@ -4,7 +4,7 @@ import { useApiResource } from "../api";
 import { LiveLedger, LiveRunningError, LiveScoreboard } from "../charts";
 import { NBSP } from "../lib/format";
 import { liveLede } from "../lib/liveStatus";
-import { Page, Plate } from "../ui";
+import { Page, Plate, TextSkeleton } from "../ui";
 import { ComingUp } from "./live/ComingUp";
 import { HowToRead } from "./live/HowToRead";
 
@@ -18,16 +18,7 @@ function Lede() {
   const meta = useApiResource("meta");
   if (live.data && !meta.isPending) return <>{liveLede(live.data.data, meta.data?.data ?? null)}</>;
   if (live.isError && !live.data) return null;
-  // The skeleton is a sentence of the usual length in transparent text on a flat bar, so it wraps onto as many lines as the
-  // real one will at this width, and the page below it does not move when the sentence arrives.
-  return (
-    <span role="status">
-      <span className="sr-only">Loading the state of the test</span>
-      <span aria-hidden className="bg-hair box-decoration-clone text-transparent select-none">
-        {`19${NBSP}predictions locked, 19 scored, 9${NBSP}of${NBSP}27 trading${NBSP}days${NBSP}done.`}
-      </span>
-    </span>
-  );
+  return <TextSkeleton label="Loading the state of the test" like={`19${NBSP}predictions locked, 19 scored, 9${NBSP}of${NBSP}27 trading${NBSP}days${NBSP}done.`} />;
 }
 
 /**
