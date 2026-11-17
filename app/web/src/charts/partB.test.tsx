@@ -398,7 +398,7 @@ describe("GapPaths", () => {
   it("shows a report with missing closes and an unknown typical day, and says so", () => {
     const m = companyEdge["Missing days and an unknown typical day"];
     const { container } = render(<GapPaths company={m.company} days={m.price_paths.days} paths={m.price_paths.paths} />);
-    expect(svgOf(container).textContent).toContain("Reaction day not in yet");
+    expect(svgOf(container).textContent).toMatch(/Not in yet|Reaction day not in yet/);
   });
   it("says there are no earlier reports for a company with none", () => {
     render(<GapPaths company={companies.ARM.company} days={companies.ARM.price_paths.days} paths={[]} />);
@@ -415,7 +415,7 @@ describe("TheBreak", () => {
   it("opens on the newest scored report and states its finding", () => {
     render(<TheBreak live={breakLive} sessions={sessions} />);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(title(newest));
-    expect(screen.getByText(/report 19 of 19/)).toBeInTheDocument();
+    expect(screen.getByText(/Report 19 of 19/)).toBeInTheDocument();
   });
   it("draws the three brackets, the bar and the line, each in its colour", () => {
     const { container } = render(<TheBreak live={breakLive} sessions={sessions} />);
@@ -431,7 +431,7 @@ describe("TheBreak", () => {
     await user.click(screen.getByRole("button", { name: "Previous report" }));
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(title(previous));
     expect(screen.getByRole("status")).toHaveTextContent(previous.ticker);
-    expect(screen.getByText(/report 18 of 19/)).toBeInTheDocument();
+    expect(screen.getByText(/Report 18 of 19/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Next report" }));
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(title(newest));
   });
@@ -443,11 +443,11 @@ describe("TheBreak", () => {
     svgOf(container).focus();
     await user.keyboard("{Home}");
     expect(screen.getByRole("button", { name: "Previous report" })).toBeDisabled();
-    expect(screen.getByText(/report 1 of 19/)).toBeInTheDocument();
+    expect(screen.getByText(/Report 1 of 19/)).toBeInTheDocument();
     await user.keyboard("{ArrowRight}");
-    expect(screen.getByText(/report 2 of 19/)).toBeInTheDocument();
+    expect(screen.getByText(/Report 2 of 19/)).toBeInTheDocument();
     await user.keyboard("{ArrowLeft}{ArrowLeft}{ArrowLeft}");
-    expect(screen.getByText(/report 1 of 19/)).toBeInTheDocument();
+    expect(screen.getByText(/Report 1 of 19/)).toBeInTheDocument();
   });
   it("keeps the title's room the same for every report: all titles are laid out and only one is visible", () => {
     const { container } = render(<TheBreak live={breakLive} sessions={sessions} />);
@@ -456,7 +456,7 @@ describe("TheBreak", () => {
   });
   it("never steps to a pending report and counts only the ones it can draw", () => {
     render(<TheBreak live={breakEdge["A pending report is never stepped to"]} sessions={sessions} />);
-    expect(screen.getByText(/report 2 of 2/)).toBeInTheDocument();
+    expect(screen.getByText(/Report 2 of 2/)).toBeInTheDocument();
   });
   it("has no previous or next to step to with one report", () => {
     render(<TheBreak live={breakEdge["One scored report"]} sessions={sessions} />);

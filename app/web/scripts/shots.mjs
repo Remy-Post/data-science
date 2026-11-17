@@ -279,7 +279,23 @@ async function footerWithData(browser, origin, route, scheme, width) {
 
 // The chart gallery (/styleguide/charts): each chart on the real payload, once with a mark picked (by the keyboard, the
 // path every input method ends in) so its readout is showing, and once with the table view open.
-const CHARTS = ["ledger", "scoreboard", "running", "baseline"];
+// A wide chart (the event field, the heatmap, the break) uses the plate; every other one is held to 45rem. `still` charts show
+// the picked report whatever happens (the break), so they have no resting hint; `bandLimit` is the readout band's height limit
+// where its resting content (a legend) is taller than the usual.
+const CHARTS = [
+  { id: "ledger" },
+  { id: "scoreboard" },
+  { id: "running" },
+  { id: "baseline" },
+  { id: "break", wide: true, still: true, motion: true },
+  { id: "gap" },
+  { id: "gap-cisco" },
+  { id: "gaps" },
+  { id: "events", wide: true },
+  { id: "tech" },
+  { id: "heat", wide: true, bandLimit: 200 },
+  { id: "history" },
+];
 
 // A screenshot of a whole gallery entry, from its top to the last line of its source note, however tall it is. (An element
 // screenshot under mobile emulation can stop at the visual viewport and cut the note's last line.)
@@ -290,7 +306,7 @@ async function snap(page, locator, path) {
   // A few px around, so a focus frame drawn just outside the chart is in the picture.
   const pad = 4;
   const x = Math.max(0, box.x + scroll.x - pad);
-  await page.screenshot({ path, fullPage: true, clip: { x, y: box.y + scroll.y - pad, width: box.width + (box.x + scroll.x - x) + pad, height: box.height + 2 * pad } });
+  await page.screenshot({ path, fullPage: true, animations: "disabled", clip: { x, y: box.y + scroll.y - pad, width: box.width + (box.x + scroll.x - x) + pad, height: box.height + 2 * pad } });
 }
 // Limits for the readout band (docs/v1/CHARTS.md, Shared anatomy 8): about 120px at 390px, no more than about 140px at 320px.
 const BAND_LIMIT = (width) => (width <= 360 ? 142 : 126);
@@ -305,18 +321,23 @@ async function chartStates(browser, origin, scheme, width) {
   await page.goto(origin + "/styleguide/charts", { waitUntil: "load" });
   await settle(page);
   await page.evaluate(() => document.fonts.ready);
-  for (const id of CHARTS) {
+  for (const chart of CHARTS) {
+    const { id } = chart;
     const demo = page.locator(`[data-demo="${id}"]`);
     await demo.scrollIntoViewIfNeeded();
     const svg = demo.locator("svg[role=group]").first();
     // The rest state: the legend (where there is one) and a one-line hint that matches the device.
     const rest = (await demo.locator("[role=status]").first().innerText()).trim();
-    if (touch && !/Tap a/.test(rest)) problems.push(`${id}: the hint on a touch device is not "Tap ...": ${JSON.stringify(rest.slice(0, 60))}`);
-    if (touch && /arrow keys/i.test(rest)) problems.push(`${id}: a touch device shows the keyboard hint`);
-    if (!touch && !/Select a/.test(rest)) problems.push(`${id}: the hint on a keyboard device is not "Select ...": ${JSON.stringify(rest.slice(0, 60))}`);
+    if (!chart.still) {
+      if (touch && !/Tap a/.test(rest)) problems.push(`${id}: the hint on a touch device is not "Tap ...": ${JSON.stringify(rest.slice(0, 60))}`);
+      if (touch && /arrow keys/i.test(rest)) problems.push(`${id}: a touch device shows the keyboard hint`);
+      if (!touch && !/Select a/.test(rest)) problems.push(`${id}: the hint on a keyboard device is not "Select ...": ${JSON.stringify(rest.slice(0, 60))}`);
+    }
+    if (chart.motion) await page.waitForTimeout(800);
     await snap(page, demo, join(outDir, `charts-${id}-${width}-${scheme}-rest.png`));
     const band = await demo.locator("[data-readout]").first().boundingBox();
-    if (band && band.height > BAND_LIMIT(width)) problems.push(`${id}: the readout band is ${Math.round(band.height)}px tall (limit ${BAND_LIMIT(width)}px at ${width}px)`);
+    const limit = chart.bandLimit ?? BAND_LIMIT(width);
+    if (band && band.height > limit) problems.push(`${id}: the readout band is ${Math.round(band.height)}px tall (limit ${limit}px at ${width}px)`);
     await svg.focus();
     // The chart must not move while rows are picked: step through up to 19 rows (and the last) and compare its top.
     const top0 = (await svg.boundingBox())?.y;
@@ -339,7 +360,7 @@ async function chartStates(browser, origin, scheme, width) {
     await page.keyboard.press("ArrowRight");
     await page.waitForTimeout(150);
     const readout = (await demo.locator("[role=status]").first().innerText()).trim();
-    if (!readout || /^(Select a|Tap a)/.test(readout)) problems.push(`${id}: picking with the keyboard did not fill the readout`);
+    if (!readout || (!chart.still && /^(Select a|Tap a)/.test(readout))) problems.push(`${id}: picking with the keyboard did not fill the readout`);
     const fits = await demo.evaluate((root) => {
       const bandEl = root.querySelector("[data-readout]");
       const live = bandEl?.querySelector("[role=status]");
@@ -348,6 +369,7 @@ async function chartStates(browser, origin, scheme, width) {
     if (!fits) problems.push(`${id}: the picked readout is taller than its band`);
     const box = await svg.boundingBox();
     if (box && box.width > width + 1) problems.push(`${id}: the chart is wider than the screen (${Math.round(box.width)} > ${width})`);
+    if (chart.motion) await page.waitForTimeout(800);
     await snap(page, demo, join(outDir, `charts-${id}-${width}-${scheme}-picked.png`));
 
     // The ledger, with Cisco picked (filed a day later: the note must be visible and fit the band) and with NBIS picked.
@@ -374,7 +396,7 @@ async function chartStates(browser, origin, scheme, width) {
 
     // Every figure, chart and table view alike, is held to one 45rem measure starting on the plate's left edge.
     const figureBox = await demo.locator("figure").first().boundingBox();
-    if (figureBox && figureBox.width > 721) problems.push(`${id}: the figure is wider than 45rem (${Math.round(figureBox.width)}px)`);
+    if (!chart.wide && figureBox && figureBox.width > 721) problems.push(`${id}: the figure is wider than 45rem (${Math.round(figureBox.width)}px)`);
     await demo.getByRole("button", { name: "View as table" }).click();
     await page.waitForTimeout(150);
     if ((await demo.locator("table").count()) === 0) problems.push(`${id}: the table view did not open`);
@@ -443,7 +465,7 @@ async function chartStates(browser, origin, scheme, width) {
     }
     const tableFigure = await demo.locator("figure").first().boundingBox();
     if (figureBox && tableFigure && Math.abs(tableFigure.x - figureBox.x) > 1) problems.push(`${id}: the table view does not start where the chart did`);
-    if (tableFigure && tableFigure.width > 721) problems.push(`${id}: the table view is wider than 45rem (${Math.round(tableFigure.width)}px)`);
+    if (!chart.wide && tableFigure && tableFigure.width > 721) problems.push(`${id}: the table view is wider than 45rem (${Math.round(tableFigure.width)}px)`);
     await snap(page, demo, join(outDir, `charts-${id}-${width}-${scheme}-table.png`));
     await demo.getByRole("button", { name: "View as chart" }).click();
   }
@@ -507,7 +529,7 @@ try {
         const total = await page.evaluate(() => document.documentElement.scrollHeight);
         for (let y = 0, i = 1; y < total; y += TILE, i += 1) {
           const file = join(outDir, `${slug(route)}-${width}-${scheme}-${String(i).padStart(2, "0")}.png`);
-          await page.screenshot({ path: file, fullPage: true, clip: { x: 0, y, width, height: Math.min(TILE, total - y) } });
+          await page.screenshot({ path: file, fullPage: true, animations: "disabled", clip: { x: 0, y, width, height: Math.min(TILE, total - y) } });
           captured += 1;
         }
         const tables = page.locator(".table-scroll");
@@ -552,7 +574,7 @@ try {
         const problems = await chartStates(browser, origin, scheme, width);
         console.log(`${problems.length === 0 ? "ok  " : "FAIL"} /styleguide/charts ${width}px ${scheme} picked and table views`);
         for (const p of problems) failures.push(`/styleguide/charts ${width}px ${scheme} picked and table views: ${p}`);
-        captured += CHARTS.length * 2;
+        captured += CHARTS.length * 3;
       }
     }
   }

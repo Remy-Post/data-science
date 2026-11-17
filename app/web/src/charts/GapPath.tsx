@@ -69,8 +69,8 @@ function PlotMarks({ plot, series, showTitle, axisTitle, tickDecimals }: { plot:
         </g>
       ) : null}
       {series.usable && series.move === null ? (
-        <HaloText x={(plot.xAfter + box.x2) / 2} y={(box.y1 + box.y2) / 2} anchor="middle" className="fill-ink-3 font-sans text-12">
-          Reaction day not in yet
+        <HaloText x={(box.x1 + box.x2) / 2} y={(box.y1 + box.y2) / 2} anchor="middle" className="fill-ink-3 font-sans text-12">
+          {box.x2 - box.x1 < 200 ? "Not in yet" : "Reaction day not in yet"}
         </HaloText>
       ) : null}
     </>
@@ -125,7 +125,7 @@ export function GapPath({ company, days, path, asOf = null, headingLevel = 2 }: 
       headingLevel={headingLevel}
       subtitle="Closing prices around one earnings day, indexed so the last close before the report is 100. The line breaks where the report came out. The shaded band is the size of one typical day."
       source={sourceNote("Adjusted closing prices, in index points (100 is the last close before the report). A typical day is the standard deviation of the daily moves over the 20 sessions before the report.", asOf, false)}
-      table={<Table caption="Closing prices around the earnings day, indexed to the last close before the report" columns={singleColumns()} rows={series.days} rowKey={(d) => String(d.offset)} fit numCol="m" />}
+      table={<Table caption="Closing prices around the earnings day, indexed to the last close before the report" columns={singleColumns()} rows={series.days} rowKey={(d) => String(d.offset)} fit numCol="l" />}
     >
       <Readout noun="a day" plural="days" items={readouts} index={index} />
       <div ref={ref} className="mt-4">

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { companyName, plainCompanyName } from "../lib/companyName";
+import { plainCompanyName } from "../lib/companyName";
 import { formatDay, formatFixed } from "../lib/format";
 import { Button, EmptyState, Figure, RowHead, Table, type Column } from "../ui";
 import { breakReports, closeOn, type BreakPayload, type BreakReport } from "./breakData";
@@ -84,7 +84,8 @@ function Drawing({ layout, report }: { layout: BreakLayout; report: BreakReport 
       <TickLabel x={layout.breakLabel.x} y={layout.breakLabel.y}>
         {layout.breakLabel.text}
       </TickLabel>
-      <TickLabel x={(plot.x1 + plot.x2) / 2} y={plot.y2 + 42}>
+      {/* Centred under the plot where it is wide; from the left edge where the plot is too narrow to hold it. */}
+      <TickLabel x={layout.phone ? 0 : (plot.x1 + plot.x2) / 2} y={plot.y2 + 42} anchor={layout.phone ? "start" : "middle"}>
         Trading days around the reaction day (day 0)
       </TickLabel>
 
@@ -191,7 +192,7 @@ export function TheBreak({ live, sessions = [], headingLevel = 2 }: { live: Brea
 
   const titleNode = <StableText variants={titles} index={at} />;
   const row = rows[at];
-  const name = companyName(report.company) || report.ticker;
+  const name = plainCompanyName(report.company) || report.ticker;
   return (
     <Figure
       wide
@@ -255,7 +256,7 @@ export function TheBreak({ live, sessions = [], headingLevel = 2 }: { live: Brea
           <p className="text-center text-15 text-balance">
             <span className="block font-semibold">{name}</span>
             <span className="block text-13 text-ink-2">
-              {formatDay(report.reaction_day)}, report {at + 1} of {shown.length}
+              Report {at + 1} of {shown.length}
             </span>
           </p>
           <Button

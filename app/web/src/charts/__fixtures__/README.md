@@ -38,3 +38,56 @@ them. `generated_at_utc` is 2026-11-14T22:00:00Z.
 | `validation-one-beats.json` | one model whose whole 95% interval lies left of zero and whose Holm-adjusted p-value is 0.007 |
 | `validation-no-interval.json` | paired t-test rows without `ci95_low` and `ci95_high` |
 | `validation-empty.json` | only the baseline was run |
+
+## Part B: real payloads (never hand-edited)
+Produced the same way, on branch `v1` at `715ec00` (the `v1-charts-b` worktree), with the same command, then copied byte for byte:
+`v1/events.json`, `v1/surface.json` and `v1/companies/{AAPL,CSCO,NVDA,ARM}.json` (the static copy the site serves, `"source": "static"`).
+
+| File | `generated_at_utc` | `data_as_of` | sha256 (first 12) |
+|---|---|---|---|
+| `events.json` | 2026-11-17T16:48:23Z | 2026-11-03 | 70dee387a8be |
+| `surface.json` | 2026-11-17T16:48:23Z | 2026-11-13 | d7de22ef612a |
+| `companies/AAPL.json` | 2026-11-17T16:48:23Z | 2026-11-13 | df27eb4b6053 |
+| `companies/CSCO.json` | 2026-11-17T16:48:23Z | 2026-11-13 | 7b402b453916 |
+| `companies/NVDA.json` | 2026-11-17T16:48:23Z | 2026-11-13 | e0fb7bcc71eb |
+| `companies/ARM.json` | 2026-11-17T16:48:23Z | 2026-11-13 | 7827425f1051 |
+
+`events.json` holds 7,018 reports by 101 companies (46 more had no clean move), 2004-08-23 to 2026-11-03. `surface.json` holds 110
+companies and 8 sessions (2026-11-04 to 2026-11-13); 19 have reported, 17 report soon, 74 have no report in the window; 61 of its 880
+cells have no value and 266 are from Cboe's theoretical values. The four companies were chosen for what they show: `AAPL` has no report in
+the window (its newest past report ends on the reaction day, so the days after it are missing), `CSCO` reported (after close on Nov 11,
+filed Nov 12, reaction day Nov 13), `NVDA` reports on Nov 17 after close (after the last session of the grid), `ARM` listed in 2023 and has
+no earlier reports with prices.
+
+## Part B: hand-made edge cases (`edge/`)
+Invented tickers and numbers, shaped like the real payloads (they pass the same guards). `generated_at_utc` is 2026-11-14T22:00:00Z.
+
+| File | What it covers |
+|---|---|
+| `events-small.json` | 84 reports over 2019-2025 by six companies, three of them technology: a small history (the split spans, few years) |
+| `events-few.json` | 12 reports: too few to say what a typical move is |
+| `events-rail.json` | 200 reports, three of them (90, 95 and 120 points) far above the rest: one sits on the top rail |
+| `events-one-group.json` | 45 reports, none technology: the comparison has a group with nothing in it |
+| `events-empty.json` | no reports |
+| `surface-small.json` | nine companies, five sessions: a report whose peak was a session before its last close, a missing cell after the release, a report with no cell after it, theoretical cells, an all-empty row |
+| `surface-none-reported.json` | the same grid without the companies that reported |
+| `surface-empty.json` | no companies and no sessions |
+| `company-missing-days.json` | four reports of one company, one with two closes missing inside the path, one with no typical-day size, one whose reaction day is not in yet |
+| `company-one-path.json` | one past report |
+| `company-implied-gaps.json` | an implied history with a session without a value and one cell from theoretical values |
+| `company-implied-report-first-day.json` | a report whose reaction day is the first session of the history: nothing before it to compare |
+
+## Part B: PROVISIONAL, for chart 10 (the break) (`provisional/`)
+`live.reports[]` does not carry `price_path`, `sigma20`, `results_day` or `results_session` yet (they are being added: see
+"Data follow-ups for F1" in docs/v1/CHARTS.md). `provisional/live-break.json` is the real `live.json` above with those four fields
+added to every report, **derived here and not by the API**: `price_path` is, for trading days -20 to +3 around the reaction day,
+`{offset, date, close}` with the adjusted close indexed to the last close before the reaction day (= 100), from the project's own price
+files (`data/raw/prices/tiingo`) and trading calendar (`src.tradingcal`) by the same rule as `app/api/v1/companies.py::price_path`; days
+past the last bar in the price files have a date from the live window and `close: null`; `sigma20` is the sample standard deviation
+(ddof=1) of the 20 daily returns ending at the last close before the report (`src/labels.py::trailing_sd`'s rule); `results_day` and
+`results_session` are the New York day and part of day (before 09:30 `pre_market`, to 16:00 `intraday`, else `after_close`) of
+`filing_accepted_utc`, and null without a filing. When the real payload arrives, its shape may differ (field names, an offset list instead
+of a path, the days after the last bar): see the one `TODO(price-path)` in `src/charts/breakData.ts`. The files beside it are cut from it:
+`live-break-one.json` (CSCO only), `live-break-gaps.json` (AMAT and QCOM, QCOM with no options estimate, no v0 and two closes missing),
+`live-break-pending.json` (CSCO and AMAT and a pending report that must never be stepped to) and `live-break-none.json` (nothing).
+

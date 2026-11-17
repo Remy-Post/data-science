@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatCount, formatDayYear, formatFixed } from "../lib/format";
 import { EmptyState, Figure, RowHead, Table, type Column } from "../ui";
-import { FIELD, MarkGrid, SPLIT_LABEL, eventRows, inLens, layoutField, moveStats, yearStats, type EventRow, type EventsPayload, type Lens, type YearStat } from "./events";
+import { FIELD, MarkGrid, eventRows, inLens, layoutField, moveStats, yearStats, type EventRow, type EventsPayload, type Lens, type YearStat } from "./events";
 import { eventFinding } from "./findings";
 import { HGrid, HaloText, Segmented, TickLabel, sessionText, sourceNote, useChartLabel } from "./parts";
 import { Readout } from "./Readout";
@@ -16,6 +16,8 @@ const LENSES = [
   { id: "non-tech", label: "Non-tech" },
 ] as const;
 
+/** How a report's split reads in a sentence. */
+const SPLIT_YEARS = { train: "training years", val: "validation years", test: "test years" } as const;
 const LENS_WORD: Record<Lens, string> = { all: "", tech: "technology ", "non-tech": "non-technology " };
 /** A mark within this many px of the picked one is "under" it: the readout lists it too. */
 const SHARED = 2;
@@ -44,7 +46,7 @@ function ReportLines({ row, also, more }: { row: EventRow; also: EventRow[]; mor
         {formatDayYear(row.date)}, {sessionText(row.session)}
       </p>
       <p className="text-13 text-ink-2">
-        {row.tech ? "A technology company" : "Not a technology company"}, {SPLIT_LABEL[row.split].toLowerCase()} years.
+        {row.tech ? "A technology company" : "Not a technology company"}, {SPLIT_YEARS[row.split]}.
       </p>
       {also.length > 0 ? (
         <p className="text-12 text-ink-3">
@@ -151,7 +153,7 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
         events.data_as_of,
         false,
       )}
-      table={<Table caption="Median, 90th percentile and largest earnings-day move by year, in percentage points" columns={yearColumns(wideTable)} rows={byYear} rowKey={(y) => String(y.year)} fit />}
+      table={<Table caption="Median, 90th percentile and largest earnings-day move by year, in percentage points" columns={yearColumns(wideTable)} rows={byYear} rowKey={(y) => String(y.year)} fit numCol="l" />}
     >
       <Segmented
         label="Group shown"

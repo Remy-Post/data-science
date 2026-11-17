@@ -215,16 +215,16 @@ export function layoutBreak(report: BreakReport, width: number, phone: boolean):
   const mid = (y100 + yEnd) / 2;
   const sideLines = [text];
   const candidates: { x: number; y: number; anchor: "start" | "end" | "middle" }[] = [
-    { x: xAfter + 9, y: mid, anchor: "start" },
-    { x: xAfter + 9, y: up ? yEnd - valuePx / 2 - 4 : yEnd + valuePx / 2 + 4, anchor: "start" },
-    { x: xAfter - 9, y: mid, anchor: "end" },
+    { x: xAfter + 12, y: mid, anchor: "start" },
+    { x: xAfter + 12, y: up ? yEnd - valuePx / 2 - 4 : yEnd + valuePx / 2 + 4, anchor: "start" },
+    { x: xAfter - 12, y: mid, anchor: "end" },
   ];
   const clear = (c: (typeof candidates)[number]) => {
     const box = textBox(c.x, c.y, valueW, valuePx + 4, c.anchor);
     const inside = box.x1 >= BREAK.left && box.x2 <= right + 2 && box.y1 >= top - 2 && box.y2 <= bottom + 2;
     return inside && !polylineNear(afterLine, box, 3) && !polylineNear(beforeLine, box, 3) && !bracketLines.some((seg) => polylineNear(seg, box, 3));
   };
-  const place = candidates.find(clear) ?? { x: xAfter + 9, y: mid, anchor: "start" as const };
+  const place = candidates.find(clear) ?? { x: xAfter + 12, y: mid, anchor: "start" as const };
 
   const order = [-1, 0, 3, -10, -5, -20, -15, 1, 2];
   const shown = pickDayLabels(order.filter((o) => o >= first && o <= last), x);

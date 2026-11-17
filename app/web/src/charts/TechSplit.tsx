@@ -85,11 +85,11 @@ export function TechSplit({ events, headingLevel = 2 }: { events: EventsPayload;
         <div className="grid gap-8">
           <div>
             <p className="mb-3 text-15 font-semibold">Median and 90th percentile, in percentage points</p>
-            <Table caption="Median and 90th percentile of the move, by group" columns={summaryColumns()} rows={tableGroups} rowKey={(g) => g.key} fit numCol="m" />
+            <Table caption="Median and 90th percentile of the move, by group" columns={summaryColumns()} rows={tableGroups} rowKey={(g) => g.key} fit numCol="l" />
           </div>
           <div>
             <p className="mb-3 text-15 font-semibold">Reports in each 1-point bin</p>
-            <Table caption="Reports in each 1-point bin of the move, by group" columns={binColumns()} rows={binRows(tableGroups, layout.upper)} rowKey={(r) => r.label} fit numCol="m" />
+            <Table caption="Reports in each 1-point bin of the move, by group" columns={binColumns()} rows={binRows(tableGroups, layout.upper)} rowKey={(r) => r.label} fit numCol="l" />
           </div>
         </div>
       }
