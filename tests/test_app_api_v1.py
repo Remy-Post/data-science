@@ -843,6 +843,65 @@ def test_sigma20_is_the_one_recorded_with_the_locked_prediction(cal):
         assert r["sigma20"] is None
 
 
+def walk(cal, last_day, n=40, seed=7):
+    """A price series with irregular daily returns on the `n` sessions ending at `last_day`, and those returns."""
+    import numpy as np
+    rets = np.random.default_rng(seed).normal(0.0, 0.02, n)
+    days = [cal.offset(last_day, k) for k in range(-n + 1, 1)]
+    prices = 50.0 * np.cumprod(1.0 + rets)
+    return series({d.isoformat(): float(v) for d, v in zip(days, prices)}), rets
+
+
+def test_sigma20_on_is_the_sample_sd_of_the_20_returns_ending_that_day(cal):
+    import numpy as np
+    from app.api.v1 import pricepath
+    day = date(2026, 11, 12)
+    s, rets = walk(cal, day)
+    assert pricepath.sigma20_on(s, cal, day) == pytest.approx(np.std(rets[-20:], ddof=1), rel=1e-9)
+    earlier = cal.offset(day, -3)                                                            # any session, not only the newest
+    assert pricepath.sigma20_on(s, cal, earlier) == pytest.approx(np.std(rets[-23:-3], ddof=1), rel=1e-9)
+
+
+def test_sigma20_on_is_null_when_a_bar_is_missing_never_a_figure_over_a_stretched_window(cal):
+    from app.api.v1 import pricepath
+    day = date(2026, 11, 12)
+    s, _ = walk(cal, day)
+    assert pricepath.sigma20_on(s, cal, day) is not None
+    assert pricepath.sigma20_on(s.drop(pd.Timestamp(day)), cal, day) is None                  # no bar on the day itself
+    assert pricepath.sigma20_on(s.drop(pd.Timestamp(cal.offset(day, -9))), cal, day) is None  # a gap inside the window
+    assert pricepath.sigma20_on(s.drop(pd.Timestamp(cal.offset(day, -20))), cal, day) is None  # the base close of the first return
+    nan = s.copy()
+    nan[pd.Timestamp(cal.offset(day, -5))] = float("nan")
+    assert pricepath.sigma20_on(nan, cal, day) is None
+    assert pricepath.sigma20_on(s.iloc[-15:], cal, day) is None                               # fewer than 21 closes
+    assert pricepath.sigma20_on(s, cal, date(2026, 11, 14)) is None                           # a Saturday
+    assert pricepath.sigma20_on(None, cal, day) is None and pricepath.sigma20_on(s, cal, None) is None
+    assert pricepath.sigma20_on(s.iloc[:0], cal, day) is None
+
+
+def test_a_report_carries_both_sigma20s_the_one_the_models_saw_and_the_one_on_the_close_before_the_report(cal):
+    import numpy as np
+    reaction = date(2026, 11, 13)                         # filed after the close on 11-12: the close before the report is 11-12
+    s, rets = walk(cal, date(2026, 11, 13), n=45)         # bars through the reaction day
+    r = one_report(cal, s, date(2026, 11, 18), f=filings(("AAA", "2026-11-12T21:06:00Z")), sigma20_asof=0.031)
+    assert r["reaction_day"] == reaction.isoformat()
+    assert r["sigma20"] == 0.031                                                              # as recorded with the prediction
+    assert r["sigma20_preclose"] == pytest.approx(np.std(rets[-21:-1], ddof=1), abs=5e-7)     # the 20 returns up to 11-12, rounded to 6 places
+    assert r["sigma20"] != r["sigma20_preclose"]
+    assert round(r["sigma20_preclose"], 6) == r["sigma20_preclose"]
+
+
+def test_sigma20_preclose_is_null_without_the_bars_and_leaves_sigma20_alone(cal):
+    s, _ = walk(cal, date(2026, 11, 12), n=45)
+    no_pre = s.drop(pd.Timestamp("2026-11-11"))                                              # the close before an 11-12 reaction day
+    for bars in (no_pre, None):
+        r = one_report(cal, bars, date(2026, 11, 18), sigma20_asof=0.031, expected_reaction_day="2026-11-12")
+        assert r["sigma20_preclose"] is None and r["sigma20"] == 0.031
+    pending = s[s.index <= pd.Timestamp("2026-11-10")]                                       # day -1 has not closed yet
+    r = one_report(cal, pending, date(2026, 11, 10), sigma20_asof=0.031, expected_reaction_day="2026-11-12")
+    assert r["status"] == "pending" and r["sigma20_preclose"] is None
+
+
 @pytest.mark.parametrize("accepted, report_date, day, session, reaction", [
     ("2026-11-12T21:06:24Z", "2026-11-11", "2026-11-12", "after_close", "2026-11-13"),    # Cisco: 16:06 ET, a day after the calendar
     ("2026-11-09T11:53:11Z", "2026-11-09", "2026-11-09", "pre_market", "2026-11-09"),     # 06:53 ET
@@ -1960,6 +2019,15 @@ def test_every_live_reports_path_sigma_and_results_day_agree_with_their_sources(
         if r.sigma20 is not None:
             assert 0 < r.sigma20 < 0.2, r.ticker
             assert r.sigma20 == pytest.approx(sigma20_asof(r.ticker, r.asof_close_date)[0], abs=1e-4), r.ticker
+        # sigma20 on the close before the report: the project's other function agrees when that bar is there
+        pre = cal.pre_close_day(r.reaction_day)
+        bars = closes.get(r.ticker)
+        want, used = sigma20_asof(r.ticker, pre)
+        if used == pre and want == want:
+            assert r.sigma20_preclose == pytest.approx(want, abs=1e-6), r.ticker
+        else:
+            assert r.sigma20_preclose is None, r.ticker
+        assert pd.Timestamp(pre) in bars.index or r.sigma20_preclose is None
         # the price path: contiguous days from -20, real sessions, indexed to the day -1 close, nothing past the last bar
         if r.price_path is None:
             continue
@@ -2307,8 +2375,12 @@ def test_openapi_describes_every_endpoint_the_errors_and_nullability_exactly():
     assert not any({"type": "null"} in report["properties"][k].get("anyOf", []) for k in
                    ("ticker", "report_date", "reaction_day", "realized_basis", "status", "confirmed"))
     assert "fraction" in report["properties"]["realized"]["description"]
-    for name in ("price_path", "sigma20", "results_day", "results_session"):             # always present, null when unknown
+    for name in ("price_path", "sigma20", "sigma20_preclose", "results_day", "results_session"):             # always present, null when unknown
         assert name in report["required"] and {"type": "null"} in report["properties"][name]["anyOf"], name
+    assert "models saw" in report["properties"]["sigma20"]["description"]                 # each says which one it is
+    assert "sigma20_preclose" in report["properties"]["sigma20"]["description"]
+    assert "last close before the report" in report["properties"]["sigma20_preclose"]["description"]
+    assert "sigma20" in report["properties"]["sigma20_preclose"]["description"]
     point = schemas["LivePricePoint"]
     assert set(point["required"]) == {"day", "date", "close"} and point["properties"]["day"]["type"] == "integer"
     assert {"type": "null"} in point["properties"]["close"]["anyOf"]

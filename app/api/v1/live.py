@@ -30,7 +30,10 @@ Fields for the story's opening chart (`price_path`, `sigma20`, `results_day`, `r
   `price_path`: adjusted closes for trading days -20..+3 around the reaction day actually used, indexed so
   the last close before the report = 100 (`pricepath.indexed_closes`), cut at the newest bar on file.
   `sigma20`: read from predictions.csv (`sigma20_asof`, written by `src.live.sigma20_asof` as of the
-  `asof_close_date` the locked prediction saw), not recomputed here.
+  `asof_close_date` the locked prediction saw), not recomputed here: it is what the models saw.
+  `sigma20_preclose`: the same 20-session figure on the last close before the report (day -1 of the
+  price path), by `src.labels.trailing_sd` from the price files: the typical day the chart draws around
+  that close. It is 1 to 3 sessions newer than `sigma20` when the prediction was locked earlier.
   `results_day`, `results_session`: the New York day and part of day of the filing's acceptance time, by
   `TradingCalendar.session_of`; null without a qualifying filing.
 
@@ -252,7 +255,11 @@ def build_reports(pred: pd.DataFrame, cal: TradingCalendar, closes: data.Closes,
             status = "bar missing"
         else:
             status = "pending"
-        path = report_price_path(closes.get(ticker), cal, date.fromisoformat(used[:10]), market)
+        series = closes.get(ticker)
+        reaction = date.fromisoformat(used[:10])
+        path = report_price_path(series, cal, reaction, market)
+        sigma_pre = pricepath.sigma20_on(series, cal, pricepath.session_at(cal, reaction, -1))
+        sigma_pre = None if sigma_pre is None else round(sigma_pre, 6)           # as predictions.csv rounds sigma20_asof
         preds = {m: data.clean(v) for m, v in g.groupby("model")["predicted_abs_move"].first().items()}
         big = {m: data.clean(v) for m, v in g.groupby("model")["predicted_big_move"].first().items()}
         out.append({
@@ -272,6 +279,7 @@ def build_reports(pred: pd.DataFrame, cal: TradingCalendar, closes: data.Closes,
             "status": status,
             "price_path": path,
             "sigma20": data.clean(first.get("sigma20_asof")),
+            "sigma20_preclose": sigma_pre,
             "results_day": filed["report_date"].isoformat() if filed else None,
             "results_session": filed["session"] if filed else None,
         })
