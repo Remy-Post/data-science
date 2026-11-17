@@ -9,6 +9,7 @@ from datetime import date
 
 import pandas as pd
 
+from src.labels import trailing_sd
 from src.tradingcal import TradingCalendar
 
 
@@ -46,3 +47,19 @@ def indexed_closes(closes: pd.Series | None, cal: TradingCalendar, reaction_day:
         v = close_on(closes, day)
         out.append((k, day, None if v is None else round(100.0 * v / base, 4)))
     return out
+
+
+def sigma20_on(closes: pd.Series | None, cal: TradingCalendar, day: date | None) -> float | None:
+    """The standard deviation (ddof 1) of the 20 daily returns ending at the close of `day`, by the project's
+    own `src.labels.trailing_sd` (the function that writes every event's sigma20), from adjusted closes.
+
+    None when the bars are not there: `trailing_sd` needs the 21 closes on 21 consecutive sessions, so a
+    missing bar or price anywhere in the window, a `day` that is not a session or too little history all
+    give None, never a figure over a stretched window.
+    """
+    if closes is None or day is None or not len(closes):
+        return None
+    closes = closes.sort_index()
+    p = pd.DataFrame({"ret": closes.pct_change()})        # as src.labels.load_prices builds it
+    v = trailing_sd(p, pd.Timestamp(day), 20, cal)
+    return None if pd.isna(v) else float(v)

@@ -48,6 +48,13 @@ def models():
     return importlib.import_module("app.api.v1.models")
 
 
+def skipped_row_warnings(payload) -> list[str]:
+    """The payload's warnings about malformed filing rows. Tests about those rows assert on these alone: the
+    real filing list keeps growing, and any row accepted after the fixed build time NOW adds a (correct)
+    'dated after the build time' warning that is no business of theirs."""
+    return [w for w in payload.warnings if "were malformed and were skipped" in w]
+
+
 # ======================================================================== 1. the filed reaction day
 def filings(*rows) -> pd.DataFrame:
     """Item 2.02 filings in the shape of `live.load_filings`: (tickers, acceptance_utc)."""
@@ -329,7 +336,8 @@ def test_in_steady_state_a_damaged_recent_filing_row_is_skipped_with_a_warning_n
     lv = live.build_live(NOW)                                            # builds: the row keeps its accession number
     c = next(r for r in lv.reports if r.ticker == "CSCO")
     assert c.confirmed is False and c.basis_note == live.SKIPPED_ROW and c.reaction_day == date(2026, 11, 12)
-    assert len(lv.warnings) == 1 and "CSCO" in lv.warnings[0] and "1 of" in lv.warnings[0]
+    [warning] = skipped_row_warnings(lv)
+    assert "CSCO" in warning and "1 of" in warning
     assert next(r for r in lv.reports if r.ticker == "AMAT").confirmed                  # other reports are untouched
     # the same row losing its accession number too is a lost id: that is the hard failure, with the repair hint
     f.loc[row, "accession"] = None
@@ -357,7 +365,8 @@ def test_a_wave_of_damaged_recent_filings_fails_the_build_but_a_few_are_skipped(
     cap = max(live.DAMAGED_MIN, live.DAMAGED_SHARE * len(recent))
     monkeypatch.setattr(live, "SEC_FILINGS", damaged_filings_copy(tmp_path, recent[: int(cap)], column))
     ok = live.build_live(NOW)                                            # up to the cap: skipped with a named warning
-    assert len(ok.warnings) == 1 and f"{int(cap)} of" in ok.warnings[0]
+    [warning] = skipped_row_warnings(ok)
+    assert f"{int(cap)} of" in warning
     monkeypatch.setattr(live, "SEC_FILINGS", damaged_filings_copy(tmp_path, recent[: int(cap) + 1], column))
     with pytest.raises(ValueError, match="damaged") as e:                # one more than the cap
         live.build_live(NOW)
@@ -391,7 +400,8 @@ def test_a_filing_row_that_stays_damaged_ages_out_of_the_cap_and_the_record(tmp_
     old = {i: "2026-01-02" for i in wave[:4]}
     rewrite_record(lambda r: r["filings"]["dates"].update(old))
     ok = live.build_live(NOW)
-    assert len(ok.warnings) == 1 and f"{len(wave)} of" in ok.warnings[0]        # still reported as skipped rows
+    [warning] = skipped_row_warnings(ok)
+    assert f"{len(wave)} of" in warning                                  # still reported as skipped rows
     after = json.loads((paths.cache_dir() / sources.RECORD).read_text())["filings"]
     assert not set(old) & set(after["ids"]) and set(wave[4:]) <= set(after["ids"])      # aged out of the record, the rest carried
     assert set(after["dates"]) == set(after["ids"])
@@ -833,6 +843,65 @@ def test_sigma20_is_the_one_recorded_with_the_locked_prediction(cal):
         assert r["sigma20"] is None
 
 
+def walk(cal, last_day, n=40, seed=7):
+    """A price series with irregular daily returns on the `n` sessions ending at `last_day`, and those returns."""
+    import numpy as np
+    rets = np.random.default_rng(seed).normal(0.0, 0.02, n)
+    days = [cal.offset(last_day, k) for k in range(-n + 1, 1)]
+    prices = 50.0 * np.cumprod(1.0 + rets)
+    return series({d.isoformat(): float(v) for d, v in zip(days, prices)}), rets
+
+
+def test_sigma20_on_is_the_sample_sd_of_the_20_returns_ending_that_day(cal):
+    import numpy as np
+    from app.api.v1 import pricepath
+    day = date(2026, 11, 12)
+    s, rets = walk(cal, day)
+    assert pricepath.sigma20_on(s, cal, day) == pytest.approx(np.std(rets[-20:], ddof=1), rel=1e-9)
+    earlier = cal.offset(day, -3)                                                            # any session, not only the newest
+    assert pricepath.sigma20_on(s, cal, earlier) == pytest.approx(np.std(rets[-23:-3], ddof=1), rel=1e-9)
+
+
+def test_sigma20_on_is_null_when_a_bar_is_missing_never_a_figure_over_a_stretched_window(cal):
+    from app.api.v1 import pricepath
+    day = date(2026, 11, 12)
+    s, _ = walk(cal, day)
+    assert pricepath.sigma20_on(s, cal, day) is not None
+    assert pricepath.sigma20_on(s.drop(pd.Timestamp(day)), cal, day) is None                  # no bar on the day itself
+    assert pricepath.sigma20_on(s.drop(pd.Timestamp(cal.offset(day, -9))), cal, day) is None  # a gap inside the window
+    assert pricepath.sigma20_on(s.drop(pd.Timestamp(cal.offset(day, -20))), cal, day) is None  # the base close of the first return
+    nan = s.copy()
+    nan[pd.Timestamp(cal.offset(day, -5))] = float("nan")
+    assert pricepath.sigma20_on(nan, cal, day) is None
+    assert pricepath.sigma20_on(s.iloc[-15:], cal, day) is None                               # fewer than 21 closes
+    assert pricepath.sigma20_on(s, cal, date(2026, 11, 14)) is None                           # a Saturday
+    assert pricepath.sigma20_on(None, cal, day) is None and pricepath.sigma20_on(s, cal, None) is None
+    assert pricepath.sigma20_on(s.iloc[:0], cal, day) is None
+
+
+def test_a_report_carries_both_sigma20s_the_one_the_models_saw_and_the_one_on_the_close_before_the_report(cal):
+    import numpy as np
+    reaction = date(2026, 11, 13)                         # filed after the close on 11-12: the close before the report is 11-12
+    s, rets = walk(cal, date(2026, 11, 13), n=45)         # bars through the reaction day
+    r = one_report(cal, s, date(2026, 11, 18), f=filings(("AAA", "2026-11-12T21:06:00Z")), sigma20_asof=0.031)
+    assert r["reaction_day"] == reaction.isoformat()
+    assert r["sigma20"] == 0.031                                                              # as recorded with the prediction
+    assert r["sigma20_preclose"] == pytest.approx(np.std(rets[-21:-1], ddof=1), abs=5e-7)     # the 20 returns up to 11-12, rounded to 6 places
+    assert r["sigma20"] != r["sigma20_preclose"]
+    assert round(r["sigma20_preclose"], 6) == r["sigma20_preclose"]
+
+
+def test_sigma20_preclose_is_null_without_the_bars_and_leaves_sigma20_alone(cal):
+    s, _ = walk(cal, date(2026, 11, 12), n=45)
+    no_pre = s.drop(pd.Timestamp("2026-11-11"))                                              # the close before an 11-12 reaction day
+    for bars in (no_pre, None):
+        r = one_report(cal, bars, date(2026, 11, 18), sigma20_asof=0.031, expected_reaction_day="2026-11-12")
+        assert r["sigma20_preclose"] is None and r["sigma20"] == 0.031
+    pending = s[s.index <= pd.Timestamp("2026-11-10")]                                       # day -1 has not closed yet
+    r = one_report(cal, pending, date(2026, 11, 10), sigma20_asof=0.031, expected_reaction_day="2026-11-12")
+    assert r["status"] == "pending" and r["sigma20_preclose"] is None
+
+
 @pytest.mark.parametrize("accepted, report_date, day, session, reaction", [
     ("2026-11-12T21:06:24Z", "2026-11-11", "2026-11-12", "after_close", "2026-11-13"),    # Cisco: 16:06 ET, a day after the calendar
     ("2026-11-09T11:53:11Z", "2026-11-09", "2026-11-09", "pre_market", "2026-11-09"),     # 06:53 ET
@@ -1005,9 +1074,9 @@ GRID = tiny_grid()
 
 def test_the_grid_is_cached_on_disk_by_its_inputs_and_survives_a_bad_cache(tmp_path, monkeypatch):
     builds = []
-    monkeypatch.setattr(surface, "build_grid", lambda: builds.append(1) or GRID)
+    monkeypatch.setattr(surface, "build_grid", lambda now_utc=None: builds.append(1) or GRID)
     state = {"fp": ("a",)}
-    monkeypatch.setattr(surface, "fingerprint", lambda: state["fp"])
+    monkeypatch.setattr(surface, "fingerprint", lambda now_utc=None: state["fp"])
     assert surface.cached_grid(tmp_path) == GRID and len(builds) == 1
     assert surface.cached_grid(tmp_path) == GRID and len(builds) == 1          # same inputs: read from disk
     state["fp"] = ("b",)
@@ -1029,8 +1098,8 @@ def test_the_grid_is_cached_on_disk_by_its_inputs_and_survives_a_bad_cache(tmp_p
 def test_a_cache_file_of_the_wrong_shape_is_a_miss_that_is_rebuilt_and_overwritten(tmp_path, monkeypatch, stored):
     import hashlib
     builds = []
-    monkeypatch.setattr(surface, "build_grid", lambda: builds.append(1) or tiny_grid())
-    monkeypatch.setattr(surface, "fingerprint", lambda: ("a",))
+    monkeypatch.setattr(surface, "build_grid", lambda now_utc=None: builds.append(1) or tiny_grid())
+    monkeypatch.setattr(surface, "fingerprint", lambda now_utc=None: ("a",))
     key = hashlib.sha256(json.dumps(("a",), default=str).encode()).hexdigest()
     (tmp_path / "surface-grid.json").write_text(stored.replace("KEY", key).replace("GRID", json.dumps(tiny_grid())))
     assert surface.cached_grid(tmp_path) == tiny_grid() and len(builds) == 1
@@ -1081,6 +1150,47 @@ def test_a_hand_edited_or_partial_cache_grid_is_not_well_formed(edit):
     assert surface.well_formed({"key": "k", "grid": g}, "k")
     edit(g)
     assert not surface.well_formed({"key": "k", "grid": g}, "k")
+
+
+def test_the_surface_matches_filings_against_the_build_time_it_is_given(tmp_path, monkeypatch, cal):
+    # Cisco's 8-K was accepted 2026-11-12 21:06:24Z. Built before that moment it is a future row and is not
+    # matched; built after, it moves the report to 11-12, after the close. The same file, only the build time differs.
+    path = tmp_path / "item202_filings.csv"
+    path.write_text(HEADER + filing_row("CSCO", "2026-11-12T21:06:24Z", acc="c1"))
+    monkeypatch.setattr(live, "SEC_FILINGS", path)
+    pred = pred_frame(dict(prediction_id="c_b0", ticker="CSCO", report_date="2026-11-11", expected_reaction_day="2026-11-12",
+                           created_at_utc="2026-11-10T18:00:00Z"))[
+        ["created_at_utc", "ticker", "report_date", "expected_session", "expected_reaction_day", "implied_move_at_prediction"]]
+    uni = sources.universe()
+    before = surface.reports(cal, uni, pred, now_utc=datetime(2026, 11, 12, 20, 0, tzinfo=timezone.utc))["CSCO"]
+    after = surface.reports(cal, uni, pred, now_utc=datetime(2026, 11, 12, 22, 0, tzinfo=timezone.utc))["CSCO"]
+    assert (before["report_date"], before["session"]) == ("2026-11-11", "after_close") and "SEC 8-K time" not in before["source"]
+    assert (after["report_date"], after["session"]) == ("2026-11-12", "after_close") and "SEC 8-K time" in after["source"]
+
+
+def test_the_build_time_reaches_the_grid_builder_and_the_cache_key(tmp_path, monkeypatch):
+    t = datetime(2026, 11, 12, 20, 0, tzinfo=timezone.utc)
+    seen = {}
+    monkeypatch.setattr(surface, "fingerprint", lambda now_utc=None: seen.setdefault("fingerprint", now_utc) and ("a",))
+    monkeypatch.setattr(surface, "build_grid", lambda now_utc=None: seen.setdefault("build", now_utc) and tiny_grid())
+    surface.cached_grid(tmp_path, now_utc=t)
+    assert seen == {"fingerprint": t, "build": t}
+    seen.clear()
+    monkeypatch.setattr(surface, "cached_grid", lambda cache_folder=None, refresh=False, now_utc=None: seen.setdefault("cached", now_utc) and tiny_grid())
+    monkeypatch.setattr(surface, "surface_payload", lambda grid, now_utc, source: grid)
+    surface.build_surface(t, cache_folder=tmp_path)
+    assert seen == {"cached": t}
+
+
+def test_the_surface_fingerprint_counts_the_filing_rows_after_the_build_time(tmp_path, monkeypatch):
+    path = tmp_path / "item202_filings.csv"
+    path.write_text(HEADER + filing_row("AAA", "2026-11-12T21:06:24Z", acc="a1") + filing_row("BBB", "2026-11-13T21:06:24Z", acc="b1")
+                    + filing_row("CCC", "", acc="c1"))                                       # an unreadable time is not "after"
+    monkeypatch.setattr(live, "SEC_FILINGS", path)
+    at = lambda day: surface.fingerprint(datetime(2026, 11, day, 22, 0, tzinfo=timezone.utc))[2]
+    assert [at(11), at(12), at(13)] == [2, 1, 0]                                              # a grid built under one time is not served under another
+    assert live.filings_after(datetime(2026, 11, 12, 22, 0), path) == 1                       # a naive time is UTC
+    assert live.filings_after(datetime(2026, 11, 12, 22, 0, tzinfo=timezone.utc), tmp_path / "missing.csv") is None
 
 
 def test_the_surface_fingerprint_covers_the_snapshots_and_the_rule_code():
@@ -1909,6 +2019,15 @@ def test_every_live_reports_path_sigma_and_results_day_agree_with_their_sources(
         if r.sigma20 is not None:
             assert 0 < r.sigma20 < 0.2, r.ticker
             assert r.sigma20 == pytest.approx(sigma20_asof(r.ticker, r.asof_close_date)[0], abs=1e-4), r.ticker
+        # sigma20 on the close before the report: the project's other function agrees when that bar is there
+        pre = cal.pre_close_day(r.reaction_day)
+        bars = closes.get(r.ticker)
+        want, used = sigma20_asof(r.ticker, pre)
+        if used == pre and want == want:
+            assert r.sigma20_preclose == pytest.approx(want, abs=1e-6), r.ticker
+        else:
+            assert r.sigma20_preclose is None, r.ticker
+        assert pd.Timestamp(pre) in bars.index or r.sigma20_preclose is None
         # the price path: contiguous days from -20, real sessions, indexed to the day -1 close, nothing past the last bar
         if r.price_path is None:
             continue
@@ -1925,6 +2044,26 @@ def test_every_live_reports_path_sigma_and_results_day_agree_with_their_sources(
         if r.status == "scored":
             day0 = next(x for x in p if x.day == 0).close
             assert abs(day0 / 100 - 1) == pytest.approx(r.realized, abs=1e-3), r.ticker        # the gap the chart draws is the score
+
+
+@web
+def test_filings_accepted_after_the_build_time_add_only_their_own_warning(tmp_path, monkeypatch):
+    # The daily SEC job keeps appending ordinary 8-Ks. Whatever the real list holds after NOW, a copy with more
+    # rows appended for later days changes the future warning's count and nothing else in the payload.
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    real = pd.read_csv(REAL_FILINGS, dtype=str)
+    base = live.build_live(NOW)
+    later = [real[real["tickers"].eq(t)].iloc[-1].copy() for t in ("AAPL", "MSFT", "NVDA", "ZS")]
+    for i, (row, when) in enumerate(zip(later, ("2026-11-16T21:05:11Z", "2026-11-17T12:01:00Z", "2026-12-02T21:00:00Z", "2027-01-15T13:30:00Z"))):
+        row["accession"], row["acceptance_utc"] = f"9999999999-27-{i:06d}", when
+    grown = tmp_path / "grown.csv"
+    pd.concat([real, pd.DataFrame(later)], ignore_index=True).to_csv(grown, index=False)
+    monkeypatch.setattr(live, "SEC_FILINGS", grown)
+    more = live.build_live(NOW)
+    ahead = int((pd.to_datetime(real["acceptance_utc"], utc=True) > pd.Timestamp(NOW)).sum())
+    assert [w for w in more.warnings if "dated after the build time" in w] == [f"{ahead + 4} SEC filing rows are dated after the build time and were ignored."]
+    assert skipped_row_warnings(more) == skipped_row_warnings(base) == []
+    assert more.model_dump(exclude={"generated_at_utc", "warnings"}) == base.model_dump(exclude={"generated_at_utc", "warnings"})
 
 
 @web
@@ -2111,8 +2250,8 @@ def test_a_cache_grid_that_passes_the_shape_check_but_not_the_model_is_rebuilt_n
     bad["tickers"][0]["expiry"] = ["not-a-date"]                   # right type for the shape check, wrong for the model
     bad["meta"]["sessions"] = ["2026-13-45"]                       # a string, but not a date
     bad["tickers"][0]["h_norm"] = [None]
-    monkeypatch.setattr(surface, "build_grid", lambda: good)
-    monkeypatch.setattr(surface, "fingerprint", lambda: ("a",))
+    monkeypatch.setattr(surface, "build_grid", lambda now_utc=None: good)
+    monkeypatch.setattr(surface, "fingerprint", lambda now_utc=None: ("a",))
     key = hashlib.sha256(json.dumps(("a",), default=str).encode()).hexdigest()
     (tmp_path / "surface-grid.json").write_text(json.dumps({"key": key, "grid": bad}))
     assert surface.well_formed({"key": key, "grid": bad}, key)
@@ -2236,8 +2375,12 @@ def test_openapi_describes_every_endpoint_the_errors_and_nullability_exactly():
     assert not any({"type": "null"} in report["properties"][k].get("anyOf", []) for k in
                    ("ticker", "report_date", "reaction_day", "realized_basis", "status", "confirmed"))
     assert "fraction" in report["properties"]["realized"]["description"]
-    for name in ("price_path", "sigma20", "results_day", "results_session"):             # always present, null when unknown
+    for name in ("price_path", "sigma20", "sigma20_preclose", "results_day", "results_session"):             # always present, null when unknown
         assert name in report["required"] and {"type": "null"} in report["properties"][name]["anyOf"], name
+    assert "models saw" in report["properties"]["sigma20"]["description"]                 # each says which one it is
+    assert "sigma20_preclose" in report["properties"]["sigma20"]["description"]
+    assert "last close before the report" in report["properties"]["sigma20_preclose"]["description"]
+    assert "sigma20" in report["properties"]["sigma20_preclose"]["description"]
     point = schemas["LivePricePoint"]
     assert set(point["required"]) == {"day", "date", "close"} and point["properties"]["day"]["type"] == "integer"
     assert {"type": "null"} in point["properties"]["close"]["anyOf"]

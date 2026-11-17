@@ -1769,7 +1769,19 @@
               }
             ],
             "title": "Sigma20",
-            "description": "Standard deviation (ddof 1) of the 20 daily returns before the report, a fraction of price, as recorded with the locked prediction (`sigma20_asof` in predictions.csv, computed by the project's own `src.live.sigma20_asof` as of `asof_close_date`, which can be earlier than the day before the report). Null when fewer than 20 returns existed."
+            "description": "What the models saw: the standard deviation (ddof 1) of the 20 daily returns up to `asof_close_date`, a fraction of price, as recorded with the locked prediction (`sigma20_asof` in predictions.csv, from the project's `src.live.sigma20_asof`). That close can be 1 to 3 sessions before the last close before the report, so for the typical day around that close use `sigma20_preclose`. Null when fewer than 20 returns existed."
+          },
+          "sigma20_preclose": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sigma20 Preclose",
+            "description": "The same 20-session standard deviation of daily returns, a fraction of price, but ending at the last close before the report (day -1 of `price_path`), computed from the price files with the project's own `src.labels.trailing_sd`. This is the typical day to draw around that close; `sigma20` is what the models saw. Null when any of the 21 closes it needs is missing, including when that close has not happened yet."
           },
           "results_day": {
             "anyOf": [
@@ -1827,6 +1839,7 @@
           "status",
           "price_path",
           "sigma20",
+          "sigma20_preclose",
           "results_day",
           "results_session"
         ],
