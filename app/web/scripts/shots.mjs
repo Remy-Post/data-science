@@ -1,6 +1,7 @@
 // Screenshots and checks of the built site.
 //
 //   npm run shots -- /styleguide /live            both routes, every width, light and dark
+//   SHOTS_PORT=4175 npm run shots -- /live        another preview port, when 4174 is taken
 //   npm run shots -- /live --name before --no-axe
 //
 // It builds the site with the /styleguide route included (VITE_STYLEGUIDE=1) into .shots-build, serves it
@@ -32,6 +33,8 @@ import { fileURLToPath } from "node:url";
 import { build, preview } from "vite";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+// The preview port, 4174 unless SHOTS_PORT says otherwise (two runs from different worktrees at once need two ports).
+const SHOTS_PORT = Number(process.env.SHOTS_PORT ?? 4174);
 const args = process.argv.slice(2);
 const name = args.includes("--name") ? args[args.indexOf("--name") + 1] : "latest";
 const runAxe = !args.includes("--no-axe");
@@ -64,8 +67,8 @@ await mkdir(outDir, { recursive: true });
 process.env.VITE_STYLEGUIDE = "1";
 console.log("shots: building with the styleguide route ...");
 await build({ root, logLevel: "warn", build: { outDir: ".shots-build", emptyOutDir: true } });
-const server = await preview({ root, logLevel: "warn", build: { outDir: ".shots-build" }, preview: { port: 4174, strictPort: true, open: false } });
-const origin = server.resolvedUrls?.local[0]?.replace(/\/$/, "") ?? "http://localhost:4174";
+const server = await preview({ root, logLevel: "warn", build: { outDir: ".shots-build" }, preview: { port: SHOTS_PORT, strictPort: true, open: false } });
+const origin = server.resolvedUrls?.local[0]?.replace(/\/$/, "") ?? `http://localhost:${SHOTS_PORT}`;
 
 // In the page: the cells whose text is partly behind the frozen columns (a column resting half under the ticker and the
 // outcome). A cell's own padding may sit under them; its content may not.

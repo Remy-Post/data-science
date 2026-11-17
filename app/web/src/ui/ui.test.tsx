@@ -472,16 +472,16 @@ describe("SealMark", () => {
 });
 
 describe("TextSkeleton", () => {
-  it("is blanks the shape of a sentence, hidden from assistive technology, with the label said once and none of the sentence's words in it", () => {
+  it("is the shape of a sentence on a flat bar, in the bar's own colour, hidden from assistive technology, with the label said once", () => {
     render(
       <p>
         <TextSkeleton like={"19\u00A0predictions locked, 19 scored."} label="Loading the state of the test" />
       </p>,
     );
-    expect(screen.getByRole("status")).toHaveTextContent("Loading the state of the test");
-    const blanks = screen.getByRole("status").querySelector("[aria-hidden]")!;
-    // Letters become blanks; spaces, the no-break space and punctuation positions are kept (so the lines wrap the same).
-    expect(blanks.textContent).toBe("xx\u00A0xxxxxxxxxxx xxxxxx, xx xxxxxx.".replace(/,|\./g, "x"));
-    expect(screen.queryByText(/predictions/)).not.toBeInTheDocument();
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("Loading the state of the test");
+    const bar = status.querySelector("[aria-hidden]")!;
+    expect(bar.textContent).toBe("19\u00A0predictions locked, 19 scored.");
+    expect(bar).toHaveClass("bg-hair", "text-hair");
   });
 });

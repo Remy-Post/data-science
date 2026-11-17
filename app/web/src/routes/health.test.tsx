@@ -26,7 +26,10 @@ describe("/health on the real payload", () => {
     stubFetch({ "/api/v1/health": health });
     renderApp("/health");
     expect(await screen.findByRole("heading", { level: 1, name: "Data" })).toBeInTheDocument();
-    expect(await screen.findByText("Collection is on schedule.")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText("Loading the state of the pipeline")).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("Collection is on schedule.", { ignore: "[aria-hidden]" })).toBeInTheDocument();
     const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(titles).toEqual(["Scheduled jobs", "Option snapshots", "Prices", "Earnings histories and calendar", "Processed data", "Sources", "Events on file"]);
     expect(screen.getByRole("link", { name: "runs page" })).toHaveAttribute("href", "/runs");
@@ -156,7 +159,7 @@ describe("/health when a job is late", () => {
     stubFetch({ "/api/v1/health": { ...health, jobs: { ...health.jobs, "daily-data": { ...health.jobs["daily-data"], committed: "2026-11-14T03:49:45Z" } } } });
     stubViewport(1440);
     renderApp("/health");
-    expect(await screen.findByText("1 of 2 scheduled jobs is late: daily data.")).toBeInTheDocument();
+    expect(await screen.findByText("1 of 2 scheduled jobs is late: daily data.", { ignore: "[aria-hidden]" })).toBeInTheDocument();
     const jobs = within(screen.getByRole("heading", { level: 2, name: "Scheduled jobs" }).closest("section")!).getByRole("table");
     const late = within(rowsOf(jobs)[1]!).getByText("Late");
     expect(late).toHaveClass("text-alert");

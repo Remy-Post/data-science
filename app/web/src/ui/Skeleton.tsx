@@ -61,16 +61,17 @@ export function ChartSkeleton({ rows = 4, label = "Loading the chart" }: { rows?
 
 /**
  * The skeleton of a sentence that arrives later, for a place where it sits inside a paragraph (a page's lede): a flat bar the
- * shape of text. `like` is a sentence of the usual length; its letters are replaced by blanks the same colour as the bar, so it
- * wraps onto as many lines as the real sentence will at this width and the page below does not move when it arrives. Made of
- * spans, so it can sit inside a <p>.
+ * shape of text. `like` is a sentence of the usual length, set in the bar's own colour so only the bar shows; made of the same
+ * letters as a real sentence, it wraps onto as many lines as the real one will at this width, and the page below does not move
+ * when it arrives (blanks such as "x" are wider than real text and wrap differently). Hidden from assistive technology, which
+ * hears the label. Made of spans, so it can sit inside a <p>.
  */
 export function TextSkeleton({ like, label }: { like: string; label: string }) {
   return (
     <span role="status">
       <span className="sr-only">{label}</span>
       <span aria-hidden className="bg-hair box-decoration-clone text-hair select-none">
-        {like.replace(/[^\s\u00A0]/g, "x")}
+        {like}
       </span>
     </span>
   );
