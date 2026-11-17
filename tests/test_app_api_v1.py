@@ -1015,9 +1015,9 @@ GRID = tiny_grid()
 
 def test_the_grid_is_cached_on_disk_by_its_inputs_and_survives_a_bad_cache(tmp_path, monkeypatch):
     builds = []
-    monkeypatch.setattr(surface, "build_grid", lambda: builds.append(1) or GRID)
+    monkeypatch.setattr(surface, "build_grid", lambda now_utc=None: builds.append(1) or GRID)
     state = {"fp": ("a",)}
-    monkeypatch.setattr(surface, "fingerprint", lambda: state["fp"])
+    monkeypatch.setattr(surface, "fingerprint", lambda now_utc=None: state["fp"])
     assert surface.cached_grid(tmp_path) == GRID and len(builds) == 1
     assert surface.cached_grid(tmp_path) == GRID and len(builds) == 1          # same inputs: read from disk
     state["fp"] = ("b",)
@@ -1039,8 +1039,8 @@ def test_the_grid_is_cached_on_disk_by_its_inputs_and_survives_a_bad_cache(tmp_p
 def test_a_cache_file_of_the_wrong_shape_is_a_miss_that_is_rebuilt_and_overwritten(tmp_path, monkeypatch, stored):
     import hashlib
     builds = []
-    monkeypatch.setattr(surface, "build_grid", lambda: builds.append(1) or tiny_grid())
-    monkeypatch.setattr(surface, "fingerprint", lambda: ("a",))
+    monkeypatch.setattr(surface, "build_grid", lambda now_utc=None: builds.append(1) or tiny_grid())
+    monkeypatch.setattr(surface, "fingerprint", lambda now_utc=None: ("a",))
     key = hashlib.sha256(json.dumps(("a",), default=str).encode()).hexdigest()
     (tmp_path / "surface-grid.json").write_text(stored.replace("KEY", key).replace("GRID", json.dumps(tiny_grid())))
     assert surface.cached_grid(tmp_path) == tiny_grid() and len(builds) == 1
@@ -1091,6 +1091,47 @@ def test_a_hand_edited_or_partial_cache_grid_is_not_well_formed(edit):
     assert surface.well_formed({"key": "k", "grid": g}, "k")
     edit(g)
     assert not surface.well_formed({"key": "k", "grid": g}, "k")
+
+
+def test_the_surface_matches_filings_against_the_build_time_it_is_given(tmp_path, monkeypatch, cal):
+    # Cisco's 8-K was accepted 2026-11-12 21:06:24Z. Built before that moment it is a future row and is not
+    # matched; built after, it moves the report to 11-12, after the close. The same file, only the build time differs.
+    path = tmp_path / "item202_filings.csv"
+    path.write_text(HEADER + filing_row("CSCO", "2026-11-12T21:06:24Z", acc="c1"))
+    monkeypatch.setattr(live, "SEC_FILINGS", path)
+    pred = pred_frame(dict(prediction_id="c_b0", ticker="CSCO", report_date="2026-11-11", expected_reaction_day="2026-11-12",
+                           created_at_utc="2026-11-10T18:00:00Z"))[
+        ["created_at_utc", "ticker", "report_date", "expected_session", "expected_reaction_day", "implied_move_at_prediction"]]
+    uni = sources.universe()
+    before = surface.reports(cal, uni, pred, now_utc=datetime(2026, 11, 12, 20, 0, tzinfo=timezone.utc))["CSCO"]
+    after = surface.reports(cal, uni, pred, now_utc=datetime(2026, 11, 12, 22, 0, tzinfo=timezone.utc))["CSCO"]
+    assert (before["report_date"], before["session"]) == ("2026-11-11", "after_close") and "SEC 8-K time" not in before["source"]
+    assert (after["report_date"], after["session"]) == ("2026-11-12", "after_close") and "SEC 8-K time" in after["source"]
+
+
+def test_the_build_time_reaches_the_grid_builder_and_the_cache_key(tmp_path, monkeypatch):
+    t = datetime(2026, 11, 12, 20, 0, tzinfo=timezone.utc)
+    seen = {}
+    monkeypatch.setattr(surface, "fingerprint", lambda now_utc=None: seen.setdefault("fingerprint", now_utc) and ("a",))
+    monkeypatch.setattr(surface, "build_grid", lambda now_utc=None: seen.setdefault("build", now_utc) and tiny_grid())
+    surface.cached_grid(tmp_path, now_utc=t)
+    assert seen == {"fingerprint": t, "build": t}
+    seen.clear()
+    monkeypatch.setattr(surface, "cached_grid", lambda cache_folder=None, refresh=False, now_utc=None: seen.setdefault("cached", now_utc) and tiny_grid())
+    monkeypatch.setattr(surface, "surface_payload", lambda grid, now_utc, source: grid)
+    surface.build_surface(t, cache_folder=tmp_path)
+    assert seen == {"cached": t}
+
+
+def test_the_surface_fingerprint_counts_the_filing_rows_after_the_build_time(tmp_path, monkeypatch):
+    path = tmp_path / "item202_filings.csv"
+    path.write_text(HEADER + filing_row("AAA", "2026-11-12T21:06:24Z", acc="a1") + filing_row("BBB", "2026-11-13T21:06:24Z", acc="b1")
+                    + filing_row("CCC", "", acc="c1"))                                       # an unreadable time is not "after"
+    monkeypatch.setattr(live, "SEC_FILINGS", path)
+    at = lambda day: surface.fingerprint(datetime(2026, 11, day, 22, 0, tzinfo=timezone.utc))[2]
+    assert [at(11), at(12), at(13)] == [2, 1, 0]                                              # a grid built under one time is not served under another
+    assert live.filings_after(datetime(2026, 11, 12, 22, 0), path) == 1                       # a naive time is UTC
+    assert live.filings_after(datetime(2026, 11, 12, 22, 0, tzinfo=timezone.utc), tmp_path / "missing.csv") is None
 
 
 def test_the_surface_fingerprint_covers_the_snapshots_and_the_rule_code():
@@ -2141,8 +2182,8 @@ def test_a_cache_grid_that_passes_the_shape_check_but_not_the_model_is_rebuilt_n
     bad["tickers"][0]["expiry"] = ["not-a-date"]                   # right type for the shape check, wrong for the model
     bad["meta"]["sessions"] = ["2026-13-45"]                       # a string, but not a date
     bad["tickers"][0]["h_norm"] = [None]
-    monkeypatch.setattr(surface, "build_grid", lambda: good)
-    monkeypatch.setattr(surface, "fingerprint", lambda: ("a",))
+    monkeypatch.setattr(surface, "build_grid", lambda now_utc=None: good)
+    monkeypatch.setattr(surface, "fingerprint", lambda now_utc=None: ("a",))
     key = hashlib.sha256(json.dumps(("a",), default=str).encode()).hexdigest()
     (tmp_path / "surface-grid.json").write_text(json.dumps({"key": key, "grid": bad}))
     assert surface.well_formed({"key": key, "grid": bad}, key)

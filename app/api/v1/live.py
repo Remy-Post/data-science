@@ -111,6 +111,19 @@ def load_filings(path=None, now_utc: datetime | None = None) -> pd.DataFrame:
     return out
 
 
+def filings_after(now_utc: datetime | None = None, path=None) -> int | None:
+    """How many rows of the filing list were accepted after `now_utc` (None = the current time): the rows
+    `load_filings` drops for the same time. A cheap read of one column, for cache keys; None when the file
+    cannot be read (the build itself reports why)."""
+    try:
+        col = pd.read_csv(path or SEC_FILINGS, usecols=["acceptance_utc"], dtype=str)["acceptance_utc"]
+    except (OSError, ValueError):
+        return None
+    now = pd.Timestamp(now_utc or datetime.now(timezone.utc))
+    now = now.tz_localize("UTC") if now.tzinfo is None else now.tz_convert("UTC")
+    return int((pd.to_datetime(col, utc=True, errors="coerce", format="ISO8601") > now).sum())
+
+
 def in_window(filings: pd.DataFrame, ticker: str, report_date: date):
     """(row, acceptance in New York) of the ticker's filings within FILING_WINDOW_DAYS of the
     expected report date, earliest first."""
