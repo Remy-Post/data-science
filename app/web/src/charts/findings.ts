@@ -230,6 +230,9 @@ export function gapFinding(company: string, day: string, move: number | null, ti
 
 const NUMBER_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 
+/** A name's possessive: "Apple’s", "Cisco Systems’". */
+const possessive = (name: string): string => (name.endsWith("s") ? `${name}’` : `${name}’s`);
+
 /** Chart 4, small multiples: the size of the moves of a company's last reports (absolute, in percent). */
 export function gapsFinding(company: string, sizes: readonly number[]): string {
   const sortedSizes = [...sizes].sort((a, b) => a - b);
@@ -239,8 +242,8 @@ export function gapsFinding(company: string, sizes: readonly number[]): string {
   const mid = n % 2 === 1 ? (sortedSizes[(n - 1) / 2] ?? 0) : ((sortedSizes[n / 2 - 1] ?? 0) + (sortedSizes[n / 2] ?? 0)) / 2;
   const lo = sortedSizes[0] ?? 0;
   const hi = sortedSizes[n - 1] ?? 0;
-  if (n === 1) return `${company}'s last report moved it by ${percent(lo)}.`;
-  return `${company}'s last ${word} reports moved it by ${percent(mid)} at the median, from ${percent(lo)} to ${percent(hi)}.`;
+  if (n === 1) return `${possessive(company)} last report moved it by ${percent(lo)}.`;
+  return `${possessive(company)} last ${word} reports moved it by ${percent(mid)} at the median, from ${percent(lo)} to ${percent(hi)}.`;
 }
 
 /** What the break's title states about the report on show. `move` is the signed move in percent from the price path. */

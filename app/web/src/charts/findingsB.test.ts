@@ -95,19 +95,22 @@ describe("gapFinding (chart 4, one report)", () => {
 
 describe("gapsFinding (chart 4, small multiples)", () => {
   it("gives the median and the range of the sizes, with the count in words", () => {
-    expect(gapsFinding("Apple", [1.9, 7.4, 3.2, 0.5, 2.5, 0.4, 3.7, 0.7])).toBe("Apple's last eight reports moved it by 2.2% at the median, from 0.4% to 7.4%.");
+    expect(gapsFinding("Apple", [1.9, 7.4, 3.2, 0.5, 2.5, 0.4, 3.7, 0.7])).toBe("Apple’s last eight reports moved it by 2.2% at the median, from 0.4% to 7.4%.");
   });
   it("takes the middle one for an odd count", () => {
-    expect(gapsFinding("Apple", [5, 1, 3])).toBe("Apple's last three reports moved it by 3.0% at the median, from 1.0% to 5.0%.");
+    expect(gapsFinding("Apple", [5, 1, 3])).toBe("Apple’s last three reports moved it by 3.0% at the median, from 1.0% to 5.0%.");
   });
   it("names the one report when there is one", () => {
-    expect(gapsFinding("Apple", [2.04])).toBe("Apple's last report moved it by 2.0%.");
+    expect(gapsFinding("Apple", [2.04])).toBe("Apple’s last report moved it by 2.0%.");
   });
   it("says there is nothing yet with none", () => {
     expect(gapsFinding("Apple", [])).toBe("Apple has no earnings-day moves to show yet.");
   });
+  it("writes the possessive of a name that ends in s without a second s", () => {
+    expect(gapsFinding("Cisco Systems", [1, 2, 3])).toMatch(/^Cisco Systems’ last three reports/);
+  });
   it("uses digits beyond ten", () => {
-    expect(gapsFinding("Apple", Array.from({ length: 12 }, (_, i) => i + 1))).toMatch(/^Apple's last 12 reports/);
+    expect(gapsFinding("Apple", Array.from({ length: 12 }, (_, i) => i + 1))).toMatch(/^Apple’s last 12 reports/);
   });
 });
 

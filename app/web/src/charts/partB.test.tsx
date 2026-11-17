@@ -1,6 +1,8 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createQueryClient } from "../api";
 import { EventField } from "./EventField";
 import { GapPath, GapPaths } from "./GapPath";
 import { ImpliedHeatmap } from "./ImpliedHeatmap";
@@ -12,6 +14,7 @@ import { eventRows, yearStats } from "./events";
 import { breakFinding, eventFinding } from "./findings";
 import { FIXTURES } from "./fixtures";
 import { heatRows, heatStat } from "./heatmap";
+import { CompanyGapPaths, CompanyImpliedHistory, StoryBreak, StoryEventField, StoryImpliedHeatmap, StoryTechSplit } from "./loaders";
 import { techGroups, techUpper } from "./tech";
 
 // The charts draw at the container's width, which jsdom cannot measure: fix it (the unit tests of layout do the pixel work).
@@ -359,7 +362,7 @@ describe("GapPaths", () => {
   const aapl = companies.AAPL;
   it("states the median and the range of the sizes of the last reports' moves", () => {
     render(<GapPaths company={aapl.company} days={aapl.price_paths.days} paths={aapl.price_paths.paths} />);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Apple's last eight reports moved it by 2.2% at the median, from 0.4% to 7.4%.");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Apple’s last eight reports moved it by 2.2% at the median, from 0.4% to 7.4%.");
   });
   it("draws a panel per report on one shared scale: the same tick labels in every panel", () => {
     const { container } = render(<GapPaths company={aapl.company} days={aapl.price_paths.days} paths={aapl.price_paths.paths} />);
@@ -502,5 +505,50 @@ describe("TheBreak", () => {
     expect(svgOf(container).textContent).toContain("−10");
     expect(svgOf(container).textContent).not.toContain("−20");
     expect(svgOf(container).textContent).toContain("Realized");
+  });
+});
+
+describe("the part B charts wired to the API", () => {
+  const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+  const wrap = (node: React.ReactNode) => <QueryClientProvider client={createQueryClient()}>{node}</QueryClientProvider>;
+
+  it("the event field shows its skeleton while loading and the chart once the events are in", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json(events))));
+    render(wrap(<StoryEventField headingLevel={3} />));
+    expect(screen.getByRole("status")).toHaveTextContent("Loading the event field");
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 3 })).toHaveTextContent("A typical earnings-day move is 3.7%");
+  });
+  it("the technology split and the heatmap draw from their own resources", async () => {
+    vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(json(url.includes("surface") ? surface : events))));
+    render(wrap(<><StoryTechSplit headingLevel={3} /><StoryImpliedHeatmap headingLevel={3} /></>));
+    expect(await screen.findByText(/Technology names move 4\.4% at the median/)).toBeInTheDocument();
+    expect(await screen.findByText(/15 of the 19 companies that reported/)).toBeInTheDocument();
+  });
+  it("the company charts read the company's own payload", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        calls.push(url);
+        return Promise.resolve(json(companies.CSCO));
+      }),
+    );
+    render(wrap(<><CompanyGapPaths ticker="CSCO" headingLevel={3} /><CompanyImpliedHistory ticker="CSCO" headingLevel={3} /></>));
+    expect(await screen.findByText(/Cisco Systems’ last eight reports/)).toBeInTheDocument();
+    expect(await screen.findByText(/Options priced a peak of 8\.6% a day before the report/)).toBeInTheDocument();
+    expect(calls.every((u) => u === "/api/v1/companies/CSCO")).toBe(true);
+  });
+  it("the break shows an empty state, not a throw, while the live payload has no price paths", async () => {
+    vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(json(url.includes("meta") ? meta : FIXTURES.live))));
+    render(wrap(<StoryBreak headingLevel={3} />));
+    expect(await screen.findByText("No scored report has a price path to show yet.")).toBeInTheDocument();
+    expect(screen.getByText(/19 scored reports have no usable price path in the data/)).toBeInTheDocument();
+  });
+  it("an error replaces the title, with Try again", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("down"))));
+    render(wrap(<StoryEventField />));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the event field.");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 });
