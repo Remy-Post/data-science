@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { GRACE_HOURS, JOBS, jobStatus, jobStatuses, newestSlot, pipelineVerdict, scheduleText, triggerText, type JobSpec } from "./pipeline";
+import { GRACE_HOURS, JOBS, jobStatus, jobStatuses, newestSlot, pipelineVerdict, scheduleText, triggerText } from "./pipeline";
 
 const at = (iso: string) => new Date(iso);
-const daily = JOBS.find((j) => j.key === "daily-data") as JobSpec;
-const options = JOBS.find((j) => j.key === "options-snapshot") as JobSpec;
-const sec = JOBS.find((j) => j.key === "sec-collect") as JobSpec;
+const daily = JOBS.find((j) => j.key === "daily-data")!;
+const options = JOBS.find((j) => j.key === "options-snapshot")!;
+const sec = JOBS.find((j) => j.key === "sec-collect")!;
 
 describe("newestSlot", () => {
   it("is the latest start already past on the same weekday", () => {
@@ -33,7 +33,7 @@ describe("jobStatus", () => {
     // Tuesday 16:48 UTC: the Monday 23:45 start is 17 hours old (due); the commit at Tuesday 05:31 follows it.
     const s = jobStatus(daily, "2026-11-17T05:31:33Z", at("2026-11-17T16:48:00Z"));
     expect(s.state).toBe("on time");
-    expect(s.age).toBe("11 hours");
+    expect(s.age).toBe("11\u00A0hours");
   });
 
   it("is late when the newest due start has no commit after it", () => {
@@ -115,8 +115,8 @@ describe("pipelineVerdict", () => {
 
 describe("words", () => {
   it("writes a schedule in UTC, and a job with none as run by hand", () => {
-    expect(scheduleText(options.slots)).toBe("Weekdays at 19:37 and 21:23 UTC");
-    expect(scheduleText(daily.slots)).toBe("Weekdays at 23:45 UTC");
+    expect(scheduleText(options.slots)).toBe("Weekdays at 19:37 and 21:23\u00A0UTC");
+    expect(scheduleText(daily.slots)).toBe("Weekdays at 23:45\u00A0UTC");
     expect(scheduleText(null)).toBe("Run by hand");
   });
   it("puts GitHub's trigger names in words", () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { agreementText, calendarDay, coverageLead, priceDays, present, pricesLead, processedLead, type Health } from "./healthView";
+import { agreementText, calendarDay, coverageLead, priceDays, pricesLead, processedLead, sectionOf, type Health } from "./healthView";
 
-const NB = " ";
+const NB = "\u00A0";
 const prices = (over: Partial<Health["prices"]> = {}): Health["prices"] => ({
   files: 112,
   market_last: "2026-11-13",
@@ -25,7 +25,7 @@ describe("priceDays", () => {
   });
   it("leaves out a key that is not a date, and copes with missing parts", () => {
     expect(priceDays(prices({ by_last_date: { oops: 3, "2026-11-13": 1 } })).map((d) => d.day)).toEqual(["2026-11-13"]);
-    expect(priceDays({ files: 0, market_last: null } as never)).toEqual([]);
+    expect(priceDays({ files: 0, market_last: null })).toEqual([]);
   });
 });
 
@@ -78,15 +78,16 @@ describe("processedLead", () => {
   });
 });
 
-describe("agreementText and present", () => {
+describe("agreementText and sectionOf", () => {
   it("writes the agreement as a percentage with one decimal, and nothing when it was not measured", () => {
     expect(agreementText(0.9260143198090692)).toBe("92.6%");
     expect(agreementText(null)).toBeNull();
     expect(agreementText(Number.NaN)).toBeNull();
   });
-  it("treats null and undefined as missing", () => {
-    expect(present(null)).toBeNull();
-    expect(present(undefined)).toBeNull();
-    expect(present([])).toEqual([]);
+  it("gives null for a section the payload left out or sent as null, and the section otherwise", () => {
+    const health = { snapshots: [], jobs: null } as unknown as Health;
+    expect(sectionOf(health, "snapshots")).toEqual([]);
+    expect(sectionOf(health, "jobs")).toBeNull();
+    expect(sectionOf(health, "prices")).toBeNull();
   });
 });

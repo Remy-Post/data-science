@@ -64,7 +64,7 @@ export async function loadJobs(signal?: AbortSignal): Promise<LoadedJobs> {
   return { data: { ...copy, runs: [], runs_enabled: false }, fromCopy: true };
 }
 
-const bearer = (token: string): HeadersInit => ({ Authorization: `Bearer ${token}` });
+const bearer = (token: string): Record<string, string> => ({ Authorization: `Bearer ${token}` });
 
 export type AuthResult = "ok" | "wrong" | "limited" | "disabled" | "unreachable";
 
@@ -167,17 +167,20 @@ const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  */
 export async function streamRun(id: string, token: string, from: number, handlers: StreamHandlers, signal: AbortSignal): Promise<void> {
   let next = from;
-  let ended = false;
-  let failures = 0;
-  while (!ended && !signal.aborted) {
+  // Set from inside the stream's callbacks, so kept in an object the compiler cannot narrow away.
+  const state = { ended: false, failures: 0 };
+  const isEnded = () => state.ended;
+  const isAborted = () => signal.aborted;
+  while (!isEnded() && !isAborted()) {
     try {
       const res = await fetch(`/api/runs/${encodeURIComponent(id)}/stream?start=${next}`, {
         headers: { ...bearer(token), Accept: "text/event-stream" },
         signal,
         cache: "no-store",
       });
-      if (!res.ok || !res.body) throw new Error(res.status === 401 ? "wrong token" : `HTTP ${res.status}`);
-      failures = 0;
+      const body = res.body as ReadableStream<Uint8Array> | null;
+      if (!res.ok || body === null) throw new Error(res.status === 401 ? "wrong token" : `HTTP ${res.status}`);
+      state.failures = 0;
       const parser = new SseParser((event, data, lineId) => {
         if (event === "line") {
           try {
@@ -194,26 +197,26 @@ export async function streamRun(id: string, token: string, from: number, handler
             /* ignored */
           }
         } else if (event === "end") {
-          ended = true;
+          state.ended = true;
           handlers.onEnd(JSON.parse(data) as RunInfo);
         }
       });
-      const reader = res.body.getReader();
+      const reader = body.getReader();
       const decoder = new TextDecoder();
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
         parser.push(decoder.decode(value, { stream: true }));
       }
-      if (!ended) await pause(500);
+      if (!isEnded()) await pause(500);
     } catch (error) {
-      if (signal.aborted) return;
-      failures += 1;
-      if (failures > 3 || (error instanceof Error && error.message === "wrong token")) {
+      if (isAborted()) return;
+      state.failures += 1;
+      if (state.failures > 3 || (error instanceof Error && error.message === "wrong token")) {
         handlers.onError(error instanceof Error ? error.message : "The stream failed.");
         return;
       }
-      await pause(1000 * failures);
+      await pause(1000 * state.failures);
     }
   }
 }

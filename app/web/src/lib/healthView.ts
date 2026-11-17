@@ -7,9 +7,18 @@ import { formatCount, formatDay, formatPercent, NBSP, parseCalendarDate } from "
 
 export type Health = components["schemas"]["HealthPayload"];
 
-/** `value` when it is a usable object or list, else null: a section that is not there. */
-export function present<T>(value: T | null | undefined): T | null {
-  return value === null || value === undefined ? null : value;
+/** An object whose every field may be missing or null: the payload as it can arrive, not as its schema promises. */
+type Loose<T> = { [K in keyof T]?: T[K] | null | undefined };
+/** A section of the payload as it can arrive: absent, null, or (for an object) with fields missing. */
+export type Section<T> = T extends readonly unknown[] ? T | null : T extends object ? Loose<T> | null : T | null;
+
+/**
+ * One section of the health payload, or null when the API left it out or sent null. The payload check at the client only
+ * looks at the top-level names, so a section can be null, and the page shows an empty state for it rather than throwing.
+ */
+export function sectionOf<K extends keyof Health>(health: Health, key: K): Section<Health[K]> {
+  const value = (health as Partial<Record<K, unknown>>)[key];
+  return (value ?? null) as Section<Health[K]>;
 }
 
 const files = (n: number) => `${formatCount(n)}${NBSP}price ${n === 1 ? "file" : "files"}`;
@@ -28,7 +37,7 @@ export type PriceDay = {
  * One row per last-bar day, newest first, with the tickers of the files that are more than five sessions behind (the
  * API's `old` list) under the day they end on. Days that are not valid dates are left out.
  */
-export function priceDays(prices: Health["prices"]): PriceDay[] {
+export function priceDays(prices: Loose<Health["prices"]>): PriceDay[] {
   const old = prices.old ?? [];
   return Object.entries(prices.by_last_date ?? {})
     .filter(([day]) => parseCalendarDate(day) !== null)
@@ -45,12 +54,12 @@ export function priceDays(prices: Health["prices"]): PriceDay[] {
  * "7 of 112 price files end on the last market day, Fri, Nov 13. 93 are more than five sessions behind." Says so when the
  * last market day is unknown, or when none is behind.
  */
-export function pricesLead(prices: Health["prices"]): string {
+export function pricesLead(prices: Loose<Health["prices"]>): string {
   const total = prices.files ?? 0;
   const behind = (prices.old ?? []).length;
   if (total === 0) return "No price files are on record.";
   if (!parseCalendarDate(prices.market_last)) return `${files(total)} are on record; the last market day is not known.`;
-  const onLast = (prices.by_last_date ?? {})[prices.market_last as string] ?? 0;
+  const onLast = prices.by_last_date?.[prices.market_last ?? ""] ?? 0;
   const tail = behind === 0 ? "None is more than five sessions behind." : `${formatCount(behind)} ${behind === 1 ? "is" : "are"} more than five sessions behind.`;
   return `${formatCount(onLast)} of ${files(total)} end on the last market day, ${formatDay(prices.market_last)}. ${tail}`;
 }
@@ -63,7 +72,7 @@ export function calendarDay(file: string | null | undefined): { day: string } | 
 }
 
 /** "109 of 110 earnings histories are in." and, when some are not, how many are missing. */
-export function coverageLead(av: Health["alpha_vantage"]): string {
+export function coverageLead(av: Loose<Health["alpha_vantage"]>): string {
   const universe = av.universe ?? 0;
   if (universe === 0) return "No earnings histories are expected yet.";
   const missing = (av.missing ?? []).length;
@@ -75,7 +84,7 @@ export function coverageLead(av: Health["alpha_vantage"]): string {
  * Whether the processed files are out of date. When they are, the validation tables predate the waiting histories,
  * because they are computed from the processed files. The count of tickers is in the table, not repeated here.
  */
-export function processedLead(processed: Health["processed"]): string {
+export function processedLead(processed: Loose<Health["processed"]>): string {
   return processed.rebuild_needed
     ? "The processed data needs a rebuild: earnings histories have arrived since it was built, so the validation tables predate them."
     : "The processed data is up to date.";

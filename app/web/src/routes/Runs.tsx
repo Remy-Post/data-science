@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cancelRun, loadJobs, startRun, type JobInfo, type RunInfo, type RunStatus } from "../api/runs";
 import { useMinWidth } from "../charts/useMinWidth";
 import { formatFixed, formatMoment, parseInstant } from "../lib/format";
@@ -69,7 +69,7 @@ export function Runs() {
   const loaded = jobs.data;
   const available = loaded !== undefined && !loaded.fromCopy && loaded.data.runs_enabled;
   const unlocked = available && token !== null;
-  const recent = loaded?.data.runs ?? [];
+  const recent = useMemo(() => loaded?.data.runs ?? [], [loaded]);
   const busy = output.active?.status === "running" || recent.some((r) => r.status === "running");
   const clock = useElapsed(output.active);
   const pane = useRef<HTMLPreElement>(null);

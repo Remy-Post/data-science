@@ -33,6 +33,7 @@ export function useRunOutput(callbacks: { onEnded: (run: RunInfo) => void; onRef
   const abort = useRef<AbortController | null>(null);
   const pending = useRef<string[]>([]);
   const timer = useRef<number | null>(null);
+  const shown = useRef<string[]>([]);
   const received = useRef(0);
   const droppedRef = useRef(0);
   // The latest callbacks, read when the stream calls back (so following need not restart when the page re-renders).
@@ -46,50 +47,55 @@ export function useRunOutput(callbacks: { onEnded: (run: RunInfo) => void; onRef
     const batch = pending.current;
     if (batch.length === 0) return;
     pending.current = [];
-    setLines((prev) => {
-      const all = prev.concat(batch);
-      if (all.length <= MAX_LINES) return all;
+    let all = shown.current.concat(batch);
+    if (all.length > MAX_LINES) {
       droppedRef.current += all.length - MAX_LINES;
+      all = all.slice(-MAX_LINES);
       setDropped(droppedRef.current);
-      return all.slice(-MAX_LINES);
-    });
+    }
+    shown.current = all;
+    setLines(all);
   }, []);
 
   const follow = useCallback(
-    (run: RunInfo, token: string, controller: AbortController, retried: boolean) => {
-      void streamRun(
-        run.id,
-        token,
-        received.current,
-        {
-          onLine: (line) => {
-            received.current += 1;
-            pending.current.push(stripAnsi(line));
-            timer.current ??= window.setTimeout(flush, 80);
+    async (run: RunInfo, token: string, controller: AbortController) => {
+      // A lost connection is retried once, from the last line received; after that it is reported.
+      for (let attempt = 0; attempt < 2 && !controller.signal.aborted; attempt += 1) {
+        const outcome: { failure: string | null } = { failure: null };
+        await streamRun(
+          run.id,
+          token,
+          received.current,
+          {
+            onLine: (line) => {
+              received.current += 1;
+              pending.current.push(stripAnsi(line));
+              timer.current ??= window.setTimeout(flush, 80);
+            },
+            onGap: (lost) => {
+              pending.current.push(`[${lost} earlier lines are no longer kept by the server]`);
+              timer.current ??= window.setTimeout(flush, 80);
+            },
+            onEnd: (final) => {
+              flush();
+              setActive((current) => (current?.id === final.id ? final : current));
+              latest.current.onEnded(final);
+            },
+            onError: (message) => {
+              outcome.failure = message;
+            },
           },
-          onGap: (lost) => {
-            pending.current.push(`[${lost} earlier lines are no longer kept by the server]`);
-            timer.current ??= window.setTimeout(flush, 80);
-          },
-          onEnd: (final) => {
-            flush();
-            setActive((current) => (current && current.id === final.id ? final : current));
-            latest.current.onEnded(final);
-          },
-          onError: (message) => {
-            flush();
-            if (message === "wrong token") {
-              setNotice("The server refused the token, so it is locked again.");
-              latest.current.onRefused();
-            } else if (!retried && !controller.signal.aborted) {
-              follow(run, token, controller, true);
-            } else {
-              setNotice("The output stream was lost. Use “View output” on the run to follow it again.");
-            }
-          },
-        },
-        controller.signal,
-      );
+          controller.signal,
+        );
+        flush();
+        if (outcome.failure === null) return;
+        if (outcome.failure === "wrong token") {
+          setNotice("The server refused the token, so it is locked again.");
+          latest.current.onRefused();
+          return;
+        }
+      }
+      if (!controller.signal.aborted) setNotice("The output stream was lost. Use “View output” on the run to follow it again.");
     },
     [flush],
   );
@@ -100,13 +106,14 @@ export function useRunOutput(callbacks: { onEnded: (run: RunInfo) => void; onRef
       const controller = new AbortController();
       abort.current = controller;
       pending.current = [];
+      shown.current = [];
       received.current = 0;
       droppedRef.current = 0;
       setDropped(0);
       setLines([]);
       setActive(run);
       setNotice(null);
-      follow(run, token, controller, false);
+      void follow(run, token, controller);
     },
     [follow],
   );

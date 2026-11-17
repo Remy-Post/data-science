@@ -59,10 +59,10 @@ const SESSION_ORDER: Record<string, number> = { pre_market: 0, intraday: 1, afte
  * during the day, then after close, then by ticker. A locked report carries its lock time, found in `reports` by ticker
  * and report day.
  */
-export function upcomingByDay(upcoming: readonly Upcoming[], reports: readonly Pick<Report, "ticker" | "report_date" | "locked_at_utc">[]): UpcomingDay[] {
+export function upcomingByDay(upcoming: readonly Upcoming[] | null | undefined, reports: readonly Pick<Report, "ticker" | "report_date" | "locked_at_utc">[]): UpcomingDay[] {
   const lockTimes = new Map(reports.map((r) => [`${r.ticker}|${r.report_date}`, r.locked_at_utc]));
   const days = new Map<string, UpcomingRow[]>();
-  for (const u of [...upcoming].sort(
+  for (const u of [...(upcoming ?? [])].sort(
     (a, b) => a.report_date.localeCompare(b.report_date) || (SESSION_ORDER[a.session] ?? 9) - (SESSION_ORDER[b.session] ?? 9) || a.ticker.localeCompare(b.ticker),
   )) {
     const rows = days.get(u.report_date) ?? [];

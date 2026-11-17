@@ -15,23 +15,24 @@ const emit = () => {
 
 export const runToken = {
   get: (): string | null => token,
-  set(value: string): void {
+  set: (value: string): void => {
     token = value;
     emit();
   },
-  clear(): void {
+  clear: (): void => {
     token = null;
     emit();
   },
-  subscribe(listener: () => void): () => void {
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  },
+};
+
+const subscribe = (listener: () => void): (() => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 };
 
 /** The token (null while locked). */
 export function useRunToken(): string | null {
-  return useSyncExternalStore(runToken.subscribe, runToken.get, () => null);
+  return useSyncExternalStore(subscribe, runToken.get, () => null);
 }

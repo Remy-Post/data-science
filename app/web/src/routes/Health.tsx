@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { useApiResource } from "../api";
 import { useMinWidth } from "../charts/useMinWidth";
 import { useMinuteClock } from "../lib/clock";
-import { agreementText, calendarDay, coverageLead, present, priceDays, pricesLead, processedLead, type Health as HealthPayload } from "../lib/healthView";
+import { agreementText, calendarDay, coverageLead, priceDays, pricesLead, processedLead, sectionOf, type Health as HealthPayload } from "../lib/healthView";
 import { formatCount, formatDay, formatMoment, MISSING, NBSP, parseInstant } from "../lib/format";
 import { GRACE_HOURS, jobStatuses, pipelineVerdict, scheduleText, triggerText, type JobStatus } from "../lib/pipeline";
 import { ErrorState, Page, RowHead, Section, type Column } from "../ui";
@@ -16,7 +16,7 @@ const TICKERS = (list: readonly string[]) => <span className="block max-w-measur
 const stateWord = (s: JobStatus) => (s.state === "late" ? "Late" : s.state === "on time" ? "On time" : "By hand");
 
 function Jobs({ health, now, wide }: { health: HealthPayload; now: Date; wide: boolean }) {
-  const jobs = present(health.jobs);
+  const jobs = sectionOf(health, "jobs");
   if (!jobs) return <Empty title="No job record is on file." />;
   const rows = jobStatuses(jobs, now);
   const lastRan = (s: JobStatus) => (s.lastRun ? formatMoment(s.lastRun) : `No run in the last 10${NBSP}days`);
@@ -48,7 +48,7 @@ function Jobs({ health, now, wide }: { health: HealthPayload; now: Date; wide: b
 }
 
 function Snapshots({ health, wide }: { health: HealthPayload; wide: boolean }) {
-  const runs = present(health.snapshots);
+  const runs = sectionOf(health, "snapshots");
   if (!runs || runs.length === 0) return <Empty title="No option snapshot runs are on record." />;
   const columns: Column<HealthPayload["snapshots"][number]>[] = [
     { id: "when", header: "Started", cell: (r) => <RowHead main={formatMoment(r.started_utc)} sub={wide ? [] : [triggerText(r.trigger)]} /> },
@@ -64,7 +64,7 @@ function Snapshots({ health, wide }: { health: HealthPayload; wide: boolean }) {
 }
 
 function Prices({ health }: { health: HealthPayload }) {
-  const prices = present(health.prices);
+  const prices = sectionOf(health, "prices");
   const days = prices ? priceDays(prices) : [];
   if (!prices || days.length === 0) return <Empty title="No price files are on record." />;
   const columns: Column<(typeof days)[number]>[] = [
@@ -88,7 +88,7 @@ function Prices({ health }: { health: HealthPayload }) {
 }
 
 function Histories({ health }: { health: HealthPayload }) {
-  const av = present(health.alpha_vantage);
+  const av = sectionOf(health, "alpha_vantage");
   if (!av) return <Empty title="No earnings history coverage is on record." />;
   const calendar = calendarDay(av.newest_calendar);
   const missing = av.missing ?? [];
@@ -113,7 +113,7 @@ function Histories({ health }: { health: HealthPayload }) {
 }
 
 function Processed({ health }: { health: HealthPayload }) {
-  const processed = present(health.processed);
+  const processed = sectionOf(health, "processed");
   if (!processed) return <Empty title="No record of the processed data is on file." />;
   const waiting = processed.stale_tickers ?? [];
   return (
@@ -131,7 +131,7 @@ function Processed({ health }: { health: HealthPayload }) {
 }
 
 function Sources({ health, wide }: { health: HealthPayload; wide: boolean }) {
-  const rows = present(health.provenance);
+  const rows = sectionOf(health, "provenance");
   if (!rows || rows.length === 0) return <Empty title="No source record is on file." />;
   type Row = HealthPayload["provenance"][number];
   const moment = (r: Row) => (r.retrieved_at_utc ? formatMoment(r.retrieved_at_utc) : MISSING);
@@ -143,14 +143,14 @@ function Sources({ health, wide }: { health: HealthPayload; wide: boolean }) {
       cell: (r) => <RowHead mono main={r.dataset} sub={wide ? [] : [r.source ?? null, `Retrieved ${moment(r)}`]} />,
     },
     ...(wide ? ([{ id: "source", header: "Source", wide: true, cell: (r) => r.source ?? MISSING }] satisfies Column<Row>[]) : []),
-    { id: "rows", header: "Rows", kind: "num", wide: true, cell: (r) => (r.rows === null || r.rows === undefined ? MISSING : formatCount(r.rows)) },
+    { id: "rows", header: "Rows", kind: "num", wide: true, cell: (r) => (r.rows === null ? MISSING : formatCount(r.rows)) },
     ...(wide ? ([{ id: "retrieved", header: "Last retrieved", nowrap: true, cell: (r) => moment(r) }] satisfies Column<Row>[]) : []),
   ];
   return <PageTable caption="Where each dataset came from, how many rows it has and when it was last retrieved" columns={columns} rows={rows} rowKey={(r) => r.dataset} />;
 }
 
 function Events({ health }: { health: HealthPayload }) {
-  const ev = present(health.events);
+  const ev = sectionOf(health, "events");
   if (!ev) return <Empty title="No event counts are on file." />;
   const n = (v: number | null | undefined) => (typeof v === "number" ? formatCount(v) : MISSING);
   return (
@@ -180,8 +180,9 @@ const SECTIONS = [
 function Verdict({ now }: { now: Date | null }) {
   const health = useApiResource("health");
   if (health.data && now) {
-    const jobs = present(health.data.data.jobs);
-    return <>{jobs ? pipelineVerdict(jobStatuses(jobs, now)) : "No job record is on file."}</>;
+    // With no job record there is nothing to judge: the jobs section says so, and the lede is left out.
+    const jobs = sectionOf(health.data.data, "jobs");
+    return jobs ? <>{pipelineVerdict(jobStatuses(jobs, now))}</> : null;
   }
   if (health.isError && !health.data) return null;
   return (

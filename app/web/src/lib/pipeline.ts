@@ -4,7 +4,7 @@
 // is the rule, written from the workflows in .github/workflows. pipeline.test.ts reads those files and fails when the
 // schedule below no longer matches them.
 
-import { formatDuration, parseInstant } from "./format";
+import { formatDuration, NBSP, parseInstant } from "./format";
 
 /** One run time of a scheduled job, in UTC on Monday to Friday (a GitHub cron `M H * * 1-5`). */
 export type Slot = { hour: number; minute: number };
@@ -109,7 +109,7 @@ export function jobStatus(spec: JobSpec, committed: string | null | undefined, n
 }
 
 /** Every job's status at `now`, in table order. */
-export function jobStatuses(jobs: Readonly<Record<string, { committed: string }>>, now: Date): JobStatus[] {
+export function jobStatuses(jobs: Readonly<Record<string, { committed?: string | null | undefined } | null | undefined>>, now: Date): JobStatus[] {
   return JOBS.map((spec) => jobStatus(spec, jobs[spec.key]?.committed, now));
 }
 
@@ -133,7 +133,7 @@ export function scheduleText(slots: readonly Slot[] | null): string {
   if (!slots) return "Run by hand";
   const pad = (n: number) => String(n).padStart(2, "0");
   const times = slots.map((s) => `${pad(s.hour)}:${pad(s.minute)}`);
-  return `Weekdays at ${join(times)} UTC`;
+  return `Weekdays at ${join(times)}${NBSP}UTC`;
 }
 
 /** The trigger of an option snapshot run, in words (GitHub's own event names). */

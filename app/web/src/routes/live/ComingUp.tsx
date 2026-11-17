@@ -87,7 +87,8 @@ function ListSkeleton() {
  */
 export function ComingUp() {
   const live = useApiResource("live");
-  const data = live.data?.data;
+  const result = live.data;
+  const data = result?.data;
 
   if (live.isError && !data) {
     return (
@@ -119,14 +120,14 @@ export function ComingUp() {
   }
 
   const { open, later, laterReports } = splitUpcoming(days);
-  const offline = live.data && live.data.source !== "live";
+  const offline = result.source !== "live";
   return (
     <Section
       title={TITLE}
       lead={
         <>
           {total === 1 ? "1 report is" : `${total} reports are`} still to come. A seal marks a report whose prediction is already locked.
-          {offline ? ` This copy was made ${formatMoment(live.data?.generatedAt)}.` : null}
+          {offline ? ` This copy was made ${formatMoment(result.generatedAt)}.` : null}
         </>
       }
     >

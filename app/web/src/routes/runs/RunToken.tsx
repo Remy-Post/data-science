@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type SyntheticEvent } from "react";
 import { checkToken } from "../../api/runs";
 import { runToken } from "../../lib/runToken";
 import { Button } from "../../ui";
@@ -24,13 +24,19 @@ export function RunToken({ token, available }: { token: string | null; available
       <div className="max-w-measure-15">
         <p className="text-15 text-ink-2">Unlocked. The token stays in this page’s memory until you lock it, reload or close the page.</p>
         <div className="mt-4">
-          <Button onClick={() => runToken.clear()}>Lock</Button>
+          <Button
+            onClick={() => {
+              runToken.clear();
+            }}
+          >
+            Lock
+          </Button>
         </div>
       </div>
     );
   }
 
-  const unlock = async (event: FormEvent) => {
+  const unlock = async (event: SyntheticEvent) => {
     event.preventDefault();
     const typed = value.trim();
     if (typed === "") return;

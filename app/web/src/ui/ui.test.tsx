@@ -6,7 +6,7 @@ import { payload } from "../api/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
-import { Button, ChartSkeleton, EmptyState, ErrorState, Figure, Footer, Mark, Nav, Page, Seal, Skeleton, SourceBadge, Stat, Table, ThemeToggle, type Column } from ".";
+import { BreakMark, Button, ChartSkeleton, companyPath, EmptyState, ErrorState, Figure, Footer, Mark, Nav, Page, Seal, SealMark, Section, Skeleton, SourceBadge, Stat, Table, ThemeToggle, TickerLink, type Column } from ".";
 
 type Row = { t: string; v: number };
 const rows: Row[] = [
@@ -392,5 +392,81 @@ describe("Nav and ThemeToggle", () => {
       return html;
     });
     expect(new Set(shapes).size).toBe(3);
+  });
+});
+
+describe("Page without a rule", () => {
+  it("has no rule under the title: the header carries no border, and space separates it from the content", () => {
+    render(<Page title="Data" lead="Collection is on schedule." />);
+    const header = screen.getByRole("heading", { level: 1 }).closest("header")!;
+    expect(header.className).not.toMatch(/\bborder/);
+    expect(header).toHaveClass("pb-4");
+  });
+});
+
+describe("BreakMark", () => {
+  it("is two short strokes, the second higher and to the right of the first, drawn in the ink colour and hidden from assistive technology", () => {
+    const { container } = render(<BreakMark />);
+    const svg = container.querySelector("svg")!;
+    expect(svg).toHaveAttribute("aria-hidden", "true");
+    const d = svg.querySelector("path")!.getAttribute("d")!;
+    const [first, second] = d.split("M").filter(Boolean).map((part) => part.split(/[H ]/).map(Number)) as [[number, number, number], [number, number, number]];
+    // "x y H x2": each stroke is horizontal, the second starts to the right of where the first ends and sits higher.
+    expect(second[0]).toBeGreaterThan(first[2]);
+    expect(second[1]).toBeLessThan(first[1]);
+    expect(svg.querySelector("path")).toHaveAttribute("stroke", "currentColor");
+  });
+
+  it("sits in the wordmark, which still reads as the site's name and links home", () => {
+    render(
+      <MemoryRouter>
+        <Nav />
+      </MemoryRouter>,
+    );
+    const mark = screen.getByRole("link", { name: "Earnings" });
+    expect(mark).toHaveAttribute("href", "/");
+    expect(mark.querySelector("svg")).not.toBeNull();
+  });
+});
+
+describe("TickerLink", () => {
+  it("links a ticker to its company page in the mono face, inside a router", () => {
+    render(
+      <MemoryRouter>
+        <TickerLink ticker="NVDA" />
+      </MemoryRouter>,
+    );
+    const link = screen.getByRole("link", { name: "NVDA" });
+    expect(link).toHaveAttribute("href", "/company/NVDA");
+    expect(link).toHaveClass("font-mono");
+  });
+
+  it("is still a link outside a router, and keeps a ticker with a dot as one path segment", () => {
+    render(<TickerLink ticker="BRK.B" />);
+    expect(screen.getByRole("link", { name: "BRK.B" })).toHaveAttribute("href", "/company/BRK.B");
+    expect(companyPath("A/B")).toBe("/company/A%2FB");
+  });
+});
+
+describe("Section", () => {
+  it("names the section by its heading and puts the lead under it", () => {
+    render(<Section title="Coming up" lead="17 reports are still to come.">Body</Section>);
+    const region = screen.getByRole("region", { name: "Coming up" });
+    expect(within(region).getByRole("heading", { level: 2, name: "Coming up" })).toBeInTheDocument();
+    expect(within(region).getByText("17 reports are still to come.")).toBeInTheDocument();
+    expect(within(region).getByText("Body")).toBeInTheDocument();
+  });
+
+  it("takes an anchor id", () => {
+    render(<Section title="How to read this" id="how-to-read" />);
+    expect(screen.getByRole("region", { name: "How to read this" })).toHaveAttribute("id", "how-to-read");
+  });
+});
+
+describe("SealMark", () => {
+  it("is the seal's gilt mark alone, hidden from assistive technology", () => {
+    const { container } = render(<SealMark />);
+    expect(container.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(container.querySelector("svg")).toHaveClass("text-gilt");
   });
 });

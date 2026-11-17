@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FIXTURES } from "../charts/fixtures";
 import { liveLede, splitUpcoming, upcomingByDay } from "./liveStatus";
 
-const NB = " ";
+const NB = "\u00A0";
 const window = (over: Record<string, unknown> = {}) => ({
   live_window: { start: "2026-11-04", end: "2026-12-11", today: "2026-11-17", sessions: 27, sessions_done: 9, session_dates: [], ...over },
 });
@@ -83,8 +83,10 @@ describe("upcomingByDay", () => {
     expect(day?.rows[0]).toMatchObject({ locked: false, lockedAt: null });
   });
 
-  it("is empty for nothing to come", () => {
+  it("is empty for nothing to come, or for a list the payload left out", () => {
     expect(upcomingByDay([], [])).toEqual([]);
+    expect(upcomingByDay(null, [])).toEqual([]);
+    expect(upcomingByDay(undefined, [])).toEqual([]);
   });
 
   it("reads the real payload: every report appears once", () => {
