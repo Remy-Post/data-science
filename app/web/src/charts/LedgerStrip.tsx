@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { formatDay, formatFixed } from "../lib/format";
 import { companyName } from "../lib/companyName";
-import { EmptyState, Figure, Mark, RowHead, Seal, Table, type Column } from "../ui";
+import { EmptyState, Figure, Mark, RowHead, Seal, Table, TickerLink, type Column } from "../ui";
 import { ClaimMark, OutcomeBar } from "./marks";
 import { LEDGER, layoutLedger, ledgerHit, ledgerRows, resultsLate, type LedgerRow, type LedgerRowLayout } from "./ledger";
 import { ledgerFinding } from "./findings";
@@ -31,7 +31,7 @@ export function dayFlag(row: LedgerRow, sessions: readonly string[]): string | n
  */
 export function ledgerColumns(sessions: readonly string[], withLock: boolean): Column<LedgerRow>[] {
   const cols: Column<LedgerRow>[] = [
-    { id: "ticker", header: "Ticker", kind: "id", cell: (r) => <RowHead mono main={r.report.ticker} sub={[formatDay(r.report.reaction_day), dayFlag(r, sessions)]} /> },
+    { id: "ticker", header: "Ticker", kind: "id", cell: (r) => <RowHead mono main={<TickerLink ticker={r.report.ticker} />} sub={[formatDay(r.report.reaction_day), dayFlag(r, sessions)]} /> },
     { id: "realized", header: "Realized", kind: "num", strong: true, cell: (r) => points(r.realized) },
     { id: "B0", header: "B0", kind: "num", cell: (r) => points(r.values.B0) },
     { id: "v0", header: "v0", kind: "num", cell: (r) => points(r.values.v0) },
@@ -63,7 +63,7 @@ function ReadoutRow({ row, sessions }: { row: LedgerRow; sessions: readonly stri
   return (
     <div className="grid">
       <p className="text-13">
-        <span className="font-mono font-medium">{r.ticker}</span>
+        <TickerLink ticker={r.ticker} />
         {r.company ? <span className="text-ink-2"> {companyName(r.company)}</span> : null}
       </p>
       <div className="flex flex-wrap items-center gap-x-3 text-13 text-ink-2">

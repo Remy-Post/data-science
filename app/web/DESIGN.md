@@ -106,8 +106,8 @@ file identifiers only; dates and times are set in the grotesk with tabular figur
 ## 5. Layout
 - Phone first. One page grid for every route: a plate of at most 72rem, centred, with the wordmark,
   page title, rules, text and graphics all starting on the plate's left edge. Running text is held to
-  its 34rem measure from that edge; graphics and tables may use the full plate. Rules under a title
-  span the plate on every route.
+  its 34rem measure from that edge; graphics and tables may use the full plate. There is no rule under a
+  title (1a): the title block and the content are separated by space (3rem).
 - Every page ends with the same quiet footer, identical on every route: what the project is in one
   line, the data's source and age (the `SourceBadge`), the build commit. It is pushed to the bottom
   of the viewport on short pages.
