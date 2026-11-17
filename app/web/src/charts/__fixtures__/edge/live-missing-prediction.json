@@ -1,0 +1,157 @@
+{
+ "generated_at_utc": "2026-11-14T22:00:00Z",
+ "source": "static",
+ "data_as_of": "2026-11-13",
+ "provisional": true,
+ "warnings": [],
+ "reports": [
+  {
+   "ticker": "AAA",
+   "company": "Alpha Test Co",
+   "report_date": "2026-11-05",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.05,
+    "v0": null
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": null
+   },
+   "implied": 0.07,
+   "notes": "",
+   "reaction_day_expected": "2026-11-06",
+   "reaction_day_filed": "2026-11-06",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-06",
+   "realized": 0.065,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  },
+  {
+   "ticker": "BBB",
+   "company": "Beta Test Co",
+   "report_date": "2026-11-05",
+   "session": "pre_market",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.04,
+    "v0": 0.045
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.05,
+   "notes": "",
+   "reaction_day_expected": "2026-11-05",
+   "reaction_day_filed": "2026-11-05",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-05",
+   "realized": 0.03,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  },
+  {
+   "ticker": "CCC",
+   "company": "Gamma Test Co",
+   "report_date": "2026-11-06",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.06,
+    "v0": 0.055
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.065,
+   "notes": "",
+   "reaction_day_expected": "2026-11-09",
+   "reaction_day_filed": "2026-11-09",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-09",
+   "realized": 0.07,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  }
+ ],
+ "scoreboard": {
+  "keys": [
+   "B0",
+   "v0",
+   "implied"
+  ],
+  "common": {
+   "n": 2,
+   "n_unconfirmed": 0,
+   "n_scored": 3,
+   "excluded": [
+    {
+     "ticker": "AAA",
+     "report_date": "2026-11-05",
+     "missing": [
+      "v0"
+     ]
+    }
+   ],
+   "mae": {
+    "B0": 0.010000000000000005,
+    "v0": 0.015000000000000003,
+    "implied": 0.012500000000000004
+   }
+  },
+  "own": {
+   "B0": {
+    "n": 3,
+    "n_unconfirmed": 0,
+    "mae": 0.01166666666666667
+   },
+   "v0": {
+    "n": 2,
+    "n_unconfirmed": 0,
+    "mae": 0.015000000000000003
+   },
+   "implied": {
+    "n": 3,
+    "n_unconfirmed": 0,
+    "mae": 0.010000000000000004
+   }
+  }
+ },
+ "running_error": [
+  {
+   "reaction_day": "2026-11-05",
+   "n": 1,
+   "mae": {
+    "B0": 0.010000000000000002,
+    "v0": 0.015,
+    "implied": 0.020000000000000004
+   }
+  },
+  {
+   "reaction_day": "2026-11-09",
+   "n": 2,
+   "mae": {
+    "B0": 0.010000000000000005,
+    "v0": 0.015000000000000003,
+    "implied": 0.012500000000000004
+   }
+  }
+ ],
+ "upcoming": []
+}

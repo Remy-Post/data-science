@@ -3,9 +3,9 @@ import { formatMoment, parseInstant } from "../lib/format";
 /**
  * The seal on a locked prediction: a gilt mark and "Locked Nov 12, 01:42 UTC" (day and time both UTC, and the
  * zone said). It needs a valid lock time and draws nothing without one. It is the only place gilt is used (DESIGN.md section 3): the
- * mark is gilt, the words are ink 2.
+ * mark is gilt, the words are ink 2. `bare` leaves out the word "Locked" (a table whose column head already says it).
  */
-export function Seal({ lockedAt }: { lockedAt: string | null }) {
+export function Seal({ lockedAt, bare = false }: { lockedAt: string | null; bare?: boolean }) {
   // A seal without a valid lock time is not a seal: nothing is drawn.
   if (!parseInstant(lockedAt)) return null;
   return (
@@ -14,7 +14,7 @@ export function Seal({ lockedAt }: { lockedAt: string | null }) {
         <circle cx="6" cy="6" r="6" fill="currentColor" />
         <circle cx="6" cy="6" r="2.5" className="fill-none stroke-bg" strokeWidth="1.25" />
       </svg>
-      <span>Locked {formatMoment(lockedAt)}</span>
+      <span className="whitespace-nowrap">{bare ? "" : "Locked "}{formatMoment(lockedAt)}</span>
     </p>
   );
 }

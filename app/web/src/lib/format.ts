@@ -98,6 +98,16 @@ export function formatMoment(input: string | Date | null | undefined): string {
   return `${MONTHS[d.getUTCMonth()] ?? MISSING} ${d.getUTCDate()}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}${NBSP}UTC`;
 }
 
+/** "Nov 4 to Dec 11, 2026": a window of days, the year once, month and day never split. Null when either end is not a date. */
+export function formatRange(start: string | null | undefined, end: string | null | undefined): string | null {
+  const a = parseCalendarDate(start);
+  const b = parseCalendarDate(end);
+  if (!a || !b) return null;
+  const md = (d: Date) => `${MONTHS[d.getUTCMonth()] ?? MISSING}${NBSP}${d.getUTCDate()}`;
+  const sameYear = a.getUTCFullYear() === b.getUTCFullYear();
+  return `${md(a)}${sameYear ? "" : `, ${a.getUTCFullYear()}`} to ${md(b)}, ${b.getUTCFullYear()}`;
+}
+
 /** How long, in words: "less than a minute", "3 minutes", "1 hour", "2 days". */
 export function formatDuration(ms: number): string {
   if (!Number.isFinite(ms)) return MISSING;

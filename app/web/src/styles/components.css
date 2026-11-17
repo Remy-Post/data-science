@@ -214,9 +214,106 @@
     white-space: normal;
   }
 
+  .data-table td[data-nowrap] {
+    white-space: nowrap;
+  }
+
   .cell-text {
     display: block;
     max-width: calc(var(--room, 100vw) - var(--spacing-4));
+  }
+
+  /* A dense table (a ledger): the numbers and the ticker take only their own width, so the numbers a reader came for sit
+     beside the frozen columns at rest even at 320px. */
+  .table-scroll[data-dense] .data-table [data-kind="num"] {
+    width: auto;
+    min-width: 0;
+  }
+
+  .table-scroll[data-dense] .data-table th:first-child,
+  .table-scroll[data-dense] .data-table td:first-child {
+    width: auto;
+    min-width: 0;
+  }
+
+  /* A table that fits (a chart's table view): never wider than its container, never scrolling. The label column takes
+     its content's width (and wraps only when the container is narrower) and the numeric block follows it directly; the
+     numeric columns share one fixed width (3rem; --num-col widens it for longer heads), right-aligned, so the numbers are
+     at least 16px apart. There is no frozen column, fade or snapping. Rows are as tall as their own content, never under 3rem. */
+  .table-fit {
+    max-width: 100%;
+  }
+
+  .data-table.data-table-fit {
+    --num-col: var(--spacing-12);
+    width: max-content;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .data-table.data-table-fit[data-num="m"] {
+    --num-col: calc(var(--spacing-12) + var(--spacing-2));
+  }
+
+  .data-table.data-table-fit[data-num="l"] {
+    --num-col: var(--spacing-18);
+  }
+
+  .data-table.data-table-fit th,
+  .data-table.data-table-fit td {
+    padding: var(--spacing-3) 0;
+    position: static;
+    background: transparent;
+    scroll-snap-align: none;
+    vertical-align: middle;
+    height: var(--spacing-12);
+  }
+
+  .data-table.data-table-fit th:first-child,
+  .data-table.data-table-fit td:first-child {
+    width: auto;
+    min-width: 0;
+    padding-right: 0;
+    white-space: normal;
+  }
+
+  .data-table.data-table-fit [data-kind="num"] {
+    width: var(--num-col);
+    min-width: var(--num-col);
+    text-align: right;
+  }
+
+  /* A numeric or text column that is wider than the common width (an interval, a lock time) takes its content's width,
+     with 16px before it. */
+  .data-table.data-table-fit [data-wide],
+  .data-table.data-table-fit td[data-nowrap] {
+    width: auto;
+    min-width: 0;
+    padding-left: var(--spacing-4);
+  }
+
+  /* Numbers, dates and markers never wrap (the column heads may, to two lines at most). */
+  .data-table.data-table-fit td[data-kind="num"],
+  .data-table.data-table-fit td[data-nowrap] {
+    white-space: nowrap;
+  }
+
+  .data-table.data-table-fit thead th {
+    height: auto;
+    vertical-align: bottom;
+    padding-block: var(--spacing-3) var(--spacing-2);
+    white-space: normal;
+    text-wrap: balance;
+    hyphens: none;
+  }
+
+  .data-table.data-table-fit thead th[data-wide] {
+    white-space: nowrap;
+  }
+
+  /* A sub-line sits directly under its label, 12px, on one line unless the container is too narrow for it. */
+  .sub-line {
+    margin-top: 0;
   }
 
   /* The filler column after the last one: it carries the row and header hairlines across the room at the end of the scroll. */
@@ -298,4 +395,11 @@
     outline: 2px solid var(--ink);
     outline-offset: 2px;
   }
+}
+
+/* The readout band under a chart: tight lines, so a readout of four short lines stays about 120px tall. Unlayered, so it
+   wins over the size utilities' own line heights inside the band. */
+.readout-band,
+.readout-band :is(p, dt, dd, span, div, li) {
+  line-height: 1.3;
 }

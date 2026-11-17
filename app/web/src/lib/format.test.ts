@@ -8,6 +8,7 @@ import {
   formatFixed,
   formatMoment,
   formatPercent,
+  formatRange,
   isUsableTime,
   NBSP,
   nbsp,
@@ -121,5 +122,19 @@ describe("nbsp", () => {
   it("leaves other text alone", () => {
     expect(nbsp("Nothing to bind here, 2004 to 2026")).toBe("Nothing to bind here, 2004 to 2026");
     expect(nbsp("a 20 pxx")).toBe("a 20 pxx");
+  });
+});
+
+describe("formatRange", () => {
+  it("writes a window of days with the year once", () => {
+    expect(formatRange("2026-11-04", "2026-12-11")).toBe(`Nov${NBSP}4 to Dec${NBSP}11, 2026`);
+  });
+  it("writes both years when the window crosses a year", () => {
+    expect(formatRange("2026-12-20", "2027-01-05")).toBe(`Dec${NBSP}20, 2026 to Jan${NBSP}5, 2027`);
+  });
+  it("is null when either end is not a date", () => {
+    expect(formatRange(null, "2026-12-11")).toBeNull();
+    expect(formatRange("2026-11-04", "soon")).toBeNull();
+    expect(formatRange("2026-11-04", undefined)).toBeNull();
   });
 });

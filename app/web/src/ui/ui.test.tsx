@@ -175,14 +175,24 @@ describe("Figure", () => {
       </Figure>,
     );
     const toggle = screen.getByRole("button", { name: "View as table" });
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    // A plain button whose label changes: it carries no pressed state.
+    expect(toggle).not.toHaveAttribute("aria-pressed");
     expect(screen.getByText("chart body")).toBeInTheDocument();
     await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(toggle).not.toHaveAttribute("aria-pressed");
     expect(screen.getByText("table body")).toBeInTheDocument();
     expect(screen.queryByText("chart body")).not.toBeInTheDocument();
+    // While the table is open the toggle reads "View as chart".
+    expect(toggle).toHaveTextContent("View as chart");
     await user.click(toggle);
     expect(screen.getByText("chart body")).toBeInTheDocument();
+    expect(toggle).toHaveTextContent("View as table");
+  });
+  it("holds every figure to one 45rem measure unless it is marked wide", () => {
+    const { rerender } = render(<Figure title="Finding">chart</Figure>);
+    expect(screen.getByRole("figure")).toHaveClass("max-w-chart");
+    rerender(<Figure title="Finding" wide>chart</Figure>);
+    expect(screen.getByRole("figure")).not.toHaveClass("max-w-chart");
   });
 });
 
@@ -315,12 +325,16 @@ describe("Footer", () => {
     expect(screen.getByRole("contentinfo")).toHaveTextContent(/COMP-4112 term project/);
     expect(screen.getByText("967fc73")).toHaveClass("font-mono");
     expect(screen.getByText("Checking the data source.")).toBeInTheDocument();
+    // No window until the API has said what it is: the footer never invents dates.
+    expect(screen.getByRole("contentinfo").textContent).not.toMatch(/2026/);
   });
   it("shows where the data came from, read from meta", async () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify(payload("meta", { data_as_of: "2026-11-12", generated_at_utc: new Date(Date.now() - 5 * 60_000).toISOString() })), { headers: { "content-type": "application/json" } }))));
     render(withClient(<Footer commit={null} />));
     expect(await screen.findByText("Live data")).toBeInTheDocument();
     expect(screen.getByRole("contentinfo")).toHaveTextContent(/data to Thu, Nov 12, \d+ minutes? old/);
+    // The live window comes from meta (it starts on Nov 4 in the API), not from the page.
+    expect(screen.getByRole("contentinfo")).toHaveTextContent("earnings-day moves, Nov 4 to Dec 11, 2026.");
   });
   it("says so when no data source can be reached", async () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("down"))));

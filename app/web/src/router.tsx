@@ -28,7 +28,10 @@ export function buildRoutes(extra: RouteObject[] = []): RouteObject[] {
             { path: "runs", element: <Runs /> },
             // /styleguide exists in dev and in screenshot builds only (see vite.config.ts).
             ...(__STYLEGUIDE__
-              ? [{ path: "styleguide", lazy: async () => ({ Component: (await import("./styleguide/Styleguide")).Styleguide }) }]
+              ? [
+                  { path: "styleguide", lazy: async () => ({ Component: (await import("./styleguide/Styleguide")).Styleguide }) },
+                  { path: "styleguide/charts", lazy: async () => ({ Component: (await import("./styleguide/ChartGallery")).ChartGallery }) },
+                ]
               : []),
             ...extra,
             { path: "*", element: <NotFound /> },
