@@ -48,6 +48,13 @@ def models():
     return importlib.import_module("app.api.v1.models")
 
 
+def skipped_row_warnings(payload) -> list[str]:
+    """The payload's warnings about malformed filing rows. Tests about those rows assert on these alone: the
+    real filing list keeps growing, and any row accepted after the fixed build time NOW adds a (correct)
+    'dated after the build time' warning that is no business of theirs."""
+    return [w for w in payload.warnings if "were malformed and were skipped" in w]
+
+
 # ======================================================================== 1. the filed reaction day
 def filings(*rows) -> pd.DataFrame:
     """Item 2.02 filings in the shape of `live.load_filings`: (tickers, acceptance_utc)."""
@@ -329,7 +336,8 @@ def test_in_steady_state_a_damaged_recent_filing_row_is_skipped_with_a_warning_n
     lv = live.build_live(NOW)                                            # builds: the row keeps its accession number
     c = next(r for r in lv.reports if r.ticker == "CSCO")
     assert c.confirmed is False and c.basis_note == live.SKIPPED_ROW and c.reaction_day == date(2026, 11, 12)
-    assert len(lv.warnings) == 1 and "CSCO" in lv.warnings[0] and "1 of" in lv.warnings[0]
+    [warning] = skipped_row_warnings(lv)
+    assert "CSCO" in warning and "1 of" in warning
     assert next(r for r in lv.reports if r.ticker == "AMAT").confirmed                  # other reports are untouched
     # the same row losing its accession number too is a lost id: that is the hard failure, with the repair hint
     f.loc[row, "accession"] = None
@@ -357,7 +365,8 @@ def test_a_wave_of_damaged_recent_filings_fails_the_build_but_a_few_are_skipped(
     cap = max(live.DAMAGED_MIN, live.DAMAGED_SHARE * len(recent))
     monkeypatch.setattr(live, "SEC_FILINGS", damaged_filings_copy(tmp_path, recent[: int(cap)], column))
     ok = live.build_live(NOW)                                            # up to the cap: skipped with a named warning
-    assert len(ok.warnings) == 1 and f"{int(cap)} of" in ok.warnings[0]
+    [warning] = skipped_row_warnings(ok)
+    assert f"{int(cap)} of" in warning
     monkeypatch.setattr(live, "SEC_FILINGS", damaged_filings_copy(tmp_path, recent[: int(cap) + 1], column))
     with pytest.raises(ValueError, match="damaged") as e:                # one more than the cap
         live.build_live(NOW)
@@ -391,7 +400,8 @@ def test_a_filing_row_that_stays_damaged_ages_out_of_the_cap_and_the_record(tmp_
     old = {i: "2026-01-02" for i in wave[:4]}
     rewrite_record(lambda r: r["filings"]["dates"].update(old))
     ok = live.build_live(NOW)
-    assert len(ok.warnings) == 1 and f"{len(wave)} of" in ok.warnings[0]        # still reported as skipped rows
+    [warning] = skipped_row_warnings(ok)
+    assert f"{len(wave)} of" in warning                                  # still reported as skipped rows
     after = json.loads((paths.cache_dir() / sources.RECORD).read_text())["filings"]
     assert not set(old) & set(after["ids"]) and set(wave[4:]) <= set(after["ids"])      # aged out of the record, the rest carried
     assert set(after["dates"]) == set(after["ids"])
@@ -1925,6 +1935,26 @@ def test_every_live_reports_path_sigma_and_results_day_agree_with_their_sources(
         if r.status == "scored":
             day0 = next(x for x in p if x.day == 0).close
             assert abs(day0 / 100 - 1) == pytest.approx(r.realized, abs=1e-3), r.ticker        # the gap the chart draws is the score
+
+
+@web
+def test_filings_accepted_after_the_build_time_add_only_their_own_warning(tmp_path, monkeypatch):
+    # The daily SEC job keeps appending ordinary 8-Ks. Whatever the real list holds after NOW, a copy with more
+    # rows appended for later days changes the future warning's count and nothing else in the payload.
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    real = pd.read_csv(REAL_FILINGS, dtype=str)
+    base = live.build_live(NOW)
+    later = [real[real["tickers"].eq(t)].iloc[-1].copy() for t in ("AAPL", "MSFT", "NVDA", "ZS")]
+    for i, (row, when) in enumerate(zip(later, ("2026-11-16T21:05:11Z", "2026-11-17T12:01:00Z", "2026-12-02T21:00:00Z", "2027-01-15T13:30:00Z"))):
+        row["accession"], row["acceptance_utc"] = f"9999999999-27-{i:06d}", when
+    grown = tmp_path / "grown.csv"
+    pd.concat([real, pd.DataFrame(later)], ignore_index=True).to_csv(grown, index=False)
+    monkeypatch.setattr(live, "SEC_FILINGS", grown)
+    more = live.build_live(NOW)
+    ahead = int((pd.to_datetime(real["acceptance_utc"], utc=True) > pd.Timestamp(NOW)).sum())
+    assert [w for w in more.warnings if "dated after the build time" in w] == [f"{ahead + 4} SEC filing rows are dated after the build time and were ignored."]
+    assert skipped_row_warnings(more) == skipped_row_warnings(base) == []
+    assert more.model_dump(exclude={"generated_at_utc", "warnings"}) == base.model_dump(exclude={"generated_at_utc", "warnings"})
 
 
 @web
