@@ -1,0 +1,236 @@
+import { useId, useMemo, useState, type KeyboardEvent } from "react";
+import { companyName } from "../lib/companyName";
+import { formatDay, formatFixed } from "../lib/format";
+import { Button, EmptyState, Figure, RowHead, Table, type Column } from "../ui";
+import { heatmapFinding } from "./findings";
+import { HEAT, STEP_LABELS, heatHit, heatRows, heatStat, layoutHeat, visibleRows, type HeatRow, type Step, type SurfacePayload } from "./heatmap";
+import { TickLabel, sessionText, sourceNote, useChartLabel } from "./parts";
+import { Readout } from "./Readout";
+import { useChartWidth } from "./useChartWidth";
+import { useMinWidth } from "./useMinWidth";
+import { usePick } from "./usePick";
+
+const dash = "–";
+const STEP_FILL: Record<Step, string> = { 0: "fill-seq-0", 1: "fill-seq-1", 2: "fill-seq-2", 3: "fill-seq-3", 4: "fill-seq-4" };
+const STEP_BG: Record<Step, string> = { 0: "bg-seq-0", 1: "bg-seq-1", 2: "bg-seq-2", 3: "bg-seq-3", 4: "bg-seq-4" };
+
+/** The key under the title: the five steps with their thresholds, then what a notch, a hatch and a tick mean. */
+function HeatLegend({ hasTheo, hasNull, hasReport }: { hasTheo: boolean; hasNull: boolean; hasReport: boolean }) {
+  return (
+    <div className="grid gap-2" data-legend>
+      <ul className="flex flex-wrap items-center gap-x-3 gap-y-1 text-13 text-ink-2">
+        <li className="text-ink-3">Implied move a day, %</li>
+        {STEP_LABELS.map((label, i) => (
+          <li key={label} className="flex items-center gap-1 whitespace-nowrap">
+            <span aria-hidden className={`inline-block h-3 w-4 ${STEP_BG[i as Step]}`} />
+            {label}
+          </li>
+        ))}
+      </ul>
+      <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-13 text-ink-2">
+        {hasReport ? (
+          <li className="flex items-center gap-2 whitespace-nowrap">
+            <svg aria-hidden width="16" height="12" viewBox="0 0 16 12" className="shrink-0">
+              <rect x="0" y="0" width="16" height="12" className="fill-seq-1" />
+              <rect x="0" y="0" width="16" height="2" className="fill-ink" />
+            </svg>
+            Report day
+          </li>
+        ) : null}
+        {hasTheo ? (
+          <li className="flex items-center gap-2 whitespace-nowrap">
+            <svg aria-hidden width="16" height="12" viewBox="0 0 16 12" className="shrink-0">
+              <rect x="0" y="0" width="16" height="12" className="fill-seq-1" />
+              <path d="M10 0H16V6Z" className="fill-ink stroke-bg" strokeWidth="1" />
+            </svg>
+            From Cboe's theoretical values
+          </li>
+        ) : null}
+        {hasNull ? (
+          <li className="flex items-center gap-2 whitespace-nowrap">
+            <svg aria-hidden width="16" height="12" viewBox="0 0 16 12" className="shrink-0">
+              <rect x="0.5" y="0.5" width="15" height="11" className="fill-bg stroke-hair-strong" />
+              <path d="M2 10L8 2M7 11L14 3" className="stroke-hair-strong" strokeWidth="1.25" />
+            </svg>
+            No value
+          </li>
+        ) : null}
+      </ul>
+    </div>
+  );
+}
+
+const percentDay = (v: number): string => `${formatFixed(v, 1)}%`;
+
+function CellReadout({ row, session, col, cell }: { row: HeatRow; session: string; col: number; cell: HeatRow["cells"][number] }) {
+  const isReport = row.reportIndex === col;
+  return (
+    <div className="grid">
+      <p className="text-13">
+        <span className="font-mono font-medium">{row.ticker}</span>
+        {row.company ? <span className="text-ink-2"> {companyName(row.company)}</span> : null}
+      </p>
+      <p className="text-13 text-ink-2">
+        {formatDay(session)}
+        {isReport && row.session ? `, report day, ${sessionText(row.session)}` : ""}
+      </p>
+      <p className="text-13">
+        {cell.value === null ? (
+          <span className="text-ink-2">No value{cell.reason ? `: ${cell.reason}` : ""}.</span>
+        ) : (
+          <>
+            <span className="font-semibold tnum">{percentDay(cell.value)} a day</span>
+            {cell.raw !== null && cell.dte !== null ? <span className="text-ink-2">, {percentDay(cell.raw)} over the {cell.dte} {cell.dte === 1 ? "session" : "sessions"} to expiry</span> : null}
+          </>
+        )}
+      </p>
+      {cell.theo ? <p className="text-12 text-ink-3">From Cboe's theoretical values, not quotes.</p> : null}
+    </div>
+  );
+}
+
+type TableRow = { row: HeatRow; before: number | null; after: number | null; peak: number | null };
+
+const columns = (): Column<TableRow>[] => [
+  { id: "ticker", header: "Ticker", kind: "id", cell: (r) => <RowHead mono main={r.row.ticker} sub={[r.row.company ? companyName(r.row.company) : null]} /> },
+  { id: "before", header: "Before the report", kind: "num", cell: (r) => (r.before === null ? dash : formatFixed(r.before, 1)) },
+  { id: "after", header: "After the report", kind: "num", cell: (r) => (r.after === null ? dash : formatFixed(r.after, 1)) },
+  { id: "peak", header: "Highest", kind: "num", cell: (r) => (r.peak === null ? dash : formatFixed(r.peak, 1)) },
+];
+
+/**
+ * Chart 8, the implied-move heatmap: where was the market expecting a move? Companies down in three groups, sessions across;
+ * the colour is the implied move per trading day on a five-step ramp. A notch marks a value from Cboe's theoretical values, a
+ * hatch a missing value, a tick on a cell's top edge the day of the company's report.
+ */
+export function ImpliedHeatmap({ surface, headingLevel = 2 }: { surface: SurfacePayload; headingLevel?: 2 | 3 }) {
+  const all = useMemo(() => heatRows(surface), [surface]);
+  const phone = !useMinWidth(HEAT.phoneBelow);
+  const [showAll, setShowAll] = useState(false);
+  const rows = useMemo(() => visibleRows(all, phone, showAll), [all, phone, showAll]);
+  const sessions = surface.meta.sessions;
+  const [ref, width] = useChartWidth<HTMLDivElement>();
+  const layout = useMemo(() => layoutHeat(rows, sessions, width), [rows, sessions, width]);
+  const stat = useMemo(() => heatStat(surface), [surface]);
+  const title = heatmapFinding(stat);
+  const hatch = useId().replace(/[^A-Za-z0-9]/g, "");
+  const cols = sessions.length;
+  const { index, setIndex, bind } = usePick({ count: rows.length * cols, locate: (x, y) => heatHit(layout, x, y) });
+  const label = useChartLabel(title, "A grid of companies by session, coloured by the implied move per trading day. The arrow keys move between cells.");
+  const tableRows = useMemo<TableRow[]>(
+    () =>
+      all
+        .filter((r) => r.group === "reported")
+        .map((r) => {
+          const t = surface.tickers.find((x) => x.ticker === r.ticker);
+          const at = (i: number | null | undefined) => (i === null || i === undefined ? null : (r.cells[i]?.value ?? null));
+          const values = r.cells.flatMap((c) => (c.value === null ? [] : [c.value]));
+          return { row: r, before: at(t?.last_pre_session_index), after: at(t?.reaction_session_index), peak: values.length === 0 ? null : Math.max(...values) };
+        }),
+    [all, surface.tickers],
+  );
+  const readouts = useMemo(() => {
+    const sizer = all[0];
+    return sizer ? [<CellReadout key="s" row={{ ...sizer, ticker: "WWWW", company: "WWWWWWWWWWWWWWWWWWWWWWWW", reportIndex: 0, session: "after_close" }} session={sessions[0] ?? ""} col={0} cell={{ value: 9.9, step: 4, raw: 99.9, dte: 99, theo: true, reason: null }} />] : [];
+  }, [all, sessions]);
+
+  if (all.length === 0 || cols === 0) return <Figure wide state={<EmptyState title={title}>The grid fills in as option snapshots are taken after each close.</EmptyState>} />;
+
+  const pickedRow = index === null ? null : Math.floor(index / cols);
+  const pickedCol = index === null ? null : index % cols;
+  const pickedCell = pickedRow === null || pickedCol === null ? null : rows[pickedRow]?.cells[pickedCol];
+  const current = pickedRow === null || pickedCol === null || !pickedCell || !rows[pickedRow] ? null : <CellReadout row={rows[pickedRow]} session={sessions[pickedCol] ?? ""} col={pickedCol} cell={pickedCell} />;
+  const hasTheo = all.some((r) => r.cells.some((c) => c.theo));
+  const hasNull = all.some((r) => r.cells.some((c) => c.value === null));
+  const hasReport = all.some((r) => r.reportIndex !== null);
+
+  // Up and down move by a row, left and right by a cell (the picking hook's own order is one at a time).
+  const onKeyDown = (e: KeyboardEvent<SVGSVGElement>) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const last = rows.length * cols - 1;
+      setIndex(index === null ? (e.key === "ArrowDown" ? 0 : last) : Math.max(0, Math.min(last, index + (e.key === "ArrowDown" ? cols : -cols))));
+      return;
+    }
+    bind.onKeyDown(e);
+  };
+
+  const hidden = all.length - rows.length;
+  return (
+    <Figure
+      wide
+      title={title}
+      headingLevel={headingLevel}
+      subtitle="Each row is a company, each column a session. The darker the cell, the more the market expected the stock to move that day. Companies that have reported come first."
+      source={sourceNote(
+        <>
+          Implied move per trading day: the at-the-money straddle price over the forward price, to the nearest expiry, divided by the square root of the sessions to it (Cboe options snapshots after each close).{stat.skipped > 0 ? ` ${stat.skipped} of the reported companies lack a value on one side of the release and are left out of the count in the title.` : ""}
+        </>,
+        surface.data_as_of,
+        false,
+      )}
+      table={<Table caption="Implied move per trading day before and after each company's report, in percent" columns={columns()} rows={tableRows} rowKey={(r) => r.row.ticker} fit numCol="m" empty={<EmptyState title="No company has reported yet." />} />}
+    >
+      <Readout noun="a cell" plural="cells" rest={<HeatLegend hasTheo={hasTheo} hasNull={hasNull} hasReport={hasReport} />} current={current} sizers={readouts} />
+      <div ref={ref} className="mt-4">
+        {label.description}
+        <svg width={width || "100%"} height={layout.height} role="group" {...label.svg} className="block select-none" {...bind} onKeyDown={onKeyDown}>
+          {width > 0 ? (
+            <>
+              <defs>
+                <pattern id={hatch} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                  <rect width="6" height="6" className="fill-bg" />
+                  <line x1="0" y1="0" x2="0" y2="6" className="stroke-hair-strong" strokeWidth="1.5" />
+                </pattern>
+              </defs>
+              {layout.xLabels.map((l) => (
+                <TickLabel key={l.text} x={l.x} y={16}>
+                  {l.text}
+                </TickLabel>
+              ))}
+              {layout.headings.map((h) => (
+                <text key={h.group} x={0} y={h.top + 22} className="fill-ink-2 font-sans text-13 font-semibold">
+                  {h.text}
+                </text>
+              ))}
+              {layout.rows.map((r) => (
+                <g key={r.row.ticker}>
+                  <text x={0} y={r.top + HEAT.rowHeight / 2} dy="0.32em" className={`fill-ink font-mono text-12 ${pickedRow === r.index ? "font-bold" : "font-medium"}`}>
+                    {r.row.ticker}
+                  </text>
+                  {r.row.cells.map((c, i) => {
+                    const x = layout.gridLeft + i * layout.cellWidth;
+                    const w = Math.max(1, layout.cellWidth - 1);
+                    const h = HEAT.rowHeight - 1;
+                    return (
+                      <g key={i}>
+                        {c.step === null ? <rect x={x} y={r.top} width={w} height={h} fill={`url(#${hatch})`} /> : <rect x={x} y={r.top} width={w} height={h} className={STEP_FILL[c.step]} />}
+                        {c.theo ? <path d={`M${x + w - HEAT.notch} ${r.top}H${x + w}V${r.top + HEAT.notch}Z`} className="fill-ink stroke-bg" strokeWidth={1} /> : null}
+                        {r.row.reportIndex === i ? <rect x={x} y={r.top} width={w} height={HEAT.tick} className="fill-ink" /> : null}
+                      </g>
+                    );
+                  })}
+                </g>
+              ))}
+              {pickedRow !== null && pickedCol !== null && rows[pickedRow] ? (
+                <rect x={layout.gridLeft + pickedCol * layout.cellWidth - 1} y={(layout.rows[pickedRow]?.top ?? 0) - 1} width={layout.cellWidth + 1} height={HEAT.rowHeight + 1} fill="none" className="stroke-ink" strokeWidth={2} />
+              ) : null}
+            </>
+          ) : null}
+        </svg>
+        {phone && (hidden > 0 || showAll) ? (
+          <div className="mt-4">
+            <Button
+              onClick={() => {
+                setShowAll(!showAll);
+                setIndex(null);
+              }}
+            >
+              {showAll ? "Show fewer companies" : `Show all ${all.length} companies`}
+            </Button>
+          </div>
+        ) : null}
+      </div>
+    </Figure>
+  );
+}

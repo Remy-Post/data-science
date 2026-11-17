@@ -1128,7 +1128,7 @@
    "reaction_day_expected": "2026-11-12",
    "reaction_day_filed": "2026-11-13",
    "filing_accepted_utc": "2026-11-12T21:06:24Z",
-   "reaction_day": "2026-11-05",
+   "reaction_day": "2026-11-04",
    "realized": 0.06244485834722091,
    "realized_basis": "filing",
    "confirmed": true,

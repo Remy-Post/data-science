@@ -2,7 +2,7 @@ import { useId, type ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { formatDay } from "../lib/format";
 import { ApiError } from "../api";
-import { ErrorState, Figure, Mark } from "../ui";
+import { Button, ErrorState, Figure, Mark } from "../ui";
 import { MODELS, MODEL_KEYS } from "./types";
 
 /** An axis tick label: 12px, `--ink-3`, tabular figures. */
@@ -118,4 +118,45 @@ export function figureState(queries: readonly UseQueryResult[], skeleton: ReactN
   }
   if (queries.some((q) => q.isPending)) return <Figure loading>{skeleton}</Figure>;
   return null;
+}
+
+/**
+ * Text that changes (a title that follows a stepper) without moving what is below it: every variant is laid out in one
+ * cell, the others invisible and hidden from assistive technology, so the cell is as tall as the tallest variant.
+ */
+export function StableText({ variants, index }: { variants: readonly string[]; index: number }) {
+  return (
+    <span className="grid">
+      {variants.map((text, i) =>
+        i === index ? (
+          <span key={i} className="col-start-1 row-start-1">
+            {text}
+          </span>
+        ) : (
+          <span key={i} aria-hidden inert className="invisible col-start-1 row-start-1">
+            {text}
+          </span>
+        ),
+      )}
+    </span>
+  );
+}
+
+/** A short list of choices of which one is on (the lens of the event field): pressed buttons, 44px tall, wrapping rather than overflowing. */
+export function Segmented<T extends string>({ label, options, value, onChange }: { label: string; options: readonly { id: T; label: string }[]; value: T; onChange: (next: T) => void }) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
+      {options.map((o) => (
+        <Button
+          key={o.id}
+          aria-pressed={value === o.id}
+          onClick={() => {
+            onChange(o.id);
+          }}
+        >
+          {o.label}
+        </Button>
+      ))}
+    </div>
+  );
 }

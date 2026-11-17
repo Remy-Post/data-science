@@ -51,7 +51,7 @@ export function dayNote(row: LedgerRow, sessions: readonly string[]): string | n
 }
 
 /** The readout of a row: at most four short lines (what, when, the values on one grid, and a note only when needed). */
-function ReadoutRow({ row, sessions }: { row: LedgerRow; sessions: readonly string[] }) {
+export function ReadoutRow({ row, sessions }: { row: LedgerRow; sessions: readonly string[] }) {
   const r = row.report;
   const note = dayNote(row, sessions);
   // When the results came on another day than scheduled, the "when" line shows the day they actually came.

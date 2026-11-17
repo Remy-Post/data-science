@@ -122,3 +122,9 @@ export function formatDuration(ms: number): string {
 function plural(n: number, unit: string): string {
   return `${formatCount(n)}${NBSP}${unit}${n === 1 ? "" : "s"}`;
 }
+
+/** "Thu, Nov 12, 2020": a day with its year, for a history that spans years. Anything that is not a calendar date is a dash. */
+export function formatDayYear(input: string | null | undefined): string {
+  const d = parseCalendarDate(input);
+  return d ? `${formatDay(input)}, ${d.getUTCFullYear()}` : MISSING;
+}

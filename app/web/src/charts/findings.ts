@@ -1,4 +1,4 @@
-import { formatDay, formatFixed } from "../lib/format";
+import { formatDay, formatFixed, nbsp } from "../lib/format";
 import { beatsBaseline, type BaselineRow } from "./baseline";
 import { MODELS, MODEL_KEYS, RANKING_MINIMUM, type CommonScore, type LiveReport, type ModelKey, type RunningPoint } from "./types";
 
@@ -156,4 +156,104 @@ export function baselineFinding(rows: readonly BaselineRow[]): string {
   }
   const how = `is ${formatPoints(closest.diff)} ${closest.diff < 0 ? "better" : "worse"}`;
   return `No model beats the baseline on validation. The closest, ${closest.words}, ${how} (${formatP(closest.p)}).`;
+}
+
+// ---- Part B: gap path, event field, technology split, implied-move heatmap, implied history, the break.
+
+const percent = (v: number, decimals = 1): string => `${formatFixed(v, decimals)}%`;
+
+/** The reports under which a typical move is not stated: below this many, the title says it is too few. */
+export const EVENT_MINIMUM = 30;
+
+/** Chart 5. The median and the 90th percentile of every report shown, or "too few to say". */
+export function eventFinding(stats: { n: number; median: number | null; p90: number | null }): string {
+  if (stats.n === 0 || stats.median === null || stats.p90 === null) return "There are no earnings reports to show.";
+  if (stats.n < EVENT_MINIMUM) return `Only ${stats.n} ${reportsWord(stats.n)}: too few to say what a typical move is.`;
+  return `A typical earnings-day move is ${percent(stats.median)}. One report in ten moves more than ${percent(stats.p90)}.`;
+}
+
+/** Chart 6. Where the two groups' medians sit, or why they cannot be compared. */
+export function techFinding(tech: { n: number; median: number | null }, non: { n: number; median: number | null }): string {
+  if (tech.median === null || non.median === null) return `There are no ${tech.median === null ? "technology" : "non-technology"} reports to compare.`;
+  if (tech.n < EVENT_MINIMUM || non.n < EVENT_MINIMUM) return `Too few reports in one group to compare: ${tech.n} technology, ${non.n} non-technology.`;
+  const a = percent(tech.median);
+  const b = percent(non.median);
+  if (a === b) return `Technology and non-technology names both move ${a} at the median.`;
+  return `Technology names move ${a} at the median, non-technology ${b}.`;
+}
+
+/** What the heatmap's title counts: the companies that reported and have a cell on each side of the release, how many of them stood highest just before it, and the median of before over after. */
+export type HeatStat = { n: number; highest: number; ratio: number | null };
+
+/** Chart 8. */
+export function heatmapFinding(s: HeatStat): string {
+  if (s.n === 0 || s.ratio === null) return "No company in the grid has reported yet.";
+  const times = `at a median of ${formatFixed(s.ratio, 1)} times their level afterwards`;
+  const who = s.n === 1 ? "the one company that reported" : `the ${s.n} companies that reported`;
+  if (s.highest === s.n) return s.n === 1 ? `The one company that reported stood highest at its last close before the report, at ${formatFixed(s.ratio, 1)} times its level afterwards.` : `All ${s.n} companies that reported stood highest at their last close before the report, ${times}.`;
+  if (s.highest === 0 && s.n === 1) return `The one company that reported did not stand highest at its last close before the report; its level before was ${formatFixed(s.ratio, 1)} times its level afterwards.`;
+  if (s.highest === 0) return `None of ${who} stood highest at its last close before the report; their level before was ${formatFixed(s.ratio, 1)} times their level afterwards at the median.`;
+  return `${s.highest} of ${who} stood highest at their last close before the report, ${times}.`;
+}
+
+/** What the implied history's title states. */
+export type ImpliedStat =
+  | { kind: "after"; peak: number; after: number }
+  | { kind: "before"; now: number; then: number | null; thenDay: string | null }
+  | { kind: "range"; min: number; max: number; n: number }
+  | { kind: "none" };
+
+/** Chart 9. Percent a day. */
+export function impliedFinding(s: ImpliedStat): string {
+  if (s.kind === "none") return "Options prices are not available for this company yet.";
+  if (s.kind === "after") return `Options priced a peak of ${percent(s.peak)} a day before the report and ${percent(s.after)} a day after it.`;
+  if (s.kind === "before") {
+    const now = percent(s.now);
+    if (s.then === null || s.thenDay === null) return `Options are pricing ${now} a day.`;
+    const then = percent(s.then);
+    if (now === then) return nbsp(`Options are pricing ${now} a day, the same as on ${formatDay(s.thenDay)}.`);
+    return nbsp(`Options are pricing ${now} a day, ${s.now > s.then ? "up" : "down"} from ${then} on ${formatDay(s.thenDay)}.`);
+  }
+  const [lo, hi] = [percent(s.min), percent(s.max)];
+  return lo === hi ? `Options priced ${lo} a day on each of the ${s.n} sessions.` : `Options priced between ${lo} and ${hi} a day over ${s.n} sessions.`;
+}
+
+/** Chart 4, one report: how far the stock moved on its earnings day, in typical days. `times` is null when the typical day is not known. */
+export function gapFinding(company: string, day: string, move: number | null, times: number | null): string {
+  if (move === null) return `${company} has not closed on its reaction day yet.`;
+  const verb = Math.abs(move) < 0.05 ? "was unchanged" : move > 0 ? `rose ${percent(move)}` : `fell ${percent(Math.abs(move))}`;
+  const head = `${company} ${verb} on ${formatDay(day)}`;
+  if (times === null) return nbsp(`${head}.`);
+  if (times >= 0.95 && times < 1.05) return nbsp(`${head}, about a typical day.`);
+  return nbsp(`${head}, ${formatFixed(times, 1)} times its typical day.`);
+}
+
+const NUMBER_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+
+/** Chart 4, small multiples: the size of the moves of a company's last reports (absolute, in percent). */
+export function gapsFinding(company: string, sizes: readonly number[]): string {
+  const sortedSizes = [...sizes].sort((a, b) => a - b);
+  const n = sortedSizes.length;
+  if (n === 0) return `${company} has no earnings-day moves to show yet.`;
+  const word = NUMBER_WORDS[n] ?? String(n);
+  const mid = n % 2 === 1 ? (sortedSizes[(n - 1) / 2] ?? 0) : ((sortedSizes[n / 2 - 1] ?? 0) + (sortedSizes[n / 2] ?? 0)) / 2;
+  const lo = sortedSizes[0] ?? 0;
+  const hi = sortedSizes[n - 1] ?? 0;
+  if (n === 1) return `${company}'s last report moved it by ${percent(lo)}.`;
+  return `${company}'s last ${word} reports moved it by ${percent(mid)} at the median, from ${percent(lo)} to ${percent(hi)}.`;
+}
+
+/** What the break's title states about the report on show. `move` is the signed move in percent from the price path. */
+export type BreakStat = { company: string; move: number | null; confirmed: boolean; implied: number | null; b0: number | null; v0: number | null };
+
+/** Chart 10. What the stock did on its earnings day, and what each source had said. */
+export function breakFinding(s: BreakStat): string {
+  const when = s.confirmed ? "its earnings day" : "what the calendar says was its earnings day";
+  const did = s.move === null ? `${s.company} has no close for ${when} yet` : Math.abs(s.move) < 0.05 ? `${s.company} closed unchanged on ${when}` : `${s.company} ${s.move > 0 ? "rose" : "fell"} ${percent(Math.abs(s.move))} on ${when}`;
+  const parts: string[] = [];
+  if (s.b0 !== null) parts.push(`its own history said ${percent(s.b0)}`);
+  if (s.v0 !== null) parts.push(`the model ${percent(s.v0)}`);
+  const said = parts.length === 2 ? `${parts[0]} and ${parts[1]}` : (parts[0] ?? "");
+  if (s.implied === null) return said ? `${did}. There was no options estimate; ${said}.` : `${did}.`;
+  return said ? `${did}. Options had priced ${percent(s.implied)} either way; ${said}.` : `${did}. Options had priced ${percent(s.implied)} either way.`;
 }

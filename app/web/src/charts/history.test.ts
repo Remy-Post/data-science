@@ -1,0 +1,135 @@
+import { describe, expect, it } from "vitest";
+import { FIXTURES } from "./fixtures";
+import { HISTORY, historyHit, historyPoints, impliedStat, layoutHistory, releaseOf, reportOf, type History } from "./history";
+
+const { CSCO, NVDA, AAPL } = FIXTURES.companies;
+const edge = FIXTURES.companyEdge;
+const history = (c: { implied_history: History | null }): History => {
+  if (!c.implied_history) throw new Error("no history");
+  return c.implied_history;
+};
+
+describe("historyPoints", () => {
+  it("turns the real cells into percent a day, with expiry, quality and reason", () => {
+    const h = history(CSCO);
+    const points = historyPoints(h);
+    expect(points).toHaveLength(h.sessions.length);
+    points.forEach((p, i) => {
+      expect(p.session).toBe(h.sessions[i]);
+      expect(p.value).toBeCloseTo((h.h_norm[i] ?? 0) * 100, 9);
+      expect(p.raw).toBeCloseTo((h.h_raw[i] ?? 0) * 100, 9);
+      expect(p.dte).toBe(h.dte[i]);
+      expect(p.theo).toBe(h.quality[i] === "theo");
+    });
+  });
+  it("keeps a null as null with its reason, and a theoretical cell as such", () => {
+    const points = historyPoints(history(edge["A gap and theoretical cells in the implied history"]));
+    expect(points[2]).toMatchObject({ value: null, raw: null, reason: "no quotes", theo: false });
+    expect(points[4]?.theo).toBe(true);
+  });
+});
+
+describe("reportOf and releaseOf", () => {
+  const sessions = history(CSCO).sessions;
+  it("takes the newest locked report, else the next on the calendar, else none", () => {
+    expect(reportOf(CSCO)).toEqual({ reactionDay: "2026-11-13", session: "after_close" });
+    expect(reportOf(NVDA)).toEqual({ reactionDay: "2026-11-18", session: "after_close" });
+    expect(reportOf(AAPL)).toBeNull();
+  });
+  it("puts an after-close release in the session before its reaction day", () => {
+    const r = releaseOf({ reactionDay: "2026-11-13", session: "after_close" }, sessions);
+    expect(r).toMatchObject({ releaseIndex: 6, reactionIndex: 7, upcoming: false, text: "Report, after close" });
+  });
+  it("puts a before-open release in the reaction day itself", () => {
+    expect(releaseOf({ reactionDay: "2026-11-10", session: "pre_market" }, sessions)).toMatchObject({ releaseIndex: 4, reactionIndex: 4, text: "Report, before open" });
+  });
+  it("says the report is still to come when its reaction day is past the last session", () => {
+    expect(releaseOf({ reactionDay: "2026-11-18", session: "after_close" }, sessions)).toMatchObject({ releaseIndex: null, reactionIndex: null, upcoming: true });
+  });
+  it("has no release without a report, and none when the release is before the first session", () => {
+    expect(releaseOf(null, sessions)).toBeNull();
+    expect(releaseOf({ reactionDay: "2026-11-04", session: "after_close" }, sessions)?.releaseIndex).toBeNull();
+  });
+});
+
+describe("impliedStat", () => {
+  it("after a report: the peak before it and the level on the first session after (Cisco)", () => {
+    const h = history(CSCO);
+    const stat = impliedStat(historyPoints(h), releaseOf(reportOf(CSCO), h.sessions));
+    expect(stat.kind).toBe("after");
+    if (stat.kind !== "after") return;
+    expect(stat.peak).toBeCloseTo(Math.max(...h.h_norm.slice(0, 7).map((v) => (v ?? 0) * 100)), 9);
+    expect(stat.after).toBeCloseTo((h.h_norm[7] ?? 0) * 100, 9);
+  });
+  it("before a report: where it is now and where it began (NVIDIA)", () => {
+    const h = history(NVDA);
+    const stat = impliedStat(historyPoints(h), releaseOf(reportOf(NVDA), h.sessions));
+    expect(stat).toMatchObject({ kind: "before", thenDay: h.sessions[0] });
+    if (stat.kind !== "before") return;
+    expect(stat.now).toBeCloseTo((h.h_norm[7] ?? 0) * 100, 9);
+    expect(stat.then).toBeCloseTo((h.h_norm[0] ?? 0) * 100, 9);
+  });
+  it("the range when there is no report in the window (Apple)", () => {
+    const h = history(AAPL);
+    const stat = impliedStat(historyPoints(h), releaseOf(reportOf(AAPL), h.sessions));
+    expect(stat).toMatchObject({ kind: "range", n: 8 });
+    if (stat.kind !== "range") return;
+    expect(stat.min).toBeCloseTo(Math.min(...h.h_norm.map((v) => (v ?? 0) * 100)), 9);
+    expect(stat.max).toBeCloseTo(Math.max(...h.h_norm.map((v) => (v ?? 0) * 100)), 9);
+  });
+  it("the range when the report is on the first day: nothing before it to compare", () => {
+    const early = edge["A report on the first day of the history"];
+    const h = history(early);
+    expect(impliedStat(historyPoints(h), releaseOf(reportOf(early), h.sessions)).kind).toBe("range");
+  });
+  it("none when no cell has a value", () => {
+    const h = history(CSCO);
+    const empty = { ...h, h_norm: h.h_norm.map(() => null) };
+    expect(impliedStat(historyPoints(empty), null)).toEqual({ kind: "none" });
+  });
+  it("leaves out a session without a value", () => {
+    const company = edge["A gap and theoretical cells in the implied history"];
+    const h = history(company);
+    const stat = impliedStat(historyPoints(h), releaseOf(reportOf(company), h.sessions));
+    expect(stat.kind).toBe("after");
+  });
+});
+
+describe("layoutHistory, to the pixel", () => {
+  // Three sessions at 2, 4 and 3 percent a day; the release in the second.
+  const h: History = { sessions: ["2026-11-04", "2026-11-05", "2026-11-06"], h_norm: [0.02, 0.04, 0.03], h_raw: [0.02, 0.04, 0.03], dte: [1, 1, 1], quality: ["quotes", "quotes", "quotes"], null_reason: [null, null, null] };
+  const points = historyPoints(h);
+  const release = releaseOf({ reactionDay: "2026-11-06", session: "after_close" }, h.sessions);
+  const layout = layoutHistory(points, h.sessions, release, 400, false);
+  it("runs the axis from zero to a whole number above the largest value with headroom", () => {
+    // 4 * 1.08 = 4.32, over 3: whole steps of 1: the axis ends at 5.
+    expect(layout.upper).toBe(5);
+    expect(layout.y(0)).toBe(layout.plot.bottom);
+    expect(layout.y(5)).toBe(layout.plot.top);
+    expect(layout.plot.bottom - layout.plot.top).toBe(240);
+  });
+  it("spaces the sessions evenly inside the plot", () => {
+    expect(layout.xs).toEqual([HISTORY.left + HISTORY.inset, (HISTORY.left + HISTORY.inset + 388 - HISTORY.inset) / 2, 388 - HISTORY.inset]);
+  });
+  it("places each value by the one scale", () => {
+    expect(layout.points[1]?.y).toBeCloseTo(284 - 4 * 48, 9);
+    expect(layout.path).toMatch(/^M44 /);
+  });
+  it("marks the report session with a vertical line", () => {
+    expect(layout.marker?.x).toBe(layout.xs[1]);
+    expect(layout.marker?.text).toBe("Report, after close");
+  });
+  it("leaves a gap where a value is missing", () => {
+    const gappy = layoutHistory(historyPoints({ ...h, h_norm: [0.02, null, 0.03] }), h.sessions, null, 400, false);
+    expect(gappy.path.match(/M/g)).toHaveLength(2);
+    expect(gappy.points[1]?.y).toBeNull();
+  });
+  it("takes less height on a phone", () => {
+    const phone = layoutHistory(points, h.sessions, release, 320, true);
+    expect(phone.plot.bottom - phone.plot.top).toBe(HISTORY.plotPhone);
+  });
+  it("picks the session nearest in x within 24px", () => {
+    expect(historyHit(layout, layout.xs[1] ?? 0, 100)).toBe(1);
+    expect(historyHit(layout, (layout.xs[1] ?? 0) + 60, 100)).toBeNull();
+  });
+});

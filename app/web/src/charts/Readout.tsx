@@ -27,7 +27,26 @@ export function pickHint(noun: string, plural: string, action: string, coarse: b
  * hidden from assistive technology, and only the current one is visible, in a polite live region. A readout is at most
  * four short lines, so the band stays about 120px at 390px.
  */
-export function Readout({ noun, plural, action = "read it", rest, items, index }: { noun: string; plural: string; action?: string; rest?: ReactNode; items: readonly ReactNode[]; index: number | null }) {
+export function Readout({
+  noun,
+  plural,
+  action = "read it",
+  rest,
+  items = [],
+  index = null,
+  current,
+  sizers,
+}: {
+  noun: string;
+  plural: string;
+  action?: string;
+  rest?: ReactNode;
+  items?: readonly ReactNode[];
+  index?: number | null;
+  /** For a chart with too many marks to build a readout for each: the picked one's content, and the few worst-case contents that size the band. */
+  current?: ReactNode;
+  sizers?: readonly ReactNode[];
+}) {
   const coarse = useCoarsePointer();
   const resting = (
     <div className="grid gap-2">
@@ -35,12 +54,12 @@ export function Readout({ noun, plural, action = "read it", rest, items, index }
       <p className="max-w-measure-13 text-13 text-pretty text-ink-3">{pickHint(noun, plural, action, coarse)}</p>
     </div>
   );
-  const shown = index === null ? null : (items[index] ?? null);
+  const shown = current !== undefined ? current : index === null ? null : (items[index] ?? null);
   // Where a chart has no legend the hint sits at the bottom of the band, next to the chart.
   const hintAtBottom = shown === null && rest === undefined;
   return (
     <div className="readout-band grid border-y border-hair py-1" data-readout>
-      {[resting, ...items].map((content, i) => (
+      {[resting, ...(sizers ?? items)].map((content, i) => (
         <div key={i} aria-hidden inert className="invisible col-start-1 row-start-1" data-readout-sizer>
           {content}
         </div>
