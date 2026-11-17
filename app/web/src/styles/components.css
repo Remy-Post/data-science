@@ -311,6 +311,17 @@
     white-space: nowrap;
   }
 
+  /* A table that is a part of a page (the data page), not a chart's table view: it fills the figure measure, so every table
+     on the page has the same edges, and its label column takes the room the numbers do not need. */
+  .table-fill > .table-fit > .data-table-fit {
+    width: 100%;
+  }
+
+  /* The job output on the runs page: as tall as the text needs, up to most of a screen, then it scrolls inside itself. */
+  .output-pane {
+    max-height: 70dvh;
+  }
+
   /* A sub-line sits directly under its label, 12px, on one line unless the container is too narrow for it. */
   .sub-line {
     margin-top: 0;
