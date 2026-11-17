@@ -5,7 +5,7 @@ const NB = " ";
 
 describe("eventFinding (chart 5)", () => {
   it("states the median and the 90th percentile", () => {
-    expect(eventFinding({ n: 7018, median: 3.7134, p90: 11.4017 })).toBe("A typical earnings-day move is 3.7%. One report in ten moves more than 11.4%.");
+    expect(eventFinding({ n: 7018, median: 3.7134, p90: 11.4017 })).toBe("A typical earnings‑day move is 3.7%. One report in ten moves more than 11.4%.");
   });
   it("says too few to say below thirty reports", () => {
     expect(eventFinding({ n: 12, median: 3, p90: 9 })).toBe("Only 12 reports: too few to say what a typical move is.");
@@ -20,17 +20,17 @@ describe("eventFinding (chart 5)", () => {
 describe("techFinding (chart 6)", () => {
   const big = (median: number) => ({ n: 100, median });
   it("names both medians", () => {
-    expect(techFinding(big(4.4), big(3.3))).toBe("Technology names move 4.4% at the median, non-technology 3.3%.");
+    expect(techFinding(big(4.4), big(3.3))).toBe("Technology names move 4.4% at the median, non‑technology 3.3%.");
   });
   it("says they are the same when they print the same", () => {
-    expect(techFinding(big(4.41), big(4.38))).toBe("Technology and non-technology names both move 4.4% at the median.");
+    expect(techFinding(big(4.41), big(4.38))).toBe("Technology and non‑technology names both move 4.4% at the median.");
   });
   it("does not compare a group with too few reports", () => {
-    expect(techFinding({ n: 12, median: 5 }, big(3))).toBe("Too few reports in one group to compare: 12 technology, 100 non-technology.");
+    expect(techFinding({ n: 12, median: 5 }, big(3))).toBe("Too few reports in one group to compare: 12 technology, 100 non‑technology.");
   });
   it("says which group is missing", () => {
     expect(techFinding({ n: 0, median: null }, big(3))).toBe("There are no technology reports to compare.");
-    expect(techFinding(big(3), { n: 0, median: null })).toBe("There are no non-technology reports to compare.");
+    expect(techFinding(big(3), { n: 0, median: null })).toBe("There are no non‑technology reports to compare.");
   });
 });
 
@@ -104,7 +104,7 @@ describe("gapsFinding (chart 4, small multiples)", () => {
     expect(gapsFinding("Apple", [2.04])).toBe("Apple’s last report moved it by 2.0%.");
   });
   it("says there is nothing yet with none", () => {
-    expect(gapsFinding("Apple", [])).toBe("Apple has no earnings-day moves to show yet.");
+    expect(gapsFinding("Apple", [])).toBe("Apple has no earnings‑day moves to show yet.");
   });
   it("writes the possessive of a name that ends in s without a second s", () => {
     expect(gapsFinding("Cisco Systems", [1, 2, 3])).toMatch(/^Cisco Systems’ last three reports/);

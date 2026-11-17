@@ -169,17 +169,17 @@ export const EVENT_MINIMUM = 30;
 export function eventFinding(stats: { n: number; median: number | null; p90: number | null }): string {
   if (stats.n === 0 || stats.median === null || stats.p90 === null) return "There are no earnings reports to show.";
   if (stats.n < EVENT_MINIMUM) return `Only ${stats.n} ${reportsWord(stats.n)}: too few to say what a typical move is.`;
-  return `A typical earnings-day move is ${percent(stats.median)}. One report in ten moves more than ${percent(stats.p90)}.`;
+  return `A typical earnings‑day move is ${percent(stats.median)}. One report in ten moves more than ${percent(stats.p90)}.`;
 }
 
 /** Chart 6. Where the two groups' medians sit, or why they cannot be compared. */
 export function techFinding(tech: { n: number; median: number | null }, non: { n: number; median: number | null }): string {
-  if (tech.median === null || non.median === null) return `There are no ${tech.median === null ? "technology" : "non-technology"} reports to compare.`;
-  if (tech.n < EVENT_MINIMUM || non.n < EVENT_MINIMUM) return `Too few reports in one group to compare: ${tech.n} technology, ${non.n} non-technology.`;
+  if (tech.median === null || non.median === null) return `There are no ${tech.median === null ? "technology" : "non‑technology"} reports to compare.`;
+  if (tech.n < EVENT_MINIMUM || non.n < EVENT_MINIMUM) return `Too few reports in one group to compare: ${tech.n} technology, ${non.n} non‑technology.`;
   const a = percent(tech.median);
   const b = percent(non.median);
-  if (a === b) return `Technology and non-technology names both move ${a} at the median.`;
-  return `Technology names move ${a} at the median, non-technology ${b}.`;
+  if (a === b) return `Technology and non‑technology names both move ${a} at the median.`;
+  return `Technology names move ${a} at the median, non‑technology ${b}.`;
 }
 
 /** What the heatmap's title counts: the companies that reported and have a cell on each side of the release, how many of them stood highest just before it, and the median of before over after. */
@@ -237,7 +237,7 @@ const possessive = (name: string): string => (name.endsWith("s") ? `${name}’` 
 export function gapsFinding(company: string, sizes: readonly number[]): string {
   const sortedSizes = [...sizes].sort((a, b) => a - b);
   const n = sortedSizes.length;
-  if (n === 0) return `${company} has no earnings-day moves to show yet.`;
+  if (n === 0) return `${company} has no earnings‑day moves to show yet.`;
   const word = NUMBER_WORDS[n] ?? String(n);
   const mid = n % 2 === 1 ? (sortedSizes[(n - 1) / 2] ?? 0) : ((sortedSizes[n / 2 - 1] ?? 0) + (sortedSizes[n / 2] ?? 0)) / 2;
   const lo = sortedSizes[0] ?? 0;

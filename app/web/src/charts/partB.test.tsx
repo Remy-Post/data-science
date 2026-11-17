@@ -100,7 +100,7 @@ describe("EventField", () => {
   const rows = eventRows(events);
   it("states the finding as the title and names the chart by it", () => {
     render(<EventField events={events} />);
-    expect(screen.getByRole("figure", { name: /A typical earnings-day move is 3\.7%\. One report in ten moves more than 11\.4%\./ })).toBeInTheDocument();
+    expect(screen.getByRole("figure", { name: /A typical earnings‑day move is 3\.7%\. One report in ten moves more than 11\.4%\./ })).toBeInTheDocument();
     expect(eventFinding({ n: rows.length, median: 3.7, p90: 11.4 })).toMatch(/3\.7%/);
   });
   it("draws one dot per report on the canvas, at the device's resolution up to 2", () => {
@@ -167,7 +167,7 @@ describe("TechSplit", () => {
   const rows = eventRows(events);
   it("states each group's median in the title", () => {
     render(<TechSplit events={events} />);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Technology names move 4.4% at the median, non-technology 3.3%.");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Technology names move 4.4% at the median, non‑technology 3.3%.");
   });
   it("draws a bar per bin and per group", () => {
     const { container } = render(<TechSplit events={events} />);
@@ -194,7 +194,7 @@ describe("TechSplit", () => {
   });
   it("says too few when a group has under thirty reports, and which group is missing when one has none", () => {
     const { unmount } = render(<TechSplit events={eventsEdge["Too few reports"]} />);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Too few reports in one group to compare: 6 technology, 6 non-technology.");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Too few reports in one group to compare: 6 technology, 6 non‑technology.");
     unmount();
     render(<TechSplit events={eventsEdge["One kind of company only"]} />);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("There are no technology reports to compare.");
@@ -517,7 +517,7 @@ describe("the part B charts wired to the API", () => {
     render(wrap(<StoryEventField headingLevel={3} />));
     expect(screen.getByRole("status")).toHaveTextContent("Loading the event field");
     expect(screen.queryByRole("heading")).not.toBeInTheDocument();
-    expect(await screen.findByRole("heading", { level: 3 })).toHaveTextContent("A typical earnings-day move is 3.7%");
+    expect(await screen.findByRole("heading", { level: 3 })).toHaveTextContent("A typical earnings‑day move is 3.7%");
   });
   it("the technology split and the heatmap draw from their own resources", async () => {
     vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(json(url.includes("surface") ? surface : events))));
