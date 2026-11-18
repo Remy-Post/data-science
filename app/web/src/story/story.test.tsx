@@ -148,7 +148,7 @@ describe("the story at /, with every payload live", () => {
       "Company financialsSEC EDGAR XBRL companyfacts API159,220",
       "Market volatilityCboe VIX_History.csv (cdn.cboe.com)9,316",
     ]);
-    expect(read(chapter("data").textContent)).toContain("As the tables were last built, 7,625 filings gave 7,064 distinct reports, and 46 of them had no clean price move and are left out.");
+    expect(read(chapter("data").textContent)).toContain("As the tables were last built, 7,625 filings gave 7,064 distinct reports.");
     expect(read(chapter("data").textContent)).toContain("it named the same trading day for the price reaction as the filing did for 92.6% of reports.");
     expect(data.getByRole("link", { name: "Every source and how fresh it is" })).toHaveAttribute("href", "/health");
   });

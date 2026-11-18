@@ -88,15 +88,13 @@ export function dataLede(events: Pick<EventsPayload, "n" | "date" | "ticker_inde
 }
 
 /**
- * Where the reports come from: the SEC's earnings filings as the tables were last built, how many distinct reports they gave and how
- * many of those had no clean price move. The last clause is said only when the two payloads agree (reports measured plus left out
- * equals the reports on file): otherwise they were built at different times and the sums would not add up.
+ * Where the reports come from: the SEC's earnings filings as the tables were last built, and how many distinct reports they gave. (The
+ * reports left out for want of a clean price move are said once, in the event field's own note above.)
  */
-export function filingsSentence(health: Pick<Health, "events"> | null, events: Pick<EventsPayload, "n" | "unmeasured"> | null): string | null {
+export function filingsSentence(health: Pick<Health, "events"> | null): string | null {
   const e = health?.events;
   if (!e || typeof e.filings !== "number" || typeof e.events !== "number") return null;
-  const left = events && events.n + events.unmeasured === e.events && events.unmeasured > 0 ? `, and ${formatCount(events.unmeasured)}${NBSP}of them had no clean price move and ${events.unmeasured === 1 ? "is" : "are"} left out` : "";
-  return `Each report’s date and time comes from the company’s own earnings filing with the SEC. As the tables were last built, ${count(e.filings, "filing")} gave ${count(e.events, "distinct report")}${left}.`;
+  return `Each report’s date and time comes from the company’s own earnings filing with the SEC. As the tables were last built, ${count(e.filings, "filing")} gave ${count(e.events, "distinct report")}.`;
 }
 
 /** The cross-check: how often Alpha Vantage's calendar and the SEC filing name the same trading day. Null without the rate. */

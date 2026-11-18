@@ -9,10 +9,10 @@
  */
 @layer components {
   .story {
-    --pending-sources: 824px;
+    --pending-sources: 770px;
     --pending-limits: 856px;
     --body-question: 1705px;
-    --body-data: 2040px;
+    --body-data: 1986px;
     --body-market: 2355px;
     --body-models: 1364px;
     --body-held-up: 2605px;
@@ -31,10 +31,10 @@
 
   @media (min-width: 390px) {
     .story {
-      --pending-sources: 742px;
+      --pending-sources: 715px;
       --pending-limits: 693px;
       --body-question: 1504px;
-      --body-data: 1865px;
+      --body-data: 1838px;
       --body-market: 2132px;
       --body-models: 1157px;
       --body-held-up: 2336px;
@@ -54,10 +54,10 @@
 
   @media (min-width: 480px) {
     .story {
-      --pending-sources: 688px;
+      --pending-sources: 661px;
       --pending-limits: 529px;
       --body-question: 1403px;
-      --body-data: 1709px;
+      --body-data: 1682px;
       --body-market: 1972px;
       --body-models: 1103px;
       --body-held-up: 2175px;
@@ -77,10 +77,10 @@
 
   @media (min-width: 640px) {
     .story {
-      --pending-sources: 688px;
+      --pending-sources: 661px;
       --pending-limits: 502px;
       --body-question: 1293px;
-      --body-data: 1748px;
+      --body-data: 1721px;
       --body-market: 3315px;
       --body-models: 990px;
       --body-held-up: 1992px;

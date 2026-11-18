@@ -144,21 +144,14 @@ describe("the data chapter", () => {
     expect(read(dataLede({ n: 1, date: ["2020-01-02"], ticker_index: [0] }))).toBe("The history holds 1 earnings report from 1 company, 2020 to 2020.");
   });
 
-  it("says where the reports come from, and reconciles measured and left-out reports with the reports on file", () => {
+  it("says where the reports come from: 7,625 filings gave 7,064 distinct reports, and the events payload accounts for every one", () => {
     expect(health.events.events).toBe(events.n + events.unmeasured);
-    expect(read(filingsSentence(health, events))).toBe(
-      "Each report’s date and time comes from the company’s own earnings filing with the SEC. As the tables were last built, 7,625 filings gave 7,064 distinct reports, and 46 of them had no clean price move and are left out.",
-    );
-  });
-  it("leaves out the left-out clause when the two payloads were built at different times", () => {
-    const text = read(filingsSentence(health, { n: events.n - 100, unmeasured: events.unmeasured }));
-    expect(text).toMatch(/7,625 filings gave 7,064 distinct reports\.$/);
-    expect(read(filingsSentence(health, null))).toMatch(/7,064 distinct reports\.$/);
+    expect(read(filingsSentence(health))).toBe("Each report’s date and time comes from the company’s own earnings filing with the SEC. As the tables were last built, 7,625 filings gave 7,064 distinct reports.");
   });
   it("says nothing without the counts", () => {
-    expect(filingsSentence(null, events)).toBeNull();
-    expect(filingsSentence({ events: { ...health.events, filings: null } }, events)).toBeNull();
-    expect(filingsSentence({ events: { ...health.events, events: null } }, events)).toBeNull();
+    expect(filingsSentence(null)).toBeNull();
+    expect(filingsSentence({ events: { ...health.events, filings: null } })).toBeNull();
+    expect(filingsSentence({ events: { ...health.events, events: null } })).toBeNull();
   });
 
   it("states the cross-check from the payload's rate: 92.6%", () => {

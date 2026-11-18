@@ -30,7 +30,7 @@ export default function Body() {
   const health = useApiResource("health");
   const lede = events.data ? dataLede(events.data.data) : events.isError ? null : undefined;
   const sources = useMemo(() => mainSources(health.data?.data.provenance), [health.data]);
-  const filings = filingsSentence(health.data?.data ?? null, events.data?.data ?? null);
+  const filings = filingsSentence(health.data?.data ?? null);
   const crossCheck = crossCheckSentence(health.data?.data ?? null);
   return (
     <>
