@@ -21,7 +21,7 @@ export function Neighbours({ previous, next }: { previous: Neighbour; next: Neig
       <ul className="grid gap-x-8 gap-y-1 md:grid-cols-3">
         <li className="text-15">
           <Link to="/live" className="inline-flex min-h-touch items-center">
-            Back to the live test
+            <span className="underline decoration-hair-strong underline-offset-4 hover:decoration-current">Back to the live test</span>
           </Link>
         </li>
         <Side label="Previous:" company={previous} />

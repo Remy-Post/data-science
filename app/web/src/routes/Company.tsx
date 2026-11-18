@@ -70,15 +70,17 @@ function CompanyPage({ symbol }: { symbol: string }) {
   const title = name ? <Title name={name} symbol={symbol} /> : <span className="font-mono tracking-normal">{symbol}</span>;
   const documentTitle = name ? `${name} (${symbol})` : symbol;
 
-  // The first load: the title, the lede and the first figure as skeletons, in a body one screen tall, so the footer stays below the fold
-  // and nothing moves when the data arrives. A failure is one error state in place of the figures.
-  const early = figureState([company], <GapPathsSkeleton />, `${rawName ? possessive(plain) : "this company’s"} earnings days`);
+  // The first load, in two steps, so nothing the reader is looking at moves. Until the list answers, the title is the ticker alone and
+  // nothing is drawn under it: the list says whether the company exists (an unknown ticker is the not-found page) and gives its name,
+  // and anything drawn before then would be pushed down when the name wraps onto a second line. Then the lede and the first figure
+  // are skeletons, in a body one screen tall so the footer stays below the fold. A failure is one error state in place of the figures.
   if (!data) {
+    const waiting = !list.data && !list.isError;
+    const failed = company.isError;
+    const skeleton = row && row.n_events === 0 ? <p role="status" className="sr-only">Loading the company</p> : figureState([company], <GapPathsSkeleton />, `${rawName ? possessive(plain) : "this company’s"} earnings days`);
     return (
-      <Page title={title} documentTitle={documentTitle} lead={company.isError ? undefined : <TextSkeleton label="Loading the company" like={SKELETON_LEDE} />}>
-        <div className={company.isError ? undefined : "min-h-dvh"}>
-          <div className="mt-8">{early}</div>
-        </div>
+      <Page title={title} documentTitle={documentTitle} lead={waiting || failed ? undefined : <TextSkeleton label="Loading the company" like={SKELETON_LEDE} />}>
+        <div className={failed ? undefined : "min-h-dvh"}>{waiting ? <p role="status" className="sr-only">Loading the company</p> : <div className="mt-8">{skeleton}</div>}</div>
       </Page>
     );
   }
