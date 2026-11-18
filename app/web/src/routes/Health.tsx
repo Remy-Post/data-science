@@ -13,13 +13,15 @@ import { Empty, PageTable, TableNote, TableSkeleton } from "./pageTables";
 // The route is /health, not /data: Caddy serves the offline copy under /data/*, so app routes stay out of that prefix.
 
 const TICKERS = (list: readonly string[]) => <span className="block max-w-measure-13 font-mono text-12 text-ink-3">{list.join(", ")}</span>;
-const STATE_WORD: Record<JobStatus["state"], string> = { late: "Late", "on time": "On time", "by hand": "By hand", unknown: "Not known" };
+const STATE_WORD: Record<JobStatus["state"], string> = { late: "Late", skipped: "Skipped a run", "on time": "On time", "by hand": "By hand", unknown: "Not known" };
 
 type Snapshot = HealthPayload["snapshots"][number];
 
 function Jobs({ rows, wide }: { rows: JobStatus[]; wide: boolean }) {
   const ran = (s: JobStatus) => (s.lastRun ? formatMoment(s.lastRun) : `No run in the last 10${NBSP}days`);
   const due = (s: JobStatus) => (s.due ? formatMoment(s.due) : MISSING);
+  const every = (s: JobStatus) => scheduleText(s.cron, s.state === "by hand" ? false : true) ?? "Schedule not known";
+  const missed = (s: JobStatus) => (s.missed.length > 0 ? `Missed: ${s.missed.slice(-3).map((d) => formatMoment(d)).join("; ")}${s.missed.length > 3 ? `, and ${s.missed.length - 3} earlier` : ""}` : null);
   const columns: Column<JobStatus>[] = [
     {
       id: "job",
@@ -27,13 +29,13 @@ function Jobs({ rows, wide }: { rows: JobStatus[]; wide: boolean }) {
       cell: (s) => (
         <RowHead
           main={<span className="font-medium">{s.spec.name}</span>}
-          sub={wide ? [s.spec.does] : [s.spec.does, scheduleText(s.spec.slots), s.due ? `Due ${due(s)}` : null, s.lastRun ? `Ran ${ran(s)}, ${s.age} ago` : ran(s)]}
+          sub={wide ? [s.spec.does, missed(s)] : [s.spec.does, every(s), s.due ? `Due ${due(s)}` : null, s.lastRun ? `Ran ${ran(s)}, ${s.age} ago` : ran(s), missed(s)]}
         />
       ),
     },
     ...(wide
       ? ([
-          { id: "every", header: "Should run", wide: true, cell: (s) => scheduleText(s.spec.slots) },
+          { id: "every", header: "Should run", wide: true, cell: (s) => every(s) },
           { id: "due", header: "Due", nowrap: true, cell: (s) => due(s) },
           { id: "ran", header: "Ran", nowrap: true, cell: (s) => <RowHead main={ran(s)} sub={[s.age ? `${s.age} ago` : null]} /> },
         ] satisfies Column<JobStatus>[])
@@ -118,11 +120,14 @@ function Histories({ av }: { av: NonNullable<ReturnType<typeof sectionOf<"alpha_
 
 function Processed({ processed }: { processed: NonNullable<ReturnType<typeof sectionOf<"processed">>> }) {
   const waiting = processed.stale_tickers ?? [];
+  if (processed.table_present === false) {
+    return <FactTable caption="Whether the processed table exists" facts={[{ id: "table", label: "Processed table", value: "Missing" }]} />;
+  }
   return (
     <FactTable
       caption="Whether a rebuild of the processed data is flagged"
       facts={[
-        { id: "needed", label: "Rebuild flagged", value: processed.rebuild_needed ? "Yes" : "No" },
+        { id: "needed", label: "Rebuild needed", value: processed.rebuild_needed ? "Yes" : "No" },
         { id: "waiting", label: "Tickers waiting", value: formatCount(waiting.length), sub: waiting.length > 0 ? [TICKERS(waiting)] : [] },
       ]}
     />
@@ -164,7 +169,7 @@ function Lede({ now }: { now: Date | null }) {
   if (health.data && now) {
     const jobs = sectionOf(health.data.data, "jobs");
     const processed = sectionOf(health.data.data, "processed");
-    const text = healthLede(pipelineVerdict(jobStatuses(jobs ?? {}, now)), processed);
+    const text = healthLede(pipelineVerdict(jobStatuses(jobs, sectionOf(health.data.data, "snapshots") ?? [], now)), processed);
     return <>{asOfPrefix(health.data.source, health.data.generatedAt) + text}</>;
   }
   if (health.isError && !health.data) return <>Where the numbers come from and how fresh they are.</>;
@@ -189,8 +194,8 @@ export function Health() {
     );
   } else if (data && now) {
     const jobs = sectionOf(data, "jobs");
-    const statuses = jobStatuses(jobs ?? {}, now);
     const snapshots = sectionOf(data, "snapshots");
+    const statuses = jobStatuses(jobs, snapshots ?? [], now);
     const prices = sectionOf(data, "prices");
     const days = prices ? priceDays(prices) : [];
     const av = sectionOf(data, "alpha_vantage");
@@ -204,7 +209,7 @@ export function Health() {
       {
         id: "jobs",
         title: "Scheduled jobs",
-        lead: jobs ? jobsLead(now) : undefined,
+        lead: jobs ? jobsLead(statuses, now) : undefined,
         body: jobs ? <Jobs rows={statuses} wide={wide} /> : <Empty title="No job record is on file." />,
       },
       {

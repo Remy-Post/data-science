@@ -95,7 +95,25 @@ describe("processedLead", () => {
   });
 });
 
+describe("processedLead with the API's table_present", () => {
+  it("says the table is missing when the API says so, whatever rebuild_needed reads", () => {
+    expect(processedLead({ rebuild_needed: false, stale_tickers: [], table_present: false })).toMatch(/^The processed table is missing/);
+    expect(processedLead({ rebuild_needed: false, stale_tickers: [], table_present: false })).not.toMatch(/No rebuild/);
+  });
+  it("says no rebuild is needed only when there is a table to have checked", () => {
+    expect(processedLead({ rebuild_needed: false, stale_tickers: [], table_present: true })).toBe("No rebuild is needed: no earnings history has arrived since the processed data was built.");
+  });
+  it("still asks for the rebuild when a table is there and tickers wait", () => {
+    expect(processedLead({ rebuild_needed: true, stale_tickers: ["A"], table_present: true })).toMatch(/needs a rebuild/);
+  });
+});
+
 describe("healthLede", () => {
+  it("names the processed clause for each state of the table", () => {
+    expect(healthLede("Both scheduled jobs ran each time they were due.", { rebuild_needed: false, table_present: true })).toMatch(/; the processed tables are current\.$/);
+    expect(healthLede("Both scheduled jobs ran each time they were due.", { rebuild_needed: false, table_present: false })).toMatch(/; the processed table is missing\.$/);
+    expect(healthLede("Both scheduled jobs ran each time they were due.", { rebuild_needed: true, table_present: true })).toMatch(/; the processed tables need a rebuild\.$/);
+  });
   const intro = "Where the numbers come from and how fresh they are.";
   it("says what the page is, then a verdict whose two halves agree with the tables", () => {
     expect(healthLede("The newest run of each scheduled job is on time.", { rebuild_needed: true })).toBe(`${intro} The newest run of each scheduled job is on time; the processed tables need a rebuild.`);

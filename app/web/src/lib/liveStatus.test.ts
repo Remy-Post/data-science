@@ -69,14 +69,15 @@ describe("liveLede", () => {
 describe("releasePassed", () => {
   const at = (iso: string) => new Date(iso);
   const row = (report_date: string, session: "pre_market" | "intraday" | "after_close") => ({ report_date, session }) as never;
-  it("counts a before-open report as out from 09:30 New York on its day, not before", () => {
-    expect(releasePassed(row("2026-11-17", "pre_market"), at("2026-11-17T14:29:00Z"))).toBe(false);
-    expect(releasePassed(row("2026-11-17", "pre_market"), at("2026-11-17T14:30:00Z"))).toBe(true);
+  it("counts a before-open report as out from 06:00 New York on its day (the project's own rule), not before", () => {
+    expect(releasePassed(row("2026-11-17", "pre_market"), at("2026-11-17T10:59:00Z"))).toBe(false);
+    expect(releasePassed(row("2026-11-17", "pre_market"), at("2026-11-17T11:00:00Z"))).toBe(true);
   });
-  it("counts an after-close report as out from 16:00 New York on its day, not before", () => {
+  it("counts an intraday report as out from 09:30, and an after-close report from 16:00 New York on its day, not before", () => {
+    expect(releasePassed(row("2026-11-17", "intraday"), at("2026-11-17T14:29:00Z"))).toBe(false);
+    expect(releasePassed(row("2026-11-17", "intraday"), at("2026-11-17T14:30:00Z"))).toBe(true);
     expect(releasePassed(row("2026-11-17", "after_close"), at("2026-11-17T20:59:00Z"))).toBe(false);
     expect(releasePassed(row("2026-11-17", "after_close"), at("2026-11-17T21:00:00Z"))).toBe(true);
-    expect(releasePassed(row("2026-11-17", "intraday"), at("2026-11-17T20:59:00Z"))).toBe(false);
   });
   it("counts anything dated before today as out, and anything later as still to come", () => {
     expect(releasePassed(row("2026-11-16", "after_close"), at("2026-11-17T13:00:00Z"))).toBe(true);
@@ -86,9 +87,15 @@ describe("releasePassed", () => {
     expect(releasePassed(row("2026-11-17", "pre_market"), at("2026-11-18T02:00:00Z"))).toBe(true);
     expect(releasePassed(row("2026-11-18", "pre_market"), at("2026-11-18T02:00:00Z"))).toBe(false);
   });
-  it("uses the API's own answer when the row has one", () => {
-    expect(releasePassed({ report_date: "2026-12-01", session: "pre_market", expected_release_passed: true } as never, at("2026-11-17T12:00:00Z"))).toBe(true);
-    expect(releasePassed({ report_date: "2026-11-16", session: "pre_market", expected_release_passed: false } as never, at("2026-11-17T12:00:00Z"))).toBe(false);
+  const flagged = (passed: boolean, date: string, session: "pre_market" | "after_close" = "pre_market") => ({ report_date: date, session, expected_release_passed: passed }) as never;
+  it("uses the API's flag as it is for live data", () => {
+    expect(releasePassed(flagged(true, "2026-12-01"), at("2026-11-17T12:00:00Z"), true)).toBe(true);
+    expect(releasePassed(flagged(false, "2026-11-16"), at("2026-11-17T12:00:00Z"), true)).toBe(false);
+  });
+  it("trusts a flag that says passed in a copy, but checks a flag that says not yet against the clock: it was computed when the copy was built", () => {
+    expect(releasePassed(flagged(true, "2026-12-01"), at("2026-11-17T12:00:00Z"), false)).toBe(true);
+    expect(releasePassed(flagged(false, "2026-11-16"), at("2026-11-17T12:00:00Z"), false)).toBe(true);
+    expect(releasePassed(flagged(false, "2026-11-20"), at("2026-11-17T12:00:00Z"), false)).toBe(false);
   });
 });
 
@@ -121,6 +128,14 @@ describe("partitionUpcoming and outLines", () => {
   });
   it("copes with a payload that left the list out", () => {
     expect(partitionUpcoming(null, [], now)).toEqual({ coming: [], out: [] });
+  });
+  it("takes the API's flag for live data, and the clock besides for a copy", () => {
+    const withFlag = [
+      { ...(u("A", "2026-11-18", "pre_market") as object), expected_release_passed: true },
+      { ...(u("B", "2026-11-16", "after_close") as object), expected_release_passed: false },
+    ] as never;
+    expect(partitionUpcoming(withFlag, [], now, true).out.map((x) => x.ticker)).toEqual(["A"]);
+    expect(partitionUpcoming(withFlag, [], now, false).out.map((x) => x.ticker)).toEqual(["A", "B"]);
   });
 });
 

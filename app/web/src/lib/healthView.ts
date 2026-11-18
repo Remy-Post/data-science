@@ -94,15 +94,16 @@ export function coverageLead(av: Loose<Health["alpha_vantage"]>): string {
 }
 
 /**
- * Whether a rebuild of the processed files is flagged. The payload cannot yet tell "fresh" from "no processed table to compare":
- * a missing table also reads as no rebuild needed. So the page never says "up to date": with no rebuild flagged it says exactly that.
- * When one is flagged, the validation tables predate the waiting histories, because they are computed from the processed files.
+ * What the processed data needs, in a sentence. `table_present` (the API's) says whether there is a processed table to compare at all:
+ * when it is false, "no rebuild needed" would only mean there was nothing to check, so the sentence says the table is missing. An
+ * older copy has no `table_present`, and then "no rebuild" is only said as far as it is known: "No rebuild is flagged."
+ * When a rebuild is needed, the validation tables predate the waiting histories, because they are computed from the processed files.
  * The count of tickers is in the table, not repeated here.
  */
 export function processedLead(processed: Loose<Health["processed"]>): string {
-  return processed.rebuild_needed
-    ? "The processed data needs a rebuild: earnings histories have arrived since it was built, so the validation tables predate them."
-    : "No rebuild is flagged.";
+  if (processed.table_present === false) return "The processed table is missing, so nothing can be checked and the validation tables have no data behind them here.";
+  if (processed.rebuild_needed) return "The processed data needs a rebuild: earnings histories have arrived since it was built, so the validation tables predate them.";
+  return processed.table_present === true ? "No rebuild is needed: no earnings history has arrived since the processed data was built." : "No rebuild is flagged.";
 }
 
 /**
@@ -113,7 +114,14 @@ export function healthLede(jobs: string, processed: Loose<Health["processed"]> |
   const intro = "Where the numbers come from and how fresh they are.";
   const first = jobs.replace(/\.$/, "");
   if (processed === null) return `${intro} ${first}.`;
-  const clause = processed.rebuild_needed ? "the processed tables need a rebuild" : "no rebuild of the processed tables is flagged";
+  const clause =
+    processed.table_present === false
+      ? "the processed table is missing"
+      : processed.rebuild_needed
+        ? "the processed tables need a rebuild"
+        : processed.table_present === true
+          ? "the processed tables are current"
+          : "no rebuild of the processed tables is flagged";
   return `${intro} ${first}; ${clause}.`;
 }
 

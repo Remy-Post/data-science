@@ -111,7 +111,7 @@ export function ComingUp() {
   }
 
   // Reports whose release has passed are not "still to come": they get a short line of their own, and the count stays true.
-  const { coming, out } = partitionUpcoming(data.upcoming, data.reports, now);
+  const { coming, out } = partitionUpcoming(data.upcoming, data.reports, now, result.source === "live");
   const days = upcomingByDay(coming, data.reports);
   const total = coming.length;
   const outside = outLines(out, now);

@@ -63,18 +63,24 @@ function marketClock(now: Date): { day: string; minutes: number } {
   return { day: `${get("year")}-${get("month")}-${get("day")}`, minutes: Number(get("hour")) * 60 + Number(get("minute")) };
 }
 
-/** From when a report's expected release counts as out, in New York minutes: before-open reports from the open (09:30), after-close and intraday ones from the close (16:00). */
-const OUT_FROM: Record<string, number> = { pre_market: 9 * 60 + 30, intraday: 16 * 60, after_close: 16 * 60 };
+/**
+ * From when a report's expected release counts as out, in New York minutes: the project's own rule (`src.live.release_deadline`, the one
+ * that stops a late prediction), which the API applies to every upcoming row as `expected_release_passed`: before open from 06:00,
+ * during the day from 09:30, after close from 16:00 (an early-close day, 13:00, is not known here).
+ */
+const OUT_FROM: Record<string, number> = { pre_market: 6 * 60, intraday: 9 * 60 + 30, after_close: 16 * 60 };
 
 /**
- * Whether a calendar report's expected release has passed at `now`. One helper for every page. The API sends every report
- * dated today or later, so a before-open report dated today is still listed after it has come out. A report dated before today is out;
- * one dated today is out from 09:30 New York (before open) or 16:00 (after close). When the API says so itself
- * (`expected_release_passed`, a field being added to each upcoming row) its answer is used instead.
+ * Whether a calendar report's expected release has passed at `now`. One helper for every page.
+ *
+ * The API sends `expected_release_passed` on each upcoming row, computed when the payload was built. For live data that is the answer. A
+ * copy (offline, or live data kept after the API stopped) is older than the clock: its flag can only say "passed" for sure, so a row
+ * flagged false is checked against the clock too, by the same times. A row without the flag (an older copy) is judged by the clock alone:
+ * dated before today is out; dated today it is out from the time above.
  */
-export function releasePassed(row: Pick<Upcoming, "report_date" | "session">, now: Date): boolean {
+export function releasePassed(row: Pick<Upcoming, "report_date" | "session">, now: Date, live = false): boolean {
   const own = (row as { expected_release_passed?: unknown }).expected_release_passed;
-  if (typeof own === "boolean") return own;
+  if (typeof own === "boolean" && (live || own)) return own;
   const clock = marketClock(now);
   if (row.report_date < clock.day) return true;
   return row.report_date === clock.day && clock.minutes >= (OUT_FROM[row.session] ?? OUT_FROM["after_close"] ?? 960);
@@ -82,16 +88,17 @@ export function releasePassed(row: Pick<Upcoming, "report_date" | "session">, no
 
 /**
  * The upcoming reports split into those still to come and those whose release has passed at `now`. A report that already has
- * a scored row in the ledger is in neither (it is shown there).
+ * a scored row in the ledger is in neither (it is shown there). `live` says the data is live, so the API's flag is trusted as it is.
  */
 export function partitionUpcoming(
   upcoming: readonly Upcoming[] | null | undefined,
   reports: readonly Pick<Report, "ticker" | "report_date" | "status" | "realized">[],
   now: Date,
+  live = false,
 ): { coming: Upcoming[]; out: Upcoming[] } {
   const scored = new Set(reports.filter((r) => r.status === "scored" && r.realized !== null).map((r) => `${r.ticker}|${r.report_date}`));
   const open = (upcoming ?? []).filter((u) => !scored.has(`${u.ticker}|${u.report_date}`));
-  return { coming: open.filter((u) => !releasePassed(u, now)), out: open.filter((u) => releasePassed(u, now)) };
+  return { coming: open.filter((u) => !releasePassed(u, now, live)), out: open.filter((u) => releasePassed(u, now, live)) };
 }
 
 /**

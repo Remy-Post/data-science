@@ -3,7 +3,7 @@ import { RowHead, type Column } from "../../ui";
 import { PageTable } from "../pageTables";
 
 /** A column's tone for a state word: late is the alert colour, always with its word. */
-export const stateClass = (state: string): string => (state === "late" ? "font-semibold text-alert" : state === "unknown" ? "font-medium text-ink-2" : "font-medium text-ink");
+export const stateClass = (state: string): string => (state === "late" || state === "skipped" ? "font-semibold text-alert" : state === "unknown" ? "font-medium text-ink-2" : "font-medium text-ink");
 
 type Fact = { id: string; label: ReactNode; value: ReactNode; sub?: readonly ReactNode[] };
 

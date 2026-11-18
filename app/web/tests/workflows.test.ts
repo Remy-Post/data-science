@@ -1,29 +1,26 @@
 // @vitest-environment node
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { JOBS } from "../src/lib/pipeline";
+import { parseCron } from "../src/lib/pipeline";
 
-// The data page judges each collection job against its schedule (src/lib/pipeline.ts). The schedule is written there once;
-// this fails when it stops matching the workflows in .github/workflows.
+// The data page reads each job's schedule from the API, which reads it from the cron lines of .github/workflows. The page understands
+// `M H * * D` lines; a line it cannot read makes that job's state "not known". This fails when a workflow gains a cron line the page
+// would not understand, so the day it happens is not the day the page goes quiet.
 const here = dirname(fileURLToPath(import.meta.url));
-const workflow = (file: string) => readFileSync(resolve(here, "../../../.github/workflows", file), "utf8");
-const crons = (file: string) => [...workflow(file).matchAll(/-\s*cron:\s*"(\d+) (\d+) \* \* 1-5"/g)].map((m) => ({ hour: Number(m[2]), minute: Number(m[1]) }));
+const dir = resolve(here, "../../../.github/workflows");
+const crons = readdirSync(dir)
+  .filter((f) => /\.ya?ml$/.test(f))
+  .flatMap((f) => [...readFileSync(resolve(dir, f), "utf8").matchAll(/^\s*-?\s*cron:\s*["']?([^"'#\n]+?)["']?\s*(?:#.*)?$/gm)].map((m) => ({ file: f, line: (m[1] ?? "").trim() })));
 
-describe("the jobs' schedules match their workflows", () => {
-  it.each(JOBS.filter((j) => j.slots !== null))("$key runs at the workflow's cron times, Monday to Friday", (job) => {
-    expect(crons(job.workflow)).toEqual(job.slots);
+describe("the cron lines of the workflows are ones the data page understands", () => {
+  it("finds the schedules of the two scheduled jobs", () => {
+    expect(crons.map((c) => c.file).sort()).toEqual(["daily-data.yml", "options-snapshot.yml", "options-snapshot.yml"]);
   });
-
-  it.each(JOBS.filter((j) => j.slots === null))("$key has no cron in its workflow: it only runs by hand", (job) => {
-    const text = workflow(job.workflow);
-    expect(text).not.toMatch(/^\s*schedule:/m);
-    expect(text).toMatch(/workflow_dispatch:/);
-  });
-
-  it("every cron in the three workflows is a Monday-to-Friday one the table knows", () => {
-    const all = JOBS.flatMap((j) => (workflow(j.workflow).match(/cron:/g) ?? []).map(() => j.key));
-    expect(all.length).toBe(JOBS.reduce((n, j) => n + (j.slots?.length ?? 0), 0));
+  it.each(crons)("$file: $line", ({ line }) => {
+    const slots = parseCron(line);
+    expect(slots).not.toBeNull();
+    expect(slots?.length).toBeGreaterThan(0);
   });
 });

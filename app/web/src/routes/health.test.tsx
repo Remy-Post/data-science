@@ -33,7 +33,7 @@ describe("/health on the real payload", () => {
     renderApp("/health");
     expect(await screen.findByRole("heading", { level: 1, name: "Data" })).toBeInTheDocument();
     await section("Scheduled jobs");
-    expect(lede()).toHaveTextContent(`${INTRO} The newest run of each scheduled job is on time; the processed tables need a rebuild.`);
+    expect(lede()).toHaveTextContent(`${INTRO} Both scheduled jobs ran each time they were due; the processed tables need a rebuild.`);
     const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(titles).toEqual(["Scheduled jobs", "Option snapshots", "Prices", "Earnings histories and calendar", "Processed data", "Sources", "Events on file"]);
     expect(screen.getByRole("link", { name: "runs page" })).toHaveAttribute("href", "/runs");
@@ -63,11 +63,12 @@ describe("/health on the real payload", () => {
     const [options, daily, sec] = rowsOf(table);
     expect(options).toHaveTextContent("Option snapshots");
     expect(options).toHaveTextContent("Weekdays at 19:37 and 21:23 UTC");
-    expect(options).toHaveTextContent("Nov 16, 21:23 UTC");
-    expect(options).toHaveTextContent("Nov 17, 04:02 UTC");
+    // Due: the latest start already past its allowance; Ran: when the newest run ended.
+    expect(options).toHaveTextContent("Nov 17, 21:23 UTC");
+    expect(options).toHaveTextContent("Nov 18, 03:00 UTC");
     expect(options).toHaveTextContent("On time");
-    expect(daily).toHaveTextContent("Nov 16, 23:45 UTC");
-    expect(daily).toHaveTextContent("Nov 17, 05:31 UTC");
+    expect(daily).toHaveTextContent("Nov 17, 23:45 UTC");
+    expect(daily).toHaveTextContent("Nov 18, 04:59 UTC");
     expect(sec).toHaveTextContent("SEC collection");
     expect(sec).toHaveTextContent("No run in the last 10 days");
     expect(sec).toHaveTextContent("By hand");
@@ -77,10 +78,10 @@ describe("/health on the real payload", () => {
     stubFetch({ "/api/v1/health": health });
     renderApp("/health");
     const jobs = await section("Scheduled jobs");
-    expect(jobs.querySelector("h2 + p")).toHaveTextContent("2 of the 3 jobs run on a schedule; SEC collection is run by hand. Judged Nov 17, 17:07 UTC, when the data on this page was built.");
-    const note = within(jobs).getByText(/A scheduled job is late when it has not committed since its latest start time/);
-    expect(note).toHaveTextContent("once that start is 9 hours old");
-    expect(note).toHaveTextContent("Only the newest run is judged, so a skipped run can hide behind a later one.");
+    expect(jobs.querySelector("h2 + p")).toHaveTextContent("2 of the 3 jobs run on a schedule; SEC collection is run by hand. Judged Nov 18, 13:51 UTC, when the data on this page was built.");
+    const note = within(jobs).getByText(/Each scheduled start needs its own run/);
+    expect(note).toHaveTextContent("9 hours have passed");
+    expect(note).toHaveTextContent("The time shown for a run is when it ended, not when it started.");
     expect(note.textContent.split(". ")).toHaveLength(2);
   });
 
@@ -105,11 +106,11 @@ describe("/health on the real payload", () => {
     stubFetch({ "/api/v1/health": health });
     renderApp("/health");
     const s = await section("Option snapshots");
-    expect(s.querySelector("h2 + p")).toHaveTextContent("The newest run listed started Nov 14, 01:30 UTC, before the job’s last run (Nov 17, 04:02 UTC): the data on this page was built before that run.");
+    expect(s.querySelector("h2 + p")).toHaveTextContent("The newest run listed started Nov 14, 01:30 UTC, before the job’s last run (Nov 18, 03:00 UTC): the data on this page was built before that run.");
   });
 
   it("says nothing about being behind when the snapshots are as new as the job's last run", async () => {
-    const fresh = { ...health, snapshots: [{ ...health.snapshots[0]!, started_utc: "2026-11-17T03:59:00Z" }, ...health.snapshots.slice(1)] };
+    const fresh = { ...health, snapshots: [{ ...health.snapshots[0]!, started_utc: "2026-11-18T02:55:00Z" }, ...health.snapshots.slice(1)] };
     stubFetch({ "/api/v1/health": fresh });
     renderApp("/health");
     const s = await section("Option snapshots");
@@ -199,8 +200,8 @@ describe("/health on the real payload", () => {
     renderApp("/health");
     const jobs = within(await section("Scheduled jobs")).getByRole("table");
     expect(within(jobs).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Job", "State"]);
-    expect(jobs).toHaveTextContent("Due Nov 16, 21:23 UTC");
-    expect(jobs).toHaveTextContent("Ran Nov 17, 04:02 UTC");
+    expect(jobs).toHaveTextContent("Due Nov 17, 21:23 UTC");
+    expect(jobs).toHaveTextContent("Ran Nov 18, 03:00 UTC");
     expect(jobs).toHaveTextContent("Weekdays at 19:37 and 21:23 UTC");
     const snapshots = within(screen.getByRole("heading", { level: 2, name: "Option snapshots" }).closest("section")!).getAllByRole("table", { hidden: true })[0]!;
     expect(within(snapshots).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Started", "Collected"]);
@@ -210,9 +211,15 @@ describe("/health on the real payload", () => {
   });
 });
 
+/** The fixture's jobs with one job's commits replaced (newest first), as a job that has stopped running would be. */
+const withCommits = (key: "options-snapshot" | "daily-data", times: string[]) => {
+  const job = health.jobs[key];
+  return { ...health.jobs, [key]: { ...job, sha: "old1234", committed: times[0] ?? null, recent: times.map((committed, i) => ({ sha: `o${i}`, committed, trigger: key === "options-snapshot" ? "schedule" : null })) } };
+};
+
 describe("/health when a job is late", () => {
   it("names the late job in the verdict and marks it late with the word, in the alert colour", async () => {
-    stubFetch({ "/api/v1/health": { ...health, jobs: { ...health.jobs, "daily-data": { ...health.jobs["daily-data"], committed: "2026-11-14T03:49:45Z" } } } });
+    stubFetch({ "/api/v1/health": { ...health, jobs: withCommits("daily-data", ["2026-11-14T03:49:45Z"]) } });
     stubViewport(1440);
     renderApp("/health");
     const jobs = await section("Scheduled jobs");
@@ -220,35 +227,60 @@ describe("/health when a job is late", () => {
     const table = within(jobs).getByRole("table");
     expect(within(rowsOf(table)[1]!).getByText("Late")).toHaveClass("text-alert");
     expect(within(rowsOf(table)[0]!).getByText("On time")).not.toHaveClass("text-alert");
+    // The starts that have no run are listed under the job.
+    expect(rowsOf(table)[1]).toHaveTextContent(/Missed: .*Nov 17, 23:45 UTC/);
   });
 
   it("names both when both are late", async () => {
-    stubFetch({ "/api/v1/health": { ...health, jobs: { "options-snapshot": { ...health.jobs["options-snapshot"], committed: "2026-11-10T00:00:00Z" }, "daily-data": { ...health.jobs["daily-data"], committed: "2026-11-10T00:00:00Z" } } } });
+    const jobs = { ...withCommits("daily-data", ["2026-11-14T03:49:45Z"]), ...{ "options-snapshot": withCommits("options-snapshot", ["2026-11-14T01:32:35Z"])["options-snapshot"] } };
+    stubFetch({ "/api/v1/health": { ...health, jobs } });
     renderApp("/health");
     await section("Scheduled jobs");
     expect(lede()).toHaveTextContent("2 of 2 scheduled jobs are late: option snapshots and daily data;");
   });
 
-  it("says job history is not available when the payload holds no commit at all, never that both are late", async () => {
-    stubFetch({ "/api/v1/health": { ...health, jobs: {} } });
+  it("sees a run that was skipped behind a later one: a missing run is shown, though the newest run is recent", async () => {
+    // Drop Fri Nov 13's two night runs, as if both had been skipped; Saturday's and later runs are there.
+    const recent = health.jobs["options-snapshot"].recent.filter((c) => !c.committed.startsWith("2026-11-13"));
+    stubFetch({ "/api/v1/health": { ...health, jobs: { ...health.jobs, "options-snapshot": { ...health.jobs["options-snapshot"], recent } } } });
+    stubViewport(1440);
+    renderApp("/health");
+    const jobs = await section("Scheduled jobs");
+    expect(lede()).toHaveTextContent(`${INTRO} 1 of 2 scheduled jobs skipped a run: option snapshots;`);
+    const row = rowsOf(within(jobs).getByRole("table"))[0]!;
+    expect(within(row).getByText("Skipped a run")).toHaveClass("text-alert");
+    expect(row).toHaveTextContent(/Missed: /);
+  });
+
+  it("says job history is not available when the API could not read it, never that the jobs are late", async () => {
+    const unread = Object.fromEntries(Object.entries(health.jobs).map(([k, j]) => [k, { ...j, recent: [], sha: null, committed: null, subject: null, history_available: false }]));
+    stubFetch({ "/api/v1/health": { ...health, jobs: unread } });
     stubViewport(1440);
     renderApp("/health");
     const jobs = await section("Scheduled jobs");
     expect(lede()).toHaveTextContent(`${INTRO} Job history is not available; the processed tables need a rebuild.`);
     expect(lede()).not.toHaveTextContent(/late/);
     expect(within(jobs).getAllByText("Not known")).toHaveLength(2);
+    expect(within(jobs).getByText("By hand")).toBeInTheDocument();
     expect(within(jobs).queryByText("Late")).not.toBeInTheDocument();
+  });
+
+  it("says the same for a payload with no job entries at all (an older copy)", async () => {
+    stubFetch({ "/api/v1/health": { ...health, jobs: {} } });
+    renderApp("/health");
+    await section("Scheduled jobs");
+    expect(lede()).toHaveTextContent(`${INTRO} Job history is not available;`);
   });
 
   it("carries the copy's day on the lede of an offline copy, and judges it as it was built, not by the clock now", async () => {
     stubFetch({ "/data/v1/health.json": health, "/data/v1/meta.json": FIXTURES.meta });
     renderApp("/health");
     await section("Scheduled jobs");
-    expect(lede()).toHaveTextContent(`As of Tue, Nov 17: ${INTRO} The newest run of each scheduled job is on time;`);
+    expect(lede()).toHaveTextContent(`As of Wed, Nov 18: ${INTRO} Both scheduled jobs ran each time they were due;`);
     await waitFor(() => {
       expect(screen.getByRole("contentinfo")).toHaveTextContent(/Offline copy: data to Fri, Nov 13, saved/);
     });
-    expect(screen.getByText(/Judged Nov 17, 17:07/)).toBeInTheDocument();
+    expect(screen.getByText(/Judged Nov 18, 13:51/)).toBeInTheDocument();
   });
 
   it("has no 'as of' on live data", async () => {
@@ -320,7 +352,24 @@ describe("/health in its other states", () => {
     expect(await screen.findByText(/None ends more than five sessions earlier\./)).toBeInTheDocument();
   });
 
-  it("never says the processed data is up to date: with no rebuild flagged it says exactly that", async () => {
+  it("says the processed table is missing when the API says it is, in the lede, the sentence and the table", async () => {
+    stubFetch({ "/api/v1/health": { ...health, processed: { rebuild_needed: false, stale_tickers: [], table_present: false } } });
+    renderApp("/health");
+    const s = await section("Processed data");
+    expect(lede()).toHaveTextContent("the processed table is missing.");
+    expect(s.querySelector("h2 + p")).toHaveTextContent(/^The processed table is missing/);
+    expect(within(s).getByText("Missing")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/No rebuild is needed|are current/);
+  });
+
+  it("says the processed tables are current only when a table is there and no rebuild is needed", async () => {
+    stubFetch({ "/api/v1/health": { ...health, processed: { rebuild_needed: false, stale_tickers: [], table_present: true } } });
+    renderApp("/health");
+    await section("Processed data");
+    expect(lede()).toHaveTextContent("the processed tables are current.");
+  });
+
+  it("never says the processed data is up to date when the payload cannot tell: with no rebuild flagged it says exactly that", async () => {
     stubFetch({ "/api/v1/health": { ...health, processed: { rebuild_needed: false, stale_tickers: [] } } });
     renderApp("/health");
     const s = await section("Processed data");
