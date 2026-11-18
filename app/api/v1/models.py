@@ -155,6 +155,7 @@ class UpcomingReport(Base):
     session_source: str
     reaction_day_expected: date
     registered: bool = Field(description="True when a prediction is already locked.")
+    expected_release_passed: bool = Field(description="True when, at `generated_at_utc`, the report's expected release time had passed, so its results may already be out (the report may then simply be waiting for its filing or its price bar). The project's own rule (`src.live.release_deadline`, the one that stops a late prediction): an after-close report from 16:00 New York on the report date (13:00 on an early-close day), a pre-market report from 06:00 New York on the report date, an intraday report from 09:30; a report date that is not a trading day uses the same clock times. A fact of the build time: a client showing an older payload must not read it as current.")
 
 
 class LivePayload(Base):
@@ -166,7 +167,7 @@ class LivePayload(Base):
     reports: list[LiveReport] = Field(description="One record per locked report, newest report date first.")
     scoreboard: Scoreboard
     running_error: list[RunningPoint] = Field(description="One point per reaction day that scored a common-set report, in date order.")
-    upcoming: list[UpcomingReport]
+    upcoming: list[UpcomingReport] = Field(description="Every remaining calendar report from today (New York) to the end of the live window, nothing cut off, in date then ticker order; the length is the count to show.")
 
 
 # ------------------------------------------------------------------------------------ companies
@@ -434,15 +435,29 @@ class SnapshotRun(Base):
     folder: str
 
 
-class BotRun(Base):
-    sha: str
-    committed: str
-    subject: str
+Trigger = Literal["schedule", "push", "workflow_dispatch"]
+
+
+class JobCommit(Base):
+    sha: str = Field(description="Short git hash of the job's commit.")
+    committed: str = Field(description="Commit time, ISO 8601 with offset. A job commits when it finishes, so this is when the run ended, not when it started.")
+    trigger: Trigger | None = Field(description="What started the run, read from the commit subject: 'schedule', 'push' or 'workflow_dispatch'; null when the subject does not say (the daily-data and sec-collect jobs do not write it).")
+
+
+class Job(Base):
+    sha: str | None = Field(description="Short git hash of the job's newest commit in the last 10 days; null when there is none (or history is not available).")
+    committed: str | None = Field(description="That commit's time, ISO 8601 with offset; null when there is none.")
+    subject: str | None = Field(description="That commit's first line; null when there is none.")
+    recent: list[JobCommit] = Field(description="The job's commits of the last 10 days, newest first (the first is the commit above). Empty when there are none or `history_available` is false.")
+    scheduled: bool | None = Field(description="True when the job's workflow file in .github/workflows has at least one cron schedule; false when it has none (it runs only on demand or on a push); null when the workflow file could not be read.")
+    cron: list[str] = Field(description="The job's cron lines exactly as written in its workflow file, in UTC (GitHub's schedule clock); empty when not scheduled or unknown.")
+    history_available: bool = Field(description="False when git history could not be read here (no git, no repository, or a shallow clone that cuts the history short): `recent` is then empty without meaning that the job did not run. The same value on every job.")
 
 
 class Processed(Base):
-    rebuild_needed: bool
+    rebuild_needed: bool = Field(description="True when at least one ticker's Alpha Vantage history arrived after the processed tables were built. False also when there is nothing to check: read `table_present`.")
     stale_tickers: list[str]
+    table_present: bool = Field(description="False when data/processed/model_table.csv is missing, empty (no rows) or unreadable. Then `rebuild_needed` is false because there is nothing to check, not because the tables are current.")
 
 
 class Provenance(Base):
@@ -460,6 +475,6 @@ class HealthPayload(Base):
     prices: PriceFreshness
     alpha_vantage: AlphaVantage
     snapshots: list[SnapshotRun]
-    jobs: dict[str, BotRun] = Field(description="Newest commit of each scheduled job, keyed by job name.")
+    jobs: dict[str, Job] = Field(description="The three jobs behind the data, keyed by job name ('options-snapshot', 'daily-data', 'sec-collect'); every job is always present. Each has its newest commit, its commits of the last 10 days and its schedule from .github/workflows.")
     processed: Processed
     provenance: list[Provenance]
