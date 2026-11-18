@@ -477,6 +477,20 @@ async function chartStates(browser, origin, scheme, width) {
     });
     if (back.width < 100 || back.drawn < 10) problems.push(`${id}: after "View as table" and "View as chart" the chart is blank (width ${Math.round(back.width)}px, ${back.drawn} marks)`);
     if (back.canvasWidth !== null && back.canvasWidth < 100) problems.push(`${id}: after the table view the canvas is ${back.canvasWidth}px wide`);
+    if (id === "heat") {
+      // A cell with no value (VRSK, Nov 6) and one with a value (ARM, Nov 4) give the readout band the same height, so the chart
+      // does not move; and the missing cell says why in plain words, never the pipeline's codes.
+      await svg.focus();
+      await page.keyboard.press("Home");
+      const withValue = await svg.boundingBox();
+      for (let i = 0; i < 4; i += 1) await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("ArrowRight");
+      const empty = await svg.boundingBox();
+      const said = (await demo.locator("[role=status]").first().innerText()).replace(/\s+/g, " ");
+      if (withValue && empty && Math.abs(withValue.y - empty.y) > 0.5) problems.push(`heat: picking a cell with no value moved the chart by ${Math.round(empty.y - withValue.y)}px`);
+      if (!/No usable option quote in either snapshot that day\./.test(said) || /\dZ|quotes:|_/.test(said)) problems.push(`heat: the empty cell's readout is not plain words: ${JSON.stringify(said.slice(0, 120))}`);
+    }
     if (id === "events") {
       // The event field's keyboard: a year at a time.
       await svg.focus();
