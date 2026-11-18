@@ -21,6 +21,10 @@ if (!existsSync("dist/index.html")) {
 const fixture = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const meta = fixture("../src/charts/__fixtures__/meta.json");
 const live = fixture("../src/charts/__fixtures__/live.json");
+const companies = fixture("../src/charts/__fixtures__/companies.json");
+// A company with past reports and a scored report, one that reports later in the window, one with neither a past report nor an official filing.
+const COMPANIES = ["CSCO", "PANW", "ARM"];
+const company = Object.fromEntries(COMPANIES.map((t) => [t, fixture(`../src/charts/__fixtures__/companies/${t}.json`)]));
 const health = fixture("../src/routes/__fixtures__/health.json");
 // What the story's chapters read as they are scrolled to.
 const events = fixture("../src/charts/__fixtures__/events.json");
@@ -39,6 +43,8 @@ const API = {
   "/api/v1/surface": surface,
   "/api/v1/validation": validation,
   "/api/v1/companies/NVDA": nvda,
+  "/api/v1/companies": companies,
+  ...Object.fromEntries(COMPANIES.map((t) => [`/api/v1/companies/${t}`, company[t]])),
   "/api/jobs": jobs,
 };
 const OFFLINE = {
@@ -49,6 +55,8 @@ const OFFLINE = {
   "/data/v1/surface.json": surface,
   "/data/v1/validation.json": validation,
   "/data/v1/companies/NVDA.json": nvda,
+  "/data/v1/companies.json": companies,
+  ...Object.fromEntries(COMPANIES.map((t) => [`/data/v1/companies/${t}.json`, company[t]])),
   "/data/jobs.json": offlineJobs,
 };
 
@@ -62,13 +70,14 @@ const safePath = (url) => {
 
 const STATES = [
   // The API answers; there is no offline copy to ask for.
-  { name: "API answering", answers: API, footer: /Data to \w{3}, \w{3} \d+, checked/, expected: () => false },
+  { name: "API answering", answers: API, footer: /Data to \w{3},\s\w{3}\s\d+, checked/, expected: () => false },
   // The API is refused (a sleeping Mac behind the tunnel answers 502); the offline copy answers. The refused /api requests are
   // the state under test, so they, and only they, are allowed to fail.
-  { name: "API down", answers: OFFLINE, footer: /Offline copy: data to \w{3}, \w{3} \d+, saved/, expected: (url) => /^\/api\//.test(safePath(url)) },
+  { name: "API down", answers: OFFLINE, footer: /Offline copy: data to \w{3},\s\w{3}\s\d+, saved/, expected: (url) => /^\/api\//.test(safePath(url)) },
 ];
 
-const ROUTES = ["/", "/live", "/health", "/runs", "/company/NVDA", "/no/such/page"];
+// /company/NOPE is a ticker that is not a company: the page asks for the list only, never for a file that is not there.
+const ROUTES = ["/", "/live", "/health", "/runs", ...COMPANIES.map((t) => `/company/${t}`), "/company/NOPE", "/no/such/page"];
 const server = await preview({ root: process.cwd(), logLevel: "error", preview: { port: 4176, strictPort: true, open: false } });
 const origin = "http://localhost:4176";
 // Text is laid out on whole-pixel glyph advances by default on Linux and on fractional ones on a Mac, so a paragraph can wrap one line

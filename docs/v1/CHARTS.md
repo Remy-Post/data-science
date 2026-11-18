@@ -159,10 +159,20 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
   pre-report level, so the gap is seen against an ordinary day.
 - y is an index, so it does not start at zero: the axis title says "Close, pre-report close = 100".
 - Used singly in the story and as small multiples (two columns on a phone, four on desktop) on the
-  company page for the last eight reports. The multiples share one y range per company, symmetric
-  around 100 and tight to the data (about 1.2 times the largest move shown), so every break is
-  visible and comparable; labels sit clear of the lines. Single charts each fit their own range,
-  and the axis note says so.
+  company page for the last eight reports. The multiples read as one figure: one y-axis title ("Close,
+  last close before the report = 100"), y labels once per row of panels in a gutter at the left, day
+  labels ("−20", "0", "+5") once under the bottom row with one caption ("Trading days from the report"),
+  and a 1px ink frame on the selected panel that clears every label. Each panel's date label carries its
+  year when the reaction day is not in the current year. The break is a gap of at least 6px between day
+  −1 and day 0 (the segment between them is not drawn) with the bracket standing in it; the bracket's
+  label sits on the side with the most room and has a ground-coloured halo. The typical-day band is
+  filled with `--hair`.
+- Shared y range of the multiples: symmetric about 100, half-width = the larger of 1.5 times the largest
+  move among the reports and the 90th percentile of the paths' excursions (the farthest each path
+  strays from 100), capped at 2.5 times the largest move; at most two gridlines either side; a path
+  beyond the window is clipped at the panel's edge. (One wandering pre-report path can no longer flatten
+  every bracket: PANW's 60 to 140 path with a largest move of 9.3% gives a window of about ±23.) Single
+  charts each fit their own range, and the axis note says so.
 - Finding (single): "{Company} moved {x}% on {day}, {r} times its typical day." Finding (multiples):
   "{Company}'s last eight reports moved it {median}% at the median, from {min}% to {max}%."
 
@@ -232,10 +242,14 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
 
 ### 9. Implied history — company page
 - Data: the company's `surface` row.
-- A line of `h_norm` by session from zero, the report session marked with a vertical hairline and
-  label, nulls as gaps.
+- A line of `h_norm` by session from zero, nulls as gaps. The report session is a 1px ink dashed rule
+  with its label, never on the y axis (the first session is inset). The pick is the ring on its point
+  and a short tick across the axis, never a full-height line, so the two are never confused. With one
+  session to expiry the readout does not print the same number twice. A missing value's reason is one
+  plain sentence by class, never the pipeline's text.
 - Finding: "Options priced {peak}% a day before the report and {after}% after it." or, before the
-  report, "Options are pricing {now}% a day, up from {then}% on {day}."
+  report, "Options priced {now}% a day at the last snapshot, {day}, up from {then}% on {day}." (past
+  tense: the last snapshot may be days old).
 
 ### 10. The break — the story's opening (wide)
 - Question: "what happened on this company's earnings day, against what each source expected?"

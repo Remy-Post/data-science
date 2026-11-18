@@ -13,6 +13,7 @@ import noInterval from "./__fixtures__/edge/validation-no-interval.json";
 import validationEmpty from "./__fixtures__/edge/validation-empty.json";
 import eventsJson from "./__fixtures__/events.json";
 import surfaceJson from "./__fixtures__/surface.json";
+import companiesJson from "./__fixtures__/companies.json";
 import aapl from "./__fixtures__/companies/AAPL.json";
 import arm from "./__fixtures__/companies/ARM.json";
 import csco from "./__fixtures__/companies/CSCO.json";
@@ -74,6 +75,8 @@ export const FIXTURES = {
     "Nobody has reported": fixture("surface", surfaceNone),
     "An empty grid": fixture("surface", surfaceEmpty),
   },
+  /** The universe: every company, with its number of past reports and whether it reports in the live window. */
+  companyList: fixture("companies", companiesJson),
   /** Real company payloads: one with no report in the window, one that reported, one that reports soon, one with no past reports. */
   companies: {
     AAPL: fixture("companies/AAPL", aapl),

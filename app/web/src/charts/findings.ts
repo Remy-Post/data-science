@@ -1,5 +1,4 @@
-import { dayIn } from "../lib/dayYear";
-import { formatDay, formatFixed, nbDay, nbsp } from "../lib/format";
+import { formatDay, formatDayIn, formatFixed, nbsp } from "../lib/format";
 import { beatsBaseline, type BaselineRow } from "./baseline";
 import { toPoints } from "./geometry";
 import { MODELS, MODEL_KEYS, RANKING_MINIMUM, type CommonScore, type LiveReport, type ModelKey, type RunningPoint } from "./types";
@@ -98,14 +97,14 @@ export function runningFinding(points: readonly RunningPoint[]): string {
     return `${after} the ${values.length === 3 ? "three" : values.length} averages are within ${formatFixed(Math.max(...values) - Math.min(...values), 2)} points of each other.`;
   }
   const before = lead[lead.length - 2] ?? [];
-  const day = nbDay(formatDay(last.reaction_day));
+  const day = formatDay(last.reaction_day);
   if (now.length > 1) return `${capitalize(join(now.map(plain)))} are level on ${day}.`;
   const [who] = now;
   const same = (a: readonly string[]) => a.length === 1 && a[0] === who;
   if (days.length > 1 && !same(before)) return `${capitalize(plain(who ?? ""))} moved ahead on ${day}.`;
   let from = lead.length - 1;
   while (from > 0 && same(lead[from - 1] ?? [])) from -= 1;
-  return `${capitalize(plain(who ?? ""))} has had the smallest average miss since ${nbDay(formatDay(days[from]?.reaction_day))}.`;
+  return `${capitalize(plain(who ?? ""))} has had the smallest average miss since ${formatDay(days[from]?.reaction_day)}.`;
 }
 
 /**
@@ -209,21 +208,24 @@ export function heatmapFinding(s: HeatStat): string {
 /** What the implied history's title states. */
 export type ImpliedStat =
   | { kind: "after"; peak: number; after: number; sessionsBefore: number }
-  | { kind: "before"; now: number; then: number | null; thenDay: string | null }
+  | { kind: "before"; now: number; nowDay: string; then: number | null; thenDay: string | null }
   | { kind: "range"; min: number; max: number; n: number }
   | { kind: "none" };
 
-/** Chart 9. Percent a day. */
-export function impliedFinding(s: ImpliedStat): string {
+/** Chart 9. Percent a day. `year` is the current year: a day in another year carries its year (DESIGN.md section 9). */
+export function impliedFinding(s: ImpliedStat, year?: number): string {
+  const day = (d: string): string => (year === undefined ? formatDay(d) : formatDayIn(d, year));
   if (s.kind === "none") return "Options prices are not available for this company yet.";
   // One session before the report is not a peak, only what options priced then.
   if (s.kind === "after") return `Options priced ${s.sessionsBefore === 1 ? "" : "a peak of "}${percent(s.peak)} a day before the report and ${percent(s.after)} a day after it.`;
   if (s.kind === "before") {
     const now = percent(s.now);
-    if (s.then === null || s.thenDay === null) return `Options are pricing ${now} a day.`;
+    // The history is of snapshots, the last of which may be days old: the sentence says which, and is in the past tense.
+    const at = `at the last snapshot, ${day(s.nowDay)},`;
+    if (s.then === null || s.thenDay === null) return nbsp(`Options priced ${now} a day ${at.replace(/,$/, "")}.`);
     const then = percent(s.then);
-    if (now === then) return nbsp(`Options are pricing ${now} a day, the same as on ${nbDay(formatDay(s.thenDay))}.`);
-    return nbsp(`Options are pricing ${now} a day, ${s.now > s.then ? "up" : "down"} from ${then} on ${nbDay(formatDay(s.thenDay))}.`);
+    if (now === then) return nbsp(`Options priced ${now} a day ${at} the same as on ${day(s.thenDay)}.`);
+    return nbsp(`Options priced ${now} a day ${at} ${s.now > s.then ? "up" : "down"} from ${then} on ${day(s.thenDay)}.`);
   }
   const [lo, hi] = [percent(s.min), percent(s.max)];
   if (s.n === 1) return `Options priced ${lo} a day on the one session so far.`;
@@ -231,10 +233,10 @@ export function impliedFinding(s: ImpliedStat): string {
 }
 
 /** Chart 4, one report: how far the stock moved on its earnings day, in typical days. `times` is null when the typical day is not known. */
-export function gapFinding(company: string, day: string, move: number | null, times: number | null, year: number | null = null): string {
+export function gapFinding(company: string, day: string, move: number | null, times: number | null, year?: number): string {
   if (move === null) return `${company} has not closed on its reaction day yet.`;
   const verb = Math.abs(move) < 0.05 ? "was unchanged" : move > 0 ? `rose ${percent(move)}` : `fell ${percent(Math.abs(move))}`;
-  const head = `${company} ${verb} on ${dayIn(day, year)}`;
+  const head = `${company} ${verb} on ${year === undefined ? formatDay(day) : formatDayIn(day, year)}`;
   if (times === null) return nbsp(`${head}.`);
   if (times < 0.05) return nbsp(`${head}, far less than a typical day.`);
   if (times >= 0.95 && times < 1.05) return nbsp(`${head}, about a typical day.`);
@@ -257,10 +259,10 @@ export function gapsFinding(company: string, sizes: readonly number[], drawn: nu
   const mid = n % 2 === 1 ? (sortedSizes[(n - 1) / 2] ?? 0) : ((sortedSizes[n / 2 - 1] ?? 0) + (sortedSizes[n / 2] ?? 0)) / 2;
   const lo = sortedSizes[0] ?? 0;
   const hi = sortedSizes[n - 1] ?? 0;
-  const of = drawn > n ? `${possessive(company)} last ${NUMBER_WORDS[drawn] ?? String(drawn)} reports: ${n === 1 ? "the one that has a close for its reaction day" : `the ${NUMBER_WORDS[n] ?? String(n)} that have a close for their reaction day`}` : null;
-  if (n === 1) return of ? `${of} moved it by ${percent(lo)}.` : `${possessive(company)} last report moved it by ${percent(lo)}.`;
+  const of = drawn > n ? `${possessive(company)} last ${NUMBER_WORDS[drawn] ?? String(drawn)} reports on file: ${n === 1 ? "the one that has a close for its reaction day" : `the ${NUMBER_WORDS[n] ?? String(n)} that have a close for their reaction day`}` : null;
+  if (n === 1) return of ? `${of} moved it by ${percent(lo)}.` : `${possessive(company)} last report on file moved it by ${percent(lo)}.`;
   const word = NUMBER_WORDS[n] ?? String(n);
-  return of ? `${of} moved it by ${percent(mid)} at the median, from ${percent(lo)} to ${percent(hi)}.` : `${possessive(company)} last ${word} reports moved it by ${percent(mid)} at the median, from ${percent(lo)} to ${percent(hi)}.`;
+  return of ? `${of} moved it by ${percent(mid)} at the median, from ${percent(lo)} to ${percent(hi)}.` : `${possessive(company)} last ${word} reports on file moved it by ${percent(mid)} at the median, from ${percent(lo)} to ${percent(hi)}.`;
 }
 
 /** What the break's title states about the report on show. `move` is the signed move in percent from the price path. */

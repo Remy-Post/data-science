@@ -94,7 +94,7 @@ describe("company", () => {
 
 describe("formatDayYear", () => {
   it("is a day with its year", () => {
-    expect(formatDayYear("2020-11-12")).toBe("Thu, Nov 12, 2020");
+    expect(formatDayYear("2020-11-12")).toBe("Thu,\u00A0Nov\u00A012,\u00A02020");
     expect(formatDayYear("not a date")).toBe("–");
     expect(formatDayYear(null)).toBe("–");
   });

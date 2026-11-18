@@ -1,7 +1,7 @@
 import { useId, useMemo, useState, type KeyboardEvent } from "react";
 import { companyName } from "../lib/companyName";
 import { formatDay, formatFixed } from "../lib/format";
-import { Button, EmptyState, Figure, RowHead, Table, type Column } from "../ui";
+import { Button, EmptyState, Figure, RowHead, Table, TickerLink, type Column } from "../ui";
 import { heatmapFinding } from "./findings";
 import { HEAT, STEP_LABELS, defaultCell, heatHit, heatRows, heatStat, layoutHeat, visibleRows, type HeatRow, type Step, type SurfacePayload } from "./heatmap";
 import { TickLabel, sessionText, sourceNote, useChartLabel } from "./parts";
@@ -67,7 +67,7 @@ function CellReadout({ row, session, col, cell }: { row: HeatRow; session: strin
   return (
     <div className="grid">
       <p className="text-13">
-        <span className="font-mono font-medium">{row.ticker}</span>
+        <TickerLink ticker={row.ticker} company={row.company} />
         {row.company ? <span className="text-ink-2"> {companyName(row.company)}</span> : null}
       </p>
       <p className="text-13 text-ink-2">
@@ -80,7 +80,7 @@ function CellReadout({ row, session, col, cell }: { row: HeatRow; session: strin
         ) : (
           <>
             <span className="font-semibold tnum">{percentDay(cell.value)} a day</span>
-            {cell.raw !== null && cell.dte !== null ? <span className="text-ink-2">, {percentDay(cell.raw)} over the {cell.dte} {cell.dte === 1 ? "session" : "sessions"} to expiry</span> : null}
+            {cell.raw !== null && cell.dte !== null ? <span className="text-ink-2">{cell.dte === 1 ? "; the nearest expiry is one session away" : `, ${percentDay(cell.raw)} over the ${cell.dte} sessions to expiry`}</span> : null}
           </>
         )}
       </p>
@@ -92,7 +92,7 @@ function CellReadout({ row, session, col, cell }: { row: HeatRow; session: strin
 type TableRow = { row: HeatRow; before: number | null; after: number | null };
 
 const columns = (): Column<TableRow>[] => [
-  { id: "ticker", header: "Ticker", kind: "id", cell: (r) => <RowHead mono main={r.row.ticker} sub={[r.row.company ? companyName(r.row.company) : null]} /> },
+  { id: "ticker", header: "Ticker", kind: "id", cell: (r) => <RowHead mono main={<TickerLink ticker={r.row.ticker} company={r.row.company} />} sub={[r.row.company ? companyName(r.row.company) : null]} /> },
   { id: "before", header: "Before the report", kind: "num", cell: (r) => (r.before === null ? dash : formatFixed(r.before, 1)) },
   { id: "after", header: "After the report", kind: "num", cell: (r) => (r.after === null ? dash : formatFixed(r.after, 1)) },
 ];

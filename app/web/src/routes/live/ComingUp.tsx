@@ -12,7 +12,7 @@ const TITLE = "Coming up";
 function Row({ row }: { row: UpcomingRow }) {
   return (
     <li className="grid min-h-12 grid-cols-[3rem_minmax(0,1fr)] items-baseline gap-x-3 py-3">
-      <TickerLink ticker={row.ticker} className="justify-self-start text-13" />
+      <TickerLink ticker={row.ticker} company={row.company} className="justify-self-start text-13" />
       <div>
         <p className="text-15">{row.company ? companyName(row.company) : "Company name not on file"}</p>
         <div className="flex flex-wrap items-center gap-x-3 text-13 text-ink-2">

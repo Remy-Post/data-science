@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { companyName, plainCompanyName } from "../lib/companyName";
-import { MINUS, formatDay, formatFixed, nbDay } from "../lib/format";
-import { Button, EmptyState, Figure, RowHead, Seal, Table, type Column } from "../ui";
+import { MINUS, formatDay, formatFixed } from "../lib/format";
+import { Button, EmptyState, Figure, RowHead, Seal, Table, CompanyLink, TickerLink, type Column } from "../ui";
 import { breakReports, closeOn, type BreakReport } from "./breakData";
 import { BREAK, layoutBreak, type BreakLayout } from "./breakLayout";
 import { breakFinding } from "./findings";
@@ -45,11 +45,11 @@ const closesColumns = (): Column<BreakReport["price_path"][number]>[] => [
 export function BreakReadout({ report, sessions }: { report: BreakReport; sessions: readonly string[] }) {
   const row = ledgerRows([report])[0];
   const note = row ? dayNote(row, sessions) : null;
-  const came = report.results_day ? `Results came ${nbDay(formatDay(report.results_day))}, ${sessionText(report.results_session ?? report.session)}.` : `Scheduled for ${nbDay(formatDay(report.report_date))}, ${sessionText(report.session)}.`;
+  const came = report.results_day ? `Results came ${formatDay(report.results_day)}, ${sessionText(report.results_session ?? report.session)}.` : `Scheduled for ${formatDay(report.report_date)}, ${sessionText(report.session)}.`;
   return (
     <div className="grid">
       <p className="text-13">
-        <span className="font-mono font-medium">{report.ticker}</span>
+        <TickerLink ticker={report.ticker} company={report.company} />
         {report.company ? <span className="text-ink-2"> {companyName(report.company)}</span> : null}
       </p>
       <p className="text-13 text-ink-2">{came}</p>
@@ -67,7 +67,7 @@ export function BreakReadout({ report, sessions }: { report: BreakReport; sessio
 export function BreakReadoutLines({ report, sessions }: { report: BreakReport; sessions: readonly string[] }) {
   const row = ledgerRows([report])[0];
   const note = row ? dayNote(row, sessions) : null;
-  const came = report.results_day ? `Results came ${nbDay(formatDay(report.results_day))}, ${sessionText(report.results_session ?? report.session)}.` : `Scheduled for ${nbDay(formatDay(report.report_date))}, ${sessionText(report.session)}.`;
+  const came = report.results_day ? `Results came ${formatDay(report.results_day)}, ${sessionText(report.results_session ?? report.session)}.` : `Scheduled for ${formatDay(report.report_date)}, ${sessionText(report.session)}.`;
   return (
     <div className="grid">
       <div className="flex flex-wrap items-center justify-between gap-x-4">
@@ -288,7 +288,9 @@ export function TheBreak({ live, sessions = [], headingLevel = 2, tightReadout =
             Previous
           </Button>
           <p className="text-center text-15 text-balance">
-            <span className="block font-semibold">{name}</span>
+            <span className="block font-semibold">
+              <CompanyLink ticker={report.ticker}>{name}</CompanyLink>
+            </span>
             <span className="block text-13 text-ink-2">
               Report {at + 1} of {shown.length}
             </span>

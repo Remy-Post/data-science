@@ -92,7 +92,8 @@ file identifiers only; dates and times are set in the grotesk with tabular figur
   notes and captions, so small text does not run to 90 characters.
   Small text never below 0.75rem.
 - Page title 2.75rem, chapter/section title 2rem, figure title 1.5rem: a page title is always clearly
-  larger than the section titles under it.
+  larger than the section titles under it. A company's name as a title is 2rem below 48rem (768px), so the
+  longest word of a name ("Pharmaceuticals,") fits at 320px.
 - `text-wrap: balance` on every heading, state title and figure title; `text-wrap: pretty` on notes and
   captions. Compound names never break ("Nasdaq\u2011100" with a non-breaking hyphen).
 - Source Serif 4 uses its optical-size axis (`font-optical-sizing: auto`); display sizes regular
@@ -183,6 +184,8 @@ predictions marked on the cut face). No decorative models.
 - Say what is uncertain plainly (sample size, provisional scoring, a null result).
 - One date format everywhere: a day is "Thu, Nov 12"; a moment is "Nov 12, 01:42 UTC"; an age is
   "4 minutes old" / "2 days old"; sessions are "before open" / "after close". No ISO dates on screen.
+  A day outside the current calendar year always carries its year ("Thu, Aug 14, 2025"); a list that
+  spans years is grouped by year instead of repeating it.
 - Things that belong together never break apart: a number and its unit ("20 px", "92.6%" with no
   space), a time and its zone, compound words ("quota\u2011free", "Nasdaq\u2011100"). Use non-breaking
   spaces and hyphens. No caption or subtitle ends on a single stranded word.

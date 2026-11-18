@@ -150,13 +150,13 @@ export function HeatmapSkeleton({ rows = 14 }: { rows?: number }) {
 export function GapPathsSkeleton() {
   const cols = useMinWidth(640) ? 4 : 2;
   const rows = 8 / cols;
-  const height = GAP_PANEL.header + GAP_PANEL.plot + GAP_PANEL.below;
+  const height = GAP_PANEL.header + GAP_PANEL.plot + GAP_PANEL.pad;
   return (
     <div role="status">
       <span className="sr-only">Loading the price paths</span>
-      <svg aria-hidden width="100%" height={rows * height + (rows - 1) * GAP_PANEL.rowGap} className="block">
+      <svg aria-hidden width="100%" height={GAP_PANEL.top + rows * height + (rows - 1) * GAP_PANEL.rowGap + GAP_PANEL.caption} className="block">
         {Array.from({ length: 8 }, (_, i) => {
-          const y = Math.floor(i / cols) * (height + GAP_PANEL.rowGap);
+          const y = GAP_PANEL.top + Math.floor(i / cols) * (height + GAP_PANEL.rowGap);
           const x = `${((i % cols) * 100) / cols}%`;
           return (
             <g key={i}>

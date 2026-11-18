@@ -4,6 +4,8 @@ import { Button } from "./Button";
 type FigureProps = {
   /** The finding, as a sentence computed from the data: "In 2 of these 4 reports the stock moved more than options had priced." */
   title?: ReactNode;
+  /** For a figure that has no title of its own (a figure under a sentence of its page): its accessible name. */
+  label?: string;
   /** A plain line on how to read it. */
   subtitle?: ReactNode;
   /** The graphic. While `loading`, its skeleton (see ChartSkeleton). */
@@ -26,7 +28,7 @@ type FigureProps = {
  * A titled graphic: the finding as the title, how to read it, the body, a table alternative and the source note.
  * Loading, empty and error states keep the figure's frame but never repeat a title above themselves.
  */
-export function Figure({ title, subtitle, children, table, source, headingLevel = 2, loading = false, wide = false, state }: FigureProps) {
+export function Figure({ title, label, subtitle, children, table, source, headingLevel = 2, loading = false, wide = false, state }: FigureProps) {
   const titleId = useId();
   const [showTable, setShowTable] = useState(false);
   const Heading = headingLevel === 2 ? "h2" : "h3";
@@ -54,12 +56,14 @@ export function Figure({ title, subtitle, children, table, source, headingLevel 
   }
 
   return (
-    <figure aria-labelledby={titleId} className={frame}>
-      <Heading id={titleId} className="max-w-measure font-serif text-24 font-normal text-balance">
-        {title}
-      </Heading>
+    <figure {...(title === undefined ? { "aria-label": label } : { "aria-labelledby": titleId })} className={frame}>
+      {title === undefined ? null : (
+        <Heading id={titleId} className="max-w-measure font-serif text-24 font-normal text-balance">
+          {title}
+        </Heading>
+      )}
       {subtitle ? <p className="mt-2 max-w-measure-15 text-15 text-pretty text-ink-2">{subtitle}</p> : null}
-      <div className="mt-6">{showTable && table ? table : children}</div>
+      <div className={title === undefined && !subtitle ? undefined : "mt-6"}>{showTable && table ? table : children}</div>
       {table ? (
         <div className="mt-4">
           <Button

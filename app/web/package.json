@@ -15,6 +15,7 @@
     "gen:api": "node scripts/gen-api.mjs",
     "shots": "node scripts/shots.mjs",
     "smoke": "node scripts/smoke.mjs",
+    "companies": "node scripts/companies-scroll.mjs",
     "check:schema": "node scripts/gen-api.mjs --check"
   },
   "dependencies": {
