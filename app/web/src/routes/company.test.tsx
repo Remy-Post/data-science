@@ -1,0 +1,321 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FIXTURES } from "../charts/fixtures";
+import { companyLede, neighbours, OPEN_ROWS } from "../lib/companyView";
+import { renderApp, stubFetch, stubViewport } from "./testing";
+
+// The charts draw at their container's width, which jsdom cannot measure: fix it (the charts' own tests do the pixel work).
+vi.mock("../charts/useChartWidth", () => ({ useChartWidth: () => [{ current: null }, 300] }));
+
+const { meta, companyList, companies } = FIXTURES;
+const { CSCO, AAPL, PANW, ARM } = companies;
+const NB = " ";
+/** The text Testing Library compares with: it collapses every kind of space, a no-break space included, to one space. */
+const plain = (text: string | null) => (text ?? "").replaceAll(NB, " ");
+
+/** The wall clock for a test (only `Date` is faked). The fixtures were built on Wed, Nov 18 at 13:53 UTC. */
+const clockAt = (iso: string) => vi.useFakeTimers({ toFake: ["Date"], now: new Date(iso) });
+
+beforeEach(() => {
+  clockAt("2026-11-18T14:00:00Z");
+  stubViewport(390);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+/** What the API answers for a company page: the list, the company and the live window (the footer reads it too). */
+const api = (...cs: (typeof CSCO)[]) => ({
+  "/api/v1/companies": companyList,
+  "/api/v1/meta": meta,
+  ...Object.fromEntries(cs.map((c) => [`/api/v1/companies/${c.ticker}`, c])),
+});
+
+const h = (level: 1 | 2 | 3) => screen.queryAllByRole("heading", { level }).map((x) => plain(x.textContent));
+const section = async (name: string) => (await screen.findByRole("heading", { level: 2, name })).closest("section")!;
+/** The page title once the company has loaded (a first render shows only the ticker). */
+const title = async (text: string) => {
+  await waitFor(() => {
+    expect(plain(screen.getByRole("heading", { level: 1 }).textContent)).toBe(text);
+  });
+  return screen.getByRole("heading", { level: 1 });
+};
+
+describe("/company/CSCO: a reporter that is already scored", () => {
+  it("has the company's name as the title with its ticker in mono beside it, and the computed lede", async () => {
+    stubFetch(api(CSCO));
+    renderApp("/company/CSCO");
+    const heading = await title("Cisco Systems, Inc. CSCO");
+    expect(within(heading).getByText("CSCO")).toHaveClass("font-mono", "text-17");
+    expect(document.title).toBe("Cisco Systems, Inc. (CSCO) – Earnings");
+    expect(await screen.findByText(plain(companyLede("Cisco Systems", CSCO.events)))).toBeInTheDocument();
+    expect(plain(companyLede("Cisco Systems", CSCO.events))).toBe("Cisco Systems’ last eight reports moved it 4.7% at the median, from 1.6% to 13.4%.");
+  });
+
+  it("orders the page as PAGES.md says: the live test, the gap paths, the implied history, the past reports, then where to go", async () => {
+    stubFetch(api(CSCO));
+    renderApp("/company/CSCO");
+    await screen.findByRole("heading", { level: 2, name: "Past reports" });
+    expect(h(2)).toEqual([
+      "In the live test",
+      "Cisco Systems’ last eight reports moved it by 4.7% at the median, from 1.6% to 13.4%.",
+      "Options priced a peak of 8.6% a day before the report and 1.8% a day after it.",
+      "Past reports",
+    ]);
+    // The ledger strip sits under the live-test heading, one level down; it does not repeat the section's own name.
+    expect(h(3)).toEqual(["In 0 of 1 scored report the stock moved more than options had priced."]);
+    expect(screen.getByRole("navigation", { name: "Other companies" })).toBeInTheDocument();
+  });
+
+  it("shows its live row with the seal and lock time, and in words why the move is measured on Fri, Nov 13", async () => {
+    stubFetch(api(CSCO));
+    renderApp("/company/CSCO");
+    const live = (await screen.findByRole("heading", { level: 2, name: "In the live test" })).closest("section")!;
+    expect(live).toHaveTextContent("One prediction is locked for Cisco Systems, made before its report. Scoring is provisional.");
+    const band = live.querySelector<HTMLElement>("[role=status]")!;
+    expect(band).toHaveTextContent("Locked Nov 10, 05:06 UTC");
+    expect(band).toHaveTextContent("Scheduled to report after close on Wed, Nov 11. The results came a day later, after close on Thu, Nov 12, so the move is measured on Fri, Nov 13.");
+    // The realized move and each source's number are in the readout.
+    expect(band).toHaveTextContent("6.2");
+    expect(within(band).getByRole("link", { name: "CSCO" })).toHaveAttribute("href", "/company/CSCO");
+  });
+
+  it("says no prediction or score it does not have: no seal without a lock time, no 'not locked yet' for a locked report", async () => {
+    stubFetch(api(CSCO));
+    renderApp("/company/CSCO");
+    const live = (await screen.findByRole("heading", { level: 2, name: "In the live test" })).closest("section")!;
+    expect(live.textContent).not.toMatch(/Not locked yet|Not scored yet|No prediction was locked/);
+  });
+
+  it("lists every past report in a table, newest first, 12 open and the rest behind 'All 88 reports'", async () => {
+    const user = userEvent.setup();
+    stubFetch(api(CSCO));
+    renderApp("/company/CSCO");
+    const past = await section("Past reports");
+    const rows = () => within(within(past).getByRole("table")).getAllByRole("row").length - 1;
+    expect(within(past).getByText(/^88 reports, from /)).toBeInTheDocument();
+    expect(rows()).toBe(OPEN_ROWS);
+    const first = within(past).getAllByRole("row")[1]!;
+    // The newest report: Wed, Aug 12, 2026, after close, down 8.4%, 4.8 typical days (sigma 1.76%).
+    expect(first).toHaveTextContent("Wed, Aug 12");
+    expect(first).toHaveTextContent("after close");
+    expect(first).toHaveTextContent("−8.4%");
+    expect(first).toHaveTextContent("4.8×");
+    const button = within(past).getByRole("button", { name: "All 88 reports" });
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    await user.click(button);
+    expect(rows()).toBe(88);
+    expect(within(past).getByRole("button", { name: "Only the latest 12" })).toHaveAttribute("aria-expanded", "true");
+    await user.click(within(past).getByRole("button", { name: "Only the latest 12" }));
+    expect(rows()).toBe(OPEN_ROWS);
+  });
+
+  it("drops the typical-day column on a phone (nothing scrolls sideways) and shows it where there is room", async () => {
+    stubFetch(api(CSCO));
+    const phone = renderApp("/company/CSCO");
+    const headers = async () => within(await screen.findByRole("table", { name: /Each past earnings report/ })).getAllByRole("columnheader").map((c) => c.textContent);
+    expect(await headers()).toEqual(["Report", "Move", "Times typical"]);
+    phone.unmount();
+    stubViewport(1440);
+    stubFetch(api(CSCO));
+    renderApp("/company/CSCO");
+    expect(await headers()).toEqual(["Report", "Move", "Typical day", "Times typical"]);
+  });
+
+  it("points back to the live test and to the companies either side by ticker, with their names in title case", async () => {
+    stubFetch(api(CSCO));
+    renderApp("/company/CSCO");
+    const nav = await screen.findByRole("navigation", { name: "Other companies" });
+    const around = neighbours(companyList.companies, "CSCO")!;
+    expect(around.previous?.ticker).toBe("CRWV");
+    expect(around.next?.ticker).toBe("CSGP");
+    expect(within(nav).getByRole("link", { name: "Back to the live test" })).toHaveAttribute("href", "/live");
+    expect(within(nav).getByRole("link", { name: "CRWV" })).toHaveAttribute("href", "/company/CRWV");
+    expect(within(nav).getByRole("link", { name: "CSGP" })).toHaveAttribute("href", "/company/CSGP");
+    expect(nav).toHaveTextContent("CoreWeave");
+    expect(nav.textContent).not.toMatch(/COREWEAVE|COSTAR/);
+  });
+
+  it("says the data day in each figure's own note and nothing else claims provisional scoring but the live-test section", async () => {
+    stubFetch(api(CSCO));
+    renderApp("/company/CSCO");
+    await screen.findByRole("heading", { level: 2, name: "Past reports" });
+    expect(screen.getAllByText(/Data to Fri, Nov 13\./).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/rovisional/)).toHaveLength(1);
+  });
+});
+
+describe("/company/PANW: a company that reports later in the window", () => {
+  it("says when it reports and that nothing is locked yet, with no ledger for a row that does not exist", async () => {
+    stubFetch(api(PANW));
+    renderApp("/company/PANW");
+    const live = (await screen.findByRole("heading", { level: 2, name: "In the live test" })).closest("section")!;
+    expect(live).toHaveTextContent(`Reports Wed, Nov${NB}18, after close. Not locked yet.`.replace(`Wed, Nov${NB}18`, "Wed, Nov 18"));
+    expect(live.querySelector("figure")).toBeNull();
+    expect(live.querySelector("[role=status]")).toBeNull();
+    expect(h(2)[0]).toBe("In the live test");
+    expect(await screen.findByText(plain(companyLede("Palo Alto Networks", PANW.events)))).toBeInTheDocument();
+  });
+
+  it("says its release time has passed with nothing locked, by the API's own flag when live", async () => {
+    const flagged = { ...PANW, upcoming: PANW.upcoming.map((u) => ({ ...u, expected_release_passed: true })) };
+    stubFetch(api(flagged));
+    renderApp("/company/PANW");
+    expect(await screen.findByText("Was due Wed, Nov 18, after close. No prediction was locked first, so it is not in the test.")).toBeInTheDocument();
+  });
+
+  it("shows a locked report that is out but not scored, in words, with its seal and no outcome", async () => {
+    const row = { ...CSCO.live[0]!, ticker: "PANW", company: PANW.company, report_date: "2026-11-18", session: "after_close" as const, reaction_day_expected: "2026-11-19", reaction_day_filed: null, filing_accepted_utc: null, reaction_day: "2026-11-19", realized: null, status: "pending" as const, realized_basis: "calendar" as const, confirmed: false, basis_note: null, locked_at_utc: "2026-11-17T21:30:00Z", price_path: null };
+    const locked = { ...PANW, live: [row], upcoming: PANW.upcoming.map((u) => ({ ...u, registered: true, expected_release_passed: true })) };
+    stubFetch(api(locked));
+    renderApp("/company/PANW");
+    const live = (await screen.findByRole("heading", { level: 2, name: "In the live test" })).closest("section")!;
+    expect(live).toHaveTextContent("One prediction is locked for Palo Alto Networks, made before its report. Reported Wed, Nov 18, after close. Not scored yet: the move is measured on Thu, Nov 19.");
+    expect(within(live).getByRole("heading", { level: 3 })).toHaveTextContent("1 prediction is locked. None has been scored yet.");
+    expect(live.querySelector("[role=status]")).toHaveTextContent("Locked Nov 17, 21:30 UTC");
+    expect(live).not.toHaveTextContent("Not locked yet");
+    expect(live).not.toHaveTextContent("Scoring is provisional");
+  });
+});
+
+describe("/company/AAPL: a company with no report in the window", () => {
+  it("has no live-test section, and everything else", async () => {
+    stubFetch(api(AAPL));
+    renderApp("/company/AAPL");
+    await screen.findByRole("heading", { level: 2, name: "Past reports" });
+    expect(h(2)).toEqual(["Apple’s last eight reports moved it by 2.2% at the median, from 0.4% to 7.4%.", expect.stringMatching(/^Options /), "Past reports"]);
+    expect(screen.queryByText("In the live test")).not.toBeInTheDocument();
+    expect(screen.getByText(plain(companyLede("Apple", AAPL.events)))).toBeInTheDocument();
+    expect(plain(document.querySelector("h1")?.textContent ?? null)).toBe("Apple Inc. AAPL");
+    // The first company in ticker order has no one before it.
+    const nav = screen.getByRole("navigation", { name: "Other companies" });
+    expect(within(nav).queryByText("Previous:")).not.toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: "ABNB" })).toBeInTheDocument();
+  });
+
+  it("leaves out the implied history for a company with no surface row", async () => {
+    stubFetch(api({ ...AAPL, implied_history: null }));
+    renderApp("/company/AAPL");
+    await screen.findByRole("heading", { level: 2, name: "Past reports" });
+    expect(h(2)).toHaveLength(2);
+    expect(h(2).some((t) => t.startsWith("Options "))).toBe(false);
+  });
+});
+
+describe("/company/ARM: a foreign filer with no official filing and no past reports", () => {
+  it("says once that it has no past reports, shows the strip with the plain-word note, and has neither the gap paths nor the table", async () => {
+    stubFetch(api(ARM));
+    renderApp("/company/ARM");
+    expect(await screen.findByText("Arm Holdings has no past reports in the data yet.")).toBeInTheDocument();
+    expect(plain(document.querySelector("h1")?.textContent ?? null)).toBe("Arm Holdings PLC ARM");
+    const live = screen.getByRole("heading", { level: 2, name: "In the live test" }).closest("section")!;
+    expect(live).toHaveTextContent("One prediction is locked for Arm Holdings, made before its report. Scoring is provisional.");
+    expect(live.querySelector("[role=status]")).toHaveTextContent("No official filing was found, so the day comes from the earnings calendar.");
+    expect(screen.queryByRole("heading", { level: 2, name: "Past reports" })).not.toBeInTheDocument();
+    expect(h(2)).toEqual(["In the live test", expect.stringMatching(/^Options /)]);
+    expect(screen.queryByText(/no earlier reports with prices/)).not.toBeInTheDocument();
+  });
+});
+
+describe("addresses", () => {
+  it("canonicalises a lower-case ticker to upper case, keeping the rest of the address", async () => {
+    stubFetch(api(CSCO));
+    const { router } = renderApp("/company/csco?x=1#top");
+    await title("Cisco Systems, Inc. CSCO");
+    expect(router.state.location.pathname).toBe("/company/CSCO");
+    expect(router.state.location.search).toBe("?x=1");
+    expect(router.state.location.hash).toBe("#top");
+  });
+
+  it("shows the not-found page, with a link to the live test, for a ticker that is not a company, and never asks for its file", async () => {
+    const { calls } = stubFetch(api(CSCO));
+    renderApp("/company/NOPE");
+    expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "live test" })).toHaveAttribute("href", "/live");
+    expect(calls.some((c) => c.url.includes("companies/NOPE"))).toBe(false);
+  });
+
+  it("shows the not-found page, without asking for anything, for something that cannot be a ticker", async () => {
+    const { calls } = stubFetch(api(CSCO));
+    renderApp("/company/123456");
+    expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
+    expect(calls.filter((c) => c.url.includes("companies/"))).toHaveLength(0);
+  });
+});
+
+describe("/company in its other states", () => {
+  it("shows the name from the list, a skeleton lede and a skeleton figure while the company loads, then the page", async () => {
+    stubFetch({ ...api(CSCO), "/api/v1/companies/CSCO": () => new Promise<Response>(() => undefined) });
+    renderApp("/company/CSCO");
+    // The name is known from the list before the company's own payload arrives.
+    await waitFor(() => {
+      expect(plain(screen.getByRole("heading", { level: 1 }).textContent)).toBe("Cisco Systems, Inc. CSCO");
+    });
+    expect(screen.getByText("Loading the company")).toBeInTheDocument();
+    expect(screen.getByText(/Loading the price paths/)).toBeInTheDocument();
+    // Only the first figure is drawn until the data is in: nothing moves when it arrives.
+    expect(screen.queryByRole("heading", { level: 2, name: "Past reports" })).not.toBeInTheDocument();
+  });
+
+  it("shows the ticker alone as the title while even the list is loading", async () => {
+    stubFetch({ "/api/v1/companies": () => new Promise<Response>(() => undefined), "/api/v1/meta": meta });
+    renderApp("/company/CSCO");
+    expect(await screen.findByRole("heading", { level: 1, name: "CSCO" })).toHaveClass("font-serif");
+    expect(screen.getByText("Loading the company")).toBeInTheDocument();
+  });
+
+  it("says it could not load the company, once, with a way to try again, when nothing answers; no lede is made up", async () => {
+    stubFetch({});
+    renderApp("/company/CSCO");
+    expect(await screen.findByText("Could not load this company’s earnings days.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "CSCO" })).toBeInTheDocument();
+    expect(screen.queryByText(/last eight reports/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Past reports" })).not.toBeInTheDocument();
+  });
+
+  it("names the company in the error when the list is there and only the company's payload failed", async () => {
+    stubFetch({ "/api/v1/companies": companyList, "/api/v1/meta": meta });
+    renderApp("/company/CSCO");
+    expect(await screen.findByText("Could not load Cisco Systems’ earnings days.")).toBeInTheDocument();
+    await title("Cisco Systems, Inc. CSCO");
+  });
+
+  it("still shows the company when the list cannot be loaded, without the neighbours", async () => {
+    stubFetch({ "/api/v1/companies/CSCO": CSCO, "/api/v1/meta": meta });
+    renderApp("/company/CSCO");
+    const nav = await screen.findByRole("navigation", { name: "Other companies" });
+    expect(plain(screen.getByRole("heading", { level: 1 }).textContent)).toBe("Cisco Systems, Inc. CSCO");
+    expect(within(nav).getAllByRole("link")).toHaveLength(1);
+    expect(within(nav).getByRole("link", { name: "Back to the live test" })).toBeInTheDocument();
+  });
+
+  it("draws the live strip with plainer words when the live window cannot be loaded", async () => {
+    stubFetch({ "/api/v1/companies": companyList, "/api/v1/companies/CSCO": CSCO });
+    renderApp("/company/CSCO");
+    const live = (await screen.findByRole("heading", { level: 2, name: "In the live test" })).closest("section")!;
+    await waitFor(() => {
+      expect(live.querySelector("[role=status]")).toHaveTextContent(/The results came later than scheduled/);
+    });
+  });
+
+  it("reads the offline copy when the API does not answer, and says the lede is as of the day of the copy", async () => {
+    stubFetch({ "/data/v1/companies.json": companyList, "/data/v1/companies/CSCO.json": CSCO, "/data/v1/meta.json": meta });
+    renderApp("/company/CSCO");
+    expect(await screen.findByText(plain(`As of Wed, Nov 18: ${companyLede("Cisco Systems", CSCO.events)}`))).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole("contentinfo")).toHaveTextContent(/Offline copy: data to Fri, Nov 13, saved/);
+    });
+  });
+
+  it("judges an old copy by the clock: a report that was to come when it was made is now past", async () => {
+    clockAt("2026-11-25T15:00:00Z");
+    stubFetch({ "/data/v1/companies.json": companyList, "/data/v1/companies/PANW.json": PANW, "/data/v1/meta.json": meta });
+    renderApp("/company/PANW");
+    expect(await screen.findByText(/^Was due Wed, Nov 18, after close\. No prediction was locked first, so it is not in the test\.$/)).toBeInTheDocument();
+    expect(screen.queryByText(/Not locked yet/)).not.toBeInTheDocument();
+  });
+});
