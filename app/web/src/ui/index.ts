@@ -10,6 +10,7 @@ export { Nb } from "./Nb";
 export { Page, SITE_NAME } from "./Page";
 export { Plate } from "./Plate";
 export { Prose } from "./Prose";
+export { RowsCell } from "./RowsCell";
 export { Seal, SealMark } from "./Seal";
 export { Section } from "./Section";
 export { ChartSkeleton, Skeleton, TextSkeleton } from "./Skeleton";

@@ -171,7 +171,11 @@ describe("/health on the real payload", () => {
     const first = within(rowsOf(table)[0]!).getByRole("rowheader");
     expect(first.firstElementChild?.firstElementChild).toHaveTextContent("Tiingo EOD API");
     expect(first.querySelector(".sub-line")).toHaveTextContent("prices_tiingo");
-    expect(rowsOf(table)[0]).toHaveTextContent("6,006");
+    // The dataset's total over its files, not the last file written: 534,602 rows in 112 files (one file is just its rows).
+    expect(rowsOf(table)[0]).toHaveTextContent("534,602in 112 files");
+    expect(rowsOf(table)[0]).not.toHaveTextContent("6,006");
+    expect(rowsOf(table)[1]).toHaveTextContent("9,316");
+    expect(rowsOf(table)[1]).not.toHaveTextContent("file");
     expect(rowsOf(table)[0]).toHaveTextContent("Nov 14, 03:43 UTC");
   });
 

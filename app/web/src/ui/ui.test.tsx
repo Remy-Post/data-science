@@ -6,7 +6,7 @@ import { payload } from "../api/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
-import { BreakMark, Button, ChartSkeleton, companyPath, EmptyState, ErrorState, Figure, Footer, Mark, Nav, Page, Seal, SealMark, Section, Skeleton, SourceBadge, Stat, Table, TextSkeleton, ThemeToggle, TickerLink, type Column } from ".";
+import { BreakMark, Button, ChartSkeleton, companyPath, EmptyState, ErrorState, Figure, Footer, Mark, Nav, Page, RowsCell, Seal, SealMark, Section, Skeleton, SourceBadge, Stat, Table, TextSkeleton, ThemeToggle, TickerLink, type Column } from ".";
 
 type Row = { t: string; v: number };
 const rows: Row[] = [
@@ -512,5 +512,16 @@ describe("TextSkeleton", () => {
     const bar = status.querySelector("[aria-hidden]")!;
     expect(bar.textContent).toBe("19\u00A0predictions locked, 19 scored.");
     expect(bar).toHaveClass("bg-hair", "text-hair");
+  });
+});
+
+describe("RowsCell", () => {
+  it("shows a dataset's total, and how many files it is kept in when more than one", () => {
+    const { container, rerender } = render(<RowsCell rows={534602} files={112} />);
+    expect(container.textContent).toBe("534,602in 112 files");
+    rerender(<RowsCell rows={9316} files={1} />);
+    expect(container.textContent).toBe("9,316");
+    rerender(<RowsCell rows={null} files={3} />);
+    expect(container.textContent).toBe("–");
   });
 });

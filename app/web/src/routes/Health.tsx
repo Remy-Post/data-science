@@ -6,7 +6,7 @@ import { useMinuteClock } from "../lib/clock";
 import { calendarDay, coverageLead, eventsLead, healthLede, priceDays, pricesLead, processedLead, sectionOf, snapshotsBehindJob, snapshotSummary, type Health as HealthPayload } from "../lib/healthView";
 import { asOfPrefix, formatCount, formatDay, formatMoment, MISSING, NBSP, parseInstant } from "../lib/format";
 import { jobsLead, jobStatuses, LATE_RULE, pipelineVerdict, scheduleText, triggerText, type JobStatus } from "../lib/pipeline";
-import { ErrorState, Page, RowHead, Section, TextSkeleton, type Column } from "../ui";
+import { ErrorState, Page, RowHead, RowsCell, Section, TextSkeleton, type Column } from "../ui";
 import { FactTable, stateClass } from "./health/tables";
 import { Empty, PageTable, TableNote, TableSkeleton } from "./pageTables";
 
@@ -141,7 +141,7 @@ function Sources({ rows, wide }: { rows: readonly HealthPayload["provenance"][nu
   const columns: Column<Row>[] = [
     // The plain-language source leads; the dataset's identifier is the second line.
     { id: "source", header: "Source", cell: (r) => <RowHead main={<span className="font-medium">{r.source ?? r.dataset}</span>} sub={wide ? [id(r)] : [id(r), `Retrieved ${moment(r)}`]} /> },
-    { id: "rows", header: "Rows", kind: "num", wide: true, cell: (r) => (r.rows === null ? MISSING : formatCount(r.rows)) },
+    { id: "rows", header: "Rows", kind: "num", wide: true, cell: (r) => <RowsCell rows={r.rows} files={r.files} /> },
     ...(wide ? ([{ id: "retrieved", header: "Last retrieved", nowrap: true, cell: (r) => moment(r) }] satisfies Column<Row>[]) : []),
   ];
   return <PageTable caption="Where each dataset came from, how many rows it has and when it was last retrieved" columns={columns} rows={rows} rowKey={(r) => r.dataset} />;
