@@ -87,12 +87,12 @@ export function isUsableTime(input: unknown): boolean {
 /** "Thu, Nov 12" for a calendar date, or for the New York day a timestamp falls on. */
 export function formatDay(input: string | Date | null | undefined): string {
   const calendar = parseCalendarDate(input);
-  if (calendar) return `${WEEKDAYS[calendar.getUTCDay()] ?? MISSING}, ${MONTHS[calendar.getUTCMonth()] ?? MISSING} ${calendar.getUTCDate()}`;
+  if (calendar) return `${WEEKDAYS[calendar.getUTCDay()] ?? MISSING},${NBSP}${MONTHS[calendar.getUTCMonth()] ?? MISSING}${NBSP}${calendar.getUTCDate()}`;
   const d = parseInstant(input);
   if (!d) return MISSING;
   const parts = new Intl.DateTimeFormat("en-US", { timeZone: MARKET_ZONE, weekday: "short", month: "short", day: "numeric" }).formatToParts(d);
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? MISSING;
-  return `${get("weekday")}, ${get("month")} ${get("day")}`;
+  return `${get("weekday")},${NBSP}${get("month")}${NBSP}${get("day")}`;
 }
 
 /** "Nov 12, 01:42 UTC": a moment. The day and the time are both UTC and the zone is written (no break before it). */
@@ -100,7 +100,7 @@ export function formatMoment(input: string | Date | null | undefined): string {
   const d = parseInstant(input);
   if (!d) return MISSING;
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${MONTHS[d.getUTCMonth()] ?? MISSING} ${d.getUTCDate()}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}${NBSP}UTC`;
+  return `${MONTHS[d.getUTCMonth()] ?? MISSING}${NBSP}${d.getUTCDate()},${NBSP}${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}${NBSP}UTC`;
 }
 
 /** "Nov 4 to Dec 11, 2026": a window of days, the year once, written with non-breaking spaces throughout so it never splits. Null when either end is not a date. */
@@ -142,7 +142,7 @@ export function asOfPrefix(source: "live" | "offline" | "last-live", generatedAt
 /** "Thu, Nov 12, 2020": a day with its year, for a history that spans years. Anything that is not a calendar date is a dash. */
 export function formatDayYear(input: string | null | undefined): string {
   const d = parseCalendarDate(input);
-  return d ? `${formatDay(input)}, ${d.getUTCFullYear()}` : MISSING;
+  return d ? `${formatDay(input)},${NBSP}${d.getUTCFullYear()}` : MISSING;
 }
 
 /** The year of the market's day at `now`: the New York calendar year. */

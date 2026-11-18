@@ -45,7 +45,7 @@ describe("layoutLedger, one report at 300px (every coordinate worked out by hand
     expect(l.ticks).toEqual([2, 4, 6, 8, 10]);
   });
   it("starts the first row under a day label", () => {
-    expect(row.dayLabel).toEqual({ text: "Fri, Nov 6", y: LEDGER.top + LEDGER.dayRow - 8, top: LEDGER.top });
+    expect(row.dayLabel).toEqual({ text: "Fri,\u00A0Nov\u00A06", y: LEDGER.top + LEDGER.dayRow - 8, top: LEDGER.top });
     expect(row.top).toBe(40 + 28);
     expect(row.cy).toBe(68 + 18);
   });
@@ -208,10 +208,10 @@ describe("resultsLate: the plain-word note for results that came on another day"
   const find = (t: string) => FIXTURES.live.reports.find((r) => r.ticker === t)!;
   it("explains Cisco in words a reader outside finance knows", () => {
     const late = resultsLate(find("CSCO"), sessions)!;
-    expect(late.note).toBe("Scheduled to report after close on Wed, Nov 11. The results came a day later, after close on Thu, Nov 12, so the move is measured on Fri, Nov 13.");
+    expect(late.note).toBe("Scheduled to report after close on Wed,\u00A0Nov\u00A011. The results came a day later, after close on Thu,\u00A0Nov\u00A012, so the move is measured on Fri,\u00A0Nov\u00A013.");
     expect(late.flag).toBe("results a day later");
     // The "when" line shows the day the results actually came.
-    expect(late.when).toBe("Thu, Nov 12, after close");
+    expect(late.when).toBe("Thu,\u00A0Nov\u00A012, after close");
     for (const text of [late.note, late.flag]) expect(text).not.toMatch(/8-K|filed|calendar/i);
   });
   it("is null when the results came as scheduled (Applied Materials, after close on the day) or no filing is on file (Nebius)", () => {
@@ -221,14 +221,14 @@ describe("resultsLate: the plain-word note for results that came on another day"
   it("says so when the results came the same day but in another part of it", () => {
     const report = { ...find("AMAT"), report_date: "2026-11-12", session: "pre_market" as const, reaction_day: "2026-11-13", reaction_day_expected: "2026-11-12", reaction_day_filed: "2026-11-13", filing_accepted_utc: "2026-11-12T21:00:00Z" };
     const late = resultsLate(report, sessions)!;
-    expect(late.note).toBe("Scheduled to report before open on Thu, Nov 12. The results came after close the same day, so the move is measured on Fri, Nov 13.");
+    expect(late.note).toBe("Scheduled to report before open on Thu,\u00A0Nov\u00A012. The results came after close the same day, so the move is measured on Fri,\u00A0Nov\u00A013.");
     expect(late.flag).toBe("results after close");
-    expect(late.when).toBe("Thu, Nov 12, after close");
+    expect(late.when).toBe("Thu,\u00A0Nov\u00A012, after close");
   });
   it("counts trading days when the delay crosses a weekend", () => {
     const report = { ...find("CSCO"), report_date: "2026-11-13", session: "after_close" as const, reaction_day_expected: "2026-11-16", reaction_day_filed: "2026-11-17", reaction_day: "2026-11-17", filing_accepted_utc: "2026-11-16T21:30:00Z" };
     const late = resultsLate(report, sessions)!;
     expect(late.flag).toBe("results a trading day later");
-    expect(late.note).toContain("The results came a trading day later, after close on Mon, Nov 16");
+    expect(late.note).toContain("The results came a trading day later, after close on Mon,\u00A0Nov\u00A016");
   });
 });

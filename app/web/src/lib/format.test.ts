@@ -55,17 +55,17 @@ describe("formatCount and formatPercent", () => {
 
 describe("formatDay", () => {
   it("reads a calendar date as that day", () => {
-    expect(formatDay("2026-11-12")).toBe("Thu, Nov 12");
-    expect(formatDay("2026-11-11")).toBe("Wed, Nov 11");
-    expect(formatDay("2026-11-10")).toBe("Tue, Nov 10");
+    expect(formatDay("2026-11-12")).toBe("Thu,\u00A0Nov\u00A012");
+    expect(formatDay("2026-11-11")).toBe("Wed,\u00A0Nov\u00A011");
+    expect(formatDay("2026-11-10")).toBe("Tue,\u00A0Nov\u00A010");
   });
   it("turns a timestamp into the New York day (the market's day)", () => {
     // 01:42 UTC on Nov 12 is 20:42 on Nov 11 in New York.
-    expect(formatDay("2026-11-12T01:42:43Z")).toBe("Wed, Nov 11");
-    expect(formatDay("2026-11-12T15:00:00Z")).toBe("Thu, Nov 12");
-    expect(formatDay("2026-11-12T15:00:00+00:00")).toBe("Thu, Nov 12");
+    expect(formatDay("2026-11-12T01:42:43Z")).toBe("Wed,\u00A0Nov\u00A011");
+    expect(formatDay("2026-11-12T15:00:00Z")).toBe("Thu,\u00A0Nov\u00A012");
+    expect(formatDay("2026-11-12T15:00:00+00:00")).toBe("Thu,\u00A0Nov\u00A012");
     // Daylight saving: 03:30 UTC on 2026-07-02 is still Jul 1 in New York (UTC-4).
-    expect(formatDay("2026-07-02T03:30:00Z")).toBe("Wed, Jul 1");
+    expect(formatDay("2026-07-02T03:30:00Z")).toBe("Wed,\u00A0Jul\u00A01");
   });
   it("accepts only ISO dates and ISO timestamps with a zone", () => {
     for (const bad of [null, undefined, "", "soon", "1", "12", "Nov 12", "Nov 12, 2026", "11/12/2026", "2026-13-45", "2026-02-31", "2026-11-12T01:42:43", "2026-11-12 01:42", "2026-11-12T01:42Zjunk"]) {
@@ -91,11 +91,11 @@ describe("parsers", () => {
 });
 
 describe("formatMoment", () => {
-  it("writes a moment as Nov 12, 01:42 UTC with no break before the zone", () => {
-    expect(formatMoment("2026-11-12T01:42:43Z")).toBe(`Nov 12, 01:42${NBSP}UTC`);
+  it("writes a moment as Nov\u00A012,\u00A001:42 UTC with no break before the zone", () => {
+    expect(formatMoment("2026-11-12T01:42:43Z")).toBe(`Nov\u00A012,\u00A001:42${NBSP}UTC`);
     expect(formatMoment("2026-11-12T01:42:43Z")).toContain("\u00A0UTC");
     // The day is the UTC day, written next to the zone: 2026-11-12T01:42Z is Nov 12 here (it is Nov 11 in New York).
-    expect(formatMoment("2026-11-11T23:59:00-05:00")).toBe(`Nov 12, 04:59${NBSP}UTC`);
+    expect(formatMoment("2026-11-11T23:59:00-05:00")).toBe(`Nov\u00A012,\u00A004:59${NBSP}UTC`);
   });
   it("shows a dash for anything that is not a timestamp with a zone", () => {
     for (const bad of [null, undefined, "", "nope", "2026-11-12", "2026-11-12T01:42:43", "1"]) expect(formatMoment(bad)).toBe(MISSING);
@@ -163,14 +163,14 @@ describe("asOfPrefix", () => {
 
 describe("formatDayIn and marketYear (a day outside the current year carries its year)", () => {
   it("writes a day of the current year without its year and any other day with it", () => {
-    expect(formatDayIn("2026-11-12", 2026)).toBe("Thu, Nov 12");
-    expect(formatDayIn("2025-08-14", 2026)).toBe("Thu, Aug 14, 2025");
-    expect(formatDayIn("2027-01-04", 2026)).toBe("Mon, Jan 4, 2027");
+    expect(formatDayIn("2026-11-12", 2026)).toBe("Thu,\u00A0Nov\u00A012");
+    expect(formatDayIn("2025-08-14", 2026)).toBe("Thu,\u00A0Aug\u00A014,\u00A02025");
+    expect(formatDayIn("2027-01-04", 2026)).toBe("Mon,\u00A0Jan\u00A04,\u00A02027");
   });
   it("is a dash for what is not a day, and the New York day for a timestamp", () => {
     expect(formatDayIn(null, 2026)).toBe(MISSING);
     expect(formatDayIn("Nov 12", 2026)).toBe(MISSING);
-    expect(formatDayIn("2026-11-12T01:42:00Z", 2026)).toBe("Wed, Nov 11");
+    expect(formatDayIn("2026-11-12T01:42:00Z", 2026)).toBe("Wed,\u00A0Nov\u00A011");
   });
   it("takes the year of the New York day: the new year starts there, not in UTC", () => {
     expect(marketYear(new Date("2026-12-31T23:30:00Z"))).toBe(2026);

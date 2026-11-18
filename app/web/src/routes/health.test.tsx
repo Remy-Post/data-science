@@ -125,17 +125,17 @@ describe("/health on the real payload", () => {
       "7 of 112 price files end on the last market day, Fri, Nov 13. 91 end more than five sessions earlier, by design: prices are kept current only for companies about to report. 2 have had no new price for weeks and are marked below.",
     );
     const table = within(prices).getByRole("table");
-    const nov3 = rowsOf(table).find((r) => r.textContent.includes("Tue, Nov 3"))!;
+    const nov3 = rowsOf(table).find((r) => r.textContent.includes("Tue,\u00A0Nov\u00A03"))!;
     expect(nov3).toHaveTextContent("69");
     for (const o of health.prices.old.filter((o) => o.last === "2026-11-03")) expect(nov3).toHaveTextContent(o.ticker);
     expect(nov3).not.toHaveTextContent("No new price for weeks");
     // EA and WBD end months ago: labelled, not excused as waiting for a report.
-    for (const [day, ticker] of [["Wed, Oct 7", "WBD"], ["Tue, Aug 4", "EA"]] as const) {
+    for (const [day, ticker] of [["Wed,\u00A0Oct\u00A07", "WBD"], ["Tue,\u00A0Aug\u00A04", "EA"]] as const) {
       const row = rowsOf(table).find((r) => r.textContent.includes(day))!;
       expect(row).toHaveTextContent("No new price for weeks:");
       expect(row).toHaveTextContent(ticker);
     }
-    const nov6 = rowsOf(table).find((r) => r.textContent.includes("Fri, Nov 6"))!;
+    const nov6 = rowsOf(table).find((r) => r.textContent.includes("Fri,\u00A0Nov\u00A06"))!;
     expect(nov6).not.toHaveTextContent(/AAPL/);
     expect(rowsOf(table)[0]).toHaveTextContent("Newest market day");
   });

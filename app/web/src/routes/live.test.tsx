@@ -12,7 +12,8 @@ const { live, meta } = FIXTURES;
 const NB = "\u00A0";
 /** The text Testing Library compares with: it collapses every kind of space, a no-break space included, to one space. */
 const plain = (text: string) => text.replaceAll(NB, " ");
-const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+const dayText = (iso: string) => day(iso).replaceAll(NB, " ");
+const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).replaceAll(" ", NB);
 
 /** The wall clock for a test (only `Date` is faked, so timers and the queries keep running). The chart fixtures were built on Wed, Nov 18 at 13:53 UTC. */
 const clockAt = (iso: string) => vi.useFakeTimers({ toFake: ["Date"], now: new Date(iso) });
@@ -68,9 +69,9 @@ describe("/live on the real payloads", () => {
     expect(details).not.toHaveAttribute("open");
     expect(within(section).getByText(`Later (${laterReports} reports)`)).toBeInTheDocument();
     // The open days are outside the disclosure, in date order, with a label row each.
-    for (const d of open) expect(within(section).getByText(day(d.day))).toBeInTheDocument();
-    for (const d of open) expect(details).not.toContainElement(within(section).getByText(day(d.day)));
-    for (const d of later) expect(details).toContainElement(within(section).getByText(day(d.day)));
+    for (const d of open) expect(within(section).getByText(dayText(d.day))).toBeInTheDocument();
+    for (const d of open) expect(details).not.toContainElement(within(section).getByText(dayText(d.day)));
+    for (const d of later) expect(details).toContainElement(within(section).getByText(dayText(d.day)));
     const firstDay = open[0]!;
     const list = within(section).getByRole("list", { name: day(firstDay.day) });
     expect(within(list).getAllByRole("listitem")).toHaveLength(firstDay.rows.length);
