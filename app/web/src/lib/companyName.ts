@@ -35,7 +35,7 @@ export const BRANDS: Readonly<Record<string, string>> = {
   PEPSICO: "PepsiCo",
 };
 
-/** Two words SEC writes apart that are one name: "AMAZON COM" is Amazon.com, "O REILLY" is O'Reilly. */
+/** Two words SEC writes apart that are one name: "AMAZON COM" is Amazon.com, "O REILLY" is O’Reilly. */
 const PHRASES: readonly (readonly [RegExp, string])[] = [
   [/\bAMAZON COM\b/, "AMAZON.COM"],
   [/\bO REILLY\b/, "O'REILLY"],
@@ -87,7 +87,8 @@ export function companyName(raw: string | null | undefined): string {
   let phrased = name.replace(REGISTRATION, "");
   const whole = !/[a-z]/.test(phrased.replace(/\bplc\b/g, ""));
   if (whole) for (const [pattern, joined] of PHRASES) phrased = phrased.replace(pattern, joined);
-  return legalForms(phrased.split(" ").map((w) => titleWord(w, whole))).join(" ");
+  // One apostrophe, the typographic one ("O’Reilly"), however the source wrote it.
+  return legalForms(phrased.split(" ").map((w) => titleWord(w, whole))).join(" ").replace(/(\p{L})'(\p{L})/gu, "$1’$2");
 }
 
 /** Legal forms a sentence leaves out: "Cisco Systems, Inc." is Cisco Systems when it is the subject of a sentence. */
