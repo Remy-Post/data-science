@@ -85,8 +85,12 @@ export function sessionText(session: string): string {
   return session.replaceAll("_", " ");
 }
 
-/** The source note every chart carries: what was measured, the unit, the as-of day and whether it is provisional. */
-export function sourceNote(what: ReactNode, asOf: string | null, provisional: boolean): ReactNode {
+/**
+ * The source note under a figure: what was measured and in which unit. Where the page has a closing note (the live page's),
+ * "data to {day}" and "provisional" are said there once, so a figure's note says only what is particular to the figure; a
+ * figure that stands on a page without one passes the as-of day and `provisional`.
+ */
+export function sourceNote(what: ReactNode, asOf: string | null = null, provisional = false): ReactNode {
   return (
     <>
       {what}

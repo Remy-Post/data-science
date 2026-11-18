@@ -29,6 +29,7 @@ export const BRANDS: Readonly<Record<string, string>> = {
   MERCADOLIBRE: "MercadoLibre",
   NVIDIA: "NVIDIA",
   NXP: "NXP",
+  PACCAR: "PACCAR",
   PAYPAL: "PayPal",
   PDD: "PDD",
   PEPSICO: "PepsiCo",
@@ -38,13 +39,19 @@ export const BRANDS: Readonly<Record<string, string>> = {
 const PHRASES: readonly (readonly [RegExp, string])[] = [
   [/\bAMAZON COM\b/, "AMAZON.COM"],
   [/\bO REILLY\b/, "O'REILLY"],
+  [/\bTAKE TWO\b/, "TAKE-TWO"],
 ];
 
-function titleWord(word: string): string {
+/** A word set in capitals that is long enough to be a shouted name rather than an acronym ("INSMED" in "INSMED Inc"; "KLA", "NXP" and "PDD" are left alone). */
+const SHOUTED = /^[A-Z][A-Z'’.-]{4,}$/;
+
+function titleWord(word: string, whole: boolean): string {
   const bare = word.replace(/[,]/g, "");
   const brand = BRANDS[bare];
   if (brand) return word.replace(bare, brand);
   if (KEEP_UPPER.has(bare)) return word;
+  // In a name that has lower case already, only a shouted word is touched.
+  if (!whole && !SHOUTED.test(bare)) return word;
   // "AMAZON.COM" (put together above): Amazon.com, not Amazon.Com.
   if (bare === "AMAZON.COM") return word.replace(bare, "Amazon.com");
   // A word with an ampersand or a digit ("AT&T", "3M") is an acronym or a brand: leave it.
@@ -53,21 +60,34 @@ function titleWord(word: string): string {
   return word.toLowerCase().replace(/(^|[-'’])([a-z])/g, (_m, edge: string, letter: string) => edge + letter.toUpperCase());
 }
 
+/** The legal forms that take a full stop when the source left it off ("Co" in "Baker Hughes Co", "Inc" in "Strategy Inc"): one style across the site. */
+const WITH_STOP: Readonly<Record<string, string>> = { inc: "Inc.", corp: "Corp.", co: "Co.", ltd: "Ltd." };
+
+/** "plc" is written PLC, and a run of legal forms at the end of a name ("Co Inc") gets its full stops. Whatever else the source wrote is left. */
+function legalForms(words: string[]): string[] {
+  const out = [...words];
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const m = /^([A-Za-z]+)\.?(,?)$/.exec(out[i] ?? "");
+    const form = WITH_STOP[(m?.[1] ?? "").toLowerCase()];
+    if (!m || !form) break;
+    out[i] = form + (m[2] ?? "");
+  }
+  return out.map((w) => (/^plc,?$/i.test(w) ? w.replace(/plc/i, "PLC") : w));
+}
+
 /**
- * A company name as a reader should see it. A name that already has lower-case letters is left alone (the source took
- * care over it); an all-upper-case name is put in title case, its registration suffix ("/DE") dropped and its legal form
- * kept ("Inc.", "Corp", "PLC").
+ * A company name as a reader should see it. A name written in capitals is put in title case, its registration suffix
+ * ("/DE") dropped; a name with lower case already is left alone except for a word the source shouted ("INSMED Inc"). The legal
+ * form is kept ("Inc.", "Corp.", "PLC", "N.V."), with one style for the full stop. One helper, used by the pages and the charts.
  */
 export function companyName(raw: string | null | undefined): string {
   if (raw === null || raw === undefined) return "";
   const name = raw.trim().replace(/\s+/g, " ");
-  if (name === "" || /[a-z]/.test(name)) return name;
+  if (name === "") return "";
   let phrased = name.replace(REGISTRATION, "");
-  for (const [pattern, joined] of PHRASES) phrased = phrased.replace(pattern, joined);
-  return phrased
-    .split(" ")
-    .map(titleWord)
-    .join(" ");
+  const whole = !/[a-z]/.test(phrased.replace(/\bplc\b/g, ""));
+  if (whole) for (const [pattern, joined] of PHRASES) phrased = phrased.replace(pattern, joined);
+  return legalForms(phrased.split(" ").map((w) => titleWord(w, whole))).join(" ");
 }
 
 /** Legal forms a sentence leaves out: "Cisco Systems, Inc." is Cisco Systems when it is the subject of a sentence. */

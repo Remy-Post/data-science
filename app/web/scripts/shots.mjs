@@ -1,6 +1,7 @@
 // Screenshots and checks of the built site.
 //
 //   npm run shots -- /styleguide /live            both routes, every width, light and dark
+//   SHOTS_PORT=4175 npm run shots -- /live        another preview port, when 4174 is taken
 //   npm run shots -- /live --name before --no-axe
 //
 // It builds the site with the /styleguide route included (VITE_STYLEGUIDE=1) into .shots-build, serves it
@@ -32,6 +33,8 @@ import { fileURLToPath } from "node:url";
 import { build, preview } from "vite";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+// The preview port, 4174 unless SHOTS_PORT says otherwise (two runs from different worktrees at once need two ports).
+const SHOTS_PORT = Number(process.env.SHOTS_PORT ?? 4174);
 const args = process.argv.slice(2);
 const name = args.includes("--name") ? args[args.indexOf("--name") + 1] : "latest";
 const runAxe = !args.includes("--no-axe");
@@ -68,8 +71,8 @@ await mkdir(outDir, { recursive: true });
 process.env.VITE_STYLEGUIDE = "1";
 console.log("shots: building with the styleguide route ...");
 await build({ root, logLevel: "warn", build: { outDir: ".shots-build", emptyOutDir: true } });
-const server = await preview({ root, logLevel: "warn", build: { outDir: ".shots-build" }, preview: { port: 4174, strictPort: true, open: false } });
-const origin = server.resolvedUrls?.local[0]?.replace(/\/$/, "") ?? "http://localhost:4174";
+const server = await preview({ root, logLevel: "warn", build: { outDir: ".shots-build" }, preview: { port: SHOTS_PORT, strictPort: true, open: false } });
+const origin = server.resolvedUrls?.local[0]?.replace(/\/$/, "") ?? `http://localhost:${SHOTS_PORT}`;
 
 // In the page: the cells whose text is partly behind the frozen columns (a column resting half under the ticker and the
 // outcome). A cell's own padding may sit under them; its content may not.
@@ -196,7 +199,7 @@ async function focusRingProblems(page, table, context) {
 // The footer reads /api/v1/meta on every route. `vite preview` never finishes its 404 for a proxied API that is
 // not running, so "network idle" cannot be used: wait for the footer to say where its data came from instead.
 async function settle(page) {
-  await page.waitForFunction(() => /Live data|Offline copy|Last live data|No data source can be reached/.test(document.querySelector("footer")?.textContent ?? ""), null, { timeout: 15000 });
+  await page.waitForFunction(() => /Data to |Checked |Offline copy|Last live data|No data source can be reached/.test(document.querySelector("footer")?.textContent ?? ""), null, { timeout: 15000 });
 }
 
 
@@ -250,8 +253,7 @@ async function endOfScroll(browser, origin, route, scheme, width) {
   return { problems, seen };
 }
 
-// The footer with data: /api/v1/meta is answered (mocked: no API runs here) so the footer reads "Live data, data to <day>,
-// <age> old". Every other shot shows the no-API state.
+// The footer with data: /api/v1/meta is answered (mocked: no API runs here) so the footer reads "Data to <day>, checked <age> ago". Every other shot shows the no-API state.
 async function footerWithData(browser, origin, route, scheme, width) {
   const problems = [];
   const context = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: scheme, deviceScaleFactor: 1 });
@@ -272,7 +274,7 @@ async function footerWithData(browser, origin, route, scheme, width) {
   await settle(page);
   await page.evaluate(() => document.fonts.ready);
   const text = await page.locator("footer").innerText();
-  if (!/Live data, data to \w{3}, \w{3} \d+, \d+ minutes? old/.test(text.replace(/\u00A0/g, " ")) || !/moves, Nov 4 to Dec 11, 2026\./.test(text.replace(/\u00A0/g, " "))) problems.push(`footer does not show the data: ${JSON.stringify(text.slice(0, 160))}`);
+  if (!/Data to \w{3}, \w{3} \d+, checked \d+ minutes? ago/.test(text.replace(/\u00A0/g, " ")) || !/moves, Nov 4 to Dec 11, 2026\./.test(text.replace(/\u00A0/g, " "))) problems.push(`footer does not show the data: ${JSON.stringify(text.slice(0, 160))}`);
   problems.push(...(await page.evaluate(audit, { scalePx: SCALE_PX, families: FAMILIES })));
   await page.locator("footer").screenshot({ path: join(outDir, `${slug(route)}-${width}-${scheme}-footer-data.png`) });
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
@@ -286,10 +288,11 @@ async function footerWithData(browser, origin, route, scheme, width) {
 // A wide chart (the event field, the heatmap, the break) uses the plate; every other one is held to 45rem. `still` charts open on a
 // default pick, so their band shows a real readout at rest and never a hint; `motion` charts play an animation when they appear.
 const CHARTS = [
-  { id: "ledger" },
-  { id: "scoreboard" },
-  { id: "running" },
-  { id: "baseline" },
+  // The ledger, the running error and the baseline open on a default pick (a real row, never an instruction); the scoreboard has no readout band.
+  { id: "ledger", still: true },
+  { id: "scoreboard", noBand: true },
+  { id: "running", still: true },
+  { id: "baseline", still: true },
   { id: "break", wide: true, still: true, motion: true },
   { id: "gap", still: true },
   { id: "gap-cisco", still: true },
@@ -328,15 +331,27 @@ async function chartStates(browser, origin, scheme, width) {
     const { id } = chart;
     const demo = page.locator(`[data-demo="${id}"]`);
     await demo.scrollIntoViewIfNeeded();
-    const svg = demo.locator("svg[role=group]").first();
-    // The rest state: the legend (where there is one) and a one-line hint that matches the device.
-    const rest = (await demo.locator("[role=status]").first().innerText()).trim();
-    if (!chart.still) {
+    const svg = demo.locator("svg[role=group], svg[role=img]").first();
+    if (chart.noBand) {
+      if ((await demo.locator("[data-readout]").count()) > 0) problems.push(`${id}: the scoreboard has a readout band`);
+      await snap(page, demo, join(outDir, `charts-${id}-${width}-${scheme}-rest.png`));
+      const noBox = await svg.boundingBox();
+      if (noBox && noBox.width > width + 1) problems.push(`${id}: the chart is wider than the screen (${Math.round(noBox.width)} > ${width})`);
+      // The table view is checked below, with the others.
+    }
+    // The rest state: a default pick, never an empty slot; for the others (still: false) the legend and a one-line hint that matches the device.
+    const rest = chart.noBand ? "" : (await demo.locator("[role=status]").first().innerText()).trim();
+    if (chart.still && !chart.noBand) {
+      if (!rest) problems.push(`${id}: the readout is an empty slot on first load`);
+      if (/^(Select a|Tap a)/.test(rest) || /arrow keys/i.test(rest)) problems.push(`${id}: the readout shows instructions, not a row: ${JSON.stringify(rest.slice(0, 60))}`);
+    }
+    if (!chart.still && !chart.noBand) {
       if (touch && !/Tap a/.test(rest)) problems.push(`${id}: the hint on a touch device is not "Tap ...": ${JSON.stringify(rest.slice(0, 60))}`);
       if (touch && /arrow keys/i.test(rest)) problems.push(`${id}: a touch device shows the keyboard hint`);
       if (!touch && !/Select a/.test(rest)) problems.push(`${id}: the hint on a keyboard device is not "Select ...": ${JSON.stringify(rest.slice(0, 60))}`);
     }
     if (chart.motion) await page.waitForTimeout(800);
+    if (!chart.noBand) {
     await snap(page, demo, join(outDir, `charts-${id}-${width}-${scheme}-rest.png`));
     const band = await demo.locator("[data-readout]").first().boundingBox();
     const limit = chart.bandLimit ?? BAND_LIMIT(width);
@@ -397,6 +412,7 @@ async function chartStates(browser, origin, scheme, width) {
       }
     }
 
+    }
     // Every figure, chart and table view alike, is held to one 45rem measure starting on the plate's left edge.
     const figureBox = await demo.locator("figure").first().boundingBox();
     if (!chart.wide && figureBox && figureBox.width > 721) problems.push(`${id}: the figure is wider than 45rem (${Math.round(figureBox.width)}px)`);
@@ -475,7 +491,7 @@ async function chartStates(browser, origin, scheme, width) {
     await demo.getByRole("button", { name: "View as chart" }).click();
     await page.waitForTimeout(200);
     const back = await demo.evaluate((root) => {
-      const svg = root.querySelector("svg[role=group]");
+      const svg = root.querySelector("svg[role=group], svg[role=img]");
       const canvas = root.querySelector("canvas");
       return { width: svg?.getBoundingClientRect().width ?? 0, drawn: svg ? svg.querySelectorAll("line, rect, path, circle, text").length : 0, canvasWidth: canvas ? canvas.width : null };
     });

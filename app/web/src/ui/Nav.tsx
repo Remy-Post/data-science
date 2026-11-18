@@ -1,4 +1,5 @@
 import { Link, NavLink } from "react-router";
+import { BreakMark } from "./BreakMark";
 import { ThemeToggle } from "./ThemeToggle";
 
 const LINKS = [
@@ -13,8 +14,10 @@ export function Nav() {
     <header className="border-b border-hair">
       <nav aria-label="Main" className="gutters">
         <div className="mx-auto flex max-w-plate items-center justify-between">
-          <Link to="/" className="inline-flex min-h-touch items-center font-serif text-20 font-semibold no-underline">
-            Earnings
+          {/* At 360px and below the mark stands alone (the word stays, hidden, as the link's name) so nothing touches "Story". */}
+          <Link to="/" className="inline-flex min-h-touch min-w-touch items-center gap-2 font-serif text-20 font-semibold no-underline">
+            <BreakMark />
+            <span className="max-[360px]:sr-only">Earnings</span>
           </Link>
           {/* The toggle's padding is pulled back so its icon (at 360 px) or word ends flush with the plate's right edge. */}
           <div className="-mr-3 flex items-center md:-mr-2">
