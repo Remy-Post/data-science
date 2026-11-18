@@ -3,6 +3,16 @@ import { BRANDS, companyName } from "./companyName";
 import universe from "./__fixtures__/universe-names.json";
 import { FIXTURES } from "../charts/fixtures";
 
+describe("a straight apostrophe is the typographic one", () => {
+  it("writes O’Reilly with a curly apostrophe, whichever way the source spells it and whether or not it is in capitals", () => {
+    expect(companyName("O'REILLY AUTOMOTIVE, INC.")).toBe("O’Reilly Automotive, Inc.");
+    expect(companyName("O REILLY AUTOMOTIVE INC")).toBe("O’Reilly Automotive Inc.");
+    expect(companyName("O’Reilly Automotive, Inc.")).toBe("O’Reilly Automotive, Inc.");
+    expect(companyName("Moody's Corp")).toBe("Moody’s Corp.");
+    expect(companyName("O'REILLY AUTOMOTIVE").includes("'")).toBe(false);
+  });
+});
+
 describe("companyName", () => {
   it("puts an upper-case SEC name in title case and keeps the legal suffix", () => {
     expect(companyName("CISCO SYSTEMS, INC.")).toBe("Cisco Systems, Inc.");
@@ -27,7 +37,7 @@ describe("companyName", () => {
   it("leaves brands with an ampersand or a digit, and hyphens and apostrophes, sensible", () => {
     expect(companyName("AT&T INC")).toBe("AT&T Inc.");
     expect(companyName("3M CO")).toBe("3M Co.");
-    expect(companyName("O'REILLY AUTOMOTIVE, INC.")).toBe("O'Reilly Automotive, Inc.");
+    expect(companyName("O'REILLY AUTOMOTIVE, INC.")).toBe("O’Reilly Automotive, Inc.");
     expect(companyName("COCA-COLA CO")).toBe("Coca-Cola Co.");
   });
   it("spells the brands a rule cannot recover (a small map drawn from the universe)", () => {
@@ -48,7 +58,7 @@ describe("companyName", () => {
   });
   it("joins the names SEC writes apart, and drops a registration written with spaces", () => {
     expect(companyName("AMAZON COM INC")).toBe("Amazon.com Inc.");
-    expect(companyName("O REILLY AUTOMOTIVE INC")).toBe("O'Reilly Automotive Inc.");
+    expect(companyName("O REILLY AUTOMOTIVE INC")).toBe("O’Reilly Automotive Inc.");
     expect(companyName("VERTEX PHARMACEUTICALS INC / MA")).toBe("Vertex Pharmaceuticals Inc.");
     expect(companyName("COSTCO WHOLESALE CORP /NEW")).toBe("Costco Wholesale Corp.");
     expect(companyName("THOMSON REUTERS CORP /CAN/")).toBe("Thomson Reuters Corp.");

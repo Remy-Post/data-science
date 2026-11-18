@@ -12,7 +12,8 @@ const { live, meta } = FIXTURES;
 const NB = "\u00A0";
 /** The text Testing Library compares with: it collapses every kind of space, a no-break space included, to one space. */
 const plain = (text: string) => text.replaceAll(NB, " ");
-const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+const dayText = (iso: string) => day(iso).replaceAll(NB, " ");
+const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).replaceAll(" ", NB);
 
 /** The wall clock for a test (only `Date` is faked, so timers and the queries keep running). The chart fixtures were built on Wed, Nov 18 at 13:53 UTC. */
 const clockAt = (iso: string) => vi.useFakeTimers({ toFake: ["Date"], now: new Date(iso) });
@@ -68,9 +69,9 @@ describe("/live on the real payloads", () => {
     expect(details).not.toHaveAttribute("open");
     expect(within(section).getByText(`Later (${laterReports} reports)`)).toBeInTheDocument();
     // The open days are outside the disclosure, in date order, with a label row each.
-    for (const d of open) expect(within(section).getByText(day(d.day))).toBeInTheDocument();
-    for (const d of open) expect(details).not.toContainElement(within(section).getByText(day(d.day)));
-    for (const d of later) expect(details).toContainElement(within(section).getByText(day(d.day)));
+    for (const d of open) expect(within(section).getByText(dayText(d.day))).toBeInTheDocument();
+    for (const d of open) expect(details).not.toContainElement(within(section).getByText(dayText(d.day)));
+    for (const d of later) expect(details).toContainElement(within(section).getByText(dayText(d.day)));
     const firstDay = open[0]!;
     const list = within(section).getByRole("list", { name: day(firstDay.day) });
     expect(within(list).getAllByRole("listitem")).toHaveLength(firstDay.rows.length);
@@ -84,7 +85,7 @@ describe("/live on the real payloads", () => {
     const cprt = live.upcoming.find((u) => u.ticker === "CPRT")!;
     expect(cprt.company).toBe("COPART INC");
     expect(cprt.session).toBe("after_close");
-    const link = within(section).getByRole("link", { name: "CPRT" });
+    const link = within(section).getByRole("link", { name: /^CPRT(,|$)/ });
     expect(link).toHaveAttribute("href", "/company/CPRT");
     expect(within(link.closest("li")!).getByText("Copart Inc.")).toBeInTheDocument();
     expect(within(link.closest("li")!).getByText("after close")).toBeInTheDocument();
@@ -112,7 +113,7 @@ describe("/live on the real payloads", () => {
     stubFetch({ ...both, "/api/v1/live": locked });
     renderApp("/live");
     const section = await comingUp();
-    const row = within(section).getByRole("link", { name: next.ticker }).closest("li")!;
+    const row = within(section).getByRole("link", { name: new RegExp(`^${next.ticker}(,|$)`) }).closest("li")!;
     expect(within(row).getByText(plain(`Locked Nov 14, 21:30${NB}UTC`))).toBeInTheDocument();
     // No other upcoming report is shown as locked.
     expect(within(section).getAllByText(/^Locked /)).toHaveLength(1);
@@ -137,7 +138,7 @@ describe("/live on the real payloads", () => {
     const figure = (await screen.findByRole("heading", { level: 2, name: /moved more than options/ })).closest("figure")!;
     await user.click(within(figure).getByRole("button", { name: "View as table" }));
     for (const r of live.reports) {
-      const link = within(figure).getAllByRole("link", { name: r.ticker })[0]!;
+      const link = within(figure).getAllByRole("link", { name: new RegExp(`^${r.ticker}(,|$)`) })[0]!;
       expect(link).toHaveAttribute("href", `/company/${r.ticker}`);
     }
     expect(within(figure).getAllByRole("link")).toHaveLength(live.reports.length);
@@ -154,13 +155,13 @@ describe("/live: what has come out, and what is said once", () => {
     const section = await comingUp();
     expect(within(section).getByText(/^13 reports are still to come\./)).toBeInTheDocument();
     const today = within(section).getByText(/^Reported today, not yet scored/);
-    expect(within(today).getByRole("link", { name: "WMT" })).toHaveAttribute("href", "/company/WMT");
+    expect(within(today).getByRole("link", { name: /^WMT(,|$)/ })).toHaveAttribute("href", "/company/WMT");
     const earlier = within(section).getByText(/^Reported earlier, not yet scored/);
-    expect(within(earlier).getByRole("link", { name: "PANW" })).toBeInTheDocument();
+    expect(within(earlier).getByRole("link", { name: /^PANW(,|$)/ })).toBeInTheDocument();
     // WMT and PANW are no longer in the list of days; CPRT still is.
-    expect(within(section).getAllByRole("link", { name: "WMT" })).toHaveLength(1);
-    expect(within(section).getAllByRole("link", { name: "PANW" })).toHaveLength(1);
-    expect(within(section).getByRole("link", { name: "CPRT" })).toBeInTheDocument();
+    expect(within(section).getAllByRole("link", { name: /^WMT(,|$)/ })).toHaveLength(1);
+    expect(within(section).getAllByRole("link", { name: /^PANW(,|$)/ })).toHaveLength(1);
+    expect(within(section).getByRole("link", { name: /^CPRT(,|$)/ })).toBeInTheDocument();
   });
 
   it("trusts the API's flag for live data: a report it says is out is out, whatever the clock says", async () => {
@@ -169,7 +170,7 @@ describe("/live: what has come out, and what is said once", () => {
     renderApp("/live");
     const section = await comingUp();
     expect(within(section).getByText(/^14 reports are still to come\./)).toBeInTheDocument();
-    expect(within(within(section).getByText(/^Reported earlier, not yet scored/)).getByRole("link", { name: "CPRT" })).toBeInTheDocument();
+    expect(within(within(section).getByText(/^Reported earlier, not yet scored/)).getByRole("link", { name: /^CPRT(,|$)/ })).toBeInTheDocument();
   });
 
   it("puts reports dated before today, which an old copy still lists, in the line for earlier days", async () => {
@@ -207,7 +208,7 @@ describe("/live: what has come out, and what is said once", () => {
     const band = heading.closest("figure")!.querySelector("[role=status]")!;
     expect(band).toHaveTextContent("AMAT");
     expect(band).toHaveTextContent(/Locked Nov 12, 01:42/);
-    expect(within(band as HTMLElement).getByRole("link", { name: "AMAT" })).toHaveAttribute("href", "/company/AMAT");
+    expect(within(band as HTMLElement).getByRole("link", { name: /^AMAT(,|$)/ })).toHaveAttribute("href", "/company/AMAT");
   });
 });
 

@@ -6,13 +6,26 @@ import { useMinuteClock } from "../lib/clock";
 import { calendarDay, coverageLead, eventsLead, healthLede, priceDays, pricesLead, processedLead, sectionOf, snapshotsBehindJob, snapshotSummary, type Health as HealthPayload } from "../lib/healthView";
 import { asOfPrefix, formatCount, formatDay, formatMoment, MISSING, NBSP, parseInstant } from "../lib/format";
 import { jobsLead, jobStatuses, LATE_RULE, pipelineVerdict, scheduleText, triggerText, type JobStatus } from "../lib/pipeline";
-import { ErrorState, Page, RowHead, Section, TextSkeleton, type Column } from "../ui";
+import { ErrorState, Page, RowHead, Section, TextSkeleton, TickerLink, type Column } from "../ui";
 import { FactTable, stateClass } from "./health/tables";
 import { Empty, PageTable, TableNote, TableSkeleton } from "./pageTables";
 
 // The route is /health, not /data: Caddy serves the offline copy under /data/*, so app routes stay out of that prefix.
 
-const TICKERS = (list: readonly string[]) => <span className="block max-w-measure-13 font-mono text-12 text-ink-3">{list.join(", ")}</span>;
+/**
+ * A list of tickers: each links to its company page when the company list has it, and is plain text when it has not (a ticker without a page is
+ * not sent to the not-found page). The links sit 16px apart with room between lines, so their 44 px targets do not cover one another.
+ */
+function TickerList({ tickers }: { tickers: readonly string[] }) {
+  const companies = useApiResource("companies");
+  const known = new Map(companies.data?.data.companies.map((c) => [c.ticker, c.company]) ?? []);
+  return (
+    <span className="flex max-w-measure-13 flex-wrap gap-x-4 gap-y-3 font-mono text-12 text-ink-3">
+      {tickers.map((t) => (known.has(t) ? <TickerLink key={t} ticker={t} company={known.get(t)} className="text-12" /> : <span key={t}>{t}</span>))}
+    </span>
+  );
+}
+const TICKERS = (list: readonly string[]) => <TickerList tickers={list} />;
 const STATE_WORD: Record<JobStatus["state"], string> = { late: "Late", skipped: "Skipped a run", "on time": "On time", "by hand": "By hand", unknown: "Not known" };
 
 type Snapshot = HealthPayload["snapshots"][number];

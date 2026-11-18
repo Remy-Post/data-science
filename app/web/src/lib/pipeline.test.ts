@@ -260,7 +260,7 @@ describe("jobsLead and LATE_RULE", () => {
   const states = (a: JobStatus["state"], b: JobStatus["state"], c: JobStatus["state"]): JobStatus[] =>
     [a, b, c].map((state, i) => ({ spec: JOBS[i]!, state, cron: [], lastRun: null, age: null, due: null, missed: [], judged: 0 }));
   it("says which jobs run on a schedule and when the judgement was made", () => {
-    expect(jobsLead(states("on time", "on time", "by hand"), now)).toBe(`2 of the 3 jobs run on a schedule; SEC collection is run by hand. Judged Nov 17, 17:07${NB}UTC, when the data on this page was built.`);
+    expect(jobsLead(states("on time", "on time", "by hand"), now)).toBe(`2 of the 3 jobs run on a schedule; SEC collection is run by hand. Judged Nov\u00A017,\u00A017:07${NB}UTC, when the data on this page was built.`);
   });
   it("says all run on a schedule when none is by hand", () => {
     expect(jobsLead(states("on time", "on time", "on time"), now)).toMatch(/^All 3 jobs run on a schedule\./);

@@ -62,6 +62,25 @@ function setScrollMetrics(el: HTMLElement, m: { scrollWidth: number; clientWidth
   });
 }
 
+describe("Table groups (fit)", () => {
+  const rows = [
+    { t: "A", y: "2026" },
+    { t: "B", y: "2026" },
+    { t: "C", y: "2025" },
+  ];
+  const cols: Column<(typeof rows)[number]>[] = [{ id: "t", header: "Ticker", kind: "id", cell: (r) => r.t }];
+  it("puts a label row above the first row of each group, and none between rows of the same group", () => {
+    const { container } = render(<Table caption="Grouped" columns={cols} rows={rows} rowKey={(r) => r.t} groupBy={(r) => r.y} fit />);
+    const body = [...container.querySelectorAll("tbody tr")].map((tr) => (tr.hasAttribute("data-group") ? `[${tr.textContent}]` : tr.textContent));
+    expect(body).toEqual(["[2026]", "A", "B", "[2025]", "C"]);
+    expect(container.querySelector("tr[data-group] th")).toHaveAttribute("scope", "colgroup");
+  });
+  it("has no label rows without groupBy", () => {
+    const { container } = render(<Table caption="Plain" columns={cols} rows={rows} rowKey={(r) => r.t} fit />);
+    expect(container.querySelectorAll("tr[data-group]")).toHaveLength(0);
+  });
+});
+
 describe("Table", () => {
   it("is named once, by its caption, and its first column is the row header", () => {
     render(<Table caption="Realized moves" columns={columns} rows={rows} rowKey={(r) => r.t} />);
@@ -253,7 +272,7 @@ describe("SourceBadge", () => {
   const now = Date.parse("2026-11-14T15:00:00Z");
   it("says, live, the day the data covers and when it was checked, with nothing in bold", () => {
     const { container } = render(<SourceBadge source="live" dataAsOf="2026-11-14" generatedAt="2026-11-14T14:56:00Z" now={now} />);
-    expect(container.textContent).toBe("Data to Sat, Nov 14, checked 4\u00A0minutes ago");
+    expect(container.textContent).toBe("Data to Sat,\u00A0Nov\u00A014, checked 4\u00A0minutes ago");
     expect(container.querySelector(".font-semibold, .font-bold, strong, b")).toBeNull();
     const time = document.querySelector("time");
     expect(time?.textContent).toBe("4\u00A0minutes ago");
@@ -261,7 +280,7 @@ describe("SourceBadge", () => {
   });
   it("says 'Offline copy: data to {day}, saved {age} ago' for the offline copy", () => {
     const { container } = render(<SourceBadge source="offline" dataAsOf="2026-11-12" generatedAt="2026-11-14T14:55:00Z" now={now} />);
-    expect(container.textContent).toBe("Offline copy: data to Thu, Nov 12, saved 5\u00A0minutes ago");
+    expect(container.textContent).toBe("Offline copy: data to Thu,\u00A0Nov\u00A012, saved 5\u00A0minutes ago");
   });
   it("tells a five-minute-old copy from a three-day-old one even when they cover the same day", () => {
     const fresh = render(<SourceBadge source="offline" dataAsOf="2026-11-12" generatedAt="2026-11-14T14:55:00Z" now={now} />).container.textContent;
@@ -271,16 +290,16 @@ describe("SourceBadge", () => {
   });
   it("never puts a bold 'Live data' over old data: a live copy that is days old says so in words, in the same plain form", () => {
     const { container } = render(<SourceBadge source="live" dataAsOf="2026-11-11" generatedAt="2026-11-11T15:00:00Z" now={now} />);
-    expect(container.textContent).toBe("Data to Wed, Nov 11, checked 3\u00A0days ago");
+    expect(container.textContent).toBe("Data to Wed,\u00A0Nov\u00A011, checked 3\u00A0days ago");
     expect(container.textContent).not.toMatch(/Live data/);
   });
   it("without a build time, a timestamp as-of stands in for it; a bare date says nothing of age", () => {
     const stamp = render(<SourceBadge source="offline" dataAsOf="2026-11-12T01:42:43Z" now={now} />).container.textContent;
-    expect(stamp).toBe("Offline copy: data to Nov 12, 01:42\u00A0UTC, saved 2\u00A0days ago");
+    expect(stamp).toBe("Offline copy: data to Nov\u00A012,\u00A001:42\u00A0UTC, saved 2\u00A0days ago");
   });
   it("never says live once the API has stopped answering", () => {
     const { container } = render(<SourceBadge source="last-live" dataAsOf="2026-11-14" generatedAt="2026-11-14T14:56:00Z" now={now} />);
-    expect(container.textContent).toBe("Last live data: data to Sat, Nov 14, checked 4\u00A0minutes ago");
+    expect(container.textContent).toBe("Last live data: data to Sat,\u00A0Nov\u00A014, checked 4\u00A0minutes ago");
     expect(screen.getByText("Last live data")).toBeInTheDocument();
   });
   it("shows a calendar-date as-of as a day, with no invented age", () => {
@@ -309,7 +328,7 @@ describe("SourceBadge", () => {
 describe("Seal", () => {
   it("names the lock moment with its UTC day and time, and the zone", () => {
     render(<Seal lockedAt="2026-11-12T01:42:43Z" />);
-    expect(screen.getByText(/^Locked/).textContent).toBe("Locked Nov 12, 01:42\u00A0UTC");
+    expect(screen.getByText(/^Locked/).textContent).toBe("Locked Nov\u00A012,\u00A001:42\u00A0UTC");
   });
   it("draws nothing without a valid lock time", () => {
     for (const bad of [null, "soon", "2026-11-12", "2026-11-12T01:42:43"]) {

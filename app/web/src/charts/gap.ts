@@ -1,6 +1,7 @@
 import type { components } from "../api/schema";
 import { FONT, textWidth } from "../lib/textWidth";
 import { HIT, linear, niceRange, polylineNear, symmetricAxis, textBox, type Box, type LinearScale, type Point } from "./geometry";
+import { quantile } from "./stats";
 import { signedPercent } from "./text";
 
 // Chart 4, the gap path (docs/v1/CHARTS.md): closes for the trading days around one earnings day, indexed so that the last
@@ -67,12 +68,27 @@ export function gapDomain(series: readonly GapSeries[]): ReturnType<typeof niceR
 }
 
 /**
- * The shared window of the small multiples: symmetric around 100 and tight to the data (1.2 times the largest move of any close
- * shown), with at most two gridlines either side, so every break is visible and the panels compare.
+ * The half-width of the small multiples' shared window, in index points: the larger of 1.5 times the largest move among the reports and
+ * the 90th percentile of the paths' excursions (the farthest each path strays from 100), capped at 2.5 times the largest move. One
+ * wandering path therefore cannot flatten every break (a path beyond the window is clipped at the panel's edge), and a window with room
+ * for the moves and for an ordinary path is never tighter than the moves need.
+ */
+export function gapHalfWidth(series: readonly GapSeries[]): number {
+  const usable = series.filter((s) => s.usable);
+  const largest = Math.max(0, ...usable.map((s) => (s.move === null ? 0 : Math.abs(s.move))));
+  const excursions = usable
+    .map((s) => Math.max(0, ...s.days.map((d) => (d.close === null ? 0 : Math.abs(d.close - BASE)))))
+    .sort((a, b) => a - b);
+  const p90 = quantile(excursions, 0.9) ?? 0;
+  return Math.min(Math.max(1.5 * largest, p90), 2.5 * largest);
+}
+
+/**
+ * The shared window of the small multiples: symmetric around 100, `gapHalfWidth` either side, with at most two gridlines each side, so
+ * every break is visible and the panels compare. (docs/v1/CHARTS.md, chart 4.)
  */
 export function gapSymmetricDomain(series: readonly GapSeries[]): ReturnType<typeof niceRange> {
-  const deviations = series.flatMap((s) => (s.usable ? s.days.flatMap((d) => (d.close === null ? [] : [Math.abs(d.close - BASE)])) : []));
-  const axis = symmetricAxis(Math.max(...deviations, 0), 1.2, 2);
+  const axis = symmetricAxis(gapHalfWidth(series), 1, 2);
   return { lo: BASE - axis.bound, hi: BASE + axis.bound, step: axis.step, ticks: axis.ticks.map((t) => BASE + t) };
 }
 
@@ -163,12 +179,20 @@ export function layoutGapPlot(series: GapSeries, domain: ReturnType<typeof niceR
       { x: Math.min(box.x2 - w / 2, Math.max(box.x1 + w / 2, xm)), y: beyond, anchor: "middle" },
       { x: xm + tick + 6, y: mid, anchor: "start" },
     ];
-    const free = (c: (typeof candidates)[number]) => {
+    const before_ = beforePoints.filter((p): p is Point => p !== null);
+    const after_ = afterPoints.filter((p): p is Point => p !== null);
+    const free = (c: (typeof candidates)[number], clear: number) => {
       const area = textBox(c.x, c.y, w, 14, c.anchor);
       const inside = area.x1 >= box.x1 && area.x2 <= box.x2 && area.y1 >= box.y1 - 2 && area.y2 <= box.y2 + 2;
-      return inside && !polylineNear(beforePoints.filter((p): p is Point => p !== null), area, 2) && !polylineNear(afterPoints.filter((p): p is Point => p !== null), area, 2);
+      return inside && !polylineNear(before_, area, clear) && !polylineNear(after_, area, clear);
     };
-    const place = candidates.find(free) ?? { x: Math.min(box.x2 - w / 2, Math.max(box.x1 + w / 2, xm)), y: beyond, anchor: "middle" as const };
+    // The side with the most room: the first candidate that keeps 8px from every line, else 5, 3, 1; the label's halo does the rest.
+    let place: (typeof candidates)[number] | undefined;
+    for (const clear of [8, 5, 3, 1]) {
+      place = candidates.find((c) => free(c, clear));
+      if (place) break;
+    }
+    place ??= { x: Math.min(box.x2 - w / 2, Math.max(box.x1 + w / 2, xm)), y: beyond, anchor: "middle" as const };
     bracket = { x: xm, y1: y0, y2: after.y, tick, label: { text, ...place } };
   }
 

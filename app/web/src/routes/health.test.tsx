@@ -125,17 +125,17 @@ describe("/health on the real payload", () => {
       "7 of 112 price files end on the last market day, Fri, Nov 13. 91 end more than five sessions earlier, by design: prices are kept current only for companies about to report. 2 have had no new price for weeks and are marked below.",
     );
     const table = within(prices).getByRole("table");
-    const nov3 = rowsOf(table).find((r) => r.textContent.includes("Tue, Nov 3"))!;
+    const nov3 = rowsOf(table).find((r) => r.textContent.includes("Tue,\u00A0Nov\u00A03"))!;
     expect(nov3).toHaveTextContent("69");
     for (const o of health.prices.old.filter((o) => o.last === "2026-11-03")) expect(nov3).toHaveTextContent(o.ticker);
     expect(nov3).not.toHaveTextContent("No new price for weeks");
     // EA and WBD end months ago: labelled, not excused as waiting for a report.
-    for (const [day, ticker] of [["Wed, Oct 7", "WBD"], ["Tue, Aug 4", "EA"]] as const) {
+    for (const [day, ticker] of [["Wed,\u00A0Oct\u00A07", "WBD"], ["Tue,\u00A0Aug\u00A04", "EA"]] as const) {
       const row = rowsOf(table).find((r) => r.textContent.includes(day))!;
       expect(row).toHaveTextContent("No new price for weeks:");
       expect(row).toHaveTextContent(ticker);
     }
-    const nov6 = rowsOf(table).find((r) => r.textContent.includes("Fri, Nov 6"))!;
+    const nov6 = rowsOf(table).find((r) => r.textContent.includes("Fri,\u00A0Nov\u00A06"))!;
     expect(nov6).not.toHaveTextContent(/AAPL/);
     expect(rowsOf(table)[0]).toHaveTextContent("Newest market day");
   });
@@ -149,6 +149,30 @@ describe("/health on the real payload", () => {
     expect(within(table).getByText("GOOG")).toBeInTheDocument();
     expect(within(table).getByText("Wed, Nov 4")).toBeInTheDocument();
     expect(within(table).getByText("calendar_2026-11-04.csv")).toBeInTheDocument();
+  });
+
+  it("links the tickers of its lists to their company pages when the company list has them, and leaves the others as plain text", async () => {
+    // GOOG (missing history) and the waiting tickers are companies; "ZZZ" is not.
+    const withStranger = { ...health, alpha_vantage: { ...health.alpha_vantage, missing: ["GOOG", "ZZZ"] } };
+    stubFetch({ "/api/v1/health": withStranger, "/api/v1/companies": FIXTURES.companyList });
+    renderApp("/health");
+    const s = await section("Earnings histories and calendar");
+    const table = within(s).getByRole("table");
+    await waitFor(() => {
+      expect(within(table).getByRole("link", { name: /^GOOG(,|$)/ })).toHaveAttribute("href", "/company/GOOG");
+    });
+    expect(within(table).queryByRole("link", { name: /^ZZZ(,|$)/ })).not.toBeInTheDocument();
+    expect(within(table).getByText("ZZZ")).toBeInTheDocument();
+    const waiting = within(await section("Processed data")).getByRole("table");
+    expect(within(waiting).getByRole("link", { name: /^AAPL(,|$)/ })).toHaveAttribute("href", "/company/AAPL");
+  });
+
+  it("leaves the tickers as plain text when the company list cannot be loaded", async () => {
+    stubFetch({ "/api/v1/health": health });
+    renderApp("/health");
+    const s = await section("Earnings histories and calendar");
+    expect(within(within(s).getByRole("table")).queryAllByRole("link")).toHaveLength(0);
+    expect(within(s).getByText("GOOG")).toBeInTheDocument();
   });
 
   it("says plainly that the validation tables predate the waiting histories, and counts the tickers", async () => {

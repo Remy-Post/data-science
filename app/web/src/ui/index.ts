@@ -17,4 +17,4 @@ export { SourceBadge } from "./SourceBadge";
 export { Stat } from "./Stat";
 export { RowHead, Table, type Column } from "./Table";
 export { ThemeIcon, ThemeToggle } from "./ThemeToggle";
-export { companyPath, TickerLink } from "./TickerLink";
+export { CompanyLink, companyPath, TickerLink } from "./TickerLink";

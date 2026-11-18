@@ -16,6 +16,7 @@ import { FIXTURES } from "./fixtures";
 import { heatRows, heatStat } from "./heatmap";
 import { CompanyGapPaths, CompanyImpliedHistory, StoryBreak, StoryEventField, StoryImpliedHeatmap, StoryTechSplit } from "./loaders";
 import { techGroups, techUpper } from "./tech";
+import { FONT, textWidth } from "../lib/textWidth";
 
 // The charts draw at the container's width, which jsdom cannot measure: fix it (the unit tests of layout do the pixel work).
 const chartWidth = vi.hoisted(() => ({ value: 800 }));
@@ -353,7 +354,7 @@ describe("ImpliedHistory", () => {
   });
   it("says where it is now when the report is still to come, and draws no report line", () => {
     const { container } = render(<ImpliedHistory company={companies.PANW} />);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/^Options are pricing 5\.0% a day, up from 3\.3% on Wed, Nov.4\./);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/^Options priced 5\.0% a day at the last snapshot, Fri, Nov.13, up from 3\.3% on Wed, Nov.4\./);
     expect(svgOf(container).textContent).not.toContain("Report,");
     expect(screen.getByText(/The company reports on Wed, Nov 18/)).toBeInTheDocument();
   });
@@ -431,20 +432,85 @@ describe("GapPaths", () => {
   const aapl = companies.AAPL;
   it("states the median and the range of the sizes of the last reports' moves", () => {
     render(<GapPaths company={aapl.company} days={aapl.price_paths.days} paths={aapl.price_paths.paths} />);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Apple’s last eight reports moved it by 2.2% at the median, from 0.4% to 7.4%.");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Apple’s last eight reports on file moved it by 2.2% at the median, from 0.4% to 7.4%.");
   });
-  it("draws a panel per report on one shared scale, symmetric around 100: the same tick labels in every panel", () => {
+  it("draws a panel per report on one shared scale, symmetric around 100, and reads as one figure: y labels once per row, day labels under the bottom row only, one title and one caption", () => {
     const { container } = render(<GapPaths company={aapl.company} days={aapl.price_paths.days} paths={aapl.price_paths.paths} />);
     const svg = svgOf(container);
     expect(svg.querySelectorAll("text.font-semibold.text-12.fill-ink-2")).toHaveLength(8);
-    const ticks = [...svg.querySelectorAll("text.fill-ink-3.text-12")].map((t) => t.textContent).filter((t) => /^\d{2,}$/.test(t));
-    expect(ticks.filter((t) => t === "100")).toHaveLength(8);
+    const texts = [...svg.querySelectorAll("text.fill-ink-3.text-12")].map((t) => t.textContent);
+    // Four columns, two rows: the vertical scale is named for each row of panels once, not in every panel.
+    const ticks = texts.filter((t) => /^\d{2,}$/.test(t));
+    expect(ticks.filter((t) => t === "100")).toHaveLength(2);
     const distinct = [...new Set(ticks)].sort();
-    // Every panel carries every distinct label: the axis is shared.
-    for (const t of distinct) expect(ticks.filter((x) => x === t)).toHaveLength(8);
+    for (const t of distinct) expect(ticks.filter((x) => x === t)).toHaveLength(2);
     const above = distinct.map(Number).filter((t) => t > 100);
     const below = distinct.map(Number).filter((t) => t < 100);
     expect(above.map((t) => t - 100)).toEqual(below.map((t) => 100 - t).reverse());
+    // The day labels sit under the bottom row only: one of each per column.
+    for (const label of ["−20", "0", "+5"]) expect(texts.filter((t) => t === label)).toHaveLength(4);
+    // One title for the vertical scale and one caption for the horizontal one.
+    expect(texts.filter((t) => t === "Close, last close before the report = 100")).toHaveLength(1);
+    expect(texts.filter((t) => t === "Trading days from the report")).toHaveLength(1);
+  });
+  it.each([
+    [1440, 800],
+    [390, 350],
+    [320, 280],
+  ])("keeps the selection frame clear of the date label, the lines, the move label and the day labels, and the date label fits inside it, at %ipx", (px, width) => {
+    viewport(px);
+    chartWidth.value = width;
+    const { container } = render(<GapPaths company={aapl.company} days={aapl.price_paths.days} paths={aapl.price_paths.paths} />);
+    // The picked panel (the newest, opened by default) is drawn inside a frame: a 1px rect in ink.
+    const frame = svgOf(container).querySelector("rect.stroke-ink")!;
+    expect(frame.getAttribute("stroke-width")).toBe("1");
+    const [fx, fy, fw, fh] = ["x", "y", "width", "height"].map((a) => Number(frame.getAttribute(a)));
+    const [left, top, right, bottom] = [fx! - 0.5, fy! - 0.5, fx! + fw! + 0.5, fy! + fh! + 0.5];
+    const panel = frame.parentElement!;
+    const CLEAR = 4;
+    const labels = [...panel.querySelectorAll("text")];
+    expect(labels.length).toBeGreaterThanOrEqual(1);
+    for (const t of labels) {
+      const [x, y] = [Number(t.getAttribute("x")), Number(t.getAttribute("y"))];
+      const anchor = t.getAttribute("text-anchor") ?? "start";
+      // A 12px label: about 9px above its baseline and 3px below.
+      expect(y - 9, `${t.textContent} top`).toBeGreaterThanOrEqual(top + CLEAR);
+      expect(y + 3, `${t.textContent} bottom`).toBeLessThanOrEqual(bottom - CLEAR);
+      const w = textWidth(t.textContent, FONT.sans(600, 12));
+      const [x1, x2] = anchor === "end" ? [x - w, x] : anchor === "middle" ? [x - w / 2, x + w / 2] : [x, x + w];
+      expect(x1, `${t.textContent} left`).toBeGreaterThanOrEqual(left + CLEAR);
+      expect(x2, `${t.textContent} right`).toBeLessThanOrEqual(right - CLEAR);
+    }
+    // Lines (gridlines, the axis, the break and its bracket) stay inside the frame with room to spare.
+    for (const l of panel.querySelectorAll("line")) {
+      for (const a of ["x1", "x2"]) {
+        const v = Number(l.getAttribute(a));
+        expect(v).toBeGreaterThanOrEqual(left + CLEAR);
+        expect(v).toBeLessThanOrEqual(right - CLEAR);
+      }
+      for (const a of ["y1", "y2"]) {
+        const v = Number(l.getAttribute(a));
+        expect(v).toBeGreaterThanOrEqual(top + CLEAR);
+        expect(v).toBeLessThanOrEqual(bottom - 2);
+      }
+    }
+    // The day labels under the bottom row are outside every frame: they begin below the frame's lower edge.
+    const bottomRow = [...svgOf(container).querySelectorAll("g")].filter((g) => g.querySelector("rect.stroke-ink") === null && g.querySelector("clipPath") !== null).slice(4);
+    for (const g of bottomRow) {
+      const clip = g.querySelector("clipPath rect")!;
+      const plotBottom = Number(clip.getAttribute("y")) + Number(clip.getAttribute("height"));
+      for (const t of g.querySelectorAll("text.fill-ink-3")) expect(Number(t.getAttribute("y")) - 9).toBeGreaterThan(plotBottom + 8);
+    }
+  });
+  it("puts the year on the label of a panel whose report is not this year's", () => {
+    render(<GapPaths company={aapl.company} days={aapl.price_paths.days} paths={aapl.price_paths.paths} />);
+    const labels = [...document.querySelectorAll("svg text")].map((t) => t.textContent).filter((t) => /^\w{3},\s\w{3}\s\d+/.test(t));
+    expect(labels).toHaveLength(8);
+    const thisYear = new Date().getFullYear();
+    for (const [i, path] of aapl.price_paths.paths.entries()) {
+      const hasYear = /\s\d{4}$/.test(labels[i] ?? "");
+      expect(hasYear, labels[i]).toBe(Number(path.reaction_day.slice(0, 4)) !== thisYear);
+    }
   });
   it("uses two columns on a phone and four on a wide screen", () => {
     const wide = render(<GapPaths company={aapl.company} days={aapl.price_paths.days} paths={aapl.price_paths.paths} />);
@@ -663,7 +729,7 @@ describe("the part B charts wired to the API", () => {
       }),
     );
     render(wrap(<><CompanyGapPaths ticker="CSCO" headingLevel={3} /><CompanyImpliedHistory ticker="CSCO" headingLevel={3} /></>));
-    expect(await screen.findByText(/Cisco Systems’ last eight reports/)).toBeInTheDocument();
+    expect(await screen.findByText(/Cisco Systems’ last eight reports on file/)).toBeInTheDocument();
     expect(await screen.findByText(/Options priced a peak of 8\.6% a day before the report/)).toBeInTheDocument();
     expect(calls.every((u) => u === "/api/v1/companies/CSCO")).toBe(true);
   });
@@ -730,6 +796,53 @@ describe("the review's findings", () => {
   it("the small multiples' title counts the panels drawn", () => {
     const m = companyEdge["Missing days and an unknown typical day"];
     render(<GapPaths company={m.company} days={m.price_paths.days} paths={m.price_paths.paths} />);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/last four reports: the three that have a close for their reaction day moved it by/);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/last four reports on file: the three that have a close for their reaction day moved it by/);
+  });
+});
+
+describe("a ticker in a chart's readout or table view is a link to its company page", () => {
+  it("links the company in the break's readout, and its name between the steps", () => {
+    render(<TheBreak live={breakLive} sessions={sessions} />);
+    const band = screen.getByRole("status");
+    expect(within(band).getByRole("link", { name: /^AMAT(,|$)/ })).toHaveAttribute("href", "/company/AMAT");
+    const stepper = screen.getByText(/Report 19 of 19/).closest("p")!;
+    expect(within(stepper).getByRole("link", { name: "Applied Materials" })).toHaveAttribute("href", "/company/AMAT");
+  });
+  it("links the ticker in the heatmap's readout and in its table view", async () => {
+    const user = userEvent.setup();
+    render(<ImpliedHeatmap surface={surface} />);
+    expect(within(screen.getByRole("status")).getByRole("link", { name: /^CSCO(,|$)/ })).toHaveAttribute("href", "/company/CSCO");
+    await user.click(screen.getByRole("button", { name: "View as table" }));
+    const table = screen.getByRole("table");
+    const links = within(table).getAllByRole("link");
+    expect(links).toHaveLength(19);
+    expect(within(table).getByRole("link", { name: /^CSCO(,|$)/ })).toHaveAttribute("href", "/company/CSCO");
+  });
+  it("links the other reports at the same spot in the event field's readout, too", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<EventField events={events} />);
+    svgOf(container).focus();
+    await user.keyboard("{Home}{Enter}");
+    // Some report in 2004 sits where another does: the readout lists it under "Also here".
+    const rows2004 = eventRows(events).filter((r) => r.year === 2004).sort((a, b) => b.move - a.move);
+    for (let tries = rows2004.length; tries > 0; tries -= 1) {
+      const line = [...screen.getByRole("status").querySelectorAll("p")].find((p) => p.textContent.startsWith("Also here"));
+      if (line) {
+        const links = within(line).getAllByRole("link");
+        expect(links.length).toBeGreaterThan(0);
+        for (const l of links) expect(l).toHaveAttribute("href", `/company/${l.textContent}`);
+        return;
+      }
+      await user.keyboard("{ArrowDown}");
+    }
+    throw new Error("no report in 2004 shares a spot with another: pick another year");
+  });
+  it("links the ticker in the event field's readout of a report", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<EventField events={events} />);
+    svgOf(container).focus();
+    await user.keyboard("{Home}{Enter}");
+    const first = eventRows(events).filter((r) => r.year === 2004).sort((a, b) => b.move - a.move)[0]!;
+    expect(within(screen.getByRole("status")).getByRole("link", { name: new RegExp(`^${first.ticker}(,|$)`) })).toHaveAttribute("href", `/company/${first.ticker}`);
   });
 });

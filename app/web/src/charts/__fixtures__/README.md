@@ -83,3 +83,9 @@ and the `company-*` ones are cut or edited from the real files above. `generated
 | `live-break-no-band.json` | CSCO with `sigma20_preclose` null: no typical-day band |
 | `live-break-pending.json` | CSCO and AMAT, a pending report (no outcome, no path) and a scored one with no path: neither is ever stepped to |
 | `live-break-none.json` | no reports |
+
+## The company list (`companies.json`)
+The real `companies` payload (the universe: 110 companies with their number of past reports and whether they report in the live window), the static
+copy the site serves (`"source": "static"`, `generated_at_utc` 2026-11-18T15:01:44Z, `data_as_of` 2026-11-13), produced with the same command as above
+and copied byte for byte. The company page validates a ticker against it and takes its previous and next company from it. Nine of its companies have no
+past report (ARM, ASML, AZN, CCEP, FER, GOOG, NBIS, PDD, TRI), and NVDA has no report in the live window.

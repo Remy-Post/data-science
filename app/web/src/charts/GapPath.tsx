@@ -1,7 +1,8 @@
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import type { PayloadOf } from "../api";
 import { plainCompanyName } from "../lib/companyName";
-import { formatDay, formatFixed } from "../lib/format";
+import { useCurrentYear } from "../lib/clock";
+import { formatDayIn, formatFixed } from "../lib/format";
 import { EmptyState, Figure, RowHead, Table, type Column } from "../ui";
 import { HIT, tickDecimalsOf, tickText, type Box } from "./geometry";
 import { BASE, gapDayAt, gapDomain, gapSeries, gapSymmetricDomain, gapSeriesList, layoutGapPlot, type GapPlot, type GapSeries, type PricePath } from "./gap";
@@ -20,34 +21,42 @@ const dash = "–";
 
 /** Layout of the single gap path. */
 export const GAP_SINGLE = { left: 40, right: 8, top: 28, plot: 260, plotPhone: 200, below: 52, gap: 28, gapPhone: 22, titleY: 12 } as const;
-/** Layout of one small multiple. */
-export const GAP_PANEL = { header: 30, left: 30, right: 4, plot: 104, below: 20, rowGap: 20, colGap: 16, gap: 8 } as const;
+/**
+ * Layout of the small multiples, read as one figure: one y-axis gutter on the left (its labels once per row of panels), one title above, the
+ * day labels once under the bottom row with one caption, and the panels in between. A panel's frame is its own box (the date label inside it,
+ * `labelX` from its edge); the plot inside keeps `pad` clear of the frame on every side, and the labels outside the frame never touch it.
+ */
+export const GAP_PANEL = { axisLeft: 28, top: 22, header: 30, plot: 104, pad: 8, rowGap: 20, colGap: 12, gap: 12, labelX: 6, labelY: 17, dayLabelY: 22, caption: 44 } as const;
 
 const dayName = (offset: number): string => (offset === -1 ? "Day −1, the last close before the report" : offset === 0 ? "Day 0, the reaction day" : `Day ${offset > 0 ? "+" : "−"}${Math.abs(offset)}`);
 
 /** The part of a plot every gap path shares: the typical-day band, the gridlines, the line, the break and the axes. */
-function PlotMarks({ plot, series, showTitle, axisTitle, tickDecimals }: { plot: GapPlot; series: GapSeries; showTitle: boolean; axisTitle?: string; tickDecimals: number }) {
+function PlotMarks({ plot, series, showTitle, axisTitle, tickDecimals, yLabels = true, dayLabels = true, dayLabelY = 18, clipId }: { plot: GapPlot; series: GapSeries; showTitle: boolean; axisTitle?: string; tickDecimals: number; yLabels?: boolean; dayLabels?: boolean; dayLabelY?: number; clipId?: string }) {
   const { box } = plot;
   return (
     <>
-      {plot.band ? <rect x={plot.band.x1} y={plot.band.y1} width={plot.band.x2 - plot.band.x1} height={plot.band.y2 - plot.band.y1} className="fill-surface" /> : null}
+      {plot.band ? <rect x={plot.band.x1} y={plot.band.y1} width={plot.band.x2 - plot.band.x1} height={plot.band.y2 - plot.band.y1} className="fill-hair" /> : null}
       {plot.yTicks.map((t) => (
         <line key={t.value} x1={box.x1} x2={box.x2} y1={t.y} y2={t.y} className={t.value === BASE ? "stroke-hair-strong" : "stroke-hair"} strokeWidth={1} />
       ))}
-      {plot.yTicks.map((t) => (
-        <TickLabel key={`t${t.value}`} x={box.x1 - 6} y={t.y + 4} anchor="end">
-          {tickText(t.value, tickDecimals)}
-        </TickLabel>
-      ))}
+      {yLabels
+        ? plot.yTicks.map((t) => (
+            <TickLabel key={`t${t.value}`} x={box.x1 - 6} y={t.y + 4} anchor="end">
+              {tickText(t.value, tickDecimals)}
+            </TickLabel>
+          ))
+        : null}
       {/* The axis is broken where the report came out: the two stretches of days, and the break between them. */}
       <line x1={box.x1} x2={plot.xBefore} y1={box.y2} y2={box.y2} className="stroke-hair-strong" strokeWidth={1} />
       <line x1={plot.xAfter} x2={box.x2} y1={box.y2} y2={box.y2} className="stroke-hair-strong" strokeWidth={1} />
       {plot.xTicks.map((t) => (
         <g key={t.offset}>
           <line x1={t.x} x2={t.x} y1={box.y2} y2={box.y2 + 4} className="stroke-hair-strong" strokeWidth={1} />
-          <TickLabel x={t.x} y={box.y2 + 18} anchor={t.x - box.x1 < 10 ? "start" : "middle"}>
-            {t.text}
-          </TickLabel>
+          {dayLabels ? (
+            <TickLabel x={t.x} y={box.y2 + dayLabelY} anchor={t.x - box.x1 < 10 ? "start" : box.x2 - t.x < 10 ? "end" : "middle"}>
+              {t.text}
+            </TickLabel>
+          ) : null}
         </g>
       ))}
       {showTitle && axisTitle ? (
@@ -55,8 +64,8 @@ function PlotMarks({ plot, series, showTitle, axisTitle, tickDecimals }: { plot:
           {axisTitle}
         </TickLabel>
       ) : null}
-      <path d={plot.beforePath} fill="none" className="stroke-ink-2" strokeWidth={1.5} strokeLinejoin="round" />
-      <path d={plot.afterPath} fill="none" className="stroke-ink-2" strokeWidth={1.5} strokeLinejoin="round" />
+      <path d={plot.beforePath} fill="none" className="stroke-ink-2" strokeWidth={1.5} strokeLinejoin="round" {...(clipId ? { clipPath: `url(#${clipId})` } : {})} />
+      <path d={plot.afterPath} fill="none" className="stroke-ink-2" strokeWidth={1.5} strokeLinejoin="round" {...(clipId ? { clipPath: `url(#${clipId})` } : {})} />
       {plot.bracket ? (
         <g>
           <line x1={plot.bracket.x} x2={plot.bracket.x} y1={plot.bracket.y1} y2={plot.bracket.y2} className="stroke-ink" strokeWidth={2} />
@@ -155,20 +164,31 @@ export function GapPath({ company, days, path, asOf = null, headingLevel = 2 }: 
 }
 
 /** The panels of the small multiples: how many columns, each panel's rectangle, and the plot inside it. */
-export type PanelLayout = { cols: number; panelWidth: number; panelHeight: number; height: number; panels: { x: number; y: number; series: GapSeries; plot: GapPlot }[] };
+export type PanelLayout = {
+  cols: number;
+  rows: number;
+  panelWidth: number;
+  panelHeight: number;
+  height: number;
+  /** The row of panels each of whose plots carries the day labels, and where the caption goes. */
+  captionY: number;
+  panels: { x: number; y: number; row: number; col: number; series: GapSeries; plot: GapPlot }[];
+};
 
 export function layoutPanels(list: readonly GapSeries[], width: number, cols: number): PanelLayout {
-  const panelWidth = Math.max(60, (width - (cols - 1) * GAP_PANEL.colGap) / cols);
-  const panelHeight = GAP_PANEL.header + GAP_PANEL.plot + GAP_PANEL.below;
+  const panelWidth = Math.max(60, (width - GAP_PANEL.axisLeft - (cols - 1) * GAP_PANEL.colGap) / cols);
+  const panelHeight = GAP_PANEL.header + GAP_PANEL.plot + GAP_PANEL.pad;
   const domain = gapSymmetricDomain(list);
   const panels = list.map((series, i) => {
-    const x = (i % cols) * (panelWidth + GAP_PANEL.colGap);
-    const y = Math.floor(i / cols) * (panelHeight + GAP_PANEL.rowGap);
-    const box: Box = { x1: x + GAP_PANEL.left, x2: x + panelWidth - GAP_PANEL.right, y1: y + GAP_PANEL.header, y2: y + GAP_PANEL.header + GAP_PANEL.plot };
-    return { x, y, series, plot: layoutGapPlot(series, domain, box, GAP_PANEL.gap, [-20, 0]) };
+    const [col, row] = [i % cols, Math.floor(i / cols)];
+    const x = GAP_PANEL.axisLeft + col * (panelWidth + GAP_PANEL.colGap);
+    const y = GAP_PANEL.top + row * (panelHeight + GAP_PANEL.rowGap);
+    const box: Box = { x1: x + GAP_PANEL.pad, x2: x + panelWidth - GAP_PANEL.pad, y1: y + GAP_PANEL.header, y2: y + GAP_PANEL.header + GAP_PANEL.plot };
+    return { x, y, row, col, series, plot: layoutGapPlot(series, domain, box, GAP_PANEL.gap, [-20, 0, 5]) };
   });
   const rows = Math.ceil(list.length / cols);
-  return { cols, panelWidth, panelHeight, height: rows === 0 ? 0 : rows * panelHeight + (rows - 1) * GAP_PANEL.rowGap, panels };
+  const bodyEnd = GAP_PANEL.top + rows * panelHeight + Math.max(0, rows - 1) * GAP_PANEL.rowGap;
+  return { cols, rows, panelWidth, panelHeight, height: rows === 0 ? 0 : bodyEnd + GAP_PANEL.caption, captionY: bodyEnd + GAP_PANEL.caption - 6, panels };
 }
 
 /** The panel under a point (anywhere inside it, with a thumb's reach), or null. */
@@ -177,19 +197,19 @@ export function panelAt(layout: PanelLayout, px: number, py: number): number | n
   return i === -1 ? null : i;
 }
 
-const multiplesColumns = (): Column<GapSeries>[] => [
-  { id: "day", header: "Reaction day", kind: "text", cell: (s) => <RowHead main={formatDay(s.reactionDay)} sub={[sessionText(s.session)]} /> },
+const multiplesColumns = (year: number): Column<GapSeries>[] => [
+  { id: "day", header: "Reaction day", kind: "text", cell: (s) => <RowHead main={formatDayIn(s.reactionDay, year)} sub={[sessionText(s.session)]} /> },
   { id: "move", header: "Move", kind: "num", strong: true, cell: (s) => (s.move === null ? dash : signedPercent(s.move)) },
   { id: "typical", header: "Typical day", kind: "num", cell: (s) => (s.sigma === null ? dash : `${formatFixed(s.sigma * 100, 1)}%`) },
   { id: "times", header: "Times typical", kind: "num", cell: (s) => (s.times === null ? dash : `${formatFixed(s.times, 1)}×`) },
 ];
 
-function panelReadout(s: GapSeries) {
+function panelReadout(s: GapSeries, year: number) {
   return (
     <div className="grid gap-1">
-      <p className="text-15 font-semibold">{formatDay(s.reactionDay)}</p>
+      <p className="text-15 font-semibold">{formatDayIn(s.reactionDay, year)}</p>
       <p className="text-13 text-ink-2">
-        Reported {formatDay(s.reportDate)}, {sessionText(s.session)}.
+        Reported {formatDayIn(s.reportDate, year)}, {sessionText(s.session)}.
       </p>
       <p className="text-13">{s.move === null ? "The reaction day's close is not in the data yet." : `Moved ${signedPercent(s.move)}${s.times === null ? "" : `, ${formatFixed(s.times, 1)} times a typical day (${formatFixed((s.sigma ?? 0) * 100, 1)}%)`}.`}</p>
     </div>
@@ -202,6 +222,7 @@ function panelReadout(s: GapSeries) {
  */
 export function GapPaths({ company, days, paths, asOf = null, headingLevel = 2 }: { company: string | null; days: readonly number[]; paths: readonly PricePath[]; asOf?: string | null; headingLevel?: 2 | 3 }) {
   const list = useMemo(() => gapSeriesList(days, paths), [days, paths]);
+  const year = useCurrentYear();
   const [ref, width] = useChartWidth();
   const wide = useMinWidth(640);
   const cols = wide ? 4 : 2;
@@ -212,7 +233,8 @@ export function GapPaths({ company, days, paths, asOf = null, headingLevel = 2 }
   const sizes = list.flatMap((s) => (s.move === null ? [] : [Math.abs(s.move)]));
   const title = gapsFinding(name, sizes, list.length);
   const label = useChartLabel(title, "One small chart per report, newest first, all on the same scale: closing prices indexed to the last close before the report, with the move across the break labelled. The arrow keys move between reports.");
-  const readouts = useMemo(() => list.map((s) => <div key={s.reactionDay}>{panelReadout(s)}</div>), [list]);
+  const readouts = useMemo(() => list.map((s) => <div key={s.reactionDay}>{panelReadout(s, year)}</div>), [list, year]);
+  const clipPrefix = useId();
 
   if (list.length === 0) return <Figure state={<EmptyState title={`${name} has no earlier reports with prices.`}>The history starts when a company's first report is in the data.</EmptyState>} />;
 
@@ -222,25 +244,54 @@ export function GapPaths({ company, days, paths, asOf = null, headingLevel = 2 }
     <Figure
       title={title}
       headingLevel={headingLevel}
-      subtitle="Each small chart is one report, newest first, all on the same scale. The line breaks where the report came out, and the bracket is the move."
+      subtitle="Each small chart is one report, newest first, all on the same scale. The line breaks where the report came out, and the bracket is the move. A line that strays beyond the scale is cut at the edge of its chart."
       source={sourceNote("Adjusted closing prices indexed to the last close before each report (100), from 20 trading days before to 5 after. The shaded band is one typical day: the standard deviation of the daily moves over the 20 sessions before.", asOf, false)}
-      table={<Table caption="The size of the move on each earnings day" columns={multiplesColumns()} rows={list} rowKey={(s) => s.reactionDay} fit numCol="m" />}
+      table={<Table caption="The size of the move on each earnings day" columns={multiplesColumns(year)} rows={list} rowKey={(s) => s.reactionDay} fit numCol="m" />}
     >
       <Readout noun="a report" plural="reports" items={readouts} index={index} />
       <div ref={ref} className="mt-4">
         {label.description}
         <svg width={width || "100%"} height={layout.height} role="group" {...label.svg} className="block select-none" {...bind}>
-          {width > 0
-            ? layout.panels.map((p, i) => (
-                <g key={p.series.reactionDay}>
-                  {index === i ? <rect x={p.x + 0.75} y={p.y + 0.75} width={layout.panelWidth - 1.5} height={layout.panelHeight - 1.5} fill="none" className="stroke-ink" strokeWidth={1.5} /> : null}
-                  <text x={p.x} y={p.y + 11} className="fill-ink-2 font-sans text-12 font-semibold">
-                    {formatDay(p.series.reactionDay)}
-                  </text>
-                  {p.series.usable ? <PlotMarks plot={p.plot} series={p.series} showTitle={false} tickDecimals={decimals} /> : <PlotEmpty plot={p.plot} />}
-                </g>
-              ))
-            : null}
+          {width > 0 ? (
+            <>
+              <TickLabel x={0} y={12} anchor="start">
+                Close, last close before the report = 100
+              </TickLabel>
+              {/* The y labels, once for each row of panels: the figure has one vertical scale. */}
+              {layout.panels
+                .filter((p) => p.col === 0)
+                .flatMap((p) =>
+                  p.plot.yTicks.map((t) => (
+                    <TickLabel key={`${p.row}-${t.value}`} x={GAP_PANEL.axisLeft - 6} y={t.y + 4} anchor="end">
+                      {tickText(t.value, decimals)}
+                    </TickLabel>
+                  )),
+                )}
+              {layout.panels.map((p, i) => {
+                const bottom = p.row === layout.rows - 1;
+                const clipId = `${clipPrefix}-${i}`;
+                return (
+                  <g key={p.series.reactionDay}>
+                    <clipPath id={clipId}>
+                      <rect x={p.plot.box.x1} y={p.plot.box.y1} width={p.plot.box.x2 - p.plot.box.x1} height={p.plot.box.y2 - p.plot.box.y1} />
+                    </clipPath>
+                    {index === i ? <rect x={p.x + 0.5} y={p.y + 0.5} width={layout.panelWidth - 1} height={layout.panelHeight - 1} fill="none" className="stroke-ink" strokeWidth={1} /> : null}
+                    <text x={p.x + GAP_PANEL.labelX} y={p.y + GAP_PANEL.labelY} className="fill-ink-2 font-sans text-12 font-semibold">
+                      {formatDayIn(p.series.reactionDay, year)}
+                    </text>
+                    {p.series.usable ? (
+                      <PlotMarks plot={p.plot} series={p.series} showTitle={false} tickDecimals={decimals} yLabels={false} dayLabels={bottom} dayLabelY={GAP_PANEL.pad + GAP_PANEL.dayLabelY} clipId={clipId} />
+                    ) : (
+                      <PlotEmpty plot={p.plot} />
+                    )}
+                  </g>
+                );
+              })}
+              <TickLabel x={GAP_PANEL.axisLeft + (width - GAP_PANEL.axisLeft) / 2} y={layout.captionY}>
+                Trading days from the report
+              </TickLabel>
+            </>
+          ) : null}
         </svg>
       </div>
     </Figure>

@@ -9,6 +9,16 @@ const history = (c: { implied_history: History | null }): History => {
   return c.implied_history;
 };
 
+describe("historyPoints: the pipeline's reason is never shown as it is", () => {
+  const LONG = "014000Z quotes: only an off-the-money strike had usable quotes (67.5); 003223Z quotes: only an off-the-money strike had usable quotes (67.5); 233000Z: cboe_timestamp_before_session_open,stale_chain_older_than_30min,underlying_last_trade_predates_trading";
+  const h = { sessions: ["2026-11-04", "2026-11-05", "2026-11-06", "2026-11-09"], h_norm: [null, null, null, null], h_raw: [null, null, null, null], dte: [null, null, null, null], quality: [null, null, null, null], null_reason: [LONG, "013217Z: ticker_status_http_403; 003121Z: ticker_status_http_403", "005925Z: ticker_status_no_options", null] } as never;
+  it("maps a long multi-clause reason to one short plain sentence, and a missing reason to no reason", () => {
+    const points = historyPoints(h);
+    expect(points.map((p) => p.reason)).toEqual(["The option quotes that day were stale or came before the market opened.", "The options source did not return this company that day.", "This company has no listed options.", null]);
+    for (const p of points) expect(p.reason ?? "").not.toMatch(/Z[: ]|_|\d{6}/);
+  });
+});
+
 describe("historyPoints", () => {
   it("turns the real cells into percent a day, with expiry, quality and reason", () => {
     const h = history(CSCO);
@@ -24,7 +34,7 @@ describe("historyPoints", () => {
   });
   it("keeps a null as null with its reason, and a theoretical cell as such", () => {
     const points = historyPoints(history(edge["A gap and theoretical cells in the implied history"]));
-    expect(points[2]).toMatchObject({ value: null, raw: null, reason: "no quotes", theo: false });
+    expect(points[2]).toMatchObject({ value: null, raw: null, reason: "No usable option quote in either snapshot that day.", theo: false });
     expect(points[4]?.theo).toBe(true);
   });
 });
@@ -113,7 +123,12 @@ describe("layoutHistory, to the pixel", () => {
   });
   it("places each value by the one scale", () => {
     expect(layout.points[1]?.y).toBeCloseTo(284 - 4 * 48, 9);
-    expect(layout.path).toMatch(/^M44 /);
+    expect(layout.path).toMatch(/^M50 /);
+  });
+  it("never puts the report marker on the y axis: the first session is inset, and a marker on it keeps its label to the right", () => {
+    const first = layoutHistory(points, h.sessions, { releaseIndex: 0, reactionIndex: 1, upcoming: false, text: "Report, after close" }, 400, false);
+    expect(first.marker?.x).toBeGreaterThanOrEqual(first.plot.left + 12);
+    expect(first.marker?.anchor).toBe("start");
   });
   it("marks the report session with a vertical line", () => {
     expect(layout.marker?.x).toBe(layout.xs[1]);

@@ -17,6 +17,7 @@
 //   - the wordmark, the page title and the footer text not starting on the same left edge,
 //   - on a page shorter than the screen, a footer that is not at the bottom of the viewport,
 //   - running text wider than its measure (34rem at 17px, 30rem at 15px, 26rem at 13px),
+//   - a day or a moment written with ordinary spaces (it can break across lines), column heads less than 12px apart,
 //   - a stranded last word (a paragraph or heading whose last line is a single word), a number split from its unit
 //     ("20 px", "UTC") or an ISO date on screen,
 //   - mono type on anything but a ticker or a commit hash,
@@ -112,9 +113,24 @@ function audit({ scalePx, families }) {
     if (!scalePx.includes(size)) seenSizes.set(size, (seenSizes.get(size) ?? 0) + 1);
     const first = style.fontFamily.split(",")[0].replaceAll('"', "").trim();
     seenFamilies.add(first);
+    // A day or a moment written with ordinary spaces can break across lines ("Fri," at the end of one line, "Nov 13" at the start of the next):
+    // the formatters bind them with non-breaking spaces, so an ordinary space inside one is a bug wherever the text is (a note, a heading, a chart label).
+    const loose = /\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}, \d\d:\d\d|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}, \d{4}\b/.exec(node.textContent);
+    if (loose) problems.push(`a day that can break across lines: "${node.textContent.trim().slice(Math.max(0, loose.index - 10), loose.index + 30)}"`);
     const inScroller = el.closest(".table-scroll");
     if (!inScroller && rect.right > vw + 1) problems.push(`text sticks out of the viewport: "${node.textContent.trim().slice(0, 40)}" (right edge ${Math.round(rect.right)} > ${vw})`);
     if (rect.left < -1) problems.push(`text starts left of the viewport: "${node.textContent.trim().slice(0, 40)}"`);
+  }
+  // Column heads must not run into one another: the text of two neighbouring heads is at least 12px apart.
+  for (const row of document.querySelectorAll("table thead tr")) {
+    const boxes = [...row.querySelectorAll("th:not([data-filler])")].flatMap((th) => {
+      const range = document.createRange();
+      range.selectNodeContents(th);
+      const b = range.getBoundingClientRect();
+      return b.width > 0 ? [{ text: th.textContent.trim(), left: b.left, right: b.right }] : [];
+    });
+    boxes.sort((a, b) => a.left - b.left);
+    for (let i = 1; i < boxes.length; i += 1) if (boxes[i].left - boxes[i - 1].right < 12) problems.push(`column heads "${boxes[i - 1].text}" and "${boxes[i].text}" are ${Math.round(boxes[i].left - boxes[i - 1].right)}px apart`);
   }
   // Touch targets: every nav link and every enabled button is at least 44 x 44.
   for (const el of document.querySelectorAll("#root > header a, #root > header button, main button:not([disabled])")) {
