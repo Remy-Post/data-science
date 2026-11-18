@@ -14,11 +14,11 @@ const NB = "\u00A0";
 const plain = (text: string) => text.replaceAll(NB, " ");
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 
-/** The wall clock for a test (only `Date` is faked, so timers and the queries keep running). The fixtures were built on Sun, Nov 15. */
+/** The wall clock for a test (only `Date` is faked, so timers and the queries keep running). The chart fixtures were built on Wed, Nov 18 at 13:53 UTC. */
 const clockAt = (iso: string) => vi.useFakeTimers({ toFake: ["Date"], now: new Date(iso) });
 
 beforeEach(() => {
-  clockAt("2026-11-15T15:00:00Z");
+  clockAt("2026-11-18T14:00:00Z");
 });
 
 afterEach(() => {
@@ -42,7 +42,7 @@ describe("/live on the real payloads", () => {
     const lede = liveLede(live, meta);
     expect(await screen.findByText(plain(lede))).toBeInTheDocument();
     expect(lede).toBe(
-      `Predictions of how far Nasdaq\u2011100 stocks move on earnings day, each locked before its report. 19${NB}of${NB}19 are scored after 8${NB}of${NB}27 trading${NB}days; it is too early to rank the three sources.`,
+      `Predictions of how far Nasdaq\u2011100 stocks move on earnings day, each locked before its report. 19${NB}of${NB}19 are scored after 10${NB}of${NB}27 trading${NB}days; it is too early to rank the three sources.`,
     );
 
     const titles = (await screen.findAllByRole("heading", { level: 2 })).map((h) => h.textContent);
@@ -80,15 +80,15 @@ describe("/live on the real payloads", () => {
     stubFetch(both);
     renderApp("/live");
     const section = await comingUp();
-    // "NVIDIA CORP" in the payload is shown as "NVIDIA Corp" (NVDA reports on the first day, after close).
-    const nvda = live.upcoming.find((u) => u.ticker === "NVDA")!;
-    expect(nvda.company).toBe("NVIDIA CORP");
-    expect(nvda.session).toBe("after_close");
-    const link = within(section).getByRole("link", { name: "NVDA" });
-    expect(link).toHaveAttribute("href", "/company/NVDA");
-    expect(within(link.closest("li")!).getByText("NVIDIA Corp.")).toBeInTheDocument();
+    // "COPART INC" in the payload is shown as "Copart Inc." (CPRT reports on Thu, Nov 19, after close).
+    const cprt = live.upcoming.find((u) => u.ticker === "CPRT")!;
+    expect(cprt.company).toBe("COPART INC");
+    expect(cprt.session).toBe("after_close");
+    const link = within(section).getByRole("link", { name: "CPRT" });
+    expect(link).toHaveAttribute("href", "/company/CPRT");
+    expect(within(link.closest("li")!).getByText("Copart Inc.")).toBeInTheDocument();
     expect(within(link.closest("li")!).getByText("after close")).toBeInTheDocument();
-    expect(section.textContent).not.toContain("NVIDIA CORP");
+    expect(section.textContent).not.toContain("COPART INC");
   });
 
   it("opens the disclosure on a click and shows the later days", async () => {
@@ -146,27 +146,40 @@ describe("/live on the real payloads", () => {
 
 describe("/live: what has come out, and what is said once", () => {
   it("does not list a report whose release has passed as still to come: it gets a line of its own, and the count stays true", async () => {
-    // Tue, Nov 17, 12:00 New York: PDD (before open, today) is out; NVDA (after close, today) is still to come.
-    clockAt("2026-11-17T17:00:00Z");
-    stubFetch(both);
+    // A copy built on Wed, Nov 18, read on Thu, Nov 19 at 10:00 New York: WMT (before open, today) is out, and so is PANW (dated
+    // yesterday); CPRT (after close, today) is not. The flags in a copy were computed when it was built, so the clock is checked too.
+    clockAt("2026-11-19T15:00:00Z");
+    stubFetch({ "/data/v1/live.json": live, "/data/v1/meta.json": meta });
     renderApp("/live");
     const section = await comingUp();
-    expect(within(section).getByText(/^16 reports are still to come\./)).toBeInTheDocument();
-    const line = within(section).getByText(/^Reported today, not yet scored:/);
-    expect(within(line).getByRole("link", { name: "PDD" })).toHaveAttribute("href", "/company/PDD");
-    // PDD is no longer in the list of days, and NVDA still is.
-    expect(within(section).getAllByRole("link", { name: "PDD" })).toHaveLength(1);
-    expect(within(section).getByRole("link", { name: "NVDA" })).toBeInTheDocument();
+    expect(within(section).getByText(/^13 reports are still to come\./)).toBeInTheDocument();
+    const today = within(section).getByText(/^Reported today, not yet scored/);
+    expect(within(today).getByRole("link", { name: "WMT" })).toHaveAttribute("href", "/company/WMT");
+    const earlier = within(section).getByText(/^Reported earlier, not yet scored/);
+    expect(within(earlier).getByRole("link", { name: "PANW" })).toBeInTheDocument();
+    // WMT and PANW are no longer in the list of days; CPRT still is.
+    expect(within(section).getAllByRole("link", { name: "WMT" })).toHaveLength(1);
+    expect(within(section).getAllByRole("link", { name: "PANW" })).toHaveLength(1);
+    expect(within(section).getByRole("link", { name: "CPRT" })).toBeInTheDocument();
+  });
+
+  it("trusts the API's flag for live data: a report it says is out is out, whatever the clock says", async () => {
+    const flagged = { ...live, upcoming: live.upcoming.map((u) => (u.ticker === "CPRT" ? { ...u, expected_release_passed: true } : u)) };
+    stubFetch({ ...both, "/api/v1/live": flagged });
+    renderApp("/live");
+    const section = await comingUp();
+    expect(within(section).getByText(/^14 reports are still to come\./)).toBeInTheDocument();
+    expect(within(within(section).getByText(/^Reported earlier, not yet scored/)).getByRole("link", { name: "CPRT" })).toBeInTheDocument();
   });
 
   it("puts reports dated before today, which an old copy still lists, in the line for earlier days", async () => {
-    clockAt("2026-11-19T15:00:00Z");
-    stubFetch(both);
+    clockAt("2026-11-25T15:00:00Z");
+    stubFetch({ "/data/v1/live.json": live, "/data/v1/meta.json": meta });
     renderApp("/live");
     const section = await comingUp();
     const line = within(section).getByText(/^Reported earlier, not yet scored/);
-    expect(line).toHaveTextContent(/PDD.*NVDA|NVDA.*PDD/);
-    expect(line).toHaveTextContent("PANW");
+    expect(line).toHaveTextContent(/PANW/);
+    expect(line).toHaveTextContent(/ZS/);
   });
 
   it("says the data day and 'provisional' once, in the closing note, and not in any figure's note", async () => {
@@ -214,9 +227,9 @@ describe("/live in its other states", () => {
   it("reads the offline copy when the API does not answer, and says the list is from a copy", async () => {
     stubFetch({ "/data/v1/live.json": live, "/data/v1/meta.json": meta });
     renderApp("/live");
-    // A verdict from a copy carries the copy's day: "As of Sun, Nov 15: ..." on the lede, and the footer says the copy is a copy.
-    expect(await screen.findByText(plain(`As of Sun, Nov 15: ${liveLede(live, meta)}`))).toBeInTheDocument();
-    expect(await screen.findByText(/This copy was made Nov 15, 12:32/)).toBeInTheDocument();
+    // A verdict from a copy carries the copy's day: "As of Wed, Nov 18: ..." on the lede, and the footer says the copy is a copy.
+    expect(await screen.findByText(plain(`As of Wed, Nov 18: ${liveLede(live, meta)}`))).toBeInTheDocument();
+    expect(await screen.findByText(/This copy was made Nov 18, 13:53/)).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByRole("contentinfo")).toHaveTextContent(/Offline copy: data to Fri, Nov 13, saved/);
     });
@@ -231,7 +244,7 @@ describe("/live in its other states", () => {
   it("says nothing is locked yet, and that nothing is to come, when the lists are empty", async () => {
     stubFetch({ ...both, "/api/v1/live": { ...live, reports: [], upcoming: [], running_error: [], scoreboard: { ...live.scoreboard, common: { ...live.scoreboard.common, n: 0, n_unconfirmed: 0, n_scored: 0, excluded: [], mae: { B0: null, v0: null, implied: null } }, own: { B0: { n: 0, n_unconfirmed: 0, mae: null }, v0: { n: 0, n_unconfirmed: 0, mae: null }, implied: { n: 0, n_unconfirmed: 0, mae: null } } } } });
     renderApp("/live");
-    expect(await screen.findByText(/each locked before its report\. None is locked yet; 8 of 27 trading days have passed\.$/)).toBeInTheDocument();
+    expect(await screen.findByText(/each locked before its report\. None is locked yet; 10 of 27 trading days have passed\.$/)).toBeInTheDocument();
     expect(await screen.findByText("No report is still to come in the test window.")).toBeInTheDocument();
   });
 

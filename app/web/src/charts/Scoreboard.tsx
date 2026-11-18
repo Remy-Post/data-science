@@ -77,7 +77,7 @@ function ScoreTable({ live, items, definitions }: { live: LivePayload; items: Sc
  */
 export function Scoreboard({ live, headingLevel = 2, definitions }: { live: LivePayload; headingLevel?: 2 | 3; definitions?: string }) {
   const items = useMemo(() => scoreItems(live.scoreboard), [live.scoreboard]);
-  const [ref, width] = useChartWidth<HTMLDivElement>();
+  const [ref, width] = useChartWidth();
   const layout = useMemo(() => layoutScores(items, width), [items, width]);
   const { common } = live.scoreboard;
   const title = scoreboardFinding(common);

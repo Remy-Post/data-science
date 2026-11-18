@@ -62,7 +62,7 @@ describe("liveLede", () => {
   });
 
   it("reads the real payloads: 19 of 19 scored, too early to rank", () => {
-    expect(liveLede(FIXTURES.live, FIXTURES.meta)).toBe(`${WHAT} 19${NB}of${NB}19 are scored after 8${NB}of${NB}27 trading${NB}days; it is too early to rank the three sources.`);
+    expect(liveLede(FIXTURES.live, FIXTURES.meta)).toBe(`${WHAT} 19${NB}of${NB}19 are scored after 10${NB}of${NB}27 trading${NB}days; it is too early to rank the three sources.`);
   });
 });
 

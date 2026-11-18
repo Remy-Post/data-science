@@ -17,14 +17,18 @@ export const MARKET_ZONE = "America/New_York";
 export const NBSP = "\u00A0";
 
 /**
- * Binds a number to its unit ("20 px", "34 rem", "4 pts", "01:42 UTC"), a month to its day ("Nov 12") and a weekday to its date
- * ("Thu, Nov 12") with non-breaking spaces, so they never break across lines.
+ * Binds a number to its unit ("20 px", "34 rem", "4 pts", "01:42 UTC") and a month to its day ("Nov 12") with a
+ * non-breaking space, so they never break across lines.
  */
 export function nbsp(text: string): string {
   return text
     .replace(/(\d(?:[.,]\d+)?) (px|rem|pts|ms|kB|UTC)\b/g, `$1${NBSP}$2`)
-    .replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d)/g, `$1${NBSP}$2`)
-    .replace(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun), /g, `$1,${NBSP}`);
+    .replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d)/g, `$1${NBSP}$2`);
+}
+
+/** A day written as "Thu, Nov 12", kept whole: the weekday, the month and the date never break apart. */
+export function nbDay(day: string): string {
+  return nbsp(day).replace(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun), /g, `$1,${NBSP}`);
 }
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
@@ -132,5 +136,11 @@ function plural(n: number, unit: string): string {
 export function asOfPrefix(source: "live" | "offline" | "last-live", generatedAt: string | null): string {
   if (source === "live") return "";
   const day = formatDay(generatedAt);
-  return day === MISSING ? "" : `As of ${nbsp(day)}: `;
+  return day === MISSING ? "" : `As of ${nbDay(day)}: `;
+}
+
+/** "Thu, Nov 12, 2020": a day with its year, for a history that spans years. Anything that is not a calendar date is a dash. */
+export function formatDayYear(input: string | null | undefined): string {
+  const d = parseCalendarDate(input);
+  return d ? `${formatDay(input)}, ${d.getUTCFullYear()}` : MISSING;
 }

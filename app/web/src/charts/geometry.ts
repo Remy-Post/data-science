@@ -140,3 +140,54 @@ export const ROW_CHART_MAX = 720;
 export function capWidth(width: number, max: number): number {
   return Math.max(0, Math.min(width, max));
 }
+
+/**
+ * A window for an axis that does not start at zero (an index, a price): `lo` and `hi` pushed out to whole steps, with the
+ * smallest step that keeps the window to `maxIntervals` gridline intervals. `ticks` are every multiple of the step in it.
+ */
+export function niceRange(lo: number, hi: number, maxIntervals = 4): { lo: number; hi: number; step: number; ticks: number[] } {
+  const a = Number.isFinite(lo) ? lo : 0;
+  const b = Number.isFinite(hi) && hi > a ? hi : a + 1;
+  const round = (v: number) => Math.round(v * 1e6) / 1e6;
+  for (const step of STEPS) {
+    const first = Math.floor(round(a / step));
+    const last = Math.ceil(round(b / step));
+    if (last - first <= maxIntervals || step === STEPS[STEPS.length - 1]) {
+      return { lo: round(first * step), hi: round(last * step), step, ticks: Array.from({ length: last - first + 1 }, (_, i) => round((first + i) * step)) };
+    }
+  }
+  return { lo: a, hi: b, step: b - a, ticks: [a, b] };
+}
+
+export type Box = { x1: number; y1: number; x2: number; y2: number };
+
+/** Does any part of the polyline (straight segments between the points) come within `clear` px of `box`? A label is placed only where this is false. */
+export function polylineNear(points: readonly Point[], box: Box, clear: number): boolean {
+  const near = (px: number, py: number) => px >= box.x1 - clear && px <= box.x2 + clear && py >= box.y1 - clear && py <= box.y2 + clear;
+  return points.some((p, i) => {
+    if (near(p.x, p.y)) return true;
+    const q = points[i + 1];
+    if (!q) return false;
+    const steps = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 2));
+    for (let s = 1; s < steps; s += 1) if (near(p.x + ((q.x - p.x) * s) / steps, p.y + ((q.y - p.y) * s) / steps)) return true;
+    return false;
+  });
+}
+
+/** A text box's extent from where it is anchored: `anchor` start, middle or end at x, centred vertically on y. */
+export function textBox(x: number, y: number, width: number, height: number, anchor: "start" | "middle" | "end"): Box {
+  const x1 = anchor === "start" ? x : anchor === "end" ? x - width : x - width / 2;
+  return { x1, x2: x1 + width, y1: y - height / 2, y2: y + height / 2 };
+}
+
+/**
+ * A y axis centred on a base value (100) that is tight to the data: it reaches `headroom` times the largest distance from the
+ * centre (1.2 gives a fifth of room beyond the largest mark), with gridlines every whole step of 1, 2, 5, 10 ... that give at most
+ * `maxPerSide` of them each side. `ticks` are distances from the centre (negative, zero, positive).
+ */
+export function symmetricAxis(maxDeviation: number, headroom = 1.2, maxPerSide = 3): { bound: number; step: number; ticks: number[] } {
+  const bound = Math.max(1, Number.isFinite(maxDeviation) ? maxDeviation : 1) * headroom;
+  const step = ([1, 2, 5, 10, 20, 50, 100, 200] as const).find((s) => Math.floor(bound / s) <= maxPerSide) ?? 200;
+  const n = Math.floor(bound / step);
+  return { bound, step, ticks: Array.from({ length: 2 * n + 1 }, (_, i) => (i - n) * step) };
+}

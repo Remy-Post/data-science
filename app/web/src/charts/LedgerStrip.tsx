@@ -51,7 +51,7 @@ export function dayNote(row: LedgerRow, sessions: readonly string[]): string | n
 }
 
 /** The readout of a row: at most four short lines (what, when, the values on one grid, and a note only when needed). */
-function ReadoutRow({ row, sessions }: { row: LedgerRow; sessions: readonly string[] }) {
+export function ReadoutRow({ row, sessions }: { row: LedgerRow; sessions: readonly string[] }) {
   const r = row.report;
   const note = dayNote(row, sessions);
   // When the results came on another day than scheduled, the "when" line shows the day they actually came.
@@ -127,9 +127,9 @@ function Rows({ rows, picked, width }: { rows: readonly LedgerRowLayout[]; picke
 /** `sessions` is the live window's trading sessions (`meta.live_window.session_dates`), for counting how many sessions late a filing was. */
 export function LedgerStrip({ live, sessions = [], headingLevel = 2 }: { live: LivePayload; sessions?: readonly string[]; headingLevel?: 2 | 3 }) {
   const rows = useMemo(() => ledgerRows(live.reports), [live.reports]);
-  const [ref, width] = useChartWidth<HTMLDivElement>();
+  const [ref, width] = useChartWidth();
   const layout = useMemo(() => layoutLedger(rows, width, formatDay), [rows, width]);
-  const { index, bind } = usePick({ count: rows.length, locate: (x, y) => ledgerHit(layout, x, y), fallback: 0 });
+  const { index, bind } = usePick({ count: rows.length, locate: (x, y) => ledgerHit(layout, x, y), initial: 0, keep: true });
   const title = ledgerFinding(live.reports);
   const readouts = useMemo(() => rows.map((row) => <ReadoutRow key={row.report.ticker + row.report.report_date} row={row} sessions={sessions} />), [rows, sessions]);
   const withLock = useMinWidth(768);
@@ -148,7 +148,7 @@ export function LedgerStrip({ live, sessions = [], headingLevel = 2 }: { live: L
       source={sourceNote("Absolute move in percentage points; the outcome is measured on the reaction day.")}
       table={<Table caption="Predictions and outcomes, one row per report, in percentage points" columns={ledgerColumns(sessions, withLock)} rows={rows} rowKey={(r) => r.report.ticker + r.report.report_date} fit />}
     >
-      <Readout items={readouts} index={index} />
+      <Readout noun="a row" plural="rows" items={readouts} index={index} />
       <div ref={ref} className="mt-4">
         {label.description}
         <svg width={width || "100%"} height={layout.height} role="group" {...label.svg} className="block select-none" {...bind}>

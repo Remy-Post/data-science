@@ -4,7 +4,7 @@
 import type { LivePayload, MetaPayload } from "../charts/types";
 import { leaders } from "../charts/findings";
 import { MODELS, RANKING_MINIMUM, type ModelKey } from "../charts/types";
-import { formatDay, MARKET_ZONE, NBSP, nbsp } from "./format";
+import { formatDay, MARKET_ZONE, NBSP, nbDay } from "./format";
 
 type Report = LivePayload["reports"][number];
 type Upcoming = LivePayload["upcoming"][number];
@@ -44,7 +44,7 @@ export function liveLede(live: Pick<LivePayload, "reports" | "scoreboard">, meta
   const lead = closest(common);
   const ranked = common.n >= RANKING_MINIMUM && lead !== null;
 
-  if (window && window.today < window.start) return `${WHAT} The test starts ${nbsp(formatDay(window.start))}.`;
+  if (window && window.today < window.start) return `${WHAT} The test starts ${nbDay(formatDay(window.start))}.`;
   if (window && window.today > window.end) {
     const who = ranked ? `; ${lead.names} ${lead.level ? "were level and closest" : "was closest"}` : "";
     return `${WHAT} The test is finished: ${count(scored, "report", "reports")} scored${who}.`;

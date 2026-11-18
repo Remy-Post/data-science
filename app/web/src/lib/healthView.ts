@@ -3,7 +3,7 @@
 // a zero.
 
 import type { components } from "../api/schema";
-import { formatCount, formatDay, formatPercent, NBSP, nbsp, parseCalendarDate, parseInstant } from "./format";
+import { formatCount, formatDay, formatPercent, NBSP, nbDay, parseCalendarDate, parseInstant } from "./format";
 
 export type Health = components["schemas"]["HealthPayload"];
 
@@ -71,7 +71,7 @@ export function pricesLead(prices: Loose<Health["prices"]>): string {
   const onLast = prices.by_last_date?.[prices.market_last ?? ""] ?? 0;
   const stopped = old.filter((o) => daysBetween(prices.market_last ?? "", o.last) > STOPPED_DAYS).length;
   const byDesign = old.length - stopped;
-  const head = `${formatCount(onLast)} of ${files(total)} end on the last market day, ${nbsp(formatDay(prices.market_last))}.`;
+  const head = `${formatCount(onLast)} of ${files(total)} end on the last market day, ${nbDay(formatDay(prices.market_last))}.`;
   const earlier = byDesign === 0 ? "None ends more than five sessions earlier." : `${formatCount(byDesign)} end more than five sessions earlier, by design: prices are kept current only for companies about to report.`;
   const gone = stopped === 0 ? "" : ` ${formatCount(stopped)} ${stopped === 1 ? "has" : "have"} had no new price for weeks and ${stopped === 1 ? "is" : "are"} marked below.`;
   return `${head} ${earlier}${gone}`;

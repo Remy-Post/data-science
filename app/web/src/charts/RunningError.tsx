@@ -33,11 +33,11 @@ export function runningColumns(): Column<RunningDay>[] {
  */
 export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePayload; meta: MetaPayload; headingLevel?: 2 | 3 }) {
   const sessions = meta.live_window.session_dates;
-  const [ref, width] = useChartWidth<HTMLDivElement>();
+  const [ref, width] = useChartWidth();
   const wide = useMinWidth(WIDE_FROM);
   const beside = useMinWidth(768);
   const layout = useMemo(() => layoutRunning(live.running_error, sessions, width, wide, beside), [live.running_error, sessions, width, wide, beside]);
-  const { index, bind } = usePick({ count: layout.days.length, locate: (x, y) => runningHit(layout, x, y), fallback: layout.days.length - 1 });
+  const { index, bind } = usePick({ count: layout.days.length, locate: (x, y) => runningHit(layout, x, y), initial: layout.days.length - 1, keep: true });
   const title = runningFinding(live.running_error);
   const label = useChartLabel(title, "Three lines, one per predictor: the average miss so far, from zero, after each day that added a report. The shaded stretch is too early to rank. The arrow keys move between days.");
   const picked = index === null ? null : layout.days[index];
@@ -81,7 +81,7 @@ export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePaylo
       source={sourceNote("Cumulative mean absolute error on the reports all three predicted, by reaction day.")}
       table={<Table caption="Cumulative average miss by reaction day, in percentage points" columns={runningColumns()} rows={layout.days} rowKey={(d) => d.day} fit />}
     >
-      {empty ? null : <Readout items={readouts} index={index} />}
+      {empty ? null : <Readout noun="a day" plural="days" action="read the scores after it" items={readouts} index={index} />}
       <div ref={ref} className="mt-4">
         {label.description}
         <svg width={width || "100%"} height={empty ? EMPTY_HEIGHT : layout.height} role={empty ? "img" : "group"} {...label.svg} className="block select-none" {...(empty ? {} : bind)}>

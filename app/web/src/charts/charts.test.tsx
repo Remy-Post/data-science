@@ -164,9 +164,9 @@ describe("LedgerStrip", () => {
     expect(readout).toHaveTextContent(/Locked .*UTC/);
     await user.keyboard("{ArrowDown}");
     expect(screen.getByRole("status")).toHaveTextContent("CSCO");
-    // Escape returns to the default pick: the band is never an empty slot.
+    // Escape keeps the pick: the band is never an empty slot.
     await user.keyboard("{Escape}");
-    expect(screen.getByRole("status")).toHaveTextContent("AMAT");
+    expect(screen.getByRole("status")).toHaveTextContent("CSCO");
   });
 
   it("shows the unconfirmed note only for an unconfirmed report", async () => {
@@ -350,7 +350,7 @@ describe("RunningError", () => {
   });
   it("says how far the test has run below 480px, and not above", () => {
     const { unmount } = render(<RunningError live={live} meta={meta} />);
-    expect(screen.getByText(/8 of 27 trading sessions have passed\./)).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`${meta.live_window.sessions_done} of ${meta.live_window.sessions} trading sessions have passed\\.`))).toBeInTheDocument();
     unmount();
     chartWidth.value = 700;
     viewport(1024);
@@ -620,7 +620,7 @@ describe("the readout keeps one height, so picking never moves the chart", () =>
     const user = userEvent.setup();
     const { container } = render(<LedgerStrip live={live} />);
     const before = nodes(container);
-    expect(before).toHaveLength(live.reports.length);
+    expect(before).toHaveLength(live.reports.length + 1);
     for (const n of before) {
       expect(n).toHaveAttribute("aria-hidden", "true");
       expect(n).toHaveClass("invisible", "col-start-1", "row-start-1");
@@ -640,8 +640,8 @@ describe("the readout keeps one height, so picking never moves the chart", () =>
     expect(render(<Scoreboard live={live} />).container.querySelector("[data-readout]")).toBeNull();
     cleanup();
     for (const [node, n] of [
-      [<RunningError key="r" live={live} meta={meta} />, live.running_error.length],
-      [<BaselineChart key="b" validation={validation} />, baselineRows(validation).length],
+      [<RunningError key="r" live={live} meta={meta} />, live.running_error.length + 1],
+      [<BaselineChart key="b" validation={validation} />, baselineRows(validation).length + 1],
     ] as const) {
       const { container, unmount } = render(node);
       expect(nodes(container)).toHaveLength(n);
@@ -726,12 +726,12 @@ describe("the ledger's key", () => {
     render(<LedgerStrip live={liveEdge["One report"]} />);
     expect(screen.queryByText(/An outlined bar is/)).not.toBeInTheDocument();
   });
-  it("has no empty slot: a tap on empty room returns to the default pick, and the band says no instructions", async () => {
+  it("has no empty slot: Escape keeps the pick, and the band says no instructions", async () => {
     const user = userEvent.setup();
     const { container } = render(<LedgerStrip live={live} />);
     (svgOf(container) as SVGSVGElement).focus();
     await user.keyboard("{ArrowDown}{ArrowDown}{Escape}");
-    expect(screen.getByRole("status")).toHaveTextContent("AMAT");
+    expect(screen.getByRole("status")).toHaveTextContent("NBIS");
     expect(screen.getByRole("status")).not.toHaveTextContent(/Select a row|Tap a row/);
     // The instructions are in the accessible description.
     const described = document.getElementById(svgOf(container).getAttribute("aria-describedby") ?? "");
@@ -809,7 +809,7 @@ describe("the table views follow the table-view rules", () => {
 });
 
 describe("a readout is at most four short lines", () => {
-  const lines = (container: HTMLElement) => [...container.querySelectorAll("[data-readout-sizer]")].map((n) => n.firstElementChild?.children.length ?? 0);
+  const lines = (container: HTMLElement) => [...container.querySelectorAll("[data-readout-sizer]")].slice(1).map((n) => n.firstElementChild?.children.length ?? 0);
   it("holds to four blocks in the ledger (what, when with the seal, the values on one grid, a note only when needed)", () => {
     const { container } = render(<LedgerStrip live={live} sessions={meta.live_window.session_dates} />);
     const counts = lines(container);

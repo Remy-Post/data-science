@@ -9,11 +9,10 @@ type Options = {
   count: number;
   /** The index under a point in the chart's own coordinates (relative to its svg), or null when no mark is within HIT (24px). */
   locate: (x: number, y: number) => number | null;
-  /**
-   * What is picked when nothing has been (the chart opens on it, and returns to it on Escape or a tap on empty room), so the
-   * readout is never an empty slot: the newest report, the latest day, the closest model. Null for none.
-   */
-  fallback?: number | null;
+  /** The pick the chart opens with (a band is never an empty slot); null for none. */
+  initial?: number | null;
+  /** Keep a pick once there is one: an empty-room press does not clear it and Escape does not either. */
+  keep?: boolean;
 };
 
 type Touch = { startX: number; startY: number; x: number; y: number; scrubbing: boolean; timer: ReturnType<typeof setTimeout> | null };
@@ -23,8 +22,8 @@ type Touch = { startX: number; startY: number; x: number; y: number; scrubbing: 
  * (a quick swipe is still a scroll), and arrow keys, Home, End and Escape from the keyboard. Nothing depends on
  * hover. Spread `bind` on the chart's focusable <svg>.
  */
-export function usePick({ count, locate, fallback = null }: Options) {
-  const [picked, setPicked] = useState<number | null>(null);
+export function usePick({ count, locate, initial = null, keep = false }: Options) {
+  const [picked, setPicked] = useState<number | null>(initial);
   const ref = useRef<SVGSVGElement>(null);
   const locateRef = useRef(locate);
   const touch = useRef<Touch | null>(null);
@@ -33,8 +32,8 @@ export function usePick({ count, locate, fallback = null }: Options) {
     locateRef.current = locate;
   });
 
-  // A pick that points past the data (the data shrank) is no pick; with none, the fallback (if it points at data).
-  const index = picked !== null && picked < count ? picked : fallback !== null && fallback >= 0 && fallback < count ? fallback : null;
+  // A pick that points past the data (the data shrank) is no pick.
+  const index = picked !== null && picked < count ? picked : null;
 
   const at = useCallback((clientX: number, clientY: number) => {
     const rect = ref.current?.getBoundingClientRect();
@@ -45,8 +44,8 @@ export function usePick({ count, locate, fallback = null }: Options) {
   const pickAt = useCallback((x: number, y: number, clearOnMiss = false) => {
     const i = locateRef.current(x, y);
     if (i !== null) setPicked(i);
-    else if (clearOnMiss) setPicked(null);
-  }, []);
+    else if (clearOnMiss && !keep) setPicked(null);
+  }, [keep]);
 
   const endTouch = useCallback(() => {
     if (touch.current?.timer) clearTimeout(touch.current.timer);
@@ -124,7 +123,7 @@ export function usePick({ count, locate, fallback = null }: Options) {
     else if (e.key === "ArrowUp" || e.key === "ArrowLeft") next = here === null ? last : Math.max(0, here - 1);
     else if (e.key === "Home") next = 0;
     else if (e.key === "End") next = last;
-    else if (e.key === "Escape") next = null;
+    else if (e.key === "Escape") next = keep ? undefined : null;
     if (next === undefined) return;
     e.preventDefault();
     setPicked(next);

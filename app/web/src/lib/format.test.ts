@@ -12,6 +12,7 @@ import {
   formatRange,
   isUsableTime,
   NBSP,
+  nbDay,
   nbsp,
   parseCalendarDate,
   parseInstant,
@@ -119,7 +120,9 @@ describe("nbsp", () => {
   it("binds a number to its unit and a month to its day", () => {
     expect(nbsp("at 20 px and 34 rem, 4.5 pts")).toBe(`at 20${NBSP}px and 34${NBSP}rem, 4.5${NBSP}pts`);
     expect(nbsp("01:42 UTC on Nov 12")).toBe(`01:42${NBSP}UTC on Nov${NBSP}12`);
-    expect(nbsp("As of Thu, Nov 12: ready")).toBe(`As of Thu,${NBSP}Nov${NBSP}12: ready`);
+    // Only the month and day are bound: a weekday is bound by nbDay.
+    expect(nbsp("As of Thu, Nov 12: ready")).toBe(`As of Thu, Nov${NBSP}12: ready`);
+    expect(nbDay("Thu, Nov 12")).toBe(`Thu,${NBSP}Nov${NBSP}12`);
   });
   it("leaves other text alone", () => {
     expect(nbsp("Nothing to bind here, 2004 to 2026")).toBe("Nothing to bind here, 2004 to 2026");

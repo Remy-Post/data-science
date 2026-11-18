@@ -26,10 +26,15 @@ const EMPTY: Partial<Record<ResourceName, Record<string, unknown>>> = {
     processed: { rebuild_needed: false, stale_tickers: [], table_present: true },
     provenance: [],
   },
+  events: { tickers: [], n: 0, date: [], ticker_index: [], abs_move: [], tech: [], split: [], session: [], unmeasured: 0 },
+  surface: { meta: { sessions: [] }, tickers: [] },
 };
+
+/** The nested fields every company payload must have for the charts that read it. */
+const COMPANY_EMPTY: Record<string, unknown> = { ticker: "TEST", company: "Test Inc.", price_paths: { days: [], paths: [] }, events: [], live: [], upcoming: [], implied_history: null };
 
 /** A JSON body that passes the client's payload check for `name`: the envelope, every required field, `over` on top. */
 export function payload(name: ResourceName, over: Record<string, unknown> = {}): Record<string, unknown> {
   const keys: readonly string[] = isCompanyName(name) ? COMPANY_KEYS : REQUIRED_KEYS[name];
-  return { ...Object.fromEntries(keys.map((key) => [key, null])), ...(EMPTY[name] ?? {}), generated_at_utc: "2026-11-14T15:00:00Z", source: "live", data_as_of: null, ...over };
+  return { ...Object.fromEntries(keys.map((key) => [key, null])), ...(isCompanyName(name) ? COMPANY_EMPTY : (EMPTY[name] ?? {})), generated_at_utc: "2026-11-14T15:00:00Z", source: "live", data_as_of: null, ...over };
 }

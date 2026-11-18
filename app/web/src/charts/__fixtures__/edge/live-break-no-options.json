@@ -1,0 +1,583 @@
+{
+ "generated_at_utc": "2026-11-18T13:53:45Z",
+ "source": "static",
+ "data_as_of": "2026-11-13",
+ "provisional": true,
+ "warnings": [],
+ "reports": [
+  {
+   "ticker": "AMAT",
+   "company": "APPLIED MATERIALS INC /DE",
+   "report_date": "2026-11-12",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-12T01:42:43Z",
+   "asof_close_date": "2026-11-10",
+   "predictions": {
+    "B0": 0.065049,
+    "v0": 0.080415
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.074205,
+   "notes": "",
+   "reaction_day_expected": "2026-11-13",
+   "reaction_day_filed": "2026-11-13",
+   "filing_accepted_utc": "2026-11-12T21:02:46Z",
+   "reaction_day": "2026-11-13",
+   "realized": 0.027431421446383997,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored",
+   "price_path": [
+    {
+     "day": -20,
+     "date": "2026-10-16",
+     "close": 107.4393
+    },
+    {
+     "day": -19,
+     "date": "2026-10-19",
+     "close": 108.4421
+    },
+    {
+     "day": -18,
+     "date": "2026-10-20",
+     "close": 106.3079
+    },
+    {
+     "day": -17,
+     "date": "2026-10-21",
+     "close": 107.3474
+    },
+    {
+     "day": -16,
+     "date": "2026-10-22",
+     "close": 98.5904
+    },
+    {
+     "day": -15,
+     "date": "2026-10-23",
+     "close": 99.0261
+    },
+    {
+     "day": -14,
+     "date": "2026-10-26",
+     "close": 101.743
+    },
+    {
+     "day": -13,
+     "date": "2026-10-27",
+     "close": 103.9323
+    },
+    {
+     "day": -12,
+     "date": "2026-10-28",
+     "close": 109.2007
+    },
+    {
+     "day": -11,
+     "date": "2026-10-29",
+     "close": 110.6864
+    },
+    {
+     "day": -10,
+     "date": "2026-10-30",
+     "close": 102.3993
+    },
+    {
+     "day": -9,
+     "date": "2026-11-02",
+     "close": 98.3147
+    },
+    {
+     "day": -8,
+     "date": "2026-11-03",
+     "close": 100.2546
+    },
+    {
+     "day": -7,
+     "date": "2026-11-04",
+     "close": 96.9681
+    },
+    {
+     "day": -6,
+     "date": "2026-11-05",
+     "close": 83.8036
+    },
+    {
+     "day": -5,
+     "date": "2026-11-06",
+     "close": 87.3382
+    },
+    {
+     "day": -4,
+     "date": "2026-11-09",
+     "close": 97.27
+    },
+    {
+     "day": -3,
+     "date": "2026-11-10",
+     "close": 97.7897
+    },
+    {
+     "day": -2,
+     "date": "2026-11-11",
+     "close": 103.7091
+    },
+    {
+     "day": -1,
+     "date": "2026-11-12",
+     "close": 100.0
+    },
+    {
+     "day": 0,
+     "date": "2026-11-13",
+     "close": 97.2569
+    }
+   ],
+   "sigma20": 0.054475,
+   "sigma20_preclose": 0.05615,
+   "results_day": "2026-11-12",
+   "results_session": "after_close"
+  },
+  {
+   "ticker": "QCOM",
+   "company": "QUALCOMM INC/DE",
+   "report_date": "2026-11-04",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": "2026-11-03",
+   "predictions": {
+    "B0": 0.062804,
+    "v0": null
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": null
+   },
+   "implied": null,
+   "notes": "",
+   "reaction_day_expected": "2026-11-05",
+   "reaction_day_filed": "2026-11-05",
+   "filing_accepted_utc": "2026-11-04T21:03:36Z",
+   "reaction_day": "2026-11-05",
+   "realized": 0.09492464922917021,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored",
+   "price_path": [
+    {
+     "day": -20,
+     "date": "2026-10-08",
+     "close": 101.6283
+    },
+    {
+     "day": -19,
+     "date": "2026-10-09",
+     "close": 101.3338
+    },
+    {
+     "day": -18,
+     "date": "2026-10-12",
+     "close": 100.716
+    },
+    {
+     "day": -17,
+     "date": "2026-10-13",
+     "close": 102.1191
+    },
+    {
+     "day": -16,
+     "date": "2026-10-14",
+     "close": 99.6709
+    },
+    {
+     "day": -15,
+     "date": "2026-10-15",
+     "close": 103.0083
+    },
+    {
+     "day": -14,
+     "date": "2026-10-16",
+     "close": 99.3764
+    },
+    {
+     "day": -13,
+     "date": "2026-10-19",
+     "close": 100.1963
+    },
+    {
+     "day": -12,
+     "date": "2026-10-20",
+     "close": null
+    },
+    {
+     "day": -11,
+     "date": "2026-10-21",
+     "close": null
+    },
+    {
+     "day": -10,
+     "date": "2026-10-22",
+     "close": 99.7921
+    },
+    {
+     "day": -9,
+     "date": "2026-10-23",
+     "close": 101.5705
+    },
+    {
+     "day": -8,
+     "date": "2026-10-26",
+     "close": 103.7011
+    },
+    {
+     "day": -7,
+     "date": "2026-10-27",
+     "close": 106.3399
+    },
+    {
+     "day": -6,
+     "date": "2026-10-28",
+     "close": 105.647
+    },
+    {
+     "day": -5,
+     "date": "2026-10-29",
+     "close": 107.0558
+    },
+    {
+     "day": -4,
+     "date": "2026-10-30",
+     "close": 95.1498
+    },
+    {
+     "day": -3,
+     "date": "2026-11-02",
+     "close": 93.5851
+    },
+    {
+     "day": -2,
+     "date": "2026-11-03",
+     "close": 94.942
+    },
+    {
+     "day": -1,
+     "date": "2026-11-04",
+     "close": 100.0
+    },
+    {
+     "day": 0,
+     "date": "2026-11-05",
+     "close": 90.5075
+    },
+    {
+     "day": 1,
+     "date": "2026-11-06",
+     "close": null
+    },
+    {
+     "day": 2,
+     "date": "2026-11-09",
+     "close": null
+    },
+    {
+     "day": 3,
+     "date": "2026-11-10",
+     "close": null
+    }
+   ],
+   "sigma20": 0.031631,
+   "sigma20_preclose": 0.03383,
+   "results_day": "2026-11-04",
+   "results_session": "after_close"
+  }
+ ],
+ "scoreboard": {
+  "keys": [
+   "B0",
+   "v0",
+   "implied"
+  ],
+  "common": {
+   "n": 15,
+   "n_unconfirmed": 1,
+   "n_scored": 19,
+   "excluded": [
+    {
+     "ticker": "QCOM",
+     "report_date": "2026-11-04",
+     "missing": [
+      "v0"
+     ]
+    },
+    {
+     "ticker": "MELI",
+     "report_date": "2026-11-04",
+     "missing": [
+      "v0"
+     ]
+    },
+    {
+     "ticker": "ARM",
+     "report_date": "2026-11-04",
+     "missing": [
+      "v0"
+     ]
+    },
+    {
+     "ticker": "APP",
+     "report_date": "2026-11-04",
+     "missing": [
+      "v0"
+     ]
+    }
+   ],
+   "mae": {
+    "B0": 0.03443634071472439,
+    "v0": 0.037840366592567544,
+    "implied": 0.039099976242446474
+   }
+  },
+  "own": {
+   "B0": {
+    "n": 19,
+    "n_unconfirmed": 2,
+    "mae": 0.0419344543146456
+   },
+   "v0": {
+    "n": 15,
+    "n_unconfirmed": 1,
+    "mae": 0.037840366592567544
+   },
+   "implied": {
+    "n": 19,
+    "n_unconfirmed": 2,
+    "mae": 0.04376253499442619
+   }
+  }
+ },
+ "running_error": [
+  {
+   "reaction_day": "2026-11-05",
+   "n": 1,
+   "mae": {
+    "B0": 0.01815103032600461,
+    "v0": 0.022789030326004607,
+    "implied": 0.018974969673995395
+   }
+  },
+  {
+   "reaction_day": "2026-11-06",
+   "n": 8,
+   "mae": {
+    "B0": 0.024838470542502836,
+    "v0": 0.03029523365026399,
+    "implied": 0.03660185106876283
+   }
+  },
+  {
+   "reaction_day": "2026-11-09",
+   "n": 9,
+   "mae": {
+    "B0": 0.028530186724806575,
+    "v0": 0.032220309487260936,
+    "implied": 0.035768969414815464
+   }
+  },
+  {
+   "reaction_day": "2026-11-10",
+   "n": 11,
+   "mae": {
+    "B0": 0.028654148334524673,
+    "v0": 0.03230652150380552,
+    "implied": 0.03731435284454951
+   }
+  },
+  {
+   "reaction_day": "2026-11-11",
+   "n": 12,
+   "mae": {
+    "B0": 0.034518362921121946,
+    "v0": 0.038205371659629395,
+    "implied": 0.039673800388644716
+   }
+  },
+  {
+   "reaction_day": "2026-11-12",
+   "n": 13,
+   "mae": {
+    "B0": 0.03678620567846376,
+    "v0": 0.03887129066785525,
+    "implied": 0.03945514795617709
+   }
+  },
+  {
+   "reaction_day": "2026-11-13",
+   "n": 15,
+   "mae": {
+    "B0": 0.03443634071472439,
+    "v0": 0.03784036659256756,
+    "implied": 0.039099976242446474
+   }
+  }
+ ],
+ "upcoming": [
+  {
+   "ticker": "PANW",
+   "company": "Palo Alto Networks Inc",
+   "report_date": "2026-11-18",
+   "session": "after_close",
+   "session_source": "history",
+   "reaction_day_expected": "2026-11-19",
+   "registered": false,
+   "expected_release_passed": false
+  },
+  {
+   "ticker": "CPRT",
+   "company": "COPART INC",
+   "report_date": "2026-11-19",
+   "session": "after_close",
+   "session_source": "history",
+   "reaction_day_expected": "2026-11-20",
+   "registered": false,
+   "expected_release_passed": false
+  },
+  {
+   "ticker": "INTU",
+   "company": "INTUIT INC.",
+   "report_date": "2026-11-19",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "reaction_day_expected": "2026-11-20",
+   "registered": false,
+   "expected_release_passed": false
+  },
+  {
+   "ticker": "ROST",
+   "company": "ROSS STORES, INC.",
+   "report_date": "2026-11-19",
+   "session": "after_close",
+   "session_source": "history",
+   "reaction_day_expected": "2026-11-20",
+   "registered": false,
+   "expected_release_passed": false
+  },
+  {
+   "ticker": "WMT",
+   "company": "Walmart Inc.",
+   "report_date": "2026-11-19",
+   "session": "pre_market",
+   "session_source": "av_calendar",
+   "reaction_day_expected": "2026-11-19",
+   "registered": false,
+   "expected_release_passed": false
+  },
+  {
+   "ticker": "ADI",
+   "company": "ANALOG DEVICES INC",
+   "report_date": "2026-11-24",
+   "session": "pre_market",
+   "session_source": "av_calendar",
+   "reaction_day_expected": "2026-11-24",
+   "registered": false,
+   "expected_release_passed": false
+  },
+  {
+   "ticker": "ADSK",
+   "company": "Autodesk, Inc.",
+   "report_date": "2026-11-24",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "reaction_day_expected": "2026-11-25",
+   "registered": false,
+   "expected_release_passed": false
+  },
+  {
+   "ticker": "WDAY",
+   "company": "Workday, Inc.",
+   "report_date": "2026-11-24",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "reaction_day_expected": "2026-11-25",
+   "registered": false,
+   "expected_release_passed": false
+  },
+  {
+   "ticker": "ZS",
+   "company": "Zscaler, Inc.",
+   "report_date": "2026-11-24",
+   "session": "after_close",
+   "session_source": "history",
+   "reaction_day_expected": "2026-11-25",
+   "registered": false,
+   "expected_release_passed": false
+  },
+  {
+   "ticker": "CRWD",
+   "company": "CrowdStrike Holdings, Inc.",
+   "report_date": "2026-12-01",
+   "session": "after_close",
+   "session_source": "history",
+   "reaction_day_expected": "2026-12-02",
+   "registered": false,
+   "expected_release_passed": false
+  },
+  {
+   "ticker": "MRVL",
+   "company": "Marvell Technology, Inc.",
+   "report_date": "2026-12-01",
+   "session": "after_close",
+   "session_source": "history",
+   "reaction_day_expected": "2026-12-02",
+   "registered": false,
+   "expected_release_passed": false
+  },
+  {
+   "ticker": "ADBE",
+   "company": "ADOBE INC.",
+   "report_date": "2026-12-09",
+   "session": "after_close",
+   "session_source": "history",
+   "reaction_day_expected": "2026-12-10",
+   "registered": false,
+   "expected_release_passed": false
+  },
+  {
+   "ticker": "SNPS",
+   "company": "SYNOPSYS INC",
+   "report_date": "2026-12-09",
+   "session": "after_close",
+   "session_source": "history",
+   "reaction_day_expected": "2026-12-10",
+   "registered": false,
+   "expected_release_passed": false
+  },
+  {
+   "ticker": "AVGO",
+   "company": "Broadcom Inc.",
+   "report_date": "2026-12-10",
+   "session": "after_close",
+   "session_source": "history",
+   "reaction_day_expected": "2026-12-11",
+   "registered": false,
+   "expected_release_passed": false
+  },
+  {
+   "ticker": "COST",
+   "company": "COSTCO WHOLESALE CORP /NEW",
+   "report_date": "2026-12-10",
+   "session": "after_close",
+   "session_source": "history",
+   "reaction_day_expected": "2026-12-11",
+   "registered": false,
+   "expected_release_passed": false
+  }
+ ]
+}
