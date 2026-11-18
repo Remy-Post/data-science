@@ -82,7 +82,7 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
   const intervalColumn = useMinWidth(480);
   const shared = useMemo(() => tableShared(rows), [rows]);
   const layout = useMemo(() => layoutBaseline(rows, width, forest), [rows, width, forest]);
-  const { index, bind } = usePick({ count: rows.length, locate: (x, y) => baselineHit(layout, x, y) });
+  const { index, bind } = usePick({ count: rows.length, locate: (x, y) => baselineHit(layout, x, y), initial: 0, keep: true });
   const title = baselineFinding(rows);
   const readouts = useMemo(
     () =>

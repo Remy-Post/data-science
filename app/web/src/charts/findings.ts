@@ -1,5 +1,6 @@
 import { formatDay, formatFixed, nbsp } from "../lib/format";
 import { beatsBaseline, type BaselineRow } from "./baseline";
+import { toPoints } from "./geometry";
 import { MODELS, MODEL_KEYS, RANKING_MINIMUM, type CommonScore, type LiveReport, type ModelKey, type RunningPoint } from "./types";
 
 // The title of each chart is its finding, computed from the data by one pure function here (docs/v1/CHARTS.md). Every
@@ -69,8 +70,7 @@ export function scoreboardFinding(common: Pick<CommonScore, "n" | "mae">): strin
   if (names.length === 0) return `No scores are available for the ${n} reports all three called.`;
   const lead = join(names);
   if (n < RANKING_MINIMUM) {
-    const on = n === 1 ? "On that report" : `On those ${n}`;
-    return `Too few to rank: ${n} of the ${RANKING_MINIMUM} reports needed. ${on}, ${lead} ${names.length > 1 ? "are level and closest" : "is closest"}.`;
+    return `Too early to rank: on the ${n === 1 ? "one" : n} ${reportsWord(n)} all three called, ${lead} ${names.length > 1 ? "are level and closest" : "is closest"}.`;
   }
   return names.length > 1
     ? `On the ${n} reports all three called, ${lead} are level for the smallest average miss.`
@@ -80,8 +80,9 @@ export function scoreboardFinding(common: Pick<CommonScore, "n" | "mae">): strin
 const NOT_YET = "Scores begin after the first reports are in.";
 
 /**
- * Chart 3. Under {@link RANKING_MINIMUM} common reports nothing is ranked, so the title says so first and only then says
- * who is ahead so far. From then on: who has led, and since when.
+ * Chart 3. Under {@link RANKING_MINIMUM} common reports nothing is ranked, and the title says what the lines show without
+ * ranking anyone and without repeating the scoreboard's sentence: how far apart the three averages are. (The in-plot label
+ * already says "Too few to rank".) From then on: who has led, and since when.
  */
 export function runningFinding(points: readonly RunningPoint[]): string {
   const days = [...points].filter((p) => leaders(p.mae).length > 0).sort((a, b) => a.reaction_day.localeCompare(b.reaction_day));
@@ -90,9 +91,10 @@ export function runningFinding(points: readonly RunningPoint[]): string {
   const lead = days.map((p) => leaders(p.mae));
   const now = lead[lead.length - 1] ?? [];
   if (last.n < RANKING_MINIMUM) {
-    const names = join(now.map(plain));
-    const so = now.length > 1 ? `${names} are level for the smallest average miss` : `${names} has the smallest average miss`;
-    return `Too few to rank: ${last.n} of the ${RANKING_MINIMUM} reports needed. So far ${so}.`;
+    const values = MODEL_KEYS.flatMap((k) => (typeof last.mae[k] === "number" ? [toPoints(last.mae[k])] : []));
+    const after = `After ${last.n} ${reportsWord(last.n)}`;
+    if (values.length < 2) return `${after} only ${join(MODEL_KEYS.filter((k) => typeof last.mae[k] === "number").map(plain))} has an average miss.`;
+    return `${after} the ${values.length === 3 ? "three" : values.length} averages are within ${formatFixed(Math.max(...values) - Math.min(...values), 2)} points of each other.`;
   }
   const before = lead[lead.length - 2] ?? [];
   const day = formatDay(last.reaction_day);

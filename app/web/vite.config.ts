@@ -61,7 +61,8 @@ function buildCommit(): string | null {
 
 // /api goes to the FastAPI app on this machine. /data (the offline copy) is not served in dev or
 // preview, which is how the offline fallback is tested (stop the API).
-const apiProxy = { "/api": { target: "http://127.0.0.1:8765", changeOrigin: false } };
+// API_TARGET points the proxy at another local API (a second instance on its own port, as the page screenshots use).
+const apiProxy = { "/api": { target: process.env.API_TARGET ?? "http://127.0.0.1:8765", changeOrigin: false } };
 
 export default defineConfig(({ command }) => ({
   base: "/",

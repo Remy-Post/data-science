@@ -37,15 +37,20 @@ function renderAt(path: string, tree: RouteObject[] = routes) {
 }
 
 describe("routes", () => {
-  it.each([
-    ["/", "Can free data predict a Nasdaq-100 stock’s earnings-day move?"],
-    ["/live", "Live test"],
-    ["/health", "Data"],
-    ["/runs", "Runs"],
-  ])("%s shows its real title and says it is not built yet", async (path, title) => {
+  it.each([["/", "Can free data predict a Nasdaq-100 stock’s earnings-day move?"]])("%s shows its real title and says it is not built yet", async (path, title) => {
     renderAt(path);
     expect(await screen.findByRole("heading", { level: 1, name: title })).toBeInTheDocument();
     expect(screen.getByText(/not built yet/i)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["/live", "The live test"],
+    ["/health", "Data"],
+    ["/runs", "Runs"],
+  ])("%s is built: it has its own title and no longer says it is not built yet", async (path, title) => {
+    renderAt(path);
+    expect(await screen.findByRole("heading", { level: 1, name: title })).toBeInTheDocument();
+    expect(screen.queryByText(/not built yet/i)).not.toBeInTheDocument();
   });
 
   it("/company/:ticker upper-cases the ticker and names the tab after it", async () => {
@@ -69,7 +74,7 @@ describe("routes", () => {
 
   it("puts the nav, a skip link and one main landmark on every page", async () => {
     renderAt("/live");
-    await screen.findByRole("heading", { level: 1, name: "Live test" });
+    await screen.findByRole("heading", { level: 1, name: "The live test" });
     expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute("href", "#main");
     expect(within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("link")).toHaveLength(4);
     expect(screen.getAllByRole("main")).toHaveLength(1);
@@ -78,8 +83,8 @@ describe("routes", () => {
   it("links /runs from /data but not from the main nav", async () => {
     renderAt("/health");
     await screen.findByRole("heading", { level: 1, name: "Data" });
-    expect(screen.getByRole("link", { name: "Runs" })).toHaveAttribute("href", "/runs");
-    expect(within(screen.getByRole("navigation", { name: "Main" })).queryByRole("link", { name: "Runs" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "runs page" })).toHaveAttribute("href", "/runs");
+    expect(within(screen.getByRole("navigation", { name: "Main" })).queryByRole("link", { name: /runs/i })).not.toBeInTheDocument();
   });
 
   it("moves focus to the new page after a client-side navigation, not on first load", async () => {
@@ -88,7 +93,7 @@ describe("routes", () => {
     await screen.findByRole("heading", { level: 1 });
     expect(document.body).toHaveFocus();
     await user.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Live" }));
-    expect(await screen.findByRole("heading", { level: 1, name: "Live test" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "The live test" })).toBeInTheDocument();
     expect(screen.getByRole("main")).toHaveFocus();
   });
 

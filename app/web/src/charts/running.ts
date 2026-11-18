@@ -58,6 +58,8 @@ export type RunningLayout = {
   yTicks: number[];
   /** Every session is a tick; the labels are dates on Mondays and on the first day with data. */
   sessionTicks: number[];
+  /** The x of each Monday session, for a longer tick (the weeks can be counted). */
+  mondayTicks: number[];
   xTicks: { text: string; x: number }[];
   plot: { left: number; right: number; top: number; bottom: number };
   days: RunningDay[];
@@ -211,6 +213,7 @@ export function layoutRunning(points: readonly RunningPoint[], allSessions: read
     upper,
     yTicks: axisTicks(upper),
     sessionTicks: sessions.map((_, i) => x(i)),
+    mondayTicks: sessions.flatMap((s, i) => (new Date(`${s}T00:00:00Z`).getUTCDay() === 1 ? [x(i)] : [])),
     xTicks: axisLabels(sessions, x, firstData),
     plot: { left, right, top, bottom },
     days,

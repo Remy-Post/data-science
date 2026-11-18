@@ -66,7 +66,8 @@ const CHARTS: [string, () => React.ReactNode][] = [
 
 /** How much of a chart is drawn: its marks, lines, rectangles and text. A chart at width 0 draws none of it. */
 const drawn = (): number => {
-  const svg = document.querySelector("svg[role=group]");
+  // The scoreboard is a picture (role img: no readout band, not a tab stop); the others are focusable groups.
+  const svg = document.querySelector("svg[role=group], svg[role=img]");
   return svg ? svg.querySelectorAll("line, rect, path, circle, text").length : 0;
 };
 
@@ -77,7 +78,7 @@ describe("every chart is drawn again after the table view and back", () => {
     const first = drawn();
     expect(first).toBeGreaterThan(10);
     await user.click(screen.getByRole("button", { name: "View as table" }));
-    expect(document.querySelector("svg[role=group]")).toBeNull();
+    expect(document.querySelector("svg[role=group], svg[role=img]")).toBeNull();
     await user.click(screen.getByRole("button", { name: "View as chart" }));
     expect(drawn()).toBe(first);
   });

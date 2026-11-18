@@ -16,6 +16,16 @@ const EMPTY: Partial<Record<ResourceName, Record<string, unknown>>> = {
   live: { provisional: false, warnings: [], reports: [], scoreboard: { keys: [], common: { n: 0, n_unconfirmed: 0, n_scored: 0, excluded: [], mae: { B0: null, v0: null, implied: null } }, own: { B0: { n: 0, n_unconfirmed: 0, mae: null }, v0: { n: 0, n_unconfirmed: 0, mae: null }, implied: { n: 0, n_unconfirmed: 0, mae: null } } }, running_error: [], upcoming: [] },
   meta: { live_window: { start: "2026-11-04", end: "2026-12-11", today: "2026-11-14", sessions: 27, sessions_done: 8, session_dates: SESSION_DATES }, models: [] },
   validation: { regression: [], tests: [], live_model_rows: null },
+  // Every job is always present (the API's rule); with no history to read, and the sections empty.
+  health: {
+    events: { filings: null, events: null, companies: null, timing_agree_rate: null, session_counts: null },
+    prices: { files: 0, market_last: null, by_last_date: {}, old: [] },
+    alpha_vantage: { have: 0, universe: 0, missing: [], newest_calendar: null },
+    snapshots: [],
+    jobs: Object.fromEntries(["options-snapshot", "daily-data", "sec-collect"].map((k) => [k, { sha: null, committed: null, subject: null, recent: [], scheduled: k !== "sec-collect", cron: [], history_available: false }])),
+    processed: { rebuild_needed: false, stale_tickers: [], table_present: true },
+    provenance: [],
+  },
   events: { tickers: [], n: 0, date: [], ticker_index: [], abs_move: [], tech: [], split: [], session: [], unmeasured: 0 },
   surface: { meta: { sessions: [] }, tickers: [] },
 };

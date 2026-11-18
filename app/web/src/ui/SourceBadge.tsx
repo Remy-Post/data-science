@@ -13,13 +13,16 @@ type SourceBadgeProps = {
   now?: number;
 };
 
-const LABEL: Record<ApiSource, string> = { live: "Live data", offline: "Offline copy", "last-live": "Last live data" };
-
 /**
- * Says where the figures came from, the day the data covers and how old the copy is: "Offline copy, data to
- * Thu, Nov 12, 5 minutes old". A five-minute-old copy and a three-day-old one therefore differ, even when they
- * cover the same day. Anything the payload does not say is left out: nothing is guessed. "Live" is said only while the
- * API is answering.
+ * Says where the figures came from, the day the data covers and how old the copy is, in one fixed form everywhere:
+ *
+ * - live: "Data to Fri, Nov 13, checked 2 minutes ago" (nothing in bold: "live" is a claim the API makes by answering, and a figure
+ *   that is days old is not made to look fresher by a bold word)
+ * - offline copy: "Offline copy: data to Fri, Nov 13, saved 2 days ago"
+ * - live data kept after the API stopped answering: "Last live data: data to Fri, Nov 13, checked 2 hours ago"
+ *
+ * The age comes from when the payload was built, so a five-minute-old copy and a three-day-old one differ even when they cover the same
+ * day. Anything the payload does not say is left out: nothing is guessed.
  */
 export function SourceBadge({ source, dataAsOf, generatedAt = null, now }: SourceBadgeProps) {
   const clock = useMinuteClock();
@@ -29,20 +32,37 @@ export function SourceBadge({ source, dataAsOf, generatedAt = null, now }: Sourc
   // With no build time, a timestamp "as of" stands in for it; a bare date says nothing about age.
   const ageFrom = built ?? moment;
   const age = ageFrom ? formatDuration((now ?? clock) - ageFrom.getTime()) : null;
-
+  const verb = source === "offline" ? "saved" : "checked";
+  const data = dataAsOf && day ? formatDay(dataAsOf) : dataAsOf && moment ? formatMoment(moment) : null;
+  // "checked 2 minutes ago", capitalised when it starts the sentence.
+  const when = (capital: boolean) =>
+    age && ageFrom ? (
+      <>
+        {capital ? "Checked" : verb}{" "}
+        <time dateTime={ageFrom.toISOString()} className="whitespace-nowrap">
+          {age} ago
+        </time>
+      </>
+    ) : null;
+  const hasText = data !== null || age !== null;
+  if (source === "live") {
+    // Live: the sentence starts with a capital and nothing is bold.
+    return (
+      <p className="text-13 text-pretty text-ink-2">
+        {data ? `Data to ${data}` : null}
+        {data && age ? ", " : null}
+        {when(data === null)}
+        {hasText ? null : "Live data"}
+      </p>
+    );
+  }
   return (
     <p className="text-13 text-pretty text-ink-2">
-      <span className="font-semibold text-ink">{LABEL[source]}</span>
-      {dataAsOf && day ? <>, data to {formatDay(dataAsOf)}</> : null}
-      {dataAsOf && moment ? <>, data to {formatMoment(moment)}</> : null}
-      {age && ageFrom ? (
-        <>
-          ,{" "}
-          <time dateTime={ageFrom.toISOString()} className="whitespace-nowrap">
-            {age} old
-          </time>
-        </>
-      ) : null}
+      <span className="font-semibold text-ink">{source === "offline" ? "Offline copy" : "Last live data"}</span>
+      {hasText ? ": " : null}
+      {data ? `data to ${data}` : null}
+      {data && age ? ", " : null}
+      {when(false)}
     </p>
   );
 }
