@@ -303,30 +303,6 @@
         ],
         "title": "AlphaVantage"
       },
-      "BotRun": {
-        "properties": {
-          "sha": {
-            "type": "string",
-            "title": "Sha"
-          },
-          "committed": {
-            "type": "string",
-            "title": "Committed"
-          },
-          "subject": {
-            "type": "string",
-            "title": "Subject"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "sha",
-          "committed",
-          "subject"
-        ],
-        "title": "BotRun"
-      },
       "ClassBalanceRow": {
         "properties": {
           "split": {
@@ -1130,11 +1106,11 @@
           },
           "jobs": {
             "additionalProperties": {
-              "$ref": "#/components/schemas/BotRun"
+              "$ref": "#/components/schemas/Job"
             },
             "type": "object",
             "title": "Jobs",
-            "description": "Newest commit of each scheduled job, keyed by job name."
+            "description": "The three jobs behind the data, keyed by job name ('options-snapshot', 'daily-data', 'sec-collect'); every job is always present. Each has its newest commit, its commits of the last 10 days and its schedule from .github/workflows."
           },
           "processed": {
             "$ref": "#/components/schemas/Processed"
@@ -1398,6 +1374,130 @@
         ],
         "title": "ImpliedHistory"
       },
+      "Job": {
+        "properties": {
+          "sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha",
+            "description": "Short git hash of the job's newest commit in the last 10 days; null when there is none (or history is not available)."
+          },
+          "committed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Committed",
+            "description": "That commit's time, ISO 8601 with offset; null when there is none."
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject",
+            "description": "That commit's first line; null when there is none."
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/JobCommit"
+            },
+            "type": "array",
+            "title": "Recent",
+            "description": "The job's commits of the last 10 days, newest first (the first is the commit above). Empty when there are none or `history_available` is false."
+          },
+          "scheduled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled",
+            "description": "True when the job's workflow file in .github/workflows has at least one cron schedule; false when it has none (it runs only on demand or on a push); null when the workflow file could not be read."
+          },
+          "cron": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Cron",
+            "description": "The job's cron lines exactly as written in its workflow file, in UTC (GitHub's schedule clock); empty when not scheduled or unknown."
+          },
+          "history_available": {
+            "type": "boolean",
+            "title": "History Available",
+            "description": "False when git history could not be read here (no git, no repository, or a shallow clone that cuts the history short): `recent` is then empty without meaning that the job did not run. The same value on every job."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sha",
+          "committed",
+          "subject",
+          "recent",
+          "scheduled",
+          "cron",
+          "history_available"
+        ],
+        "title": "Job"
+      },
+      "JobCommit": {
+        "properties": {
+          "sha": {
+            "type": "string",
+            "title": "Sha",
+            "description": "Short git hash of the job's commit."
+          },
+          "committed": {
+            "type": "string",
+            "title": "Committed",
+            "description": "Commit time, ISO 8601 with offset. A job commits when it finishes, so this is when the run ended, not when it started."
+          },
+          "trigger": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "schedule",
+                  "push",
+                  "workflow_dispatch"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger",
+            "description": "What started the run, read from the commit subject: 'schedule', 'push' or 'workflow_dispatch'; null when the subject does not say (the daily-data and sec-collect jobs do not write it)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sha",
+          "committed",
+          "trigger"
+        ],
+        "title": "JobCommit"
+      },
       "LivePayload": {
         "properties": {
           "generated_at_utc": {
@@ -1463,7 +1563,8 @@
               "$ref": "#/components/schemas/UpcomingReport"
             },
             "type": "array",
-            "title": "Upcoming"
+            "title": "Upcoming",
+            "description": "Every remaining calendar report from today (New York) to the end of the live window, nothing cut off, in date then ticker order; the length is the count to show."
           }
         },
         "additionalProperties": false,
@@ -2301,7 +2402,8 @@
         "properties": {
           "rebuild_needed": {
             "type": "boolean",
-            "title": "Rebuild Needed"
+            "title": "Rebuild Needed",
+            "description": "True when at least one ticker's Alpha Vantage history arrived after the processed tables were built. False also when there is nothing to check: read `table_present`."
           },
           "stale_tickers": {
             "items": {
@@ -2309,13 +2411,19 @@
             },
             "type": "array",
             "title": "Stale Tickers"
+          },
+          "table_present": {
+            "type": "boolean",
+            "title": "Table Present",
+            "description": "False when data/processed/model_table.csv is missing, empty (no rows) or unreadable. Then `rebuild_needed` is false because there is nothing to check, not because the tables are current."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "rebuild_needed",
-          "stale_tickers"
+          "stale_tickers",
+          "table_present"
         ],
         "title": "Processed"
       },
@@ -3199,6 +3307,11 @@
             "type": "boolean",
             "title": "Registered",
             "description": "True when a prediction is already locked."
+          },
+          "expected_release_passed": {
+            "type": "boolean",
+            "title": "Expected Release Passed",
+            "description": "True when, at `generated_at_utc`, the report's expected release time had passed, so its results may already be out (the report may then simply be waiting for its filing or its price bar). The project's own rule (`src.live.release_deadline`, the one that stops a late prediction): an after-close report from 16:00 New York on the report date (13:00 on an early-close day), a pre-market report from 06:00 New York on the report date, an intraday report from 09:30; a report date that is not a trading day uses the same clock times. A fact of the build time: a client showing an older payload must not read it as current."
           }
         },
         "additionalProperties": false,
@@ -3210,7 +3323,8 @@
           "session",
           "session_source",
           "reaction_day_expected",
-          "registered"
+          "registered",
+          "expected_release_passed"
         ],
         "title": "UpcomingReport"
       },

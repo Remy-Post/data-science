@@ -34,12 +34,13 @@ class Shared:
         self.closes = data.Closes()
         self._upcoming: dict = {}
 
-    def upcoming(self, today: date, registered: set[tuple[str, str]]) -> list[dict]:
-        """The whole calendar from today (`live_mod.upcoming_reports`), computed once per run."""
+    def upcoming(self, today: date, registered: set[tuple[str, str]], now_utc: datetime) -> list[dict]:
+        """The whole calendar from today (`live_mod.upcoming_rows`), read once per run, with
+        `expected_release_passed` decided at `now_utc` (cheap, so it is not cached)."""
         key = (today, frozenset(registered))
         if key not in self._upcoming:
-            self._upcoming = {key: live_mod.upcoming_reports(self.cal, today, registered, self.names, limit=None)}
-        return self._upcoming[key]
+            self._upcoming = {key: live_mod.upcoming_rows(self.cal, today, registered, self.names)}
+        return live_mod.mark_released(self._upcoming[key], self.cal, now_utc)
 
 
 def cluster_tables() -> tuple[list[dict], dict[str, int]]:
@@ -69,7 +70,7 @@ def build_companies(live, now_utc: datetime | None = None, source: str = "live",
     stats = event_stats(events)
     today = now_utc.astimezone(data.ET).date()
     registered = {(r.ticker, r.report_date.isoformat()) for r in live.reports}
-    in_window = {r.ticker for r in live.reports} | {u["ticker"] for u in sh.upcoming(today, registered)}
+    in_window = {r.ticker for r in live.reports} | {u["ticker"] for u in sh.upcoming(today, registered, now_utc)}
     rows = []
     for ticker, u in sh.uni.sort_index().iterrows():
         n, mean = stats.get(ticker, (0, None))
@@ -113,7 +114,7 @@ def build_company(ticker: str, live, surface, events: pd.DataFrame, now_utc: dat
     today = now_utc.astimezone(data.ET).date()
     locked = [r for r in live.reports if r.ticker == ticker]
     registered = {(r.ticker, r.report_date.isoformat()) for r in live.reports}
-    upcoming = [u for u in sh.upcoming(today, registered) if u["ticker"] == ticker]
+    upcoming = [u for u in sh.upcoming(today, registered, now_utc) if u["ticker"] == ticker]
     row = next((t for t in surface.tickers if t.ticker == ticker), None)
     implied = None if row is None else {
         "sessions": surface.meta.sessions, "h_norm": row.h_norm, "h_raw": row.h_raw, "dte": row.dte,

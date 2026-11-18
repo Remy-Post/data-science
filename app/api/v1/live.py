@@ -44,13 +44,14 @@ from __future__ import annotations
 
 import math
 import re
+import sys
 from datetime import date, datetime, timezone
 from typing import NamedTuple
 
 import pandas as pd
 
 from src.config import SEC_FILINGS
-from src.live import LIVE_END, LIVE_MODELS, LIVE_START, PREDICTIONS
+from src.live import LIVE_END, LIVE_MODELS, LIVE_START, PREDICTIONS, release_deadline
 from src.tradingcal import TradingCalendar, to_et
 
 from .. import data
@@ -58,7 +59,6 @@ from . import pricepath, sources
 
 FILING_WINDOW_DAYS = 4          # |acceptance date (ET) - expected report date| must not exceed this
 IMPLIED = "implied"
-UPCOMING_LIMIT = 40             # V0 shows the next 40 calendar reports
 PRICE_PATH_DAYS = list(range(-20, 4))     # trading days around the reaction day drawn by the story's opening chart
 
 
@@ -359,14 +359,42 @@ def live_window(cal: TradingCalendar, today: date) -> dict:
             "sessions_done": sum(d < today for d in window)}
 
 
-def upcoming_reports(cal: TradingCalendar, today: date, registered: set[tuple[str, str]],
-                     names: dict[str, str], limit: int | None) -> list[dict]:
-    """Calendar reports from today to the end of the live window, as V0 computes them
-    (`app.api.data.upcoming`), with company names. `limit` None = all."""
-    rows = data.upcoming(cal, today, registered, limit=limit if limit is not None else 10_000)
+def release_passed(report_date: date, session: str, now_utc: datetime, cal: TradingCalendar) -> bool:
+    """True once the report's results may already be out at `now_utc`, by the project's own rule.
+
+    The rule is `src.live.release_deadline`, the one `src.live predict` uses to refuse a late prediction:
+    an after-close report from the day's close (16:00 New York, 13:00 on an early-close day), a
+    pre-market report from 06:00 New York on the report date, an intraday one from the 09:30 open. At or
+    after that moment the news could have been seen, so this is true (`now >= deadline`, as `predict`
+    tests it). A report date that is not a session (a weekend) uses the same clock times on that date;
+    a report dated before today has long passed. A naive `now_utc` is read as UTC.
+    """
+    now = pd.Timestamp(now_utc)
+    now = now.tz_localize("UTC") if now.tzinfo is None else now.tz_convert("UTC")
+    return now >= pd.Timestamp(release_deadline(report_date, session, cal))
+
+
+def upcoming_rows(cal: TradingCalendar, today: date, registered: set[tuple[str, str]],
+                  names: dict[str, str]) -> list[dict]:
+    """Every calendar report from `today` to the end of the live window, as V0 computes them
+    (`app.api.data.upcoming`, here without its cap of 40), with company names. No time-of-day fields:
+    these rows depend only on the day, so a caller can reuse them (`mark_released` adds the clock)."""
+    rows = data.upcoming(cal, today, registered, limit=sys.maxsize)       # a slice bound, not a cap
     return [{"ticker": u["ticker"], "company": names.get(u["ticker"]), "report_date": u["report_date"],
              "session": u["expected_session"], "session_source": u["session_source"],
              "reaction_day_expected": u["expected_reaction_day"], "registered": u["registered"]} for u in rows]
+
+
+def mark_released(rows: list[dict], cal: TradingCalendar, now_utc: datetime) -> list[dict]:
+    """The rows with `expected_release_passed` added, decided at `now_utc` (`release_passed`)."""
+    return [{**r, "expected_release_passed": release_passed(date.fromisoformat(r["report_date"]), r["session"],
+                                                            now_utc, cal)} for r in rows]
+
+
+def upcoming_reports(cal: TradingCalendar, today: date, registered: set[tuple[str, str]],
+                     names: dict[str, str], now_utc: datetime) -> list[dict]:
+    """`upcoming_rows` with `expected_release_passed` decided at the build time `now_utc`."""
+    return mark_released(upcoming_rows(cal, today, registered, names), cal, now_utc)
 
 
 class RecentFilings(NamedTuple):
@@ -449,7 +477,7 @@ def build_live_pending(now_utc: datetime | None = None, source: str = "live"):
     reports = build_reports(pred, cal, data.Closes(), filings, names, market, keys,
                             filers=sources.tickers_with_8k_history())
     registered = {(r["ticker"], r["report_date"]) for r in reports}
-    upcoming = upcoming_reports(cal, today, registered, names, limit=UPCOMING_LIMIT)
+    upcoming = upcoming_reports(cal, today, registered, names, now_utc)
     # The last trading session (New York date) covered: the newest price bar or the newest close a prediction saw.
     as_of = sources.newest(market, pred["asof_close_date"].dropna().max() if len(pred) else None)
     skipped = filings.attrs["skipped"]

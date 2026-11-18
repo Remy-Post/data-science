@@ -30,8 +30,9 @@ Everything else stays quiet so that this carries. Consequences:
   unless the reader moves it.
 - Rules are structure, never decoration: hairlines live inside tables and figures. There is no rule
   under a page title; space separates the title block from the content.
-- The mono face stays for tickers and commit hashes only; it
-  is never used for labels, dates or numbers.
+- The mono face stays for tickers, commit hashes, and literal code (a job's command and its output on
+  the operator page); it is never used for labels, dates or
+  numbers.
 - 3D is not the hero. A 3D version of anything ships only if it shows what the flat chart cannot.
 
 ## 2. Order of work
