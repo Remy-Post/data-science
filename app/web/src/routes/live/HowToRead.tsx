@@ -4,7 +4,7 @@ import { Mark, Nb, SealMark, Section, type MarkKind } from "../../ui";
 type Definition = { term: string; mark: MarkKind | "seal"; meaning: ReactNode };
 
 /**
- * The five definitions of docs/v1/PAGES.md, in that order, one sentence each. This is the only place the site defines
+ * The five definitions of docs/v1/PAGES.md, in that order, one short sentence each (the last is two). This is the only place the site defines
  * its terms. The wording of the baseline follows `meta.models` (the API's own description of it).
  */
 export const DEFINITIONS: readonly Definition[] = [
@@ -14,7 +14,7 @@ export const DEFINITIONS: readonly Definition[] = [
     mark: "b0",
     meaning: (
       <>
-        The stock’s own typical move: the average of its last eight <Nb>earnings-day</Nb> moves.
+        The stock’s own typical move: the average of its last eight <Nb>earnings-day moves</Nb>.
       </>
     ),
   },

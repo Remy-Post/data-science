@@ -311,13 +311,17 @@ async function chartStates(browser, origin, scheme, width) {
   for (const id of CHARTS) {
     const demo = page.locator(`[data-demo="${id}"]`);
     await demo.scrollIntoViewIfNeeded();
-    const svg = demo.locator("svg[role=group]").first();
-    // The rest state: the legend (where there is one) and a one-line hint that matches the device.
-    const rest = (await demo.locator("[role=status]").first().innerText()).trim();
-    if (touch && !/Tap a/.test(rest)) problems.push(`${id}: the hint on a touch device is not "Tap ...": ${JSON.stringify(rest.slice(0, 60))}`);
-    if (touch && /arrow keys/i.test(rest)) problems.push(`${id}: a touch device shows the keyboard hint`);
-    if (!touch && !/Select a/.test(rest)) problems.push(`${id}: the hint on a keyboard device is not "Select ...": ${JSON.stringify(rest.slice(0, 60))}`);
+    const svg = demo.locator("svg[role=group], svg[role=img]").first();
+    // The scoreboard has no readout band (its rows carry their values); the others open on a default pick, never an empty slot.
+    const banded = id !== "scoreboard";
+    if (!banded && (await demo.locator("[data-readout]").count()) > 0) problems.push(`${id}: the scoreboard has a readout band`);
+    if (banded) {
+      const rest = (await demo.locator("[role=status]").first().innerText()).trim();
+      if (!rest) problems.push(`${id}: the readout is an empty slot on first load`);
+      if (/^(Select a|Tap a)/.test(rest) || /arrow keys/i.test(rest)) problems.push(`${id}: the readout shows instructions, not a row: ${JSON.stringify(rest.slice(0, 60))}`);
+    }
     await snap(page, demo, join(outDir, `charts-${id}-${width}-${scheme}-rest.png`));
+    if (banded) {
     const band = await demo.locator("[data-readout]").first().boundingBox();
     if (band && band.height > BAND_LIMIT(width)) problems.push(`${id}: the readout band is ${Math.round(band.height)}px tall (limit ${BAND_LIMIT(width)}px at ${width}px)`);
     await svg.focus();
@@ -375,6 +379,7 @@ async function chartStates(browser, origin, scheme, width) {
       }
     }
 
+    }
     // Every figure, chart and table view alike, is held to one 45rem measure starting on the plate's left edge.
     const figureBox = await demo.locator("figure").first().boundingBox();
     if (figureBox && figureBox.width > 721) problems.push(`${id}: the figure is wider than 45rem (${Math.round(figureBox.width)}px)`);
