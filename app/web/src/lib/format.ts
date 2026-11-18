@@ -144,3 +144,17 @@ export function formatDayYear(input: string | null | undefined): string {
   const d = parseCalendarDate(input);
   return d ? `${formatDay(input)}, ${d.getUTCFullYear()}` : MISSING;
 }
+
+/** The year of the market's day at `now`: the New York calendar year. */
+export function marketYear(now: Date): number {
+  return Number(new Intl.DateTimeFormat("en-US", { timeZone: MARKET_ZONE, year: "numeric" }).format(now));
+}
+
+/**
+ * A day under the house rule (DESIGN.md section 9): a day in `currentYear` is "Thu, Nov 12", a day in any other year carries its year,
+ * "Thu, Aug 14, 2025". Anything that is not a calendar date is written as {@link formatDay} writes it.
+ */
+export function formatDayIn(input: string | null | undefined, currentYear: number): string {
+  const d = parseCalendarDate(input);
+  return d && d.getUTCFullYear() !== currentYear ? formatDayYear(input) : formatDay(input);
+}

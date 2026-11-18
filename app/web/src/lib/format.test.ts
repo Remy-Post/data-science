@@ -4,6 +4,8 @@ import {
   MISSING,
   formatCount,
   formatDay,
+  formatDayIn,
+  marketYear,
   formatDuration,
   formatFixed,
   formatMoment,
@@ -158,3 +160,21 @@ describe("asOfPrefix", () => {
   });
 });
 
+
+describe("formatDayIn and marketYear (a day outside the current year carries its year)", () => {
+  it("writes a day of the current year without its year and any other day with it", () => {
+    expect(formatDayIn("2026-11-12", 2026)).toBe("Thu, Nov 12");
+    expect(formatDayIn("2025-08-14", 2026)).toBe("Thu, Aug 14, 2025");
+    expect(formatDayIn("2027-01-04", 2026)).toBe("Mon, Jan 4, 2027");
+  });
+  it("is a dash for what is not a day, and the New York day for a timestamp", () => {
+    expect(formatDayIn(null, 2026)).toBe(MISSING);
+    expect(formatDayIn("Nov 12", 2026)).toBe(MISSING);
+    expect(formatDayIn("2026-11-12T01:42:00Z", 2026)).toBe("Wed, Nov 11");
+  });
+  it("takes the year of the New York day: the new year starts there, not in UTC", () => {
+    expect(marketYear(new Date("2026-12-31T23:30:00Z"))).toBe(2026);
+    expect(marketYear(new Date("2027-01-01T04:59:00Z"))).toBe(2026);
+    expect(marketYear(new Date("2027-01-01T05:00:00Z"))).toBe(2027);
+  });
+});

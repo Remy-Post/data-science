@@ -183,6 +183,8 @@ predictions marked on the cut face). No decorative models.
 - Say what is uncertain plainly (sample size, provisional scoring, a null result).
 - One date format everywhere: a day is "Thu, Nov 12"; a moment is "Nov 12, 01:42 UTC"; an age is
   "4 minutes old" / "2 days old"; sessions are "before open" / "after close". No ISO dates on screen.
+  A day outside the current calendar year always carries its year ("Thu, Aug 14, 2025"); a list that
+  spans years is grouped by year instead of repeating it.
 - Things that belong together never break apart: a number and its unit ("20 px", "92.6%" with no
   space), a time and its zone, compound words ("quota\u2011free", "Nasdaq\u2011100"). Use non-breaking
   spaces and hyphens. No caption or subtitle ends on a single stranded word.
