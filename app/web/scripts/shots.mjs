@@ -35,11 +35,14 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const name = args.includes("--name") ? args[args.indexOf("--name") + 1] : "latest";
 const runAxe = !args.includes("--no-axe");
-const skip = new Set(args.includes("--name") ? [args.indexOf("--name"), args.indexOf("--name") + 1] : []);
+const skip = new Set([...(args.includes("--name") ? [args.indexOf("--name"), args.indexOf("--name") + 1] : []), ...(args.includes("--widths") ? [args.indexOf("--widths"), args.indexOf("--widths") + 1] : []), ...(args.includes("--scheme") ? [args.indexOf("--scheme"), args.indexOf("--scheme") + 1] : [])]);
+// --widths 768,1024 and --scheme light narrow a run; --no-states leaves out the picked, table and break checks (a quick look at the page itself).
+const onlyWidths = args.includes("--widths") ? args[args.indexOf("--widths") + 1].split(",").map(Number) : null;
+const noStates = args.includes("--no-states");
 const routes = args.filter((a, i) => !a.startsWith("--") && !skip.has(i));
 if (routes.length === 0) routes.push("/styleguide", "/live");
 
-const WIDTHS = [
+const ALL_WIDTHS = [
   { width: 320, height: 640 },
   { width: 360, height: 800 },
   { width: 390, height: 844 },
@@ -48,7 +51,8 @@ const WIDTHS = [
   { width: 1440, height: 900 },
   { width: 1920, height: 1080 },
 ];
-const SCHEMES = ["light", "dark"];
+const WIDTHS = onlyWidths ? ALL_WIDTHS.filter((w) => onlyWidths.includes(w.width)) : ALL_WIDTHS;
+const SCHEMES = args.includes("--scheme") ? [args[args.indexOf("--scheme") + 1]] : ["light", "dark"];
 // Widths for the end-of-scroll check: the floor (320) and the common phones.
 const END_WIDTHS = [320, 360, 375, 390, 412, 430];
 const SCALE_PX = [12, 13, 15, 17, 20, 24, 32, 44, 64, 76];
@@ -638,7 +642,7 @@ try {
   }
 
   // The chart gallery with a mark picked and with the table view open, at every width.
-  if (routes.includes("/styleguide/charts")) {
+  if (routes.includes("/styleguide/charts") && !noStates) {
     for (const scheme of SCHEMES) {
       for (const { width } of WIDTHS) {
         const problems = await chartStates(browser, origin, scheme, width);
@@ -650,7 +654,7 @@ try {
   }
 
   // The break on AMAT, CSCO, MELI and APP at 320, 390, 768 and 1440.
-  if (routes.includes("/styleguide/charts")) {
+  if (routes.includes("/styleguide/charts") && !noStates) {
     for (const scheme of SCHEMES) {
       for (const width of [320, 390, 768, 1440]) {
         const problems = await breakReports(browser, origin, scheme, width);

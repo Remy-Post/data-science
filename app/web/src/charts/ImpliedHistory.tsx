@@ -22,7 +22,7 @@ function pointReadout(p: HistPoint, release: Release | null) {
     <div className="grid">
       <p className="text-15 font-semibold">{formatDay(p.session)}</p>
       <p className="text-13 text-ink-2">{isReport ? `${release.text}.` : release?.reactionIndex === p.index ? "The first session after the report." : " "}</p>
-      <p className="text-13">
+      <p className="max-w-measure-13 text-13 text-pretty">
         {p.value === null ? (
           <span className="text-ink-2">No value{p.reason ? `: ${p.reason}` : ""}.</span>
         ) : (

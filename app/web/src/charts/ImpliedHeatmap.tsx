@@ -74,7 +74,7 @@ function CellReadout({ row, session, col, cell }: { row: HeatRow; session: strin
         {formatDay(session)}
         {isReport && row.session ? `, report day, ${sessionText(row.session)}` : ""}
       </p>
-      <p className="text-13">
+      <p className="max-w-measure-13 text-13 text-pretty">
         {cell.value === null ? (
           <span className="text-ink-2">{cell.reason ?? "No value."}</span>
         ) : (
