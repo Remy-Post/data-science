@@ -1,55 +1,37 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { Link } from "react-router";
-import { ErrorState, Skeleton } from "../ui";
 import { chapterLabel, type ChapterId } from "./chapters";
-import { LazyPart } from "./lazy";
+import { ChapterNear } from "./useChapterData";
 import { TextSkeleton } from "./TextSkeleton";
 import { useNear } from "./useNear";
-import type { ComponentType, ReactNode } from "react";
 
 /**
- * A chapter: a plain noun-phrase title, then its body, which is a chunk of its own: one sentence that states its finding, the figures,
- * at most three short paragraphs and a link to the page that holds the detail. Chapters are plain sections in document order; nothing
- * is pinned or moved. The body's code (and the payloads behind its sentences) loads when the section is within a screen of the viewport.
+ * A chapter: a plain noun-phrase title, then its body: one sentence that states its finding, the figures, at most three short paragraphs and
+ * a link to the page that holds the detail. The words are in the page from its first render (headings, prose and links, so find-in-page,
+ * the keyboard, print and a screen reader meet them all in order); what loads as the reader comes near is the payloads behind the
+ * chapter's computed sentences and its figures. Nothing is pinned or moved.
  */
-export function Chapter({ id, load }: { id: Exclude<ChapterId, "verdict">; load: () => Promise<{ default: ComponentType }> }) {
+export function Chapter({ id, children }: { id: Exclude<ChapterId, "verdict">; children: ReactNode }) {
   const [ref, near] = useNear<HTMLElement>();
   const heading = useId();
-  const placeholder = (
-    <div className="chapter-body">
-      <Skeleton lines={3} label="Loading the chapter" className="max-w-measure" />
-    </div>
-  );
   return (
     <section id={id} ref={ref} aria-labelledby={heading} className={`chapter chapter-${id}`}>
-      <h2 id={heading} className="max-w-measure font-serif text-32 font-normal text-balance">
+      <h2 id={heading} tabIndex={-1} className="max-w-measure font-serif text-32 font-normal text-balance outline-none">
         {chapterLabel(id)}
       </h2>
-      {near ? (
-        <LazyPart
-          name={`chapter:${id}`}
-          load={load}
-          placeholder={placeholder}
-          failed={(retry) => (
-            <ErrorState className="chapter-body" title="Could not load this chapter." onRetry={retry}>
-              The rest of the page is fine.
-            </ErrorState>
-          )}
-        />
-      ) : (
-        placeholder
-      )}
+      <ChapterNear.Provider value={near}>{children}</ChapterNear.Provider>
     </section>
   );
 }
 
 /**
- * The sentence that states a chapter's finding. While its payload is out it holds a flat bar the shape of a sentence of the usual length;
- * once it has failed or has nothing to say, it is not there (the figure below says what failed). `text` undefined means still loading.
+ * The sentence that states a chapter's finding. While its payload is out it holds a flat bar the shape of a sentence of the usual length (hidden
+ * from assistive technology: a sentence arriving is not news); once it has failed or has nothing to say, it is not there (the figure below says
+ * what failed). `text` undefined means still loading.
  */
-export function Finding({ text, like, label }: { text: string | null | undefined; like: string; label: string }) {
+export function Finding({ text, like }: { text: string | null | undefined; like: string }) {
   if (text === null) return null;
-  return <p className="chapter-finding">{text ?? <TextSkeleton like={like} label={label} />}</p>;
+  return <p className="chapter-finding">{text ?? <TextSkeleton like={like} />}</p>;
 }
 
 /** The link to the page that holds a chapter's detail, set apart under the chapter's text. */

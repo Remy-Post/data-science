@@ -1,18 +1,20 @@
-import { useApiResource } from "../../api";
 import { Prose } from "../../ui";
 import { Finding } from "../Chapter";
+import { useChapterResource } from "../useChapterData";
 import { StoryFigure } from "../StoryFigure";
-import { heldUpLede } from "../sentences";
+import { heldUpLede, modelYears } from "../sentences";
 import { LIKE } from "../like";
 
 
-/** The body of the chapter: loaded when the chapter is near, so its payloads are asked for then. */
-export default function Body() {
-  const validation = useApiResource("validation");
-  const lede = validation.data ? heldUpLede(validation.data.data) : validation.isError ? null : undefined;
+/** The body of the chapter. Its words are in the page from the first render; the payloads behind its computed sentences are asked for when the chapter is near. */
+export function HeldUpBody() {
+  const validation = useChapterResource("validation");
+  const events = useChapterResource("events");
+  // The technology sentence names the years the tests cover, which come from the events; the sentence waits for them (or their failure).
+  const lede = validation.data ? (events.data || events.isError ? heldUpLede(validation.data.data, modelYears(events.data?.data ?? null)) : undefined) : validation.isError ? null : undefined;
   return (
     <>
-      <Finding text={lede} like={LIKE.heldUp} label="Loading the finding" />
+      <Finding text={lede} like={LIKE.heldUp} />
       <div className="chapter-figure">
         <StoryFigure kind="baseline" />
       </div>

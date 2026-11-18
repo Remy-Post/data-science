@@ -1,21 +1,22 @@
-import { useApiResource } from "../../api";
 import { Prose } from "../../ui";
 import { Detail, Finding } from "../Chapter";
+import { useChapterResource } from "../useChapterData";
 import { StoryFigure } from "../StoryFigure";
+import { asOfPrefix } from "../../lib/format";
 import { yearOfData } from "../../lib/dayYear";
 import { day, marketLede } from "../sentences";
 import { LIKE } from "../like";
 
 
-/** The body of the chapter: loaded when the chapter is near, so its payloads are asked for then. */
-export default function Body() {
-  const live = useApiResource("live");
-  const surface = useApiResource("surface");
-  const lede = live.data ? marketLede(live.data.data) : live.isError ? null : undefined;
+/** The body of the chapter. Its words are in the page from the first render; the payloads behind its computed sentences are asked for when the chapter is near. */
+export function MarketBody() {
+  const live = useChapterResource("live");
+  const surface = useChapterResource("surface");
+  const lede = live.data ? asOfPrefix(live.data.source, live.data.generatedAt) + marketLede(live.data.data) : live.isError ? null : undefined;
   const since = surface.data?.data.meta.sessions[0];
   return (
     <>
-      <Finding text={lede} like={LIKE.market} label="Loading the finding" />
+      <Finding text={lede} like={LIKE.market} />
       <div className="chapter-figure">
         <StoryFigure kind="heat" />
       </div>

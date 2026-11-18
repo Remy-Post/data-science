@@ -71,7 +71,10 @@ const STATES = [
 const ROUTES = ["/", "/live", "/health", "/runs", "/company/NVDA", "/no/such/page"];
 const server = await preview({ root: process.cwd(), logLevel: "error", preview: { port: 4176, strictPort: true, open: false } });
 const origin = "http://localhost:4176";
-const browser = await chromium.launch();
+// Text is laid out on whole-pixel glyph advances by default on Linux and on fractional ones on a Mac, so a paragraph can wrap one line
+// differently on the two (the market chapter was 27 px apart in CI). `--font-render-hinting=none` gives Chromium's fractional layout on
+// both, and the heights measured on a Mac are the heights measured on the CI runner (checked: every figure and block at 320 to 1440 px).
+const browser = await chromium.launch({ args: ["--font-render-hinting=none"] });
 const failures = [];
 
 // The footer reads /api/v1/meta on every route and says where its data came from; wait for that before judging the page.
@@ -89,11 +92,11 @@ async function scrollThroughStory(page, here) {
       await page.waitForTimeout(80);
     }
     await page.waitForTimeout(600);
-    const waiting = await page.evaluate(() => document.querySelectorAll('[aria-busy="true"], .chapter-body, .chapter-finding [role=status]').length);
+    const waiting = await page.evaluate(() => document.querySelectorAll('[aria-busy="true"], .chapter-finding [role=status]').length);
     if (waiting === 0) break;
   }
   const state = await page.evaluate(() => ({
-    waiting: document.querySelectorAll('[aria-busy="true"], .chapter-body, .chapter-finding [role=status]').length,
+    waiting: document.querySelectorAll('[aria-busy="true"], .chapter-finding [role=status]').length,
     figures: [...document.querySelectorAll(".story-fig svg[role=group], .story-fig svg[role=img]")].length,
     errors: [...document.querySelectorAll('[role=alert]')].map((e) => e.textContent.slice(0, 60)),
     current: document.querySelector('nav[aria-label="Chapters"] [aria-current]')?.textContent ?? null,
@@ -108,6 +111,47 @@ async function scrollThroughStory(page, here) {
 // on the real payloads). A text change that makes a part taller or shorter than its reservation moves everything below it when it
 // arrives, so here every part, loaded, is measured against its reservation at 390 and 1440 px on the fixture payloads. A part off by
 // more than a fortieth of the screen's height (the layout-shift budget of 0.02, with a little slack for the fixtures) fails the run.
+// Reading the page with the keyboard at a steady pace (one Tab every 100 ms): the first Tab loads every figure, and from then on the
+// order of the page is the order of the document. Focus must reach every figure's "View as table" button and, last, the Limits
+// chapter's link, in the order of the chapters; a figure that was not there yet when Tab passed would be skipped.
+async function checkKeyboardOrder(browser, origin, width, height, failures) {
+  const context = await browser.newContext({ viewport: { width, height } });
+  await context.route(isApiOrData, (r) => {
+    const body = API[new URL(r.request().url()).pathname];
+    return body === undefined ? r.fulfill({ status: 404, contentType: "text/plain", body: "Not found" }) : r.fulfill({ status: 200, contentType: "application/json", body });
+  });
+  const page = await context.newPage();
+  const here = (message) => failures.push(`keyboard order at ${width}px: ${message}`);
+  await page.goto(origin + "/", { waitUntil: "load" });
+  await settle(page);
+  await page.waitForSelector("section#limits");
+  const stops = [];
+  for (let i = 0; i < 400; i += 1) {
+    await page.keyboard.press("Tab");
+    await page.waitForTimeout(100);
+    const stop = await page.evaluate(() => {
+      const el = document.activeElement;
+      if (!el || el === document.body) return null;
+      const chapter = el.closest("section.chapter, section.opening, section#verdict")?.id ?? null;
+      return { tag: el.tagName, text: (el.textContent ?? "").trim().slice(0, 60), href: el.getAttribute("href"), chapter };
+    });
+    if (stop) stops.push(stop);
+    if (stop?.href === "/health" && stop.chapter === "limits") break;
+  }
+  const last = stops[stops.length - 1];
+  if (!last || last.chapter !== "limits" || last.href !== "/health") here(`focus did not reach the Limits link (stopped at ${JSON.stringify(last)})`);
+  const tables = stops.filter((x) => x.tag === "BUTTON" && /^View as (table|chart)$/.test(x.text));
+  if (tables.length !== 9) here(`focus reached ${tables.length} of the 9 figures' "View as table" buttons`);
+  const order = ["verdict", "question", "data", "market", "models", "held-up", "live-test", "limits"];
+  const seen = stops.map((x) => order.indexOf(x.chapter ?? "")).filter((i) => i >= 0);
+  if (seen.some((v, i) => i > 0 && v < (seen[i - 1] ?? 0))) here("focus went back to an earlier chapter");
+  for (const id of order) if (!stops.some((x) => x.chapter === id)) here(`focus never entered the ${id} chapter`);
+  await context.close();
+}
+
+// What the story reserves for each figure and each block of text that waits for a payload, against what it measures once it has
+// arrived. The reservation is only what is held while it loads (a figure that is empty, failed or showing its table is as tall as it
+// is). The numbers are the same on a Mac and on the CI runner (see the browser's launch below).
 async function checkReservedHeights(browser, origin, width, height, failures) {
   const context = await browser.newContext({ viewport: { width, height } });
   await context.route(isApiOrData, (r) => {
@@ -122,26 +166,33 @@ async function checkReservedHeights(browser, origin, width, height, failures) {
   const rows = await page.evaluate(() => {
     const px = (name) => parseFloat(getComputedStyle(document.querySelector(".story")).getPropertyValue(name));
     const out = [];
-    for (const section of document.querySelectorAll("section.chapter")) {
-      const h2 = section.querySelector("h2");
-      out.push({ name: `chapter ${section.id}`, real: section.getBoundingClientRect().bottom - h2.getBoundingClientRect().bottom, reserved: px(`--body-${section.id}`) });
-    }
     for (const box of document.querySelectorAll(".story-fig")) {
       const kind = box.dataset.figure;
       // A figure that is empty, failed or showing its table is as tall as it is; only a drawn chart is held to its reservation.
-      if (box.querySelector("figure[aria-label], table")) continue;
+      if (!box.querySelector("figure[aria-labelledby]") || box.querySelector("table")) continue;
       out.push({ name: `figure ${kind}`, real: box.getBoundingClientRect().height, reserved: px(`--fig-${kind}`) });
     }
+    // The three blocks of text that wait for a payload inside a chapter, measured as they are once it has arrived.
+    const data = document.getElementById("data");
+    const events = data?.querySelector(".story-fig-events")?.closest(".chapter-figure");
+    const link = [...(data?.querySelectorAll("p") ?? [])].find((p) => p.querySelector("a[href='/health']"));
+    if (events && link) out.push({ name: "sources block", real: link.getBoundingClientRect().top - events.getBoundingClientRect().bottom, reserved: px("--pending-sources") });
+    const fit = [...(document.getElementById("models")?.querySelectorAll(".chapter-prose") ?? [])].pop();
+    if (fit) out.push({ name: "fit block", real: fit.getBoundingClientRect().height, reserved: px("--pending-fit") });
+    const limits = document.getElementById("limits")?.querySelector(".chapter-prose");
+    if (limits) out.push({ name: "limits block", real: limits.getBoundingClientRect().height, reserved: px("--pending-limits") });
     return out;
   });
-  const allowed = height / 40;
   for (const r of rows) {
     if (!Number.isFinite(r.reserved)) here(`${r.name} has no reserved height`);
-    else if (Math.abs(r.real - r.reserved) > allowed) here(`${r.name} is ${Math.round(r.real)}px tall and reserves ${Math.round(r.reserved)}px (more than ${Math.round(allowed)}px apart: re-measure styles/story-heights.css)`);
+    else if (Math.abs(r.real - r.reserved) > ALLOWED_PX) here(`${r.name} is ${Math.round(r.real)}px tall and reserves ${Math.round(r.reserved)}px (more than ${ALLOWED_PX}px apart: re-measure styles/story-heights.css)`);
   }
+  if (rows.length < 12) here(`only ${rows.length} of 12 figures and blocks were measured`);
   await context.close();
 }
 
+// What a reservation may differ from the measure: the rounding of the numbers written in the stylesheet, and nothing else.
+const ALLOWED_PX = 4;
 const isApiOrData = (url) => url.origin === origin && /^\/(api|data)\//.test(url.pathname);
 
 try {
@@ -197,6 +248,8 @@ try {
   }
   await checkReservedHeights(browser, origin, 390, 800, failures);
   await checkReservedHeights(browser, origin, 1440, 900, failures);
+  await checkKeyboardOrder(browser, origin, 390, 800, failures);
+  await checkKeyboardOrder(browser, origin, 1440, 900, failures);
 } finally {
   await browser.close();
   await new Promise((done) => server.httpServer.close(done));

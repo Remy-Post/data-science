@@ -1,4 +1,6 @@
+import { useCallback, useState } from "react";
 import { ErrorState, Figure } from "../ui";
+import { useLoadAll } from "./LoadAll";
 import { FIGURES } from "./figures";
 import { LazyPart } from "./lazy";
 import { useNear } from "./useNear";
@@ -20,19 +22,37 @@ function Placeholder({ kind }: { kind: FigureKind }) {
 }
 
 /**
- * One figure of the story. Its code is a chunk of its own, fetched when the figure comes within a screen of the viewport (or at once
- * for `eager`, the opening). The box has the height of the finished figure (story.css), so neither the placeholder nor the figure
+ * One figure of the story. Its code is a chunk of its own, fetched when the figure comes near the viewport, at once for `eager` (the opening),
+ * and for every figure when the keyboard or print asks for the whole page (LoadAll). The box has the height of the finished figure (story.css), so neither the placeholder nor the figure
  * moves what is around it.
  */
 export function StoryFigure({ kind, eager = false }: { kind: FigureKind; eager?: boolean }) {
-  const [ref, near] = useNear<HTMLDivElement>();
+  const [nearRef, near] = useNear<HTMLDivElement>();
+  const all = useLoadAll();
+  // The box itself can take focus (not by Tab): when "Try again" is pressed the button is replaced, and focus goes to the figure's place, not to the page.
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const ref = useCallback(
+    (el: HTMLDivElement | null) => {
+      nearRef(el);
+      setBox(el);
+    },
+    [nearRef],
+  );
   return (
-    <div ref={ref} className={`story-fig story-fig-${kind}`} data-figure={kind}>
-      {eager || near ? (
+    <div
+      ref={ref}
+      tabIndex={-1}
+      className={`story-fig story-fig-${kind} outline-none`}
+      data-figure={kind}
+    >
+      {eager || near || all ? (
         <LazyPart
           name={`figure:${kind}`}
           load={FIGURES[kind]}
           placeholder={<Placeholder kind={kind} />}
+          onRetry={() => {
+            box?.focus({ preventScroll: true });
+          }}
           failed={(retry) => (
             <Figure wide={WIDE.has(kind)} state={<ErrorState title="Could not load this figure." onRetry={retry}>The page is fine; this one graphic did not arrive.</ErrorState>} />
           )}

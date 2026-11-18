@@ -220,7 +220,7 @@ async function scrollThroughStory(page) {
       await page.waitForTimeout(120);
     }
     await page.waitForTimeout(700);
-    const waiting = await page.evaluate(() => document.querySelectorAll('[aria-busy="true"], .chapter-body, .chapter-finding [role=status]').length);
+    const waiting = await page.evaluate(() => document.querySelectorAll('[aria-busy="true"], .chapter-finding [role=status]').length);
     if (waiting === 0) break;
   }
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -600,7 +600,8 @@ async function breakReports(browser, origin, scheme, width) {
   return problems;
 }
 
-const browser = await chromium.launch();
+// Fractional glyph advances on every platform, as on a Mac (see smoke.mjs): the same wrapping, so the same heights.
+const browser = await chromium.launch({ args: ["--font-render-hinting=none"] });
 const failures = [];
 let captured = 0;
 

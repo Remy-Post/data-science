@@ -43,18 +43,40 @@ export function bigMoveCount(series: readonly GapSeries[]): { k: number; of: num
   return { k: known.filter((s) => (s.times ?? 0) > 2).length, of: known.length };
 }
 
+/** The years of the reports the models are fitted and compared on: from the first training year to the last validation year, from the events. */
+export function modelYears(events: EventsPayload | null): { first: number; last: number } | null {
+  if (!events) return null;
+  const parts = timeParts(eventRows(events));
+  const train = parts.find((p) => p.split === "train");
+  if (!train) return null;
+  const val = parts.find((p) => p.split === "val");
+  return { first: train.firstYear, last: (val ?? train).lastYear };
+}
+
 /**
- * Why earnings day is different, in one measured sentence: the share of past reports that moved a stock by more than twice its
- * typical day (the project's "big move"). Without the validation tables it falls back to the one company shown, and without that it
- * says nothing.
+ * Why earnings day is different, in one measured sentence: the share of the reports with enough history to model that moved a stock by
+ * more than twice its typical day (the project's "big move"). The reports counted are the ones fitted and compared, not every report in the
+ * history (a report without enough earlier history is neither fitted nor scored). `years` are the years they span, from the events. Without
+ * the validation tables it falls back to the one company shown, and without that it says nothing.
  */
-export function questionLede(validation: Pick<ValidationPayload, "class_balance"> | null, company: { name: string; series: readonly GapSeries[] } | null): string | null {
+export function questionLede(validation: Pick<ValidationPayload, "class_balance"> | null, company: { name: string; series: readonly GapSeries[] } | null, years: { first: number; last: number } | null = null): string | null {
   const share = validation ? bigMoveShare(validation) : null;
-  if (share) return `In the ${formatCount(share.n)} reports that train and check the models, ${percent(share.rate * 100)} moved the stock by more than twice its typical day.`;
+  if (share) {
+    const span = years ? ` from ${years.first}${NBSP}to${NBSP}${years.last}` : "";
+    return `Of the ${formatCount(share.n)} reports${span} with enough history to model, ${percent(share.rate * 100)} moved the stock by more than twice its typical day.`;
+  }
   if (!company) return null;
   const { k, of } = bigMoveCount(company.series);
   if (of === 0) return null;
   return `In ${k} of ${company.name}’s last ${of} reports, the stock moved by more than twice its typical day.`;
+}
+
+/** How many reports the models learn from and are compared on, after the ones without enough earlier history are set aside: the training and validation rows of the class balance. */
+export function fittedCounts(validation: Pick<ValidationPayload, "class_balance"> | null): { train: number; val: number } | null {
+  if (!validation) return null;
+  const n = (split: string): number => validation.class_balance.filter((r) => r.split === split && r.tech === "all").reduce((a, r) => a + r.n, 0);
+  const [train, val] = [n("train"), n("val")];
+  return train > 0 && val > 0 ? { train, val } : null;
 }
 
 /** The report with the largest move among a company's last eight, with its series; null when none has a move. Ties go to the newer. */
@@ -102,11 +124,13 @@ export function filingsSentence(health: Pick<Health, "events"> | null, events: P
   return `Each report’s date and time comes from the company’s own earnings filing with the SEC: ${count(e.events, "distinct report")} as the tables were last built${left}.`;
 }
 
-/** The cross-check: how often Alpha Vantage's calendar and the SEC filing name the same trading day. Null without the rate. */
+/** The cross-check: how often Alpha Vantage's calendar and the SEC filing name the same trading day, out of how many reports it gave a time for. Null without the rate. */
 export function crossCheckSentence(health: Pick<Health, "events"> | null): string | null {
   const rate = health?.events.timing_agree_rate;
   if (rate === null || rate === undefined || !Number.isFinite(rate)) return null;
-  return `Alpha Vantage’s earnings calendar is the cross-check: where it also gave a time, it named the same trading day for the price reaction as the filing did for ${percent(rate * 100)} of reports.`;
+  const checked = health?.events.timing_checked;
+  const of = typeof checked === "number" && checked > 0 ? `of the ${formatCount(checked)} reports where it gave a time` : "of the reports where it gave a time";
+  return `Alpha Vantage’s earnings calendar is the cross-check: it named the same trading day for the price reaction as the filing did for ${percent(rate * 100)} ${of}.`;
 }
 
 /** The main sources the story shows, in this order, with the words a reader uses for each (the data page lists them all). */
@@ -118,13 +142,13 @@ export const MAIN_SOURCES: readonly { dataset: string; label: string }[] = [
   { dataset: "market_vix", label: "Market volatility" },
 ];
 
-export type SourceRow = { dataset: string; label: string; source: string; rows: number | null };
+export type SourceRow = { dataset: string; label: string; source: string; rows: number | null; files: number };
 
 /** The provenance rows of the main sources, in the story's order; a dataset the payload does not list is left out, never made up. */
 export function mainSources(provenance: Health["provenance"] | null | undefined): SourceRow[] {
   return MAIN_SOURCES.flatMap((m) => {
     const row = (provenance ?? []).find((p) => p.dataset === m.dataset);
-    return row ? [{ dataset: m.dataset, label: m.label, source: row.source ?? "", rows: row.rows }] : [];
+    return row ? [{ dataset: m.dataset, label: m.label, source: row.source ?? "", rows: row.rows, files: row.files }] : [];
   });
 }
 
@@ -216,7 +240,7 @@ export function fitSentences(events: EventsPayload | null, meta: Pick<MetaPayloa
 // ---- 6. What held up
 
 /** The result for H1 and H2 in words, from the validation tables: whether a model beat the baseline, and whether technology names move more. */
-export function heldUpLede(validation: ValidationPayload | null): string | null {
+export function heldUpLede(validation: ValidationPayload | null, years: { first: number; last: number } | null = null): string | null {
   if (!validation) return null;
   const rows = baselineRows(validation);
   const winners = rows.filter(beatsBaseline);
@@ -229,11 +253,12 @@ export function heldUpLede(validation: ValidationPayload | null): string | null 
           ? `${winners[0]?.words ?? "one model"} beat a stock’s own history`
           : `${winners.length} models beat a stock’s own history`;
   const h2 = validation.tests.find((t) => t.family === "H2" && t.comparison.startsWith("abs_move") && t.mean_diff !== null && t.p_holm !== null);
-  const second = !h2 ? null : (h2.p_holm ?? 1) >= 0.05 ? "technology stocks do not clearly move more or less than the rest" : (h2.mean_diff ?? 0) > 0 ? "technology stocks do move more than the rest" : "technology stocks move less than the rest";
-  if (first && second) return `On the validation years, ${first}, and ${second}.`;
+  const verdict = !h2 ? null : (h2.p_holm ?? 1) >= 0.05 ? "did not clearly move more or less than the rest" : (h2.mean_diff ?? 0) > 0 ? "moved more than the rest" : "moved less than the rest";
+  // The technology test covers the years the models are fitted and compared on, not only the validation years.
+  const second = verdict === null ? null : `${years ? `Across ${years.first}${NBSP}to${NBSP}${years.last}` : "Across the years the models are fitted and compared on"}, technology stocks ${verdict}.`;
+  if (first && second) return `On the validation years, ${first}. ${second}`;
   if (first) return `On the validation years, ${first}.`;
-  if (second) return `${capitalize(second)}.`;
-  return null;
+  return second;
 }
 
 // ---- 7. The live test
@@ -253,11 +278,17 @@ export function liveProgress(live: Pick<LivePayload, "reports">, meta: Pick<Meta
   return `${count(locked, "prediction is", "predictions are")} locked and ${scored}${NBSP}of them ${scored === 1 ? "is" : "are"} scored${days ? `, ${days} into the test` : ""}.`;
 }
 
-/** The earliest lock time among the reports, for the one seal the chapter shows; null when there is none. */
-export function firstLock(live: Pick<LivePayload, "reports">): { ticker: string; lockedAt: string } | null {
-  const sorted = [...live.reports].filter((r) => r.locked_at_utc).sort((a, b) => a.locked_at_utc.localeCompare(b.locked_at_utc));
-  const first = sorted[0];
-  return first ? { ticker: first.ticker, lockedAt: first.locked_at_utc } : null;
+/**
+ * The first predictions of the test and the moment they were locked. Several are locked in the same second (a run registers every report
+ * up to the next session at once), so the sentence says how many, never one name: "The first 10 predictions were locked together." The
+ * moment is the Seal's, not the sentence's. Null when no report has a lock time.
+ */
+export function firstLocks(live: Pick<LivePayload, "reports">): { n: number; lockedAt: string; sentence: string } | null {
+  const times = live.reports.map((r) => r.locked_at_utc).filter((t) => t);
+  const first = [...times].sort()[0];
+  if (!first) return null;
+  const n = times.filter((t) => t === first).length;
+  return { n, lockedAt: first, sentence: n === 1 ? "The first prediction of the test was locked at:" : `The first ${formatCount(n)} predictions were locked together:` };
 }
 
 // ---- 8. Limits
@@ -269,23 +300,30 @@ export type Limit = { id: string; text: string };
  * confirm, how many reports the like-for-like comparison leaves out, how much of the options grid is modelled, whose companies are
  * studied, and that the scores are provisional. A limit whose size is zero, or whose payload is missing, is left out.
  */
-export function limits(input: { live: LivePayload | null; meta: MetaPayload | null; health: Health | null; surface: Surface | null }): Limit[] {
-  const { live, meta, health, surface } = input;
+export function limits(input: { live: LivePayload | null; meta: MetaPayload | null; health: Health | null; surface: Surface | null; asOf?: string | undefined }): Limit[] {
+  const { live, meta, health, surface, asOf = "" } = input;
   const out: Limit[] = [];
   if (live) {
     const scored = live.reports.filter(isScored);
-    const end = meta?.live_window.end;
-    out.push({
-      id: "sample",
-      text: `Few reports. ${scored.length === 0 ? "None is" : `${formatCount(scored.length)} ${scored.length === 1 ? "is" : "are"}`} scored so far${end ? ` and the live test ends on ${day(end, yearOfData(meta.live_window.today))}` : ""}, so the comparison with the options market rests on a small sample.`,
-    });
+    const w = meta?.live_window ?? null;
+    const year = yearOfData(w?.today);
+    const small = "so the comparison with the options market rests on a small sample";
+    const sofar = scored.length === 0 ? "None is" : `${formatCount(scored.length)} ${scored.length === 1 ? "is" : "are"}`;
+    // Said as of now while the test runs, as of its end once it is over, and before it starts as what is still to come.
+    const text =
+      w && w.today > w.end
+        ? `Few reports. The live test ended on ${day(w.end, year)} with ${count(scored.length, "scored report")}, ${small}.`
+        : w && w.today < w.start
+          ? `Few reports. None is scored yet and the live test starts on ${day(w.start, year)}, ${small}.`
+          : `Few reports. ${sofar} scored so far${w ? ` and the live test ends on ${day(w.end, year)}` : ""}, ${small}.`;
+    out.push({ id: "sample", text: asOf + text });
     const unconfirmed = scored.filter((r) => !r.confirmed).length;
     if (unconfirmed > 0) {
       const who = scored.length === 1 ? "The one scored report has" : `${formatCount(unconfirmed)} of the ${formatCount(scored.length)} scored reports ${unconfirmed === 1 ? "has" : "have"}`;
-      out.push({ id: "filings", text: `Some days are not confirmed. ${who} no official filing to check the report day against, so the earnings calendar’s day is used.` });
+      out.push({ id: "filings", text: `${asOf}Some days are not confirmed. ${who} no official filing to check the report day against, so the earnings calendar’s day is used.` });
     }
     const { common } = live.scoreboard;
-    if (common.excluded.length > 0) out.push({ id: "likeforlike", text: `Not every report can be compared. ${formatCount(common.excluded.length)} of the ${formatCount(common.n_scored)} scored reports lack a prediction from one of the three sources, so the scoreboard compares the other ${formatCount(common.n)}.` });
+    if (common.excluded.length > 0) out.push({ id: "likeforlike", text: `${asOf}Not every report can be compared. ${formatCount(common.excluded.length)} of the ${formatCount(common.n_scored)} scored reports lack a prediction from one of the three sources, so the scoreboard compares the other ${formatCount(common.n)}.` });
   }
   if (surface) {
     const cells = surface.tickers.flatMap((t) => t.h_norm.map((h, i) => ({ value: h, quality: t.quality[i] })));

@@ -44,21 +44,20 @@ function scrollTo(tops: Record<string, number>) {
   fireEvent.scroll(window);
 }
 
-/** Render the story and bring every chapter near, as scrolling through it does, and wait for the payloads. */
+/** The first Tab key anywhere on the page: every figure and every payload loads from then on. */
+const pressTab = () => act(async () => { fireEvent.keyDown(document.body, { key: "Tab" }); await Promise.resolve(); });
+
+/** Render the story and load all of it (the first Tab does), and wait for the payloads and the last figure. */
 async function openAll() {
   await renderStory();
-  await observer.intersect();
-  // Every chapter has loaded its code and its payloads: no chapter placeholder and no sentence's bar is left. The figures inside
-  // the chapters only now exist to be watched, so they come near in a second pass.
+  await pressTab();
   await waitFor(
     () => {
-      expect(screen.queryAllByText("Loading the chapter")).toHaveLength(0);
       expect(document.querySelectorAll(".chapter-finding [role=status], header [role=status]")).toHaveLength(0);
       expect(screen.queryByText("Loading the limits")).toBeNull();
     },
     { timeout: 5000 },
   );
-  await observer.intersect();
   await screen.findByText("The running figure");
 }
 
@@ -90,32 +89,106 @@ describe("the story at /, with every payload live", () => {
     for (const c of CHAPTERS) expect(document.getElementById(c.id)).not.toBeNull();
   });
 
-  it("marks the current chapter in the chapter list with aria-current, one at a time", async () => {
+  it("marks the current chapter in the chapter list with aria-current: the first, a middle one and the last", async () => {
     await renderStory();
     await screen.findByText("The break figure");
-    scrollTo({ verdict: 120, question: 1500, data: 3000, market: 4500, models: 6000, "held-up": 7500, "live-test": 9000, limits: 10500 });
     const rail = within(screen.getByRole("navigation", { name: "Chapters" }));
+    const current = () => rail.getAllByRole("link").filter((a) => a.getAttribute("aria-current") === "location").map((a) => a.textContent);
+    scrollTo({ verdict: 120, question: 1500, data: 3000, market: 4500, models: 6000, "held-up": 7500, "live-test": 9000, limits: 10500 });
     await waitFor(() => {
-      const current = rail.getAllByRole("link").filter((a) => a.getAttribute("aria-current") === "location");
-      expect(current.map((a) => a.textContent)).toEqual(["The verdict"]);
+      expect(current()).toEqual(["The verdict"]);
+    });
+    scrollTo({ verdict: -6000, question: -4500, data: -3000, market: -1500, models: 200, "held-up": 1700, "live-test": 3200, limits: 4700 });
+    await waitFor(() => {
+      expect(current()).toEqual(["The models"]);
+    });
+    scrollTo({ verdict: -9000, question: -7500, data: -6000, market: -4500, models: -3000, "held-up": -1500, "live-test": -200, limits: 600 });
+    await waitFor(() => {
+      expect(current()).toEqual(["The live test"]);
+    });
+    // The last chapter is short: at the end of the page it is the current one though its top has not reached the reading line.
+    vi.spyOn(window, "innerHeight", "get").mockReturnValue(900);
+    vi.spyOn(window, "scrollY", "get").mockReturnValue(19100);
+    scrollTo({ verdict: -18000, question: -16500, data: -15000, market: -13500, models: -12000, "held-up": -10500, "live-test": -9000, limits: 700 });
+    await waitFor(() => {
+      expect(current()).toEqual(["Limits"]);
     });
   });
 
-  it("loads a chapter's text and figures only when the chapter comes near", async () => {
+  it("has every chapter's words in the page from the first render, before anything is near: headings, prose and links", async () => {
+    await renderStory();
+    expect(document.querySelectorAll(".chapter-finding [role=status]")).toHaveLength(0);
+    expect(screen.queryByText("Loading the chapter")).not.toBeInTheDocument();
+    for (const c of CHAPTERS.slice(1)) expect(screen.getByRole("heading", { level: 2, name: c.label })).toBeInTheDocument();
+    expect(screen.getByText(/The plan states three hypotheses/)).toBeInTheDocument();
+    expect(screen.getByText(/An option pays off when the share price moves far enough/)).toBeInTheDocument();
+    expect(screen.getByText(/B0, each stock’s own history/)).toBeInTheDocument();
+    expect(screen.getByText(/also picked each model’s settings/)).toBeInTheDocument();
+    expect(screen.getByText(/written to the prediction file with its time/)).toBeInTheDocument();
+    for (const name of ["All of NVIDIA’s earnings days", "Every source and how fresh it is", "The option snapshots, run by run", "The full ledger, report by report", "What is missing or out of date, source by source"]) {
+      expect(screen.getByRole("link", { name })).toBeInTheDocument();
+    }
+    // Nothing but the break and the opening's payload has been asked for.
+    const asked = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]));
+    expect(asked.every((u) => u.endsWith("/live") || u.endsWith("/meta"))).toBe(true);
+  });
+
+  it("loads a chapter's payloads and figure only when it comes near", async () => {
     await renderStory();
     await screen.findByText("The break figure");
-    expect(screen.getAllByText("Loading the chapter")).toHaveLength(7);
-    expect(screen.queryByText(/typical day/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/typical day/, { ignore: "[aria-hidden='true'], [aria-hidden='true'] *" })).not.toBeInTheDocument();
     await observer.intersect("#question");
     expect(await real(/more than twice its typical day/)).toBeInTheDocument();
     // Its figure is its own box and comes near on its own.
+    expect(screen.queryByText("The gap figure")).not.toBeInTheDocument();
     await observer.intersect("#question .story-fig");
     expect(await screen.findByText("The gap figure")).toBeInTheDocument();
-    // The chapters below have not been near: still waiting, nothing asked of their payloads.
-    expect(screen.getAllByText("Loading the chapter")).toHaveLength(6);
+    // The chapters below have not been near: their words are there, their payloads and figures are not.
     expect(screen.queryByText("The events figure")).not.toBeInTheDocument();
     const asked = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]));
-    expect(asked.some((u) => u.endsWith("/events") || u.endsWith("/surface") || u.endsWith("/health"))).toBe(false);
+    expect(asked.some((u) => u.endsWith("/surface") || u.endsWith("/health"))).toBe(false);
+    expect(screen.getByText("The plan states three hypotheses.", { exact: false })).toBeInTheDocument();
+  });
+
+  it("loads every figure and every payload at the first Tab, when focus enters the story, and before printing", async () => {
+    await renderStory();
+    await screen.findByText("The break figure");
+    expect(screen.queryByText("The events figure")).not.toBeInTheDocument();
+    await pressTab();
+    for (const kind of ["gap", "events", "heat", "split", "baseline", "tech", "score", "running"]) expect(await screen.findByText(`The ${kind} figure`)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(finding("limits")).toContain("hold the results loosely");
+    });
+  });
+
+  it("loads everything when focus enters the story (a link to a chapter, a click)", async () => {
+    await renderStory();
+    await screen.findByText("The break figure");
+    await act(async () => {
+      fireEvent.focus(screen.getByRole("link", { name: "The full ledger, report by report" }));
+      await Promise.resolve();
+    });
+    expect(await screen.findByText("The running figure")).toBeInTheDocument();
+  });
+
+  it("loads everything before printing", async () => {
+    await renderStory();
+    await screen.findByText("The break figure");
+    await act(async () => {
+      window.dispatchEvent(new Event("beforeprint"));
+      await Promise.resolve();
+    });
+    expect(await screen.findByText("The running figure")).toBeInTheDocument();
+    expect(await screen.findByText("The events figure")).toBeInTheDocument();
+  });
+
+  it("is in reading order for the keyboard: after Tab, every figure's place and every link are in the document in the chapters' order", async () => {
+    await openAll();
+    const stops = [...document.querySelectorAll("main h2, main a[href], main [data-figure]")].map((el) => (el instanceof HTMLHeadingElement ? `h:${read(el.textContent)}` : el.hasAttribute("data-figure") ? `f:${el.getAttribute("data-figure")}` : `a:${read(el.textContent)}`));
+    const at = (x: string) => stops.findIndex((t) => t.includes(x));
+    const order = ["h:The question", "f:gap", "h:The data", "f:events", "h:The market’s guess", "f:heat", "h:The models", "f:split", "h:What held up", "f:baseline", "f:tech", "h:The live test", "f:score", "f:running", "h:Limits"];
+    expect(order.map(at)).toEqual([...order.map(at)].sort((a, b) => a - b));
+    expect(order.map(at).every((i) => i >= 0)).toBe(true);
   });
 
   it("states each chapter's finding as a computed sentence, and each chapter has at most three paragraphs of prose", async () => {
@@ -124,11 +197,11 @@ describe("the story at /, with every payload live", () => {
       expect(finding("limits")).toContain("hold the results loosely");
       expect(chapter("limits").querySelectorAll("li")).toHaveLength(6);
     });
-    expect(finding("question")).toBe("In the 5,497 reports that train and check the models, 51.9% moved the stock by more than twice its typical day.");
+    expect(finding("question")).toBe("Of the 5,497 reports from 2004 to 2023 with enough history to model, 51.9% moved the stock by more than twice its typical day.");
     expect(finding("data")).toBe("The history holds 7,018 earnings reports from 101 companies, 2004 to 2026.");
     expect(finding("market")).toBe("Across the 19 scored reports with an options estimate, options priced an average move of 10.6% and the stocks moved an average of 11.6%.");
     expect(finding("models")).toBe("Both predictors were frozen on Wed, Nov 4, the day the live test began.");
-    expect(finding("held-up")).toBe("On the validation years, no model beat a stock’s own history, and technology stocks do move more than the rest.");
+    expect(finding("held-up")).toBe("On the validation years, no model beat a stock’s own history. Across 2004 to 2023, technology stocks moved more than the rest.");
     expect(finding("live-test")).toBe("19 predictions are locked and 19 of them are scored, 10 of 27 trading days into the test.");
     for (const c of CHAPTERS.slice(1)) {
       const paragraphs = [...chapter(c.id).querySelectorAll(".prose > p, .prose > div > p")].filter((p) => !p.closest("ul")).length;
@@ -143,13 +216,13 @@ describe("the story at /, with every payload live", () => {
     const rows = within(data.getByRole("table")).getAllByRole("row").slice(1);
     expect(rows.map((r) => read(r.textContent))).toEqual([
       "Earnings filingsSEC EDGAR submissions API7,635",
-      "Daily pricesTiingo EOD API (daily, raw + adjusted)6,006",
-      "Earnings historiesAlpha Vantage EARNINGS123",
+      "Daily pricesTiingo EOD API (daily, raw + adjusted)534,602in 112 files",
+      "Earnings historiesAlpha Vantage EARNINGS9,859in 109 files",
       "Company financialsSEC EDGAR XBRL companyfacts API159,220",
       "Market volatilityCboe VIX_History.csv (cdn.cboe.com)9,316",
     ]);
     expect(read(chapter("data").textContent)).toContain("7,064 distinct reports as the tables were last built, 46 of them left out for lack of a clean price move.");
-    expect(read(chapter("data").textContent)).toContain("it named the same trading day for the price reaction as the filing did for 92.6% of reports.");
+    expect(read(chapter("data").textContent)).toContain("it named the same trading day for the price reaction as the filing did for 92.6% of the 1,257 reports where it gave a time.");
     expect(data.getByRole("link", { name: "Every source and how fresh it is" })).toHaveAttribute("href", "/health");
   });
 
@@ -168,7 +241,8 @@ describe("the story at /, with every payload live", () => {
     await openAll();
     await within(chapter("live-test")).findByText(/Locked Nov 4, 18:04/);
     expect(screen.getAllByText(/Locked Nov/)).toHaveLength(1);
-    expect(read(chapter("live-test").textContent)).toContain("The first prediction of the test, VRSK’s:");
+    expect(read(chapter("live-test").textContent)).toContain("The first 10 predictions were locked together:");
+    expect(read(chapter("live-test").textContent)).not.toMatch(/VRSK|time of the commit/);
   });
 
   it("says what each model learns from, that the test years stay sealed for the comparison, and that the live v0 is separate", async () => {
@@ -208,6 +282,20 @@ describe("the story when the figures are not live", () => {
     mockFetch({ live: false, stamp: { live: "2026-11-09T15:00:00Z" } });
     await renderStory();
     expect(read((await real(/Too early to call/)).textContent)).toMatch(/^As of Mon, Nov 9: /);
+  });
+
+  it("dates the other sentences that state a fact about now: the market, the live test and the limits", async () => {
+    mockFetch({ live: false, stamp: { live: "2026-11-14T22:00:00Z" } });
+    await openAll();
+    await waitFor(() => {
+      expect(chapter("limits").querySelectorAll("li").length).toBeGreaterThan(0);
+    });
+    expect(finding("market")).toMatch(/^As of Sat, Nov 14: Across the 19 scored reports/);
+    expect(finding("live-test")).toMatch(/^As of Sat, Nov 14: 19 predictions are locked/);
+    const items = [...chapter("limits").querySelectorAll("li")].map((li) => read(li.textContent));
+    expect(items[0]).toMatch(/^As of Sat, Nov 14: Few reports\. /);
+    // The limits that are not about the test's progress are not dated.
+    expect(items.find((t) => t.startsWith("Only today’s index"))).toBeDefined();
   });
 
   it("adds nothing when the data is live", async () => {
@@ -269,11 +357,13 @@ describe("the story with the API down and no copy", () => {
   it("keeps the title, the chapters and their words, and says what is missing where it is missing", async () => {
     await openAll();
     expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
-    // No verdict is invented: the lede is empty rather than a skeleton that never ends.
+    // No verdict is invented: the lede says what failed, with a way to try again, not an empty paragraph or a skeleton that never ends.
     await waitFor(() => {
       expect(screen.queryByText("Loading the verdict")).not.toBeInTheDocument();
     });
-    expect(document.querySelector("main header p")?.textContent ?? "").toBe("");
+    const lede = document.querySelector("main header p");
+    expect(read(lede?.textContent)).toBe("The live figures could not be loaded. Try again");
+    expect(within(lede as HTMLElement).getByRole("button", { name: "Try again" })).toBeInTheDocument();
     const limits = chapter("limits");
     expect(await within(limits).findByText(/The sizes could not be loaded\./)).toBeInTheDocument();
     expect(within(limits).getByRole("link", { name: "data page" })).toHaveAttribute("href", "/health");
@@ -286,7 +376,7 @@ describe("the story with the API down and no copy", () => {
 });
 
 describe("a figure whose code does not arrive", () => {
-  it("is an error state with a way to try again, and the rest of the page is untouched", async () => {
+  it("is an error state with a way to try again, the rest of the page is untouched, and focus stays in the figure's place afterwards", async () => {
     mockFetch();
     const original = FIGURES.gap;
     let calls = 0;
@@ -302,12 +392,17 @@ describe("a figure whose code does not arrive", () => {
     expect(await screen.findByText("Could not load this figure.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
     expect(await real(/more than twice its typical day/)).toBeInTheDocument();
+    const retry = screen.getByRole("button", { name: "Try again" });
+    retry.focus();
     await act(async () => {
-      await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await userEvent.click(retry);
       await Promise.resolve();
     });
     expect(await screen.findByText("The gap figure")).toBeInTheDocument();
     expect(calls).toBe(2);
+    // The button that was pressed is gone; focus is on the figure's place, not on the page's body.
+    expect(document.activeElement).toBe(document.querySelector(".story-fig-gap"));
+    expect(document.activeElement).not.toBe(document.body);
     FIGURES.gap = original;
     consoleError.mockRestore();
   });

@@ -2,12 +2,11 @@ import { createBrowserRouter, type RouteObject } from "react-router";
 import { Shell } from "./Shell";
 import { NotFound } from "./routes/NotFound";
 import { RouteError } from "./routes/RouteError";
-import { Story } from "./routes/Story";
 
 /**
  * Each working page is its own chunk, fetched when its route is first visited: the first load carries the shell, the story and what
  * every page shares, not the charts of /live or the tables of /health. (React Router waits for the chunk before it navigates, so a
- * page never shows half loaded.) The story stays in the first chunk; it is the front door.
+ * page never shows half loaded.) The story is the front door: its chunk holds the chapters' words, and its figures are chunks of their own.
  */
 const page = <K extends string>(load: () => Promise<Record<K, () => React.JSX.Element>>, name: K) => async () => ({ Component: (await load())[name] });
 
@@ -25,7 +24,7 @@ export function buildRoutes(extra: RouteObject[] = []): RouteObject[] {
         {
           errorElement: <RouteError />,
           children: [
-            { index: true, element: <Story /> },
+            { index: true, lazy: page(() => import("./routes/Story"), "Story") },
             { path: "live", lazy: page(() => import("./routes/Live"), "Live") },
             { path: "company/:ticker", lazy: page(() => import("./routes/Company"), "Company") },
             // /health, not /data: Caddy serves the offline copy under /data/*. The nav calls it "Data".

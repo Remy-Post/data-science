@@ -1,32 +1,35 @@
 import { useMemo } from "react";
-import { useApiResource } from "../../api";
 import { gapSeriesList } from "../../charts/gap";
 import { plainCompanyName } from "../../lib/companyName";
 import { Prose } from "../../ui";
 import { Detail, Finding } from "../Chapter";
 import { STORY_TICKER } from "../chapters";
+import { useChapterResource } from "../useChapterData";
 import { StoryFigure } from "../StoryFigure";
-import { questionLede } from "../sentences";
+import { modelYears, questionLede } from "../sentences";
 import { LIKE } from "../like";
 
 const TICKER = STORY_TICKER;
 
-/** The body of the chapter: loaded when the chapter is near, so its payloads are asked for then. */
-export default function Body() {
-  const validation = useApiResource("validation");
-  const company = useApiResource(`companies/${TICKER}`);
+/** The body of the chapter. Its words are in the page from the first render; the payloads behind its computed sentences are asked for when the chapter is near. */
+export function QuestionBody() {
+  const validation = useChapterResource("validation");
+  const events = useChapterResource("events");
+  const company = useChapterResource(`companies/${TICKER}`);
   const text = useMemo(() => {
     if (!validation.data && !validation.isError) return undefined;
-    if (validation.data) return questionLede(validation.data.data, null);
+    // The years the sentence names come from the events; it waits for them (or for their failure) so it is written once.
+    if (validation.data && !events.data && !events.isError) return undefined;
+    if (validation.data) return questionLede(validation.data.data, null, modelYears(events.data?.data ?? null));
     // Without the validation tables the sentence turns to the company shown, once its payload is in.
     if (!company.data && !company.isError) return undefined;
     const data = company.data?.data;
     return questionLede(null, data ? { name: plainCompanyName(data.company) || TICKER, series: gapSeriesList(data.price_paths.days, data.price_paths.paths.slice(0, 8)) } : null);
-  }, [validation.data, validation.isError, company.data, company.isError]);
+  }, [validation.data, validation.isError, events.data, events.isError, company.data, company.isError]);
   const name = plainCompanyName(company.data?.data.company) || "NVIDIA";
   return (
     <>
-      <Finding text={text} like={LIKE.question} label="Loading the finding" />
+      <Finding text={text} like={LIKE.question} />
       <div className="chapter-figure">
         <StoryFigure kind="gap" />
       </div>

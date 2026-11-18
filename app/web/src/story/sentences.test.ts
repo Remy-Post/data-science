@@ -9,7 +9,9 @@ import {
   dataLede,
   day,
   filingsSentence,
-  firstLock,
+  firstLocks,
+  fittedCounts,
+  modelYears,
   heldUpLede,
   historyFacts,
   largestMove,
@@ -94,7 +96,19 @@ describe("questionLede", () => {
     const share = bigMoveShare(validation);
     expect(share?.n).toBe(4762 + 735);
     expect(share?.rate).toBeCloseTo((4762 * 0.51764 + 735 * 0.529252) / (4762 + 735), 5);
-    expect(read(questionLede(validation, null))).toBe("In the 5,497 reports that train and check the models, 51.9% moved the stock by more than twice its typical day.");
+    expect(read(questionLede(validation, null, { first: 2004, last: 2023 }))).toBe("Of the 5,497 reports from 2004 to 2023 with enough history to model, 51.9% moved the stock by more than twice its typical day.");
+    // Without the years (the events did not load) the sentence drops them and is still true.
+    expect(read(questionLede(validation, null))).toBe("Of the 5,497 reports with enough history to model, 51.9% moved the stock by more than twice its typical day.");
+  });
+
+  it("takes the years from the events: the first training year to the last validation year, and 5,497 is not the split's 5,881", () => {
+    expect(modelYears(events)).toEqual({ first: 2004, last: 2023 });
+    expect(modelYears(null)).toBeNull();
+    expect(modelYears(eventsEdge["No reports"])).toBeNull();
+    // The reports counted are the fitted and compared ones (4,762 and 735), fewer than the 5,129 and 752 in the split's years.
+    expect(fittedCounts(validation)).toEqual({ train: 4762, val: 735 });
+    expect(fittedCounts({ class_balance: [] })).toBeNull();
+    expect(fittedCounts(null)).toBeNull();
   });
 
   it("falls back to the one company shown without the validation tables, and to nothing without either", () => {
@@ -160,7 +174,10 @@ describe("the data chapter", () => {
   });
 
   it("states the cross-check from the payload's rate: 92.6%", () => {
-    expect(read(crossCheckSentence(health))).toBe("Alpha Vantage’s earnings calendar is the cross-check: where it also gave a time, it named the same trading day for the price reaction as the filing did for 92.6% of reports.");
+    expect(read(crossCheckSentence(health))).toBe("Alpha Vantage’s earnings calendar is the cross-check: it named the same trading day for the price reaction as the filing did for 92.6% of the 1,257 reports where it gave a time.");
+    expect(health.events.timing_checked).toBe(1257);
+    // A payload without the denominator still states the rate, and says no count it does not have.
+    expect(read(crossCheckSentence({ events: { ...health.events, timing_checked: null } }))).toBe("Alpha Vantage’s earnings calendar is the cross-check: it named the same trading day for the price reaction as the filing did for 92.6% of the reports where it gave a time.");
     expect(crossCheckSentence({ events: { ...health.events, timing_agree_rate: null } })).toBeNull();
     expect(crossCheckSentence(null)).toBeNull();
   });
@@ -168,7 +185,9 @@ describe("the data chapter", () => {
   it("limits the sources table to the main sources, in order, with the payload's own sources and row counts", () => {
     const rows = mainSources(health.provenance);
     expect(rows.map((r) => r.label)).toEqual(["Earnings filings", "Daily prices", "Earnings histories", "Company financials", "Market volatility"]);
-    expect(rows.map((r) => r.rows)).toEqual([7635, 6006, 123, 159220, 9316]);
+    // The dataset's total over all its files, not the last file written: prices are 534,602 rows in 112 files, earnings histories 9,859 in 109.
+    expect(rows.map((r) => r.rows)).toEqual([7635, 534602, 9859, 159220, 9316]);
+    expect(rows.map((r) => r.files)).toEqual([1, 112, 109, 1, 1]);
     expect(rows[1]?.source).toBe("Tiingo EOD API (daily, raw + adjusted)");
     // The datasets that are not main sources stay on the data page.
     expect(rows.map((r) => r.dataset)).not.toContain("universe");
@@ -176,7 +195,7 @@ describe("the data chapter", () => {
   it("never makes up a source the payload does not list", () => {
     expect(mainSources([])).toEqual([]);
     expect(mainSources(null)).toEqual([]);
-    expect(mainSources([{ dataset: "prices_tiingo", retrieved_at_utc: "2026-11-14T03:43:51Z", source: null, rows: null }])).toEqual([{ dataset: "prices_tiingo", label: "Daily prices", source: "", rows: null }]);
+    expect(mainSources([{ dataset: "prices_tiingo", retrieved_at_utc: "2026-11-14T03:43:51Z", source: null, files: 2, rows: null }])).toEqual([{ dataset: "prices_tiingo", label: "Daily prices", source: "", rows: null, files: 2 }]);
   });
 });
 
@@ -248,23 +267,26 @@ describe("the models chapter", () => {
 });
 
 describe("heldUpLede", () => {
+  const YEARS = { first: 2004, last: 2023 };
   it("states the null result for H1 and the result for H2 on the real tables", () => {
-    expect(heldUpLede(validation)).toBe("On the validation years, no model beat a stock’s own history, and technology stocks do move more than the rest.");
+    expect(read(heldUpLede(validation, { first: 2004, last: 2023 }))).toBe("On the validation years, no model beat a stock’s own history. Across 2004 to 2023, technology stocks moved more than the rest.");
+    // Without the years the technology sentence names none and says which years it means.
+    expect(heldUpLede(validation)).toBe("On the validation years, no model beat a stock’s own history. Across the years the models are fitted and compared on, technology stocks moved more than the rest.");
   });
   it("names a model that beats the baseline", () => {
-    expect(heldUpLede(validationEdge["One model beats the baseline"])).toBe("On the validation years, the linear model on v0 features beat a stock’s own history.");
+    expect(read(heldUpLede(validationEdge["One model beats the baseline"], YEARS))).toBe("On the validation years, the linear model on v0 features beat a stock’s own history.");
   });
   it("handles H1 only (no H2 test), and no models at all", () => {
     const noH2 = { ...validation, tests: validation.tests.filter((t) => t.family !== "H2") };
-    expect(heldUpLede(noH2)).toBe("On the validation years, no model beat a stock’s own history.");
+    expect(heldUpLede(noH2, YEARS)).toBe("On the validation years, no model beat a stock’s own history.");
     expect(heldUpLede(validationEdge["No models yet"])).toBeNull();
-    expect(heldUpLede({ ...validation, regression: validation.regression.filter((r) => r.model === "b0") })).toBe("Technology stocks do move more than the rest.");
+    expect(read(heldUpLede({ ...validation, regression: validation.regression.filter((r) => r.model === "b0") }, YEARS))).toBe("Across 2004 to 2023, technology stocks moved more than the rest.");
     expect(heldUpLede(null)).toBeNull();
   });
   it("says no clear difference when the adjusted p-value does not clear 0.05, and less when the difference is negative", () => {
     const h2 = (diff: number, holm: number): ValidationPayload => ({ ...validation, tests: validation.tests.map((t) => (t.family === "H2" && t.comparison.startsWith("abs_move") ? { ...t, mean_diff: diff, p_holm: holm } : t)) });
-    expect(heldUpLede(h2(0.01, 0.4))).toBe("On the validation years, no model beat a stock’s own history, and technology stocks do not clearly move more or less than the rest.");
-    expect(heldUpLede(h2(-0.01, 0.001))).toBe("On the validation years, no model beat a stock’s own history, and technology stocks move less than the rest.");
+    expect(read(heldUpLede(h2(0.01, 0.4), YEARS))).toBe("On the validation years, no model beat a stock’s own history. Across 2004 to 2023, technology stocks did not clearly move more or less than the rest.");
+    expect(read(heldUpLede(h2(-0.01, 0.001), YEARS))).toBe("On the validation years, no model beat a stock’s own history. Across 2004 to 2023, technology stocks moved less than the rest.");
   });
 });
 
@@ -289,9 +311,18 @@ describe("liveProgress", () => {
     expect(read(liveProgress({ reports: [] }, meta))).toBe("No prediction is locked yet; the test is 10 of 27 trading days in.");
     expect(read(liveProgress({ reports: [] }, null))).toBe("No prediction is locked yet.");
   });
-  it("picks the earliest lock for the one seal the chapter shows", () => {
-    expect(firstLock(live)).toEqual({ ticker: "VRSK", lockedAt: "2026-11-04T18:04:34Z" });
-    expect(firstLock({ reports: [] })).toBeNull();
+  it("says how many predictions were locked at the first moment, never one name: ten were locked together", () => {
+    const first = firstLocks(live);
+    expect(first?.lockedAt).toBe("2026-11-04T18:04:34Z");
+    expect(first?.n).toBe(live.reports.filter((r) => r.locked_at_utc === "2026-11-04T18:04:34Z").length);
+    expect(first?.n).toBe(10);
+    expect(first?.sentence).toBe("The first 10 predictions were locked together:");
+    expect(firstLocks({ reports: [] })).toBeNull();
+  });
+  it("is singular when one prediction was locked first", () => {
+    const [a, b] = live.reports;
+    if (!a || !b) throw new Error("fixture has no reports");
+    expect(firstLocks({ reports: [{ ...a, locked_at_utc: "2026-11-04T18:04:34Z" }, { ...b, locked_at_utc: "2026-11-05T18:00:00Z" }] })?.sentence).toBe("The first prediction of the test was locked at:");
   });
 });
 
@@ -334,6 +365,34 @@ describe("limits", () => {
     const one = liveEdge["An unconfirmed report"];
     const only = limits({ live: { ...one, reports: one.reports.slice(0, 1).map((r) => ({ ...r, status: "scored", realized: 0.05, confirmed: false })) }, meta, health: null, surface: null });
     expect(read(only.find((l) => l.id === "filings")?.text ?? null)).toBe("Some days are not confirmed. The one scored report has no official filing to check the report day against, so the earnings calendar’s day is used.");
+  });
+});
+
+describe("limits that state a fact about now", () => {
+  const w = meta.live_window;
+  const sample = (m: Pick<MetaPayload, "live_window"> | null, asOf?: string) => read(limits({ live, meta: m as MetaPayload | null, health: null, surface: null, asOf }).find((l) => l.id === "sample")?.text ?? null);
+
+  it("carries the copy's day when the figures are not live, and nothing when they are", () => {
+    expect(sample(meta, "As of Sat, Nov 14: ")).toMatch(/^As of Sat, Nov 14: Few reports\. 19 are scored so far/);
+    expect(sample(meta)).toMatch(/^Few reports\. 19 are scored so far/);
+  });
+  it("reads as past once the window is over: it ended, with the scored reports it had", () => {
+    expect(sample({ live_window: { ...w, today: "2026-12-14", sessions_done: 27 } })).toBe("Few reports. The live test ended on Fri, Dec 11 with 19 scored reports, so the comparison with the options market rests on a small sample.");
+    expect(sample({ live_window: { ...w, today: "2026-12-14", sessions_done: 27 } })).not.toMatch(/ends on|so far/);
+  });
+  it("reads as future before the window starts", () => {
+    expect(sample({ live_window: { ...w, today: "2026-11-01" } })).toBe("Few reports. None is scored yet and the live test starts on Wed, Nov 4, so the comparison with the options market rests on a small sample.");
+  });
+  it("counts the days not confirmed over the scored reports only: a report still pending without a filing is not a scored one", () => {
+    const [a, b, c] = live.reports;
+    if (!a || !b || !c) throw new Error("fixture has no reports");
+    const scored = { ...a, status: "scored" as const, realized: 0.05, confirmed: true };
+    const pending = { ...b, status: "pending" as const, realized: null, confirmed: false };
+    const more = { ...c, status: "pending" as const, realized: null, confirmed: false };
+    const none = limits({ live: { ...live, reports: [scored, pending, more] }, meta, health: null, surface: null });
+    expect(none.map((l) => l.id)).not.toContain("filings");
+    const one = limits({ live: { ...live, reports: [{ ...scored, confirmed: false }, pending, more] }, meta, health: null, surface: null });
+    expect(read(one.find((l) => l.id === "filings")?.text ?? null)).toBe("Some days are not confirmed. The one scored report has no official filing to check the report day against, so the earnings calendar’s day is used.");
   });
 });
 

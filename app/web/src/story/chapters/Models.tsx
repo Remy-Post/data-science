@@ -1,20 +1,20 @@
-import { useApiResource } from "../../api";
 import { Prose, Skeleton } from "../../ui";
 import { Finding } from "../Chapter";
+import { useChapterResource } from "../useChapterData";
 import { StoryFigure } from "../StoryFigure";
 import { fitSentences, modelsLede } from "../sentences";
 import { LIKE } from "../like";
 
 
-/** The body of the chapter: loaded when the chapter is near, so its payloads are asked for then. */
-export default function Body() {
-  const meta = useApiResource("meta");
-  const events = useApiResource("events");
+/** The body of the chapter. Its words are in the page from the first render; the payloads behind its computed sentences are asked for when the chapter is near. */
+export function ModelsBody() {
+  const meta = useChapterResource("meta");
+  const events = useChapterResource("events");
   const lede = meta.data ? modelsLede(meta.data.data) : meta.isError ? null : undefined;
   const fit = events.data ? fitSentences(events.data.data, meta.data?.data ?? null) : null;
   return (
     <>
-      <Finding text={lede} like={LIKE.models} label="Loading the finding" />
+      <Finding text={lede} like={LIKE.models} />
       <div className="chapter-figure">
         <StoryFigure kind="split" />
       </div>

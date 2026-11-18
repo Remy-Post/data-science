@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { FIXTURES } from "./fixtures";
 import { eventRows, type EventRow } from "./events";
-import { SPLIT, layoutTimeSplit, reportsText, timeDomain, timeParts, timeSplitFinding, yearTicksOf, yearsText } from "./splitParts";
+import { NBSP } from "../lib/format";
+import { SPLIT, layoutTimeSplit, reportsText, fittedNote, timeDomain, timeParts, timeSplitFinding, yearTicksOf, yearsText } from "./splitParts";
 
 const row = (i: number, year: number, split: EventRow["split"]): EventRow => ({ i, date: `${year}-06-15`, year, ticker: "AAA", move: 3, tech: false, split, session: "after_close" });
 // Three reports in 2010 and 2011 (train), two in 2022 (val), one in 2024 and one in 2026 (test).
@@ -43,22 +44,37 @@ describe("timeParts", () => {
 });
 
 describe("timeSplitFinding", () => {
-  const part = (split: "train" | "val" | "test", n: number) => ({ split, n });
-  it("says what each part is for, with the counts", () => {
-    expect(timeSplitFinding([part("train", 5129), part("val", 752), part("test", 1137)])).toBe("Models learn from 5,129 reports, are compared on 752, and 1,137 are held back for the final test.");
+  const part = (split: "train" | "val" | "test", n: number, firstYear: number, lastYear: number) => ({ split, n, firstYear, lastYear });
+  const train = part("train", 5129, 2004, 2021);
+  const val = part("val", 752, 2022, 2023);
+  const test = part("test", 1137, 2024, 2026);
+  it("says how the history splits by time, with the years from the parts and the counts", () => {
+    expect(timeSplitFinding([train, val, test]).replaceAll(NBSP, " ")).toBe("The history splits by time: 5,129 reports before 2022, 752 in 2022 and 2023, and 1,137 from 2024 on, held back.");
+    // The title says nothing of what models learn from: the fitted counts are the figure's note.
+    expect(timeSplitFinding([train, val, test])).not.toMatch(/learn|compared on/);
+  });
+  it("takes the years from the real events, not from the plan", () => {
+    expect(timeSplitFinding(timeParts(eventRows(FIXTURES.events))).replaceAll(NBSP, " ")).toBe("The history splits by time: 5,129 reports before 2022, 752 in 2022 and 2023, and 1,137 from 2024 on, held back.");
+  });
+  it("writes a single validation year, and a longer run, as the parts have them", () => {
+    expect(timeSplitFinding([train, part("val", 400, 2022, 2022), test]).replaceAll(NBSP, " ")).toContain("400 in 2022, and");
+    expect(timeSplitFinding([train, part("val", 900, 2022, 2025), part("test", 1, 2026, 2026)]).replaceAll(NBSP, " ")).toContain("900 in 2022 to 2025, and 1 from 2026 on, held back.");
   });
   it("says so when nothing is held back", () => {
-    expect(timeSplitFinding([part("train", 100), part("val", 20)])).toBe("Models learn from 100 reports and are compared on 20; none are held back for a final test.");
+    expect(timeSplitFinding([part("train", 100, 2004, 2021), part("val", 20, 2022, 2023)]).replaceAll(NBSP, " ")).toBe("The history splits by time: 100 reports before 2022 and 20 in 2022 and 2023; none are held back for a final test.");
   });
   it("says so when nothing is set aside for comparison", () => {
-    expect(timeSplitFinding([part("train", 100), part("test", 1)])).toBe("Models learn from 100 reports; none are set aside for comparison, and 1 is held back for the final test.");
+    expect(timeSplitFinding([part("train", 100, 2004, 2021), part("test", 1, 2024, 2024)]).replaceAll(NBSP, " ")).toBe("The history splits by time: 100 reports before 2024, none set aside for comparison, and 1 from 2024 on, held back.");
   });
   it("handles training years only, and no training years", () => {
-    expect(timeSplitFinding([part("train", 1)])).toBe("All 1 report are in the training years: none are set aside for comparison or a final test.".replace("1 report are", "1 report is"));
-    expect(timeSplitFinding([part("val", 3), part("test", 2)])).toBe("No reports fall in the training years. 5 reports are left for comparison and the final test.");
+    expect(timeSplitFinding([part("train", 1, 2004, 2004)]).replaceAll(NBSP, " ")).toBe("All 1 report is in the training years: none are set aside for comparison or a final test.");
+    expect(timeSplitFinding([part("val", 3, 2022, 2023), part("test", 2, 2024, 2024)]).replaceAll(NBSP, " ")).toBe("No reports fall in the training years. 5 reports are left for comparison and the final test.");
   });
   it("says there is nothing to split with no reports", () => {
     expect(timeSplitFinding([])).toBe("There are no earnings reports to split.");
+  });
+  it("writes the note on the reports that are neither fitted nor scored, with the counts the models use", () => {
+    expect(fittedNote({ train: 4762, val: 735 })).toBe("Reports without enough earlier history are not fitted or scored, which leaves 4,762 to learn from and 735 to compare on.");
   });
 });
 

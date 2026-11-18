@@ -3,7 +3,7 @@ import { formatCount, formatFixed } from "../lib/format";
 import { EmptyState, Figure, RowHead, Table, type Column } from "../ui";
 import { eventRows, type EventsPayload, type Split } from "./events";
 import { TickLabel, sourceNote, useChartLabel } from "./parts";
-import { SPLIT, layoutTimeSplit, reportsText, timeParts, timeSplitFinding, yearsText, type Part } from "./splitParts";
+import { SPLIT, layoutTimeSplit, reportsText, timeParts, fittedNote, timeSplitFinding, yearsText, type Part } from "./splitParts";
 import { useChartWidth } from "./useChartWidth";
 
 /** How each part is filled: two tones of ink for the parts that were used, a hatch for the years that are held back. */
@@ -21,7 +21,7 @@ const columns = (): Column<Part>[] => [
  * to pixels), so the sealed years are seen to be the newest and the validation years a short stretch between. The parts are named
  * in a short list under the bar because the two newest are too narrow to carry a label of their own.
  */
-export function TimeSplit({ events, headingLevel = 2 }: { events: EventsPayload; headingLevel?: 2 | 3 }) {
+export function TimeSplit({ events, headingLevel = 2, fitted = null }: { events: EventsPayload; headingLevel?: 2 | 3; fitted?: { train: number; val: number } | null }) {
   const rows = useMemo(() => eventRows(events), [events]);
   const parts = useMemo(() => timeParts(rows), [rows]);
   const [ref, width] = useChartWidth();
@@ -41,6 +41,7 @@ export function TimeSplit({ events, headingLevel = 2 }: { events: EventsPayload;
       source={sourceNote(
         <>
           Reports with a measured earnings-day move ({formatCount(rows.length)}), counted in the year the company reported. The cut-offs are the plan’s rule: training to the end of 2021, validation in 2022 and 2023, the final test from 2024.
+          {fitted ? <> {fittedNote(fitted)}</> : null}
         </>,
         events.data_as_of,
         false,

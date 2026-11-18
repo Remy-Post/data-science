@@ -1,9 +1,8 @@
 import { useMemo } from "react";
 import { Link } from "react-router";
-import { useApiResource } from "../../api";
-import { formatCount } from "../../lib/format";
-import { EmptyState, RowHead, Skeleton, Table, Prose, type Column } from "../../ui";
+import { EmptyState, RowHead, RowsCell, Skeleton, Table, Prose, type Column } from "../../ui";
 import { Detail, Finding } from "../Chapter";
+import { useChapterResource } from "../useChapterData";
 import { StoryFigure } from "../StoryFigure";
 import { crossCheckSentence, dataLede, filingsSentence, mainSources, type SourceRow } from "../sentences";
 import { LIKE } from "../like";
@@ -11,7 +10,7 @@ import { LIKE } from "../like";
 
 const columns = (): Column<SourceRow>[] => [
   { id: "dataset", header: "Dataset", kind: "text", cell: (r) => <RowHead main={r.label} sub={r.source ? [r.source] : []} /> },
-  { id: "rows", header: "Rows on file", kind: "num", cell: (r) => (r.rows === null ? "–" : formatCount(r.rows)) },
+  { id: "rows", header: "Rows", kind: "num", cell: (r) => <RowsCell rows={r.rows} files={r.files} /> },
 ];
 
 /** The main sources in brief: what each is, where it comes from, how many rows. The data page has every one. */
@@ -24,17 +23,17 @@ function Sources({ rows }: { rows: readonly SourceRow[] }) {
   );
 }
 
-/** The body of the chapter: loaded when the chapter is near, so its payloads are asked for then. */
-export default function Body() {
-  const events = useApiResource("events");
-  const health = useApiResource("health");
+/** The body of the chapter. Its words are in the page from the first render; the payloads behind its computed sentences are asked for when the chapter is near. */
+export function DataBody() {
+  const events = useChapterResource("events");
+  const health = useChapterResource("health");
   const lede = events.data ? dataLede(events.data.data) : events.isError ? null : undefined;
   const sources = useMemo(() => mainSources(health.data?.data.provenance), [health.data]);
   const filings = filingsSentence(health.data?.data ?? null, events.data?.data ?? null);
   const crossCheck = crossCheckSentence(health.data?.data ?? null);
   return (
     <>
-      <Finding text={lede} like={LIKE.data} label="Loading the finding" />
+      <Finding text={lede} like={LIKE.data} />
       <div className="chapter-figure">
         <StoryFigure kind="events" />
       </div>

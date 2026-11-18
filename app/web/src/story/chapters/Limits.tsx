@@ -1,19 +1,20 @@
 import { useMemo } from "react";
 import { Link } from "react-router";
-import { useApiResource } from "../../api";
+import { asOfPrefix } from "../../lib/format";
 import { Prose, Skeleton } from "../../ui";
+import { useChapterResource } from "../useChapterData";
 import { Detail } from "../Chapter";
 import { limits } from "../sentences";
 
-/** The body of the chapter: loaded when the chapter is near, so its payloads are asked for then. */
-export default function Body() {
-  const live = useApiResource("live");
-  const meta = useApiResource("meta");
-  const health = useApiResource("health");
-  const surface = useApiResource("surface");
+/** The body of the chapter. Its words are in the page from the first render; the payloads behind its computed sentences are asked for when the chapter is near. */
+export function LimitsBody() {
+  const live = useChapterResource("live");
+  const meta = useChapterResource("meta");
+  const health = useChapterResource("health");
+  const surface = useChapterResource("surface");
   const queries = [live, meta, health, surface];
   const settled = queries.every((q) => !q.isPending);
-  const list = useMemo(() => limits({ live: live.data?.data ?? null, meta: meta.data?.data ?? null, health: health.data?.data ?? null, surface: surface.data?.data ?? null }), [live.data, meta.data, health.data, surface.data]);
+  const list = useMemo(() => limits({ asOf: live.data ? asOfPrefix(live.data.source, live.data.generatedAt) : "", live: live.data?.data ?? null, meta: meta.data?.data ?? null, health: health.data?.data ?? null, surface: surface.data?.data ?? null }), [live.data, meta.data, health.data, surface.data]);
   return (
     <>
       <p className="chapter-finding">These are the main reasons to hold the results loosely, each with its size where the data can measure it.</p>

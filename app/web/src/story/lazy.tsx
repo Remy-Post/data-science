@@ -43,15 +43,16 @@ class Boundary extends Component<{ failed: (retry: () => void) => ReactNode; onR
 
 /**
  * A part of the page whose code loads on its own: `placeholder` while it loads, `failed` (given a way to try again) if it cannot.
- * `name` identifies the chunk.
+ * `name` identifies the chunk. `onRetry` runs when the reader asks to try again (the button that asked is gone by then: the caller moves focus).
  */
-export function LazyPart({ name, load, placeholder, failed }: { name: string; load: Loader; placeholder: ReactNode; failed: (retry: () => void) => ReactNode }) {
+export function LazyPart({ name, load, placeholder, failed, onRetry }: { name: string; load: Loader; placeholder: ReactNode; failed: (retry: () => void) => ReactNode; onRetry?: () => void }) {
   const [attempt, setAttempt] = useState(0);
   return (
     <Boundary
       failed={failed}
       onRetry={() => {
         setAttempt((n) => n + 1);
+        onRetry?.();
       }}
     >
       <Suspense fallback={placeholder}>

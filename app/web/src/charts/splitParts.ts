@@ -52,22 +52,36 @@ export function yearsText(p: Pick<Part, "firstYear" | "lastYear">): string {
 /** "5,129 reports": the count with its noun, bound by a non-breaking space. */
 export const reportsText = (n: number): string => `${formatCount(n)}${NBSP}${n === 1 ? "report" : "reports"}`;
 
+/** "in 2022", "in 2022 and 2023" or "in 2022 to 2025": the years of a part as a phrase for a sentence, its numbers bound by non-breaking spaces. */
+export function inYears(p: Pick<Part, "firstYear" | "lastYear">): string {
+  if (p.firstYear === p.lastYear) return `in ${p.firstYear}`;
+  const joint = p.lastYear === p.firstYear + 1 ? "and" : "to";
+  return `in ${p.firstYear}${NBSP}${joint}${NBSP}${p.lastYear}`;
+}
+
 /**
- * The title: what each part is for and how many reports it holds. The test years are described as held back for the final
- * test, which is the plan's rule, not a claim about any model.
+ * The title: how the history splits by time, with the number of reports in each part, every year taken from the parts themselves. The test
+ * years are described as held back, which is the plan's rule, not a claim about any model. The counts are all the reports with a measured
+ * move; the ones the models are fitted and compared on are fewer (see the note under the figure).
  */
-export function timeSplitFinding(parts: readonly Pick<Part, "split" | "n">[]): string {
-  const n = (split: Split): number => parts.find((p) => p.split === split)?.n ?? 0;
-  const [train, val, test] = [n("train"), n("val"), n("test")];
-  if (train + val + test === 0) return "There are no earnings reports to split.";
-  const held = `${formatCount(test)} ${test === 1 ? "is" : "are"} held back for the final test`;
-  if (train > 0 && val > 0 && test > 0) return `Models learn from ${reportsText(train)}, are compared on ${formatCount(val)}, and ${held}.`;
-  if (train > 0 && val > 0) return `Models learn from ${reportsText(train)} and are compared on ${formatCount(val)}; none are held back for a final test.`;
-  if (train > 0 && test > 0) return `Models learn from ${reportsText(train)}; none are set aside for comparison, and ${held}.`;
-  if (train > 0) return `All ${reportsText(train)} ${train === 1 ? "is" : "are"} in the training years: none are set aside for comparison or a final test.`;
-  const left = val + test;
+export function timeSplitFinding(parts: readonly Pick<Part, "split" | "n" | "firstYear" | "lastYear">[]): string {
+  const part = (split: Split) => parts.find((p) => p.split === split);
+  const [train, val, test] = [part("train"), part("val"), part("test")];
+  const total = parts.reduce((a, p) => a + p.n, 0);
+  if (total === 0) return "There are no earnings reports to split.";
+  const head = "The history splits by time:";
+  const held = test ? `${formatCount(test.n)} from ${test.firstYear} on, held back` : "";
+  if (train && val && test) return `${head} ${reportsText(train.n)} before ${val.firstYear}, ${formatCount(val.n)} ${inYears(val)}, and ${held}.`;
+  if (train && val) return `${head} ${reportsText(train.n)} before ${val.firstYear} and ${formatCount(val.n)} ${inYears(val)}; none are held back for a final test.`;
+  if (train && test) return `${head} ${reportsText(train.n)} before ${test.firstYear}, none set aside for comparison, and ${held}.`;
+  if (train) return `All ${reportsText(train.n)} ${train.n === 1 ? "is" : "are"} in the training years: none are set aside for comparison or a final test.`;
+  const left = (val?.n ?? 0) + (test?.n ?? 0);
   return `No reports fall in the training years. ${reportsText(left)} ${left === 1 ? "is" : "are"} left for comparison and the final test.`;
 }
+
+/** The note on the reports that are not fitted or scored: those without enough earlier history, which leaves `train` to learn from and `val` to compare on. */
+export const fittedNote = (fitted: { train: number; val: number }): string =>
+  `Reports without enough earlier history are not fitted or scored, which leaves ${formatCount(fitted.train)} to learn from and ${formatCount(fitted.val)} to compare on.`;
 
 /** Layout constants, CSS px. */
 export const SPLIT = { bar: 40, top: 8, tick: 4, labelY: 20, below: 36 } as const;

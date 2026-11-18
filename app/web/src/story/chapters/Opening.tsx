@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { useApiResource } from "../../api";
+import { Button } from "../../ui";
 import { StoryFigure } from "../StoryFigure";
 import { TextSkeleton } from "../TextSkeleton";
 import { ledeFor } from "../verdict";
@@ -15,7 +16,20 @@ import { LIKE } from "../like";
 export function Verdict() {
   const live = useApiResource("live");
   if (live.data) return <>{ledeFor(live.data.source, live.data.generatedAt, live.data.data)}</>;
-  if (live.isError) return null;
+  if (live.isError)
+    return (
+      <>
+        The live figures could not be loaded.{" "}
+        <Button
+          variant="quiet"
+          onClick={() => {
+            void live.refetch();
+          }}
+        >
+          Try again
+        </Button>
+      </>
+    );
   return <TextSkeleton like={LIKE.verdict} label="Loading the verdict" />;
 }
 
