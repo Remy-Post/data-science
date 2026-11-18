@@ -94,6 +94,23 @@ describe("isPricePath", () => {
   });
 });
 
+describe("the typical-day band reads sigma20_preclose, not sigma20", () => {
+  it("for the real MCHP report, whose two differ (0.0414 against 0.0286)", () => {
+    const mchp = breakReports(live).shown.find((r) => r.ticker === "MCHP");
+    if (!mchp) throw new Error("no MCHP");
+    expect(mchp.sigma20).not.toBe(mchp.sigma20_preclose);
+    const l = layoutBreak(mchp, 1000, false);
+    expect(l.band?.y1).toBeCloseTo(l.y(100 + (mchp.sigma20_preclose ?? 0) * 100), 9);
+    expect(l.band?.y2).toBeCloseTo(l.y(100 - (mchp.sigma20_preclose ?? 0) * 100), 9);
+  });
+  it("on every real report", () => {
+    for (const r of breakReports(live).shown) {
+      const l = layoutBreak(r, 1000, false);
+      expect(l.band?.y1).toBeCloseTo(l.y(100 + (r.sigma20_preclose ?? 0) * 100), 9);
+    }
+  });
+});
+
 describe("symmetricAxis", () => {
   it("is centred, reaches 1.2 times the largest distance and has whole-step gridlines, at most three each side", () => {
     expect(symmetricAxis(10)).toEqual({ bound: 12, step: 5, ticks: [-10, -5, 0, 5, 10] });

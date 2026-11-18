@@ -55,7 +55,7 @@ export function ImpliedHistory({ company, headingLevel = 2 }: { company: Company
   const release = useMemo(() => releaseOf(reportOf(company), sessions), [company, sessions]);
   const stat = useMemo(() => impliedStat(points, release), [points, release]);
   const title = impliedFinding(stat);
-  const [ref, width] = useChartWidth<HTMLDivElement>();
+  const [ref, width] = useChartWidth();
   const phone = !useMinWidth(480);
   const layout = useMemo(() => layoutHistory(points, sessions, release, width, phone), [points, sessions, release, width, phone]);
   // Opens on the latest session, so the band is never an empty slot.

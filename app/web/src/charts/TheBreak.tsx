@@ -149,7 +149,7 @@ function Drawing({ layout, report }: { layout: BreakLayout; report: BreakReport 
 export function TheBreak({ live, sessions = [], headingLevel = 2 }: { live: LivePayload; sessions?: readonly string[]; headingLevel?: 2 | 3 }) {
   const { shown, skipped } = useMemo(() => breakReports(live), [live]);
   const [chosen, setChosen] = useState<number | null>(null);
-  const [ref, width] = useChartWidth<HTMLDivElement>();
+  const [ref, width] = useChartWidth();
   const wide = useMinWidth(BREAK.phoneBelow);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   // The newest scored report unless the reader has stepped; a step past the data (it shrank) is the newest.

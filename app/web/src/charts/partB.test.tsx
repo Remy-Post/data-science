@@ -122,25 +122,64 @@ describe("EventField", () => {
     expect(screen.getByRole("button", { name: "Tech" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "false");
   });
-  it("opens on the newest report, and reads the others from the keyboard in date order", async () => {
+  it("opens on the newest year, and the arrow keys move from year to year: its count, median and 90th percentile", async () => {
     const user = userEvent.setup();
     const { container } = render(<EventField events={events} />);
-    const last = rows[rows.length - 1];
-    expect(screen.getByRole("status")).toHaveTextContent(`${last?.ticker} moved ${last?.move.toFixed(1)}%`);
-    expect(screen.getByRole("status")).not.toHaveTextContent(/Select a dot/);
+    const stats = yearStats(rows);
+    const last = stats[stats.length - 1];
+    const band = () => screen.getByRole("status");
+    expect(band()).toHaveTextContent(String(last?.year));
+    expect(band()).toHaveTextContent(`${last?.n} reports`);
+    expect(band()).toHaveTextContent(`Median ${last?.median.toFixed(1)}%, 90th percentile ${last?.p90.toFixed(1)}%`);
+    expect(band()).not.toHaveTextContent(/Select a dot/);
     svgOf(container).focus();
+    await user.keyboard("{ArrowLeft}");
+    const before = stats[stats.length - 2];
+    expect(band()).toHaveTextContent(String(before?.year));
+    expect(band()).toHaveTextContent(`Median ${before?.median.toFixed(1)}%`);
     await user.keyboard("{Home}");
-    const first = rows[0];
-    expect(screen.getByRole("status")).toHaveTextContent(`${first?.ticker} moved ${first?.move.toFixed(1)}%`);
-    expect(screen.getByRole("status")).toHaveTextContent("2004");
-    await user.keyboard("{ArrowRight}");
-    expect(screen.getByRole("status")).toHaveTextContent(`${rows[1]?.ticker} moved`);
+    expect(band()).toHaveTextContent("2004");
+    expect(band()).toHaveTextContent("67 reports");
+    await user.keyboard("{End}");
+    expect(band()).toHaveTextContent(String(last?.year));
+    // 23 years take 22 presses, not 7,017.
+    await user.keyboard("{Home}{ArrowRight}");
+    expect(band()).toHaveTextContent("2005");
   });
-  it("keeps the pick when a press lands on empty room", async () => {
+  it("Enter steps into the year's largest moves, Down goes to the next smaller, Up to the next larger and then back to the year", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<EventField events={events} />);
+    svgOf(container).focus();
+    await user.keyboard("{Home}{Enter}");
+    const in2004 = rows.filter((r) => r.year === 2004).sort((a, b) => b.move - a.move);
+    const band = () => screen.getByRole("status");
+    expect(band()).toHaveTextContent(`${in2004[0]?.ticker} moved ${in2004[0]?.move.toFixed(1)}%`);
+    expect(band()).toHaveTextContent("the largest of 2004");
+    await user.keyboard("{ArrowDown}");
+    expect(band()).toHaveTextContent(`${in2004[1]?.ticker} moved ${in2004[1]?.move.toFixed(1)}%`);
+    expect(band()).toHaveTextContent("2nd largest of 2004");
+    await user.keyboard("{ArrowUp}");
+    expect(band()).toHaveTextContent("the largest of 2004");
+    await user.keyboard("{ArrowUp}");
+    expect(band()).toHaveTextContent("67 reports");
+    await user.keyboard("{Enter}{Escape}");
+    expect(band()).toHaveTextContent("67 reports");
+  });
+  it("a left or right arrow from a report goes to the neighbouring year", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<EventField events={events} />);
+    svgOf(container).focus();
+    await user.keyboard("{Home}{Enter}{ArrowRight}");
+    expect(screen.getByRole("status")).toHaveTextContent("2005");
+    expect(screen.getByRole("status")).toHaveTextContent("246 reports");
+  });
+  it("keeps the year when a press lands on empty room, and a group does not change it", async () => {
     const user = userEvent.setup();
     const { container } = render(<EventField events={events} />);
     await user.pointer({ target: svgOf(container), keys: "[MouseLeft]" });
-    expect(screen.getByRole("status")).toHaveTextContent(/moved/);
+    expect(screen.getByRole("status")).toHaveTextContent(/reports/);
+    await user.click(screen.getByRole("button", { name: "Tech" }));
+    expect(screen.getByRole("status")).toHaveTextContent("2026");
   });
   it("keeps the same readout height for every pick: the band is sized by a worst case, not by the pick", () => {
     render(<EventField events={events} />);
@@ -214,11 +253,12 @@ describe("TechSplit", () => {
 describe("ImpliedHeatmap", () => {
   const rows = heatRows(surface);
   const cells = rows.flatMap((r) => r.cells);
-  it("states what it measured in plain words, and the size in the subtitle", () => {
+  it("states what it compared in plain words, with the typical ratio", () => {
     render(<ImpliedHeatmap surface={surface} />);
     const stat = heatStat(surface);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(`For ${stat.highest} of the ${stat.n} companies that have reported, options priced their biggest daily move on the last session before the report.`);
-    expect(screen.getByText(/Typically 1\.8 times the level after it\./)).toBeInTheDocument();
+    expect(stat.higher).toBe(19);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(`For all 19 companies that have reported, options priced a bigger daily move at the last close before the report than on the first session after it, typically ${(stat.ratio ?? 0).toFixed(1)} times as big.`);
+    expect(screen.queryByText(/Typically 1\.8 times the level/)).not.toBeInTheDocument();
   });
   it("opens on the newest company to have reported, at its last session before the report", () => {
     render(<ImpliedHeatmap surface={surface} />);
@@ -279,7 +319,7 @@ describe("ImpliedHeatmap", () => {
     svgOf(container).focus();
     // DDD (row 3), the fourth session has no value.
     await user.keyboard("{Home}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}{ArrowRight}{ArrowRight}");
-    expect(screen.getByRole("status")).toHaveTextContent("No value: no quotes.");
+    expect(screen.getByRole("status")).toHaveTextContent("No usable option quote in either snapshot that day.");
   });
   it("has a table of the companies that reported, with the value before and after", async () => {
     const user = userEvent.setup();
@@ -611,7 +651,7 @@ describe("the part B charts wired to the API", () => {
     vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(json(url.includes("surface") ? surface : events))));
     render(wrap(<><StoryTechSplit headingLevel={3} /><StoryImpliedHeatmap headingLevel={3} /></>));
     expect(await screen.findByText(/Technology names move 4\.4% at the median/)).toBeInTheDocument();
-    expect(await screen.findByText(/For 15 of the 19 companies that have reported/)).toBeInTheDocument();
+    expect(await screen.findByText(/For all 19 companies that have reported/)).toBeInTheDocument();
   });
   it("the company charts read the company's own payload", async () => {
     const calls: string[] = [];
@@ -640,5 +680,56 @@ describe("the part B charts wired to the API", () => {
     render(wrap(<StoryEventField />));
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the event field.");
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+});
+
+describe("the review's findings", () => {
+  it("the heatmap's readout band is sized from the real worst case: a missing cell never changes its height, and says why in plain words", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<ImpliedHeatmap surface={surface} />);
+    const sizers = document.querySelectorAll("[data-readout-sizer]");
+    const reasons = new Set(heatRows(surface).flatMap((r) => r.cells.flatMap((c) => (c.reason === null ? [] : [c.reason]))));
+    // The hint, a cell with a value, and one readout for each plain reason there is.
+    expect(sizers).toHaveLength(2 + reasons.size);
+    svgOf(container).focus();
+    // VRSK, Nov 6: a cell with no value in the real payload.
+    const rows = heatRows(surface);
+    const vrsk = rows.findIndex((r) => r.ticker === "VRSK");
+    await user.keyboard("{Home}");
+    for (let i = 0; i < vrsk; i += 1) await user.keyboard("{ArrowDown}");
+    await user.keyboard("{ArrowRight}{ArrowRight}");
+    const band = screen.getByRole("status");
+    expect(band).toHaveTextContent("VRSK");
+    expect(band).toHaveTextContent("No usable option quote in either snapshot that day.");
+    expect(band.textContent).not.toMatch(/\dZ|quotes:|_/);
+  });
+  it("the heatmap's table says exactly what it lists, and that it is a summary", async () => {
+    const user = userEvent.setup();
+    render(<ImpliedHeatmap surface={surface} />);
+    await user.click(screen.getByRole("button", { name: "View as table" }));
+    expect(screen.getByText(/This lists 19 of the 110 companies: the ones that have reported/)).toBeInTheDocument();
+    expect(screen.getByText(/It is a summary, not the whole grid/)).toBeInTheDocument();
+  });
+  it("the technology chart has one wording for the two groups, in the title, the rows, the readout and the table", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<TechSplit events={events} />);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Technology names move 4.4% at the median, non‑technology 3.3%.");
+    expect(svgOf(container).textContent).toContain("Non‑technology, 4,369 reports");
+    expect(svgOf(container).textContent).not.toMatch(/Not technology/);
+    await user.click(screen.getByRole("button", { name: "View as table" }));
+    expect(screen.getAllByRole("table")[1]).toHaveTextContent("Non‑technology");
+    expect(document.body.textContent).not.toMatch(/Not technology/);
+  });
+  it("the event field and the technology chart say the technology flag is a May 2026 sector applied to every year", () => {
+    const first = render(<EventField events={events} />);
+    expect(screen.getByRole("figure")).toHaveTextContent(/as of May 2026, applied to every year/);
+    first.unmount();
+    render(<TechSplit events={events} />);
+    expect(screen.getByRole("figure")).toHaveTextContent(/sector as of May 2026, applied to every year/);
+  });
+  it("the small multiples' title counts the panels drawn", () => {
+    const m = companyEdge["Missing days and an unknown typical day"];
+    render(<GapPaths company={m.company} days={m.price_paths.days} paths={m.price_paths.paths} />);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/last four reports: the three that have a close for their reaction day moved it by/);
   });
 });

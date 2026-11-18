@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { formatCount, formatDayYear, formatFixed } from "../lib/format";
 import { EmptyState, Figure, RowHead, Table, type Column } from "../ui";
 import { FIELD, MarkGrid, eventRows, inLens, layoutField, moveStats, yearStats, type EventRow, type EventsPayload, type Lens, type YearStat } from "./events";
@@ -23,6 +23,11 @@ const LENS_WORD: Record<Lens, string> = { all: "", tech: "technology ", "non-tec
 const SHARED = 2;
 
 const points = (v: number): string => formatFixed(v, 1);
+const ordinal = (n: number): string => {
+  const mod = n % 100;
+  const suffix = mod >= 11 && mod <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
+  return `${n}${suffix}`;
+};
 
 export function yearColumns(withLargest: boolean): Column<YearStat>[] {
   const cols: Column<YearStat>[] = [
@@ -34,13 +39,27 @@ export function yearColumns(withLargest: boolean): Column<YearStat>[] {
   return cols;
 }
 
+/** What the readout says of one year: how many reports, and the median and the 90th percentile of their moves. */
+function YearLines({ stat }: { stat: YearStat }) {
+  return (
+    <div className="grid">
+      <p className="text-13 font-semibold">{stat.year}</p>
+      <p className="text-13 text-ink-2">{formatCount(stat.n)} {stat.n === 1 ? "report" : "reports"}</p>
+      <p className="text-13">
+        Median {points(stat.median)}%, 90th percentile {points(stat.p90)}%
+      </p>
+    </div>
+  );
+}
+
 /** What the readout says of one report: its size, its day, its group. */
-function ReportLines({ row, also, more }: { row: EventRow; also: EventRow[]; more: number }) {
+function ReportLines({ row, also, more, rank }: { row: EventRow; also: EventRow[]; more: number; rank?: { place: number; of: number } }) {
   return (
     <div className="grid">
       <p className="text-13">
         <span className="font-mono font-medium">{row.ticker}</span>
         <span className="font-semibold"> moved {points(row.move)}%</span>
+        {rank ? <span className="text-ink-2">, {rank.place === 1 ? "the largest" : `${ordinal(rank.place)} largest`} of {row.year}</span> : null}
       </p>
       <p className="text-13 text-ink-2">
         {formatDayYear(row.date)}, {sessionText(row.session)}
@@ -66,7 +85,7 @@ function ReportLines({ row, also, more }: { row: EventRow; also: EventRow[]; mor
 export function EventField({ events, headingLevel = 2 }: { events: EventsPayload; headingLevel?: 2 | 3 }) {
   const rows = useMemo(() => eventRows(events), [events]);
   const [lens, setLens] = useState<Lens>("all");
-  const [ref, width] = useChartWidth<HTMLDivElement>();
+  const [ref, width] = useChartWidth();
   const narrow = !useMinWidth(FIELD.wideFrom);
   const stats = useMemo(() => moveStats(rows), [rows]);
   const title = eventFinding(stats);
@@ -79,10 +98,12 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
     visible.forEach((rowIndex, pos) => map.set(rowIndex, pos));
     return map;
   }, [visible]);
+  const byYear = useMemo(() => yearStats(rows), [rows]);
+  const years = useMemo(() => byYear.map((y) => y.year), [byYear]);
+  // A pick is a year (the keyboard's first level, opening on the newest) or one report (a press on a dot, or Enter on a year).
+  const [year, setYear] = useState(() => years[years.length - 1] ?? 0);
   const { index, setIndex, bind } = usePick({
     count: visible.length,
-    // Opens on the newest report, so the band is never an empty slot.
-    initial: rows.length - 1,
     keep: true,
     locate: (x, y) => {
       const nearest = grid.near(x, y)[0];
@@ -90,9 +111,18 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
     },
   });
   const ink = useCssVar("--ink");
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const label = useChartLabel(title, "Each dot is one earnings report, year across and size of the move up. The lines are the median and the 90th percentile of each year. The arrow keys step through the reports in date order.");
-  const byYear = useMemo(() => yearStats(rows), [rows]);
+  // A callback ref counts the canvas elements mounted, so the dots are drawn again on a canvas that has been mounted anew (after the table view).
+  const canvas = useRef<HTMLCanvasElement | null>(null);
+  const [mounts, setMounts] = useState(0);
+  const seen = useRef(false);
+  const setCanvas = useCallback((el: HTMLCanvasElement | null) => {
+    canvas.current = el;
+    if (!el) return;
+    // The first canvas is drawn by the effect of the render that mounted it; a later one (after the table view) asks for a redraw.
+    if (seen.current) setMounts((n) => n + 1);
+    seen.current = true;
+  }, []);
+  const label = useChartLabel(title, "Each dot is one earnings report, year across and size of the move up. The lines are the median and the 90th percentile of each year. The arrow keys move from year to year; Enter steps through the largest moves of the year, Up and Down move between them, and Escape goes back to the year.");
   const wideTable = useMinWidth(480);
 
   // The dots: one fill each, so where they pile up they darken. Drawn when the size, the group or the theme changes, never
@@ -120,21 +150,64 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
       }
     }
     ctx.globalAlpha = 1;
-  }, [layout, lens, rows, width, ink]);
+  }, [mounts, layout, lens, rows, width, ink]);
 
+  // The visible reports of each year, largest move first: what Enter and the arrow keys walk through within a year.
+  const yearTop = useMemo(() => {
+    const map = new Map<number, number[]>();
+    visible.forEach((rowIndex, pos) => {
+      const r = rows[rowIndex];
+      if (r) map.set(r.year, [...(map.get(r.year) ?? []), pos]);
+    });
+    for (const list of map.values()) list.sort((a, b) => (rows[visible[b] ?? 0]?.move ?? 0) - (rows[visible[a] ?? 0]?.move ?? 0) || a - b);
+    return map;
+  }, [visible, rows]);
   const pickedRow = index === null ? null : rows[visible[index] ?? -1];
+  const shownYear = pickedRow ? pickedRow.year : year;
   const pickedMark = pickedRow ? layout.marks[pickedRow.i] : undefined;
   const current = useMemo(() => {
     if (!pickedRow || !pickedMark) return null;
     const near = grid.near(pickedMark.x, pickedMark.y, SHARED).filter((i) => i !== pickedRow.i);
     const also = near.slice(0, 2).flatMap((i) => (rows[i] ? [rows[i]] : []));
-    return <ReportLines row={pickedRow} also={also} more={Math.max(0, near.length - 2)} />;
-  }, [pickedRow, pickedMark, grid, rows]);
+    const top = yearTop.get(pickedRow.year) ?? [];
+    const place = index === null ? -1 : top.indexOf(index);
+    return <ReportLines row={pickedRow} also={also} more={Math.max(0, near.length - 2)} {...(place >= 0 ? { rank: { place: place + 1, of: top.length } } : {})} />;
+  }, [pickedRow, pickedMark, grid, rows, yearTop, index]);
+  const yearStat = byYear.find((y) => y.year === shownYear);
+  const readout = pickedRow ? current : yearStat ? <YearLines stat={yearStat} /> : null;
   // The tallest a readout gets: a long ticker with two others at the same spot.
   const sizer = useMemo(() => {
     const widest = rows.reduce<EventRow | undefined>((best, r) => (best === undefined || r.ticker.length > best.ticker.length ? r : best), undefined);
-    return widest ? [<ReportLines key="s" row={widest} also={[widest, widest]} more={99} />] : [];
+    return widest ? [<ReportLines key="s" row={widest} also={[widest, widest]} more={99} rank={{ place: 88, of: 99 }} />, <YearLines key="y" stat={{ year: 2000, n: 9999, median: 99.9, p90: 99.9, max: 99.9 }} />] : [];
   }, [rows]);
+
+  // The keys: left and right move from year to year (Home and End to the first and last); Enter, or Down, steps into the year's
+  // largest moves and on to the next smaller; Up goes to the next larger and, from the largest, back to the year; Escape goes back.
+  const onKeyDown = (e: KeyboardEvent<SVGSVGElement>) => {
+    const at = Math.max(0, years.indexOf(shownYear));
+    const top = yearTop.get(shownYear) ?? [];
+    const moveYear = (to: number) => {
+      const next = years[Math.max(0, Math.min(years.length - 1, to))];
+      if (next !== undefined) setYear(next);
+      setIndex(null);
+    };
+    if (e.key === "ArrowLeft") moveYear(at - 1);
+    else if (e.key === "ArrowRight") moveYear(at + 1);
+    else if (e.key === "Home") moveYear(0);
+    else if (e.key === "End") moveYear(years.length - 1);
+    else if (e.key === "Escape") setIndex(null);
+    else if ((e.key === "Enter" || e.key === "ArrowDown") && index === null) {
+      if (top[0] !== undefined) setIndex(top[0]);
+    } else if (e.key === "ArrowDown") {
+      const next = top[top.indexOf(index ?? -1) + 1];
+      if (next !== undefined) setIndex(next);
+    } else if (e.key === "ArrowUp") {
+      if (index === null) return;
+      const rank = top.indexOf(index);
+      setIndex(rank > 0 ? (top[rank - 1] ?? null) : null);
+    } else return;
+    e.preventDefault();
+  };
 
   if (rows.length === 0) return <Figure wide state={<EmptyState title={title}>Reports appear here once earnings have been measured.</EmptyState>} />;
 
@@ -152,7 +225,7 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
           Absolute adjusted close-to-close move on the reaction day, in percentage points: {formatCount(rows.length)} reports by {formatCount(new Set(rows.map((r) => r.ticker)).size)} companies, {layout.first} to {layout.last}.{" "}
           {events.unmeasured > 0 ? `${formatCount(events.unmeasured)} more had no clean move and are left out. ` : ""}
           {layout.railCount > 0 ? `${formatCount(layout.railCount)} ${layout.railCount === 1 ? "move" : "moves"} above ${layout.upper} points ${layout.railCount === 1 ? "sits" : "sit"} on the top rail; the largest is ${points(layout.railMax ?? 0)}. ` : ""}
-          Tech is the Nasdaq‑100 Technology sector. Train, validation and test are the project's date splits.
+          Tech is the Nasdaq‑100 Technology sector as of May 2026, applied to every year. Train, validation and test are the project's date splits.
         </>,
         events.data_as_of,
         false,
@@ -165,12 +238,12 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
         value={lens}
         onChange={(next) => {
           setLens(next);
-          // The newest report of the group chosen.
-          setIndex(rows.filter((r) => inLens(r, next)).length - 1);
+          // Back to the year, which is the same whichever group is on show.
+          setIndex(null);
         }}
       />
       <div className="mt-4">
-        <Readout noun="a dot" plural="reports" action="read that report" current={current} sizers={sizer} />
+        <Readout noun="a dot" plural="reports" action="read that report" current={readout} sizers={sizer} />
       </div>
       <div ref={ref} className="mt-4">
         {label.description}
@@ -204,10 +277,11 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
               </>
             ) : null}
           </svg>
-          <canvas ref={canvas} aria-hidden width={width} height={layout.height} className="pointer-events-none absolute inset-0 size-full" />
-          <svg width={width || "100%"} height={layout.height} role="group" {...label.svg} className="absolute left-0 top-0 block select-none" {...bind}>
+          <canvas ref={setCanvas} aria-hidden width={width} height={layout.height} className="pointer-events-none absolute inset-0 size-full" />
+          <svg width={width || "100%"} height={layout.height} role="group" {...label.svg} className="absolute left-0 top-0 block select-none" {...bind} onKeyDown={onKeyDown}>
             {width > 0 ? (
               <>
+                {pickedRow ? null : <rect x={layout.x(shownYear)} y={layout.plot.top - FIELD.rail - FIELD.railGap} width={layout.slot} height={layout.plot.bottom - layout.plot.top + FIELD.rail + FIELD.railGap} fill="none" className="stroke-ink" strokeWidth={1.5} />}
                 {layout.spans.map((s) => {
                   const y = layout.spansTop + layout.spanRows * FIELD.spanRow;
                   return (

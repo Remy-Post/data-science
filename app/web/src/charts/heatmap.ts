@@ -22,6 +22,18 @@ export function stepOf(percentPerDay: number): Step {
 
 export const STEP_LABELS = ["under 2", "2 to 4", "4 to 6", "6 to 9", "9 or more"] as const;
 
+/**
+ * A missing cell's reason in plain words: the API's reason is the pipeline's raw text (snapshot file codes, quote rules, status
+ * codes), which a reader cannot use. One of four sentences, by what the raw text names.
+ */
+export function plainReason(raw: string | null): string {
+  if (raw === null) return "No value.";
+  if (raw.includes("ticker_status_no_options")) return "This company has no listed options.";
+  if (raw.includes("ticker_status_http")) return "The options source did not return this company that day.";
+  if (raw.includes("stale_chain") || raw.includes("cboe_timestamp")) return "The option quotes that day were stale or came before the market opened.";
+  return "No usable option quote in either snapshot that day.";
+}
+
 export type Cell = {
   /** Percent a day (h_norm), or null where there is no usable value. */
   value: number | null;
@@ -59,28 +71,28 @@ export function heatRows(surface: SurfacePayload): HeatRow[] {
       const v = t.h_norm[i];
       const value = typeof v === "number" ? toPoints(v) : null;
       const raw = t.h_raw[i];
-      return { value, step: value === null ? null : stepOf(value), raw: typeof raw === "number" ? toPoints(raw) : null, dte: t.dte[i] ?? null, theo: t.quality[i] === "theo", reason: t.null_reason[i] ?? null };
+      const why = t.null_reason[i];
+      return { value, step: value === null ? null : stepOf(value), raw: typeof raw === "number" ? toPoints(raw) : null, dte: t.dte[i] ?? null, theo: t.quality[i] === "theo", reason: typeof why === "string" ? plainReason(why) : null };
     }),
   }));
 }
 
 /**
- * What the title counts: of the companies that reported and have a value both at their last close before the report and
- * on the first session after it, how many stood highest at that last close, and the median of before over after.
+ * What the title counts: of the companies that reported and have a value both at their last close before the report and on the first
+ * session after it, how many had the bigger move at the last close, and the median of before over after across those same companies.
  */
 export function heatStat(surface: SurfacePayload): HeatStat & { skipped: number } {
   const reported = surface.tickers.filter((t) => t.group === "reported");
+  let n = 0;
   const ratios: number[] = [];
-  let highest = 0;
   for (const t of reported) {
     const pre = t.last_pre_session_index === null ? undefined : t.h_norm[t.last_pre_session_index];
     const post = t.reaction_session_index === null ? undefined : t.h_norm[t.reaction_session_index];
     if (typeof pre !== "number" || typeof post !== "number" || post <= 0) continue;
-    const row = t.h_norm.filter((v): v is number => typeof v === "number");
-    if (pre >= Math.max(...row)) highest += 1;
-    ratios.push(pre / post);
+    n += 1;
+    if (pre > post) ratios.push(pre / post);
   }
-  return { n: ratios.length, highest, ratio: median(sorted(ratios)), skipped: reported.length - ratios.length };
+  return { n, higher: ratios.length, ratio: median(sorted(ratios)), skipped: reported.length - n };
 }
 
 export const HEAT = {

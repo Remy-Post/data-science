@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { breakFinding, eventFinding, gapFinding, gapsFinding, heatmapFinding, heatmapSize, impliedFinding, techFinding } from "./findings";
+import { breakFinding, eventFinding, gapFinding, gapsFinding, heatmapFinding, impliedFinding, techFinding } from "./findings";
 
 const NB = " ";
 
@@ -35,36 +35,31 @@ describe("techFinding (chart 6)", () => {
 });
 
 describe("heatmapFinding (chart 8)", () => {
-  const tail = "options priced their biggest daily move on the last session before the report.";
-  it("says for all of them when all did, and for k of the n otherwise: what was measured, in plain words", () => {
-    expect(heatmapFinding({ n: 19, highest: 19, ratio: 1.84 })).toBe(`For all 19 companies that have reported, ${tail}`);
-    expect(heatmapFinding({ n: 19, highest: 15, ratio: 1.8 })).toBe(`For 15 of the 19 companies that have reported, ${tail}`);
+  const compared = "options priced a bigger daily move at the last close before the report than on the first session after it";
+  it("says for all of them when all did, and for k of the n otherwise: what was compared, in plain words, with the typical ratio", () => {
+    expect(heatmapFinding({ n: 19, higher: 19, ratio: 1.84 })).toBe(`For all 19 companies that have reported, ${compared}, typically 1.8 times as big.`);
+    expect(heatmapFinding({ n: 19, higher: 15, ratio: 1.8 })).toBe(`For 15 of the 19 companies that have reported, ${compared}, typically 1.8 times as big.`);
   });
-  it("says for none of them when none did", () => {
-    expect(heatmapFinding({ n: 4, highest: 0, ratio: 0.9 })).toBe("For none of the 4 companies that have reported did options price their biggest daily move on the last session before the report.");
+  it("says for none of them when none did, with no ratio", () => {
+    expect(heatmapFinding({ n: 4, higher: 0, ratio: null })).toBe("For none of the 4 companies that have reported did options price a bigger daily move at the last close before the report than on the first session after it.");
   });
   it("has a singular for one company", () => {
-    expect(heatmapFinding({ n: 1, highest: 1, ratio: 2 })).toBe(`For the one company that has reported, ${tail}`);
-    expect(heatmapFinding({ n: 1, highest: 0, ratio: 2 })).toBe("For the one company that has reported, options did not price their biggest daily move on the last session before the report.");
+    expect(heatmapFinding({ n: 1, higher: 1, ratio: 2 })).toBe(`For the one company that has reported, ${compared}, typically 2.0 times as big.`);
+    expect(heatmapFinding({ n: 1, higher: 0, ratio: null })).toBe("For the one company that has reported, options did not price a bigger daily move at the last close before the report than on the first session after it.");
   });
   it("says no company has reported when none can be compared", () => {
-    expect(heatmapFinding({ n: 0, highest: 0, ratio: null })).toBe("No company in the grid has reported yet.");
+    expect(heatmapFinding({ n: 0, higher: 0, ratio: null })).toBe("No company in the grid has reported yet.");
   });
-  it("never says 'stood highest' or 'level' without saying of what", () => {
-    for (const s of [{ n: 19, highest: 19, ratio: 1.8 }, { n: 19, highest: 15, ratio: 1.8 }, { n: 4, highest: 0, ratio: 1 }, { n: 1, highest: 1, ratio: 1 }]) expect(heatmapFinding(s)).not.toMatch(/stood highest|level/);
-  });
-});
-
-describe("heatmapSize", () => {
-  it("gives the size of that move against the level after the report, in the subtitle", () => {
-    expect(heatmapSize(1.84)).toBe("Typically 1.8 times the level after it.");
-    expect(heatmapSize(null)).toBe("");
+  it("never says 'stood highest' or 'level', and never compares with the whole row", () => {
+    for (const s of [{ n: 19, higher: 19, ratio: 1.8 }, { n: 19, higher: 15, ratio: 1.8 }, { n: 4, higher: 0, ratio: null }, { n: 1, higher: 1, ratio: 1 }]) expect(heatmapFinding(s)).not.toMatch(/stood highest|level|biggest|highest/);
   });
 });
 
 describe("impliedFinding (chart 9)", () => {
   it("gives the peak before the report and the level after it", () => {
-    expect(impliedFinding({ kind: "after", peak: 8.57, after: 1.84 })).toBe("Options priced a peak of 8.6% a day before the report and 1.8% a day after it.");
+    expect(impliedFinding({ kind: "after", peak: 8.57, after: 1.84, sessionsBefore: 7 })).toBe("Options priced a peak of 8.6% a day before the report and 1.8% a day after it.");
+    // One session before the report is not a peak.
+    expect(impliedFinding({ kind: "after", peak: 3.2, after: 1.8, sessionsBefore: 1 })).toBe("Options priced 3.2% a day before the report and 1.8% a day after it.");
   });
   it("says up from, down from, or the same before a report", () => {
     expect(impliedFinding({ kind: "before", now: 3.6, then: 2.4, thenDay: "2026-11-04" })).toBe(`Options are pricing 3.6% a day, up from 2.4% on Wed, Nov${NB}4.`);
@@ -77,6 +72,7 @@ describe("impliedFinding (chart 9)", () => {
   it("gives the range when there is no report in the window", () => {
     expect(impliedFinding({ kind: "range", min: 1.03, max: 1.78, n: 8 })).toBe("Options priced between 1.0% and 1.8% a day over 8 sessions.");
     expect(impliedFinding({ kind: "range", min: 1.2, max: 1.2, n: 3 })).toBe("Options priced 1.2% a day on each of the 3 sessions.");
+    expect(impliedFinding({ kind: "range", min: 1.2, max: 1.2, n: 1 })).toBe("Options priced 1.2% a day on the one session so far.");
   });
   it("says the prices are not available with none", () => {
     expect(impliedFinding({ kind: "none" })).toBe("Options prices are not available for this company yet.");
@@ -94,6 +90,9 @@ describe("gapFinding (chart 4, one report)", () => {
   it("leaves the ratio out when the typical day is not known", () => {
     expect(gapFinding("Apple", "2026-11-03", -2, null)).toBe(`Apple fell 2.0% on Tue, Nov${NB}3.`);
   });
+  it("says far less than a typical day rather than 0.0 times", () => {
+    expect(gapFinding("Apple", "2026-11-03", 0.3, 0.03)).toBe(`Apple rose 0.3% on Tue, Nov${NB}3, far less than a typical day.`);
+  });
   it("says unchanged for a move that rounds to nothing", () => {
     expect(gapFinding("Apple", "2026-11-03", 0.01, null)).toBe(`Apple was unchanged on Tue, Nov${NB}3.`);
   });
@@ -105,6 +104,11 @@ describe("gapFinding (chart 4, one report)", () => {
 describe("gapsFinding (chart 4, small multiples)", () => {
   it("gives the median and the range of the sizes, with the count in words", () => {
     expect(gapsFinding("Apple", [1.9, 7.4, 3.2, 0.5, 2.5, 0.4, 3.7, 0.7])).toBe("Apple’s last eight reports moved it by 2.2% at the median, from 0.4% to 7.4%.");
+  });
+  it("counts the panels drawn, and says which of them have a move, when some have no close for the reaction day yet", () => {
+    expect(gapsFinding("Missing Days Inc.", [1.9, 3.2, 4.4], 4)).toBe("Missing Days Inc.’s last four reports: the three that have a close for their reaction day moved it by 3.2% at the median, from 1.9% to 4.4%.");
+    expect(gapsFinding("Apple", [1.9], 3)).toBe("Apple’s last three reports: the one that has a close for its reaction day moved it by 1.9%.");
+    expect(gapsFinding("Apple", [1.9, 2.1], 2)).toBe("Apple’s last two reports moved it by 2.0% at the median, from 1.9% to 2.1%.");
   });
   it("takes the middle one for an odd count", () => {
     expect(gapsFinding("Apple", [5, 1, 3])).toBe("Apple’s last three reports moved it by 3.0% at the median, from 1.0% to 5.0%.");

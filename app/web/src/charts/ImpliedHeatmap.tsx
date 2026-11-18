@@ -2,7 +2,7 @@ import { useId, useMemo, useState, type KeyboardEvent } from "react";
 import { companyName } from "../lib/companyName";
 import { formatDay, formatFixed } from "../lib/format";
 import { Button, EmptyState, Figure, RowHead, Table, type Column } from "../ui";
-import { heatmapFinding, heatmapSize } from "./findings";
+import { heatmapFinding } from "./findings";
 import { HEAT, STEP_LABELS, defaultCell, heatHit, heatRows, heatStat, layoutHeat, visibleRows, type HeatRow, type Step, type SurfacePayload } from "./heatmap";
 import { TickLabel, sessionText, sourceNote, useChartLabel } from "./parts";
 import { Readout } from "./Readout";
@@ -76,7 +76,7 @@ function CellReadout({ row, session, col, cell }: { row: HeatRow; session: strin
       </p>
       <p className="text-13">
         {cell.value === null ? (
-          <span className="text-ink-2">No value{cell.reason ? `: ${cell.reason}` : ""}.</span>
+          <span className="text-ink-2">{cell.reason ?? "No value."}</span>
         ) : (
           <>
             <span className="font-semibold tnum">{percentDay(cell.value)} a day</span>
@@ -89,13 +89,12 @@ function CellReadout({ row, session, col, cell }: { row: HeatRow; session: strin
   );
 }
 
-type TableRow = { row: HeatRow; before: number | null; after: number | null; peak: number | null };
+type TableRow = { row: HeatRow; before: number | null; after: number | null };
 
 const columns = (): Column<TableRow>[] => [
   { id: "ticker", header: "Ticker", kind: "id", cell: (r) => <RowHead mono main={r.row.ticker} sub={[r.row.company ? companyName(r.row.company) : null]} /> },
   { id: "before", header: "Before the report", kind: "num", cell: (r) => (r.before === null ? dash : formatFixed(r.before, 1)) },
   { id: "after", header: "After the report", kind: "num", cell: (r) => (r.after === null ? dash : formatFixed(r.after, 1)) },
-  { id: "peak", header: "Highest", kind: "num", cell: (r) => (r.peak === null ? dash : formatFixed(r.peak, 1)) },
 ];
 
 /**
@@ -109,7 +108,7 @@ export function ImpliedHeatmap({ surface, headingLevel = 2 }: { surface: Surface
   const [showAll, setShowAll] = useState(false);
   const rows = useMemo(() => visibleRows(all, phone, showAll), [all, phone, showAll]);
   const sessions = surface.meta.sessions;
-  const [ref, width] = useChartWidth<HTMLDivElement>();
+  const [ref, width] = useChartWidth();
   const layout = useMemo(() => layoutHeat(rows, sessions, width), [rows, sessions, width]);
   const stat = useMemo(() => heatStat(surface), [surface]);
   const title = heatmapFinding(stat);
@@ -125,14 +124,22 @@ export function ImpliedHeatmap({ surface, headingLevel = 2 }: { surface: Surface
         .map((r) => {
           const t = surface.tickers.find((x) => x.ticker === r.ticker);
           const at = (i: number | null | undefined) => (i === null || i === undefined ? null : (r.cells[i]?.value ?? null));
-          const values = r.cells.flatMap((c) => (c.value === null ? [] : [c.value]));
-          return { row: r, before: at(t?.last_pre_session_index), after: at(t?.reaction_session_index), peak: values.length === 0 ? null : Math.max(...values) };
+          return { row: r, before: at(t?.last_pre_session_index), after: at(t?.reaction_session_index) };
         }),
     [all, surface.tickers],
   );
+  // The band is as tall as the tallest readout any cell could show: the longest name with a value, a theoretical value and the report
+  // day, and each plain reason a missing cell can give.
   const readouts = useMemo(() => {
-    const sizer = all[0];
-    return sizer ? [<CellReadout key="s" row={{ ...sizer, ticker: "WWWW", company: "WWWWWWWWWWWWWWWWWWWWWWWW", reportIndex: 0, session: "after_close" }} session={sessions[0] ?? ""} col={0} cell={{ value: 9.9, step: 4, raw: 99.9, dte: 99, theo: true, reason: null }} />] : [];
+    const widest = all.reduce<HeatRow | undefined>((best, r) => (best === undefined || r.ticker.length + (r.company?.length ?? 0) > best.ticker.length + (best.company?.length ?? 0) ? r : best), undefined);
+    if (!widest) return [];
+    const base = { ...widest, reportIndex: 0, session: "after_close" as const };
+    const session = sessions[0] ?? "";
+    const reasons = [...new Set(all.flatMap((r) => r.cells.flatMap((c) => (c.reason === null ? [] : [c.reason]))))];
+    return [
+      <CellReadout key="value" row={base} session={session} col={0} cell={{ value: 9.9, step: 4, raw: 99.9, dte: 99, theo: true, reason: null }} />,
+      ...reasons.map((reason) => <CellReadout key={reason} row={base} session={session} col={1} cell={{ value: null, step: null, raw: null, dte: null, theo: false, reason }} />),
+    ];
   }, [all, sessions]);
 
   if (all.length === 0 || cols === 0) return <Figure wide state={<EmptyState title={title}>The grid fills in as option snapshots are taken after each close.</EmptyState>} />;
@@ -162,7 +169,7 @@ export function ImpliedHeatmap({ surface, headingLevel = 2 }: { surface: Surface
       wide
       title={title}
       headingLevel={headingLevel}
-      subtitle={`Each row is a company, each column a session. The darker the cell, the bigger the daily move options priced. ${heatmapSize(stat.ratio)}`}
+      subtitle="Each row is a company, each column a session. The darker the cell, the bigger the daily move options priced. A company that has reported is marked on its report day."
       source={sourceNote(
         <>
           Implied move per trading day: the at-the-money straddle price over the forward price, to the nearest expiry, divided by the square root of the sessions to it (Cboe options snapshots after each close).{stat.skipped > 0 ? ` ${stat.skipped} of the reported companies lack a value on one side of the release and are left out of the count in the title.` : ""}
@@ -173,7 +180,7 @@ export function ImpliedHeatmap({ surface, headingLevel = 2 }: { surface: Surface
       table={
         <div>
           <p className="mb-3 max-w-measure-13 text-13 text-pretty text-ink-2">
-            {tableRows.length} of {all.length} companies: the ones that have reported, with the implied move per trading day (percent) on the last session before the report and the first after it.
+            This lists {tableRows.length} of the {all.length} companies: the ones that have reported, with the implied move per trading day (percent) at their last close before the report and on the first session after it. It is a summary, not the whole grid; each company's own sessions are on its company page.
           </p>
           <Table caption="Implied move per trading day before and after each company's report, in percent" columns={columns()} rows={tableRows} rowKey={(r) => r.row.ticker} fit numCol="m" empty={<EmptyState title="No company has reported yet." />} />
         </div>

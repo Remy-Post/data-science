@@ -69,7 +69,7 @@ export function impliedStat(points: readonly HistPoint[], release: Release | nul
   if (release?.reactionIndex != null) {
     const after = known.find((p) => p.index === release.reactionIndex);
     const before = known.filter((p) => p.index < (release.reactionIndex ?? 0));
-    if (after && before.length > 0) return { kind: "after", peak: Math.max(...before.map((p) => p.value)), after: after.value };
+    if (after && before.length > 0) return { kind: "after", peak: Math.max(...before.map((p) => p.value)), after: after.value, sessionsBefore: before.length };
   }
   if (release?.upcoming) {
     const first = known[0];

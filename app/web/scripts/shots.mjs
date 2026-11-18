@@ -466,7 +466,24 @@ async function chartStates(browser, origin, scheme, width) {
     if (figureBox && tableFigure && Math.abs(tableFigure.x - figureBox.x) > 1) problems.push(`${id}: the table view does not start where the chart did`);
     if (!chart.wide && tableFigure && tableFigure.width > 721) problems.push(`${id}: the table view is wider than 45rem (${Math.round(tableFigure.width)}px)`);
     await snap(page, demo, join(outDir, `charts-${id}-${width}-${scheme}-table.png`));
+    // The round trip: "View as chart" brings the chart back drawn at its width (an element that was unmounted and mounted again is
+    // measured again): it has width, and marks, axes and text, not a blank frame.
     await demo.getByRole("button", { name: "View as chart" }).click();
+    await page.waitForTimeout(200);
+    const back = await demo.evaluate((root) => {
+      const svg = root.querySelector("svg[role=group]");
+      const canvas = root.querySelector("canvas");
+      return { width: svg?.getBoundingClientRect().width ?? 0, drawn: svg ? svg.querySelectorAll("line, rect, path, circle, text").length : 0, canvasWidth: canvas ? canvas.width : null };
+    });
+    if (back.width < 100 || back.drawn < 10) problems.push(`${id}: after "View as table" and "View as chart" the chart is blank (width ${Math.round(back.width)}px, ${back.drawn} marks)`);
+    if (back.canvasWidth !== null && back.canvasWidth < 100) problems.push(`${id}: after the table view the canvas is ${back.canvasWidth}px wide`);
+    if (id === "events") {
+      // The event field's keyboard: a year at a time.
+      await svg.focus();
+      await page.keyboard.press("Home");
+      const year = (await demo.locator("[role=status]").first().innerText()).trim();
+      if (!/^2004/.test(year)) problems.push(`events: Home did not go to 2004 (the band says ${JSON.stringify(year.slice(0, 40))})`);
+    }
   }
   // The running error with nothing scored: one sentence in the plot, no readout band (so no hint), and no tab stop.
   const empty = page.locator('[data-demo="running-edge-Nothing scored yet"]');

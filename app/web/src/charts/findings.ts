@@ -182,30 +182,30 @@ export function techFinding(tech: { n: number; median: number | null }, non: { n
   return `Technology names move ${a} at the median, non‑technology ${b}.`;
 }
 
-/** What the heatmap's title counts: the companies that reported and have a cell on each side of the release, how many of them stood highest just before it, and the median of before over after. */
-export type HeatStat = { n: number; highest: number; ratio: number | null };
+/**
+ * What the heatmap's title counts: the companies that have reported and have a value both at their last close before the report and
+ * on the first session after it (`n`), how many of them had the bigger move at the last close before (`higher`), and the median of
+ * before over after across those same companies (`ratio`).
+ */
+export type HeatStat = { n: number; higher: number; ratio: number | null };
 
 /**
- * Chart 8, in plain words and saying exactly what was measured: the options market's biggest daily move on the last session
- * before the report, for how many of the companies that have reported (and have a value on each side of the release).
+ * Chart 8, in plain words and saying exactly what was compared: the daily move options priced at the last close before the report
+ * against the first session after it, for how many of the companies that have reported, and typically how many times as big.
  */
 export function heatmapFinding(s: HeatStat): string {
-  const biggest = "options priced their biggest daily move on the last session before the report";
+  const compared = "options priced a bigger daily move at the last close before the report than on the first session after it";
+  const times = s.ratio === null ? "" : `, typically ${formatFixed(s.ratio, 1)} times as big`;
   if (s.n === 0) return "No company in the grid has reported yet.";
-  if (s.n === 1) return s.highest === 1 ? `For the one company that has reported, ${biggest}.` : `For the one company that has reported, options did not price their biggest daily move on the last session before the report.`;
-  if (s.highest === s.n) return `For all ${s.n} companies that have reported, ${biggest}.`;
-  if (s.highest === 0) return `For none of the ${s.n} companies that have reported did options price their biggest daily move on the last session before the report.`;
-  return `For ${s.highest} of the ${s.n} companies that have reported, ${biggest}.`;
-}
-
-/** The second sentence of the heatmap's subtitle: how big that move was against the level after the report, typically. Empty when there is no ratio. */
-export function heatmapSize(ratio: number | null): string {
-  return ratio === null ? "" : `Typically ${formatFixed(ratio, 1)} times the level after it.`;
+  if (s.n === 1) return s.higher === 1 ? `For the one company that has reported, ${compared}${times}.` : "For the one company that has reported, options did not price a bigger daily move at the last close before the report than on the first session after it.";
+  if (s.higher === s.n) return `For all ${s.n} companies that have reported, ${compared}${times}.`;
+  if (s.higher === 0) return `For none of the ${s.n} companies that have reported did options price a bigger daily move at the last close before the report than on the first session after it.`;
+  return `For ${s.higher} of the ${s.n} companies that have reported, ${compared}${times}.`;
 }
 
 /** What the implied history's title states. */
 export type ImpliedStat =
-  | { kind: "after"; peak: number; after: number }
+  | { kind: "after"; peak: number; after: number; sessionsBefore: number }
   | { kind: "before"; now: number; then: number | null; thenDay: string | null }
   | { kind: "range"; min: number; max: number; n: number }
   | { kind: "none" };
@@ -213,7 +213,8 @@ export type ImpliedStat =
 /** Chart 9. Percent a day. */
 export function impliedFinding(s: ImpliedStat): string {
   if (s.kind === "none") return "Options prices are not available for this company yet.";
-  if (s.kind === "after") return `Options priced a peak of ${percent(s.peak)} a day before the report and ${percent(s.after)} a day after it.`;
+  // One session before the report is not a peak, only what options priced then.
+  if (s.kind === "after") return `Options priced ${s.sessionsBefore === 1 ? "" : "a peak of "}${percent(s.peak)} a day before the report and ${percent(s.after)} a day after it.`;
   if (s.kind === "before") {
     const now = percent(s.now);
     if (s.then === null || s.thenDay === null) return `Options are pricing ${now} a day.`;
@@ -222,6 +223,7 @@ export function impliedFinding(s: ImpliedStat): string {
     return nbsp(`Options are pricing ${now} a day, ${s.now > s.then ? "up" : "down"} from ${then} on ${formatDay(s.thenDay)}.`);
   }
   const [lo, hi] = [percent(s.min), percent(s.max)];
+  if (s.n === 1) return `Options priced ${lo} a day on the one session so far.`;
   return lo === hi ? `Options priced ${lo} a day on each of the ${s.n} sessions.` : `Options priced between ${lo} and ${hi} a day over ${s.n} sessions.`;
 }
 
@@ -231,6 +233,7 @@ export function gapFinding(company: string, day: string, move: number | null, ti
   const verb = Math.abs(move) < 0.05 ? "was unchanged" : move > 0 ? `rose ${percent(move)}` : `fell ${percent(Math.abs(move))}`;
   const head = `${company} ${verb} on ${formatDay(day)}`;
   if (times === null) return nbsp(`${head}.`);
+  if (times < 0.05) return nbsp(`${head}, far less than a typical day.`);
   if (times >= 0.95 && times < 1.05) return nbsp(`${head}, about a typical day.`);
   return nbsp(`${head}, ${formatFixed(times, 1)} times its typical day.`);
 }
@@ -240,17 +243,21 @@ const NUMBER_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven
 /** A name's possessive: "Apple’s", "Cisco Systems’". */
 const possessive = (name: string): string => (name.endsWith("s") ? `${name}’` : `${name}’s`);
 
-/** Chart 4, small multiples: the size of the moves of a company's last reports (absolute, in percent). */
-export function gapsFinding(company: string, sizes: readonly number[]): string {
+/**
+ * Chart 4, small multiples: the size of the moves of a company's last reports (absolute, in percent). `drawn` is how many panels the
+ * chart shows; the title counts those, and says so when a report has no close for its reaction day yet and so no move to state.
+ */
+export function gapsFinding(company: string, sizes: readonly number[], drawn: number = sizes.length): string {
   const sortedSizes = [...sizes].sort((a, b) => a - b);
   const n = sortedSizes.length;
-  if (n === 0) return `${company} has no earnings‑day moves to show yet.`;
-  const word = NUMBER_WORDS[n] ?? String(n);
+  if (n === 0) return `${company} has no earnings\u2011day moves to show yet.`;
   const mid = n % 2 === 1 ? (sortedSizes[(n - 1) / 2] ?? 0) : ((sortedSizes[n / 2 - 1] ?? 0) + (sortedSizes[n / 2] ?? 0)) / 2;
   const lo = sortedSizes[0] ?? 0;
   const hi = sortedSizes[n - 1] ?? 0;
-  if (n === 1) return `${possessive(company)} last report moved it by ${percent(lo)}.`;
-  return `${possessive(company)} last ${word} reports moved it by ${percent(mid)} at the median, from ${percent(lo)} to ${percent(hi)}.`;
+  const of = drawn > n ? `${possessive(company)} last ${NUMBER_WORDS[drawn] ?? String(drawn)} reports: ${n === 1 ? "the one that has a close for its reaction day" : `the ${NUMBER_WORDS[n] ?? String(n)} that have a close for their reaction day`}` : null;
+  if (n === 1) return of ? `${of} moved it by ${percent(lo)}.` : `${possessive(company)} last report moved it by ${percent(lo)}.`;
+  const word = NUMBER_WORDS[n] ?? String(n);
+  return of ? `${of} moved it by ${percent(mid)} at the median, from ${percent(lo)} to ${percent(hi)}.` : `${possessive(company)} last ${word} reports moved it by ${percent(mid)} at the median, from ${percent(lo)} to ${percent(hi)}.`;
 }
 
 /** What the break's title states about the report on show. `move` is the signed move in percent from the price path. */

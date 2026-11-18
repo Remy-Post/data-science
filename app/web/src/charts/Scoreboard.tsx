@@ -88,7 +88,7 @@ function ScoreReadout({ item, n }: { item: ScoreItem; n: number }) {
  */
 export function Scoreboard({ live, headingLevel = 2 }: { live: LivePayload; headingLevel?: 2 | 3 }) {
   const items = useMemo(() => scoreItems(live.scoreboard), [live.scoreboard]);
-  const [ref, width] = useChartWidth<HTMLDivElement>();
+  const [ref, width] = useChartWidth();
   const layout = useMemo(() => layoutScores(items, width), [items, width]);
   const { common } = live.scoreboard;
   const title = scoreboardFinding(common);

@@ -8,7 +8,7 @@ import { median, quantile, sorted } from "./stats";
 // and one y scale, so a bar of the same height is the same share of its own group.
 
 export type GroupKey = "tech" | "non-tech";
-export const GROUP_NAME: Record<GroupKey, string> = { tech: "Technology", "non-tech": "Not technology" };
+export const GROUP_NAME: Record<GroupKey, string> = { tech: "Technology", "non-tech": "Non\u2011technology" };
 
 export type Group = {
   key: GroupKey;

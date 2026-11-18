@@ -101,7 +101,7 @@ const singleColumns = (): Column<{ offset: number; close: number | null }>[] => 
  */
 export function GapPath({ company, days, path, asOf = null, headingLevel = 2 }: { company: string | null; days: readonly number[]; path: PricePath; asOf?: string | null; headingLevel?: 2 | 3 }) {
   const series = useMemo(() => gapSeries(days, path), [days, path]);
-  const [ref, width] = useChartWidth<HTMLDivElement>();
+  const [ref, width] = useChartWidth();
   const phone = !useMinWidth(480);
   const name = plainCompanyName(company) || "This company";
   const title = series.usable ? gapFinding(name, series.reactionDay, series.move, series.times) : `${name} has no price path for this report.`;
@@ -202,7 +202,7 @@ function panelReadout(s: GapSeries) {
  */
 export function GapPaths({ company, days, paths, asOf = null, headingLevel = 2 }: { company: string | null; days: readonly number[]; paths: readonly PricePath[]; asOf?: string | null; headingLevel?: 2 | 3 }) {
   const list = useMemo(() => gapSeriesList(days, paths), [days, paths]);
-  const [ref, width] = useChartWidth<HTMLDivElement>();
+  const [ref, width] = useChartWidth();
   const wide = useMinWidth(640);
   const cols = wide ? 4 : 2;
   const layout = useMemo(() => layoutPanels(list, width, cols), [list, width, cols]);
@@ -210,7 +210,7 @@ export function GapPaths({ company, days, paths, asOf = null, headingLevel = 2 }
   const { index, bind } = usePick({ count: list.length, locate: (x, y) => panelAt(layout, x, y), initial: 0, keep: true });
   const name = plainCompanyName(company) || "This company";
   const sizes = list.flatMap((s) => (s.move === null ? [] : [Math.abs(s.move)]));
-  const title = gapsFinding(name, sizes);
+  const title = gapsFinding(name, sizes, list.length);
   const label = useChartLabel(title, "One small chart per report, newest first, all on the same scale: closing prices indexed to the last close before the report, with the move across the break labelled. The arrow keys move between reports.");
   const readouts = useMemo(() => list.map((s) => <div key={s.reactionDay}>{panelReadout(s)}</div>), [list]);
 

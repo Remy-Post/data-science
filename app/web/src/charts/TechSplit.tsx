@@ -30,7 +30,7 @@ function binRows(groups: readonly Group[], upper: number): BinRow[] {
 const binColumns = (): Column<BinRow>[] => [
   { id: "bin", header: "Move, points", kind: "text", nowrap: true, cell: (r) => r.label },
   { id: "tech", header: "Technology", kind: "num", cell: (r) => formatCount(r.tech) },
-  { id: "non", header: "Not technology", kind: "num", cell: (r) => formatCount(r.non) },
+  { id: "non", header: "Non‑technology", kind: "num", cell: (r) => formatCount(r.non) },
 ];
 
 /**
@@ -40,7 +40,7 @@ const binColumns = (): Column<BinRow>[] => [
  */
 export function TechSplit({ events, headingLevel = 2 }: { events: EventsPayload; headingLevel?: 2 | 3 }) {
   const rows = useMemo(() => eventRows(events), [events]);
-  const [ref, width] = useChartWidth<HTMLDivElement>();
+  const [ref, width] = useChartWidth();
   const layout = useMemo(() => layoutTech(rows, width), [rows, width]);
   const stats = useMemo(() => techStats(rows), [rows]);
   const title = techFinding(stats.tech, stats.non);
@@ -77,7 +77,7 @@ export function TechSplit({ events, headingLevel = 2 }: { events: EventsPayload;
       subtitle="Each bar is the share of a group's reports whose move falls in a 1-point step. The ink tick is the median, the lighter one the 90th percentile: one report in ten moves more."
       source={sourceNote(
         <>
-          Absolute adjusted close-to-close move on the reaction day, in percentage points, all years ({formatCount(rows.length)} reports). Tech is the Nasdaq‑100 Technology sector. {over[0] === 0 && over[1] === 0 ? "" : `${formatCount(over[0] ?? 0)} technology and ${formatCount(over[1] ?? 0)} other reports moved ${layout.upper} points or more and are off the right edge.`}
+          Absolute adjusted close-to-close move on the reaction day, in percentage points, all years ({formatCount(rows.length)} reports). A company counts as technology by its Nasdaq‑100 sector as of May 2026, applied to every year. {over[0] === 0 && over[1] === 0 ? "" : `${formatCount(over[0] ?? 0)} technology and ${formatCount(over[1] ?? 0)} non‑technology reports moved ${layout.upper} points or more and are off the right edge.`}
         </>,
         events.data_as_of,
         false,

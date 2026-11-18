@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FIXTURES } from "./fixtures";
-import { HEAT, STEP_LABELS, THRESHOLDS, heatHit, heatRows, heatStat, layoutHeat, stepOf, visibleRows } from "./heatmap";
+import { HEAT, STEP_LABELS, THRESHOLDS, defaultCell, heatHit, heatRows, heatStat, layoutHeat, plainReason, stepOf, visibleRows } from "./heatmap";
 
 const { surface, surfaceEdge } = FIXTURES;
 const small = surfaceEdge["A small grid"];
@@ -45,37 +45,82 @@ describe("heatRows", () => {
 });
 
 describe("heatStat", () => {
-  it("by hand on the small grid: three companies can be compared, one stood highest", () => {
-    // AAA 0.082 before and 0.021 after (its peak); BBB 0.041 and 0.012 (its peak 0.05 was a session earlier); CCC 0.04 and 0.03
-    // (its peak 0.09 was earlier still); DDD has no value after; EEE has no cell after. Median of 3.905, 3.417 and 1.333 is 3.417.
+  it("by hand on the small grid: three companies can be compared and all three had the bigger move before the report", () => {
+    // AAA 0.082 before and 0.021 after; BBB 0.041 and 0.012; CCC 0.04 and 0.03; DDD has no value after; EEE has no cell after.
+    // Ratios 3.905, 3.417 and 1.333: the median is 3.417.
     const s = heatStat(small);
     expect(s.n).toBe(3);
-    expect(s.highest).toBe(1);
+    expect(s.higher).toBe(3);
     expect(s.ratio).toBeCloseTo(0.041 / 0.012, 9);
     expect(s.skipped).toBe(2);
   });
-  it("recomputes on the real payload", () => {
+  it("counts only those that were higher before, and takes the median over the same companies", () => {
+    const lower = structuredClone(small);
+    const ccc = lower.tickers.find((t) => t.ticker === "CCC");
+    if (ccc) ccc.h_norm = [0.02, 0.09, 0.05, 0.02, 0.03];
+    // CCC now has 0.02 before and 0.03 after: lower, so it is in n but not in k. The median of 3.905 and 3.417 is 3.661.
+    const s = heatStat(lower);
+    expect(s.n).toBe(3);
+    expect(s.higher).toBe(2);
+    expect(s.ratio).toBeCloseTo((0.082 / 0.021 + 0.041 / 0.012) / 2, 9);
+  });
+  it("has no ratio when none was higher", () => {
+    const none = structuredClone(small);
+    for (const t of none.tickers) if (t.group === "reported" && t.last_pre_session_index !== null) t.h_norm = t.h_norm.map((_, i) => (i === t.last_pre_session_index ? 0.01 : 0.05));
+    expect(heatStat(none)).toMatchObject({ n: 4, higher: 0, ratio: null });
+  });
+  it("recomputes on the real payload: every one of the 19 was higher at the last close before the report than on the first session after it", () => {
     let n = 0;
-    let highest = 0;
     const ratios: number[] = [];
     for (const t of surface.tickers.filter((x) => x.group === "reported")) {
       const pre = t.last_pre_session_index === null ? null : t.h_norm[t.last_pre_session_index];
       const post = t.reaction_session_index === null ? null : t.h_norm[t.reaction_session_index];
       if (typeof pre !== "number" || typeof post !== "number") continue;
       n += 1;
-      if (t.h_norm.every((v) => v === null || v <= pre)) highest += 1;
-      ratios.push(pre / post);
+      if (pre > post) ratios.push(pre / post);
     }
     ratios.sort((a, b) => a - b);
     const mid = ratios.length % 2 ? (ratios[(ratios.length - 1) / 2] ?? 0) : ((ratios[ratios.length / 2 - 1] ?? 0) + (ratios[ratios.length / 2] ?? 0)) / 2;
     const s = heatStat(surface);
     expect(s.n).toBe(n);
-    expect(s.highest).toBe(highest);
+    expect(s.higher).toBe(ratios.length);
     expect(s.ratio).toBeCloseTo(mid, 9);
     expect(s.n).toBe(19);
+    expect(s.higher).toBe(19);
+    expect(s.ratio).toBeCloseTo(1.8, 1);
   });
   it("has nothing to count when nobody has reported", () => {
-    expect(heatStat(surfaceEdge["Nobody has reported"])).toMatchObject({ n: 0, highest: 0, ratio: null, skipped: 0 });
+    expect(heatStat(surfaceEdge["Nobody has reported"])).toMatchObject({ n: 0, higher: 0, ratio: null, skipped: 0 });
+  });
+});
+
+describe("plainReason", () => {
+  it("says why in plain words, never the pipeline's text", () => {
+    expect(plainReason("005925Z quotes: no strike with two-sided quotes within spread limit; 234847Z quotes: only an off-the-money strike had usable quotes (32.5)")).toBe("No usable option quote in either snapshot that day.");
+    expect(plainReason("011944Z: cboe_timestamp_before_session_open,stale_chain_older_than_30min,underlying_last_t")).toBe("The option quotes that day were stale or came before the market opened.");
+    expect(plainReason("005925Z: ticker_status_no_options; 234847Z: ticker_status_no_options")).toBe("This company has no listed options.");
+    expect(plainReason("013217Z: ticker_status_http_403; 003121Z: ticker_status_http_403")).toBe("The options source did not return this company that day.");
+    expect(plainReason(null)).toBe("No value.");
+  });
+  it("is what every missing cell of the real payload carries: short, no snapshot codes", () => {
+    const reasons = heatRows(surface).flatMap((r) => r.cells.flatMap((c) => (c.reason === null ? [] : [c.reason])));
+    expect(reasons.length).toBeGreaterThan(50);
+    for (const r of reasons) {
+      expect(r.length).toBeLessThan(90);
+      expect(r).not.toMatch(/\dZ|_|http|quotes:/);
+    }
+  });
+});
+
+describe("defaultCell", () => {
+  it("is the newest company to have reported, at its last session before the report", () => {
+    const rows = heatRows(surface);
+    const csco = rows.findIndex((r) => r.ticker === "CSCO");
+    const t = surface.tickers.find((x) => x.ticker === "CSCO");
+    expect(defaultCell(rows, surface)).toBe(csco * surface.meta.sessions.length + (t?.last_pre_session_index ?? -1));
+  });
+  it("is the first cell when nobody has reported", () => {
+    expect(defaultCell(heatRows(surfaceEdge["Nobody has reported"]), surfaceEdge["Nobody has reported"])).toBe(0);
   });
 });
 
