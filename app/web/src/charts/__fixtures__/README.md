@@ -35,22 +35,22 @@ them. `generated_at_utc` is 2026-11-14T22:00:00Z.
 
 ## Refreshed on the merge with the real API contract (PRs #10 and #12)
 Every real file here (`live.json`, `meta.json`, `validation.json`, `events.json`, `surface.json`, `companies/*.json`) was produced again on
-branch `v1` at `33f95ce` (merged into `v1-charts-b`), with the same command and copied byte for byte. `live.json` now carries, on every
+branch `v1` at `eed2561` (merged into `v1-charts-b`), with the same command and copied byte for byte. `live.json` now carries, on every
 report, `price_path` (a list of `{day, date, close}` for trading days -20 to +3 around the reaction day, indexed to the last close before
 the report = 100; it stops at the newest bar on file, a day without a bar has `close: null`, and the whole field is null when the last
 close before the report is missing), `sigma20`, `sigma20_preclose`, `results_day` and `results_session`.
 
 | File | `generated_at_utc` | `data_as_of` | sha256 (first 12) |
 |---|---|---|---|
-| `live.json` | 2026-11-18T13:23:51Z | 2026-11-13 | b7ee13adf5bc |
-| `meta.json` | 2026-11-18T13:23:51Z | 2026-11-13 | ead71dfaf3d1 |
-| `validation.json` | 2026-11-18T13:23:51Z | 2023-12-21 | 2b4c867a76fb |
-| `events.json` | 2026-11-18T13:23:51Z | 2026-11-03 | f8ad616cfa8e |
-| `surface.json` | 2026-11-18T13:23:51Z | 2026-11-13 | e1c8bf7e8c12 |
-| `companies/AAPL.json` | 2026-11-18T13:23:51Z | 2026-11-13 | 144ca0fa2cb0 |
-| `companies/CSCO.json` | 2026-11-18T13:23:51Z | 2026-11-13 | d2de13f45a53 |
-| `companies/PANW.json` | 2026-11-18T13:23:51Z | 2026-11-13 | 1875caf3fa5a |
-| `companies/ARM.json` | 2026-11-18T13:23:51Z | 2026-11-13 | aee24d21f0c2 |
+| `live.json` | 2026-11-18T13:53:45Z | 2026-11-13 | 9db490c9e371 |
+| `meta.json` | 2026-11-18T13:53:45Z | 2026-11-13 | a36ed16ebfea |
+| `validation.json` | 2026-11-18T13:53:45Z | 2023-12-21 (the last validation day) | c9236f75b2d4 |
+| `events.json` | 2026-11-18T13:53:45Z | 2026-11-03 | ee8ae2481a5e |
+| `surface.json` | 2026-11-18T13:53:45Z | 2026-11-13 | dfe3fa9a8ece |
+| `companies/AAPL.json` | 2026-11-18T13:53:45Z | 2026-11-13 | 920366672fbd |
+| `companies/CSCO.json` | 2026-11-18T13:53:45Z | 2026-11-13 | 8a9b70069429 |
+| `companies/PANW.json` | 2026-11-18T13:53:45Z | 2026-11-13 | acbd8cf28b6d |
+| `companies/ARM.json` | 2026-11-18T13:53:45Z | 2026-11-13 | 7a9b455d8db3 |
 
 The live window in `meta.json` runs 2026-11-04 to 2026-12-11. The live data is as of Nov 13: 19 reports scored (the two not confirmed by a
 filing are NBIS and ARM; QCOM, MELI, ARM and APP have no v0 prediction). `events.json` holds 7,018 reports by 101 companies (46 more had no

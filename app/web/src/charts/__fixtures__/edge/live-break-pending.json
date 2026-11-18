@@ -1,5 +1,5 @@
 {
- "generated_at_utc": "2026-11-18T13:23:51Z",
+ "generated_at_utc": "2026-11-18T13:53:45Z",
  "source": "static",
  "data_as_of": "2026-11-13",
  "provisional": true,
@@ -487,7 +487,8 @@
    "session": "after_close",
    "session_source": "history",
    "reaction_day_expected": "2026-11-19",
-   "registered": false
+   "registered": false,
+   "expected_release_passed": false
   },
   {
    "ticker": "CPRT",
@@ -496,7 +497,8 @@
    "session": "after_close",
    "session_source": "history",
    "reaction_day_expected": "2026-11-20",
-   "registered": false
+   "registered": false,
+   "expected_release_passed": false
   },
   {
    "ticker": "INTU",
@@ -505,7 +507,8 @@
    "session": "after_close",
    "session_source": "av_calendar",
    "reaction_day_expected": "2026-11-20",
-   "registered": false
+   "registered": false,
+   "expected_release_passed": false
   },
   {
    "ticker": "ROST",
@@ -514,7 +517,8 @@
    "session": "after_close",
    "session_source": "history",
    "reaction_day_expected": "2026-11-20",
-   "registered": false
+   "registered": false,
+   "expected_release_passed": false
   },
   {
    "ticker": "WMT",
@@ -523,7 +527,8 @@
    "session": "pre_market",
    "session_source": "av_calendar",
    "reaction_day_expected": "2026-11-19",
-   "registered": false
+   "registered": false,
+   "expected_release_passed": false
   },
   {
    "ticker": "ADI",
@@ -532,7 +537,8 @@
    "session": "pre_market",
    "session_source": "av_calendar",
    "reaction_day_expected": "2026-11-24",
-   "registered": false
+   "registered": false,
+   "expected_release_passed": false
   },
   {
    "ticker": "ADSK",
@@ -541,7 +547,8 @@
    "session": "after_close",
    "session_source": "av_calendar",
    "reaction_day_expected": "2026-11-25",
-   "registered": false
+   "registered": false,
+   "expected_release_passed": false
   },
   {
    "ticker": "WDAY",
@@ -550,7 +557,8 @@
    "session": "after_close",
    "session_source": "av_calendar",
    "reaction_day_expected": "2026-11-25",
-   "registered": false
+   "registered": false,
+   "expected_release_passed": false
   },
   {
    "ticker": "ZS",
@@ -559,7 +567,8 @@
    "session": "after_close",
    "session_source": "history",
    "reaction_day_expected": "2026-11-25",
-   "registered": false
+   "registered": false,
+   "expected_release_passed": false
   },
   {
    "ticker": "CRWD",
@@ -568,7 +577,8 @@
    "session": "after_close",
    "session_source": "history",
    "reaction_day_expected": "2026-12-02",
-   "registered": false
+   "registered": false,
+   "expected_release_passed": false
   },
   {
    "ticker": "MRVL",
@@ -577,7 +587,8 @@
    "session": "after_close",
    "session_source": "history",
    "reaction_day_expected": "2026-12-02",
-   "registered": false
+   "registered": false,
+   "expected_release_passed": false
   },
   {
    "ticker": "ADBE",
@@ -586,7 +597,8 @@
    "session": "after_close",
    "session_source": "history",
    "reaction_day_expected": "2026-12-10",
-   "registered": false
+   "registered": false,
+   "expected_release_passed": false
   },
   {
    "ticker": "SNPS",
@@ -595,7 +607,8 @@
    "session": "after_close",
    "session_source": "history",
    "reaction_day_expected": "2026-12-10",
-   "registered": false
+   "registered": false,
+   "expected_release_passed": false
   },
   {
    "ticker": "AVGO",
@@ -604,7 +617,8 @@
    "session": "after_close",
    "session_source": "history",
    "reaction_day_expected": "2026-12-11",
-   "registered": false
+   "registered": false,
+   "expected_release_passed": false
   },
   {
    "ticker": "COST",
@@ -613,7 +627,8 @@
    "session": "after_close",
    "session_source": "history",
    "reaction_day_expected": "2026-12-11",
-   "registered": false
+   "registered": false,
+   "expected_release_passed": false
   }
  ]
 }
