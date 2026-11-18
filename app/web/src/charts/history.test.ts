@@ -123,7 +123,12 @@ describe("layoutHistory, to the pixel", () => {
   });
   it("places each value by the one scale", () => {
     expect(layout.points[1]?.y).toBeCloseTo(284 - 4 * 48, 9);
-    expect(layout.path).toMatch(/^M44 /);
+    expect(layout.path).toMatch(/^M50 /);
+  });
+  it("never puts the report marker on the y axis: the first session is inset, and a marker on it keeps its label to the right", () => {
+    const first = layoutHistory(points, h.sessions, { releaseIndex: 0, reactionIndex: 1, upcoming: false, text: "Report, after close" }, 400, false);
+    expect(first.marker?.x).toBeGreaterThanOrEqual(first.plot.left + 12);
+    expect(first.marker?.anchor).toBe("start");
   });
   it("marks the report session with a vertical line", () => {
     expect(layout.marker?.x).toBe(layout.xs[1]);

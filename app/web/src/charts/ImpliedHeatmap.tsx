@@ -80,7 +80,7 @@ function CellReadout({ row, session, col, cell }: { row: HeatRow; session: strin
         ) : (
           <>
             <span className="font-semibold tnum">{percentDay(cell.value)} a day</span>
-            {cell.raw !== null && cell.dte !== null ? <span className="text-ink-2">, {percentDay(cell.raw)} over the {cell.dte} {cell.dte === 1 ? "session" : "sessions"} to expiry</span> : null}
+            {cell.raw !== null && cell.dte !== null ? <span className="text-ink-2">{cell.dte === 1 ? "; the nearest expiry is one session away" : `, ${percentDay(cell.raw)} over the ${cell.dte} sessions to expiry`}</span> : null}
           </>
         )}
       </p>

@@ -81,7 +81,7 @@ export function impliedStat(points: readonly HistPoint[], release: Release | nul
   return { kind: "range", min: Math.min(...values), max: Math.max(...values), n: known.length };
 }
 
-export const HISTORY = { left: 36, right: 12, top: 44, plot: 240, plotPhone: 200, below: 52, inset: 8 } as const;
+export const HISTORY = { left: 36, right: 12, top: 44, plot: 240, plotPhone: 200, below: 52, inset: 14 } as const;
 /** The axis stops this much above the largest value, so no point sits on the top gridline. */
 export const HEADROOM = 1.08;
 

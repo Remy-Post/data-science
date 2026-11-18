@@ -221,11 +221,11 @@ export function impliedFinding(s: ImpliedStat, year?: number): string {
   if (s.kind === "before") {
     const now = percent(s.now);
     // The history is of snapshots, the last of which may be days old: the sentence says which, and is in the past tense.
-    const at = `At the last snapshot, ${day(s.nowDay)},`;
-    if (s.then === null || s.thenDay === null) return nbsp(`${at} options priced ${now} a day.`);
+    const at = `at the last snapshot, ${day(s.nowDay)},`;
+    if (s.then === null || s.thenDay === null) return nbsp(`Options priced ${now} a day ${at.replace(/,$/, "")}.`);
     const then = percent(s.then);
-    if (now === then) return nbsp(`${at} options priced ${now} a day, the same as on ${day(s.thenDay)}.`);
-    return nbsp(`${at} options priced ${now} a day, ${s.now > s.then ? "up" : "down"} from ${then} on ${day(s.thenDay)}.`);
+    if (now === then) return nbsp(`Options priced ${now} a day ${at} the same as on ${day(s.thenDay)}.`);
+    return nbsp(`Options priced ${now} a day ${at} ${s.now > s.then ? "up" : "down"} from ${then} on ${day(s.thenDay)}.`);
   }
   const [lo, hi] = [percent(s.min), percent(s.max)];
   if (s.n === 1) return `Options priced ${lo} a day on the one session so far.`;

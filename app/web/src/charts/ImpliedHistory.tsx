@@ -16,6 +16,8 @@ import { usePick } from "./usePick";
 
 const dash = "–";
 const perDay = (v: number): string => `${formatFixed(v, 1)}% a day`;
+/** What the readout says of the move to expiry: with one session to go it is the same number as the move a day, so it is said in words. */
+const expiryText = (raw: number, dte: number): string => (dte === 1 ? "; the nearest expiry is one session away" : `, ${formatFixed(raw, 1)}% over the ${dte} sessions to expiry`);
 
 function pointReadout(p: HistPoint, release: Release | null, year: number) {
   const isReport = release?.releaseIndex === p.index;
@@ -29,7 +31,7 @@ function pointReadout(p: HistPoint, release: Release | null, year: number) {
         ) : (
           <>
             <span className="font-semibold tnum">{perDay(p.value)}</span>
-            {p.raw !== null && p.dte !== null ? <span className="text-ink-2">, {formatFixed(p.raw, 1)}% over the {p.dte} {p.dte === 1 ? "session" : "sessions"} to expiry</span> : null}
+            {p.raw !== null && p.dte !== null ? <span className="text-ink-2">{expiryText(p.raw, p.dte)}</span> : null}
           </>
         )}
       </p>
@@ -75,9 +77,9 @@ export function ImpliedHistory({ company, headingLevel = 2 }: { company: Company
     <Figure
       headingLevel={headingLevel}
       title={title}
-      subtitle={`The implied move per trading day, after each close, from zero.${release?.releaseIndex != null ? " The vertical line is the company's report." : release?.upcoming ? ` The company reports on ${formatDayIn(company.upcoming[0]?.report_date, year)}, after the last session shown.` : ""}`}
+      subtitle={`The implied move per trading day, after each close, from zero.${release?.releaseIndex != null ? " The dashed line is the company's report." : release?.upcoming ? ` The company reports on ${formatDayIn(company.upcoming[0]?.report_date, year)}, after the last session shown.` : ""}`}
       source={sourceNote(
-        `Implied move per trading day, in percent: the at-the-money straddle price over the forward price, to the nearest expiry, divided by the square root of the sessions to it${hasGap ? "; a gap is a session with no usable value" : ""}.`,
+        `Implied move per trading day, in percent: the at\u2011the\u2011money straddle price over the forward price, to the nearest expiry, divided by the square root of the sessions to it${hasGap ? "; a gap is a session with no usable value" : ""}.`,
         company.data_as_of,
         false,
       )}
@@ -112,13 +114,14 @@ export function ImpliedHistory({ company, headingLevel = 2 }: { company: Company
               </TickLabel>
               {layout.marker ? (
                 <g>
-                  <line x1={layout.marker.x} x2={layout.marker.x} y1={plot.top - 16} y2={plot.bottom} className="stroke-ink-3" strokeWidth={1} />
+                  <line x1={layout.marker.x} x2={layout.marker.x} y1={plot.top - 16} y2={plot.bottom} className="stroke-ink" strokeWidth={1} strokeDasharray="3 3" />
                   <HaloText x={layout.marker.x + (layout.marker.anchor === "start" ? 6 : -6)} y={plot.top - 10} anchor={layout.marker.anchor} className="fill-ink-2 font-sans text-12 font-semibold">
                     {layout.marker.text}
                   </HaloText>
                 </g>
               ) : null}
-              {picked ? <line x1={picked.x} x2={picked.x} y1={plot.top} y2={plot.bottom} className="stroke-ink-3" strokeWidth={1} /> : null}
+              {/* The pick is the ring on its point and a short tick across the axis: no full-height line, so it is never read as the report marker. */}
+              {picked ? <line x1={picked.x} x2={picked.x} y1={plot.bottom - 4} y2={plot.bottom + 8} className="stroke-ink" strokeWidth={2} /> : null}
               <path d={layout.path} fill="none" className="stroke-implied" strokeWidth={1.5} strokeLinejoin="round" />
               {layout.points.map((p) => {
                 if (p.y === null) return null;
