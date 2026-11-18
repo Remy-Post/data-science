@@ -99,10 +99,10 @@ describe("pastRows and pastReportsLead", () => {
   });
 
   it("says how many reports and over which days, the year bound to the date", () => {
-    expect(pastReportsLead([past("2004-08-23", 0.01), past("2026-08-12", 0.02)])).toBe(`2${NB}reports, from Mon,${NB}Aug${NB}23,${NB}2004 to Wed,${NB}Aug${NB}12,${NB}2026.`);
-    expect(pastReportsLead([past("2026-08-12", 0.01)])).toBe(`One report, on Wed,${NB}Aug${NB}12,${NB}2026.`);
+    expect(pastReportsLead([past("2004-08-23", 0.01), past("2026-08-12", 0.02)])).toBe(`2${NB}reports on file, Mon,${NB}Aug${NB}23,${NB}2004 to Wed,${NB}Aug${NB}12,${NB}2026.`);
+    expect(pastReportsLead([past("2026-08-12", 0.01)])).toBe(`One report on file, Wed,${NB}Aug${NB}12,${NB}2026.`);
     expect(pastReportsLead([])).toBe("");
-    expect(pastReportsLead(CSCO.events)).toMatch(/^88\u00A0reports, from /);
+    expect(pastReportsLead(CSCO.events)).toMatch(/^88\u00A0reports on file, /);
   });
 });
 

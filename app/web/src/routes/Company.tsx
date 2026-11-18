@@ -89,7 +89,7 @@ function CompanyPage({ symbol }: { symbol: string }) {
     const failed = company.isError;
     const skeleton = row?.n_events === 0 ? <p role="status" className="sr-only">Loading the company</p> : figureState([company], <GapPathsSkeleton />, `${rawName ? possessive(plain) : "this company’s"} earnings days`);
     return (
-      <Page title={title} documentTitle={documentTitle} lead={waiting || failed ? undefined : <TextSkeleton label="Loading the company" like={SKELETON_LEDE} />}>
+      <Page size="name" title={title} documentTitle={documentTitle} lead={waiting || failed ? undefined : <TextSkeleton label="Loading the company" like={SKELETON_LEDE} />}>
         {/* A different key for each step: a box that stays mounted while the header above it grows would count as moving. */}
         {waiting ? (
           <div key="waiting" className="min-h-dvh">
@@ -110,14 +110,14 @@ function CompanyPage({ symbol }: { symbol: string }) {
   const view = liveTestView(payload, plain, now, data.source === "live", year);
   const around = list.data ? neighbours(list.data.data.companies, symbol) : null;
   return (
-    <Page title={title} documentTitle={documentTitle} lead={asOfPrefix(data.source, data.generatedAt) + companyLede(plain, payload.events)}>
+    <Page size="name" title={title} documentTitle={documentTitle} lead={asOfPrefix(data.source, data.generatedAt) + companyLede(plain, payload.events)}>
       <div key="loaded" className="mt-8 grid gap-18">
         {view ? <LiveTest view={view} sessions={meta.data?.data.live_window.session_dates ?? []} sessionsPending={meta.isPending} /> : null}
         {payload.events.length > 0 ? (
           <GapPaths company={payload.company} days={payload.price_paths.days} paths={payload.price_paths.paths} asOf={payload.data_as_of} />
         ) : null}
         {payload.implied_history ? <ImpliedHistory company={payload} /> : null}
-        {payload.events.length > 0 ? <PastReports events={payload.events} /> : null}
+        {payload.events.length > 0 ? <PastReports events={payload.events} live={view?.reports ?? payload.live} /> : null}
         <Neighbours previous={around?.previous ?? null} next={around?.next ?? null} />
       </div>
     </Page>

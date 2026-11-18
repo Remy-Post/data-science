@@ -2,7 +2,8 @@ import { useId, useState } from "react";
 import { useMinWidth } from "../../charts/useMinWidth";
 import { sessionText } from "../../charts/parts";
 import { formatDay } from "../../lib/format";
-import { OPEN_ROWS, pastReportsLead, pastRows, type PastEvent, type PastRow } from "../../lib/companyView";
+import { useCurrentYear } from "../../lib/clock";
+import { joinNote, laterThanTable, OPEN_ROWS, pastReportsLead, pastRows, type LockedReport, type PastEvent, type PastRow } from "../../lib/companyView";
 import { Button, RowHead, Section, Table, type Column } from "../../ui";
 import { TableNote } from "../pageTables";
 
@@ -24,12 +25,14 @@ function columns(withTypical: boolean): Column<PastRow>[] {
  * and the rest behind "All {n} reports", which extends the same table (so the columns stay in line) and then offers to fold it back. The table is
  * as wide as its content, not stretched across the page.
  */
-export function PastReports({ events }: { events: readonly PastEvent[] }) {
+export function PastReports({ events, live }: { events: readonly PastEvent[]; live: readonly Pick<LockedReport, "reaction_day">[] }) {
+  const year = useCurrentYear();
   const [all, setAll] = useState(false);
   const withTypical = useMinWidth(480);
   const tableId = useId();
   const rows = pastRows(events);
   const shown = all ? rows : rows.slice(0, OPEN_ROWS);
+  const joining = joinNote(laterThanTable(events, live), year);
   return (
     <Section title="Past reports" lead={pastReportsLead(events)} className="">
       <div id={tableId}>
@@ -44,6 +47,10 @@ export function PastReports({ events }: { events: readonly PastEvent[] }) {
       </div>
       {rows.length > OPEN_ROWS ? (
         <div className="mt-4">
+          {/* The table changes under the button: say so, politely, for a screen reader. */}
+          <p role="status" className="sr-only">
+            {all ? `Showing all ${rows.length} reports.` : `Showing the latest ${OPEN_ROWS} reports.`}
+          </p>
           <Button
             aria-expanded={all}
             aria-controls={tableId}
@@ -56,7 +63,7 @@ export function PastReports({ events }: { events: readonly PastEvent[] }) {
         </div>
       ) : null}
       <TableNote>
-        The move is the change in the close from the last session before the report to the first session after it. A typical day is the standard deviation of the stock’s daily moves over the 20 sessions before the report; “Times typical” is the move divided by it.
+        The move is the change in the close from the last session before the report to the first session after it. A typical day is the standard deviation of the stock’s daily moves over the 20 sessions before the report; “Times typical” is the move divided by it.{joining ? ` ${joining}` : ""}
       </TableNote>
     </Section>
   );

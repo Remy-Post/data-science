@@ -63,7 +63,7 @@ describe("/company/CSCO: a reporter that is already scored", () => {
     await screen.findByRole("heading", { level: 2, name: "Past reports" });
     expect(h(2)).toEqual([
       "In the live test",
-      "Cisco Systems’ last eight reports moved it by 4.7% at the median, from 1.6% to 13.4%.",
+      "Cisco Systems’ last eight reports on file moved it by 4.7% at the median, from 1.6% to 13.4%.",
       "Options priced a peak of 8.6% a day before the report and 1.8% a day after it.",
       "Past reports",
     ]);
@@ -106,7 +106,7 @@ describe("/company/CSCO: a reporter that is already scored", () => {
     const past = await section("Past reports");
     const dayRows = () => [...past.querySelectorAll("tbody tr:not([data-group])")];
     const groups = () => [...past.querySelectorAll("tbody tr[data-group]")].map((r) => r.textContent);
-    expect(within(past).getByText(/^88 reports, from /)).toBeInTheDocument();
+    expect(within(past).getByText(/^88 reports on file, /)).toBeInTheDocument();
     expect(dayRows()).toHaveLength(OPEN_ROWS);
     // Years, newest first, each once: the twelve newest reports span these years (the move's day decides).
     const years = [...new Set(CSCO.events.slice(0, OPEN_ROWS).map((e) => e.reaction_day.slice(0, 4)))];
@@ -147,8 +147,8 @@ describe("/company/CSCO: a reporter that is already scored", () => {
     expect(around.previous?.ticker).toBe("CRWV");
     expect(around.next?.ticker).toBe("CSGP");
     expect(within(nav).getByRole("link", { name: "Back to the live test" })).toHaveAttribute("href", "/live");
-    expect(within(nav).getByRole("link", { name: "CRWV" })).toHaveAttribute("href", "/company/CRWV");
-    expect(within(nav).getByRole("link", { name: "CSGP" })).toHaveAttribute("href", "/company/CSGP");
+    expect(within(nav).getByRole("link", { name: /^CRWV(,|$)/ })).toHaveAttribute("href", "/company/CRWV");
+    expect(within(nav).getByRole("link", { name: /^CSGP(,|$)/ })).toHaveAttribute("href", "/company/CSGP");
     expect(nav).toHaveTextContent("CoreWeave");
     expect(nav.textContent).not.toMatch(/COREWEAVE|COSTAR/);
   });
@@ -187,7 +187,7 @@ describe("/company/PANW: a company that reports later in the window", () => {
     stubFetch(api(locked));
     renderApp("/company/PANW");
     const live = (await screen.findByRole("heading", { level: 2, name: "In the live test" })).closest("section")!;
-    expect(live).toHaveTextContent("A prediction is locked for Palo Alto Networks’ report on Wed, Nov 18, after close. It is out but not scored yet: the move is measured on Thu, Nov 19.");
+    expect(live).toHaveTextContent("A prediction is locked for Palo Alto Networks’ report on Wed, Nov 18, after close. It was due then and is not scored yet: the move is measured on Thu, Nov 19.");
     expect(within(live).queryByRole("heading", { level: 3 })).not.toBeInTheDocument();
     expect(live.querySelector("[role=status]")).toHaveTextContent("Locked Nov 17, 21:30 UTC");
     expect(live).not.toHaveTextContent("Not locked yet");
@@ -200,14 +200,14 @@ describe("/company/AAPL: a company with no report in the window", () => {
     stubFetch(api(AAPL));
     renderApp("/company/AAPL");
     await screen.findByRole("heading", { level: 2, name: "Past reports" });
-    expect(h(2)).toEqual(["Apple’s last eight reports moved it by 2.2% at the median, from 0.4% to 7.4%.", expect.stringMatching(/^Options /), "Past reports"]);
+    expect(h(2)).toEqual(["Apple’s last eight reports on file moved it by 2.2% at the median, from 0.4% to 7.4%.", expect.stringMatching(/^Options /), "Past reports"]);
     expect(screen.queryByText("In the live test")).not.toBeInTheDocument();
     expect(screen.getByText(plain(companyLede("Apple", AAPL.events)))).toBeInTheDocument();
     expect(plain(document.querySelector("h1")?.textContent ?? null)).toBe("Apple Inc. AAPL");
     // The first company in ticker order has no one before it.
     const nav = screen.getByRole("navigation", { name: "Other companies" });
     expect(within(nav).queryByText("Previous:")).not.toBeInTheDocument();
-    expect(within(nav).getByRole("link", { name: "ABNB" })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: /^ABNB(,|$)/ })).toBeInTheDocument();
   });
 
   it("leaves out the implied history for a company with no surface row", async () => {
@@ -312,7 +312,7 @@ describe("/company in its other states", () => {
     expect(await screen.findByText("Could not load this company’s earnings days.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "CSCO" })).toBeInTheDocument();
-    expect(screen.queryByText(/last eight reports/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/last eight reports on file/)).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 2, name: "Past reports" })).not.toBeInTheDocument();
   });
 
@@ -401,7 +401,7 @@ describe("a day outside the current year carries its year (DESIGN.md section 9)"
   it("has the gap-path panels, their readouts and their tables say 2025 and 2024 for the reports of those years", async () => {
     stubFetch(api(CSCO));
     renderApp("/company/CSCO");
-    const figure = (await screen.findByRole("heading", { level: 2, name: /last eight reports moved it/ })).closest("figure")!;
+    const figure = (await screen.findByRole("heading", { level: 2, name: /last eight reports on file moved it/ })).closest("figure")!;
     const text = plain(figure.textContent);
     // The newest panel is this year and says no year; the ones of 2025 and 2024 carry theirs.
     expect(text).toContain("Thu, Aug 13");
@@ -429,5 +429,106 @@ describe("a day outside the current year carries its year (DESIGN.md section 9)"
       expect(fits(days[0]!, year), `${tr.textContent} under ${year}`).toBe(true);
     }
     expect(rows).toBe(88);
+  });
+});
+
+describe("/company: what the audit asked for", () => {
+  it("never prints the pipeline's raw reason for a missing value, in the readout, the table or anywhere on the page, and keeps its long text from widening the figure", async () => {
+    const LONG = "014000Z quotes: only an off-the-money strike had usable quotes (67.5); 003223Z quotes: only an off-the-money strike had usable quotes (67.5); 233000Z: cboe_timestamp_before_session_open,stale_chain_older_than_30min,underlying_last_trade_predates_trading";
+    const history = CSCO.implied_history!;
+    const gappy = {
+      ...CSCO,
+      implied_history: { ...history, h_norm: history.h_norm.map((v, i) => (i === 3 ? null : v)), h_raw: history.h_raw.map((v, i) => (i === 3 ? null : v)), null_reason: history.null_reason.map((r, i) => (i === 3 ? LONG : r)) },
+    };
+    stubFetch(api(gappy));
+    const user = userEvent.setup();
+    renderApp("/company/CSCO");
+    const figure = (await screen.findByRole("heading", { level: 2, name: /^Options priced/ })).closest("figure")!;
+    // The readout sizer holds every session's readout, the long one too: it is laid out in a cell that may shrink.
+    for (const sizer of figure.querySelectorAll("[data-readout-sizer]")) expect(sizer).toHaveClass("min-w-0");
+    expect(figure.querySelector("[data-readout]")).toHaveClass("grid-cols-[minmax(0,1fr)]");
+    expect(figure).toHaveTextContent("The option quotes that day were stale or came before the market opened.");
+    await user.click(within(figure).getByRole("button", { name: "View as table" }));
+    expect(figure).toHaveTextContent("The option quotes that day were stale or came before the market opened.");
+    expect(document.body.textContent).not.toMatch(/014000Z|cboe_timestamp|stale_chain|off-the-money/);
+  });
+
+  it("says 'reports on file' where the table stops at the last rebuild, and that a later live-test report joins it when the history is rebuilt", async () => {
+    stubFetch(api(CSCO));
+    renderApp("/company/CSCO");
+    const past = await section("Past reports");
+    expect(past).toHaveTextContent(/^Past reports88 reports on file, Wed, Nov 10, 2004 to Thu, Aug 13, 2026\./);
+    expect(past).toHaveTextContent("Its Fri, Nov 13 report is in the live test above and joins this table when the history is next rebuilt.");
+    expect(screen.getByRole("heading", { level: 2, name: /last eight reports on file moved it/ })).toBeInTheDocument();
+  });
+
+  it("says nothing about a report joining the table when the newest report in it is the newest there is (AAPL)", async () => {
+    stubFetch(api(AAPL));
+    renderApp("/company/AAPL");
+    const past = await section("Past reports");
+    expect(past.textContent).not.toMatch(/joins this table/);
+  });
+
+  it("does not call a report 'reported' from the calendar alone: with no filing it was due", async () => {
+    const row = { ...CSCO.live[0]!, report_date: "2026-11-12", session: "after_close" as const, reaction_day: "2026-11-13", reaction_day_filed: null, filing_accepted_utc: null, realized: null, status: "bar missing" as const, realized_basis: "calendar" as const, confirmed: false, price_path: null };
+    const older = { ...row, report_date: "2026-11-05", reaction_day: "2026-11-06" };
+    stubFetch(api({ ...CSCO, live: [row, older] }));
+    renderApp("/company/CSCO");
+    const live = (await screen.findByRole("heading", { level: 2, name: "In the live test" })).closest("section")!;
+    expect(live).toHaveTextContent("It was due then and is not scored yet: Fri, Nov 13 has closed but its price is not in the data yet.");
+    expect(live).toHaveTextContent("Was due Thu, Nov 5, after close. Not scored yet: Fri, Nov 6 has closed but its price is not in the data yet.");
+    expect(live.textContent).not.toMatch(/Reported|It is out/);
+  });
+
+  it("renders a live row that came without its predictions, with no crash and no prediction in it", async () => {
+    const bare: Record<string, unknown> = { ...CSCO.live[0]! };
+    delete bare["predictions"];
+    stubFetch(api({ ...CSCO, live: [bare as never] }));
+    renderApp("/company/CSCO");
+    const live = (await screen.findByRole("heading", { level: 2, name: "In the live test" })).closest("section")!;
+    expect(live).toHaveTextContent("Cisco Systems moved 6.2% on Fri, Nov 13. Options said 8.9%.");
+    expect(live).toHaveTextContent("Its own history made no prediction.");
+    expect(live.querySelector("[role=status]")).toHaveTextContent("Locked Nov 10, 05:06 UTC");
+  });
+
+  it("says a locked report with no matching upcoming row is not scored once the clock says it is out", async () => {
+    const row = { ...CSCO.live[0]!, report_date: "2026-11-17", session: "after_close" as const, reaction_day: "2026-11-18", reaction_day_filed: "2026-11-18", realized: null, status: "pending" as const, confirmed: true, price_path: null };
+    clockAt("2026-11-18T21:30:00Z");
+    stubFetch({ "/data/v1/companies.json": companyList, "/data/v1/companies/CSCO.json": { ...CSCO, live: [row], upcoming: [] }, "/data/v1/meta.json": meta });
+    renderApp("/company/CSCO");
+    const live = (await screen.findByRole("heading", { level: 2, name: "In the live test" })).closest("section")!;
+    expect(live).toHaveTextContent("A prediction is locked for Cisco Systems’ report on Tue, Nov 17, after close. It is out but not scored yet: the move is measured on Wed, Nov 18.");
+  });
+
+  it("does not link the strip's own ticker to the page you are on, in the readout or in the table view", async () => {
+    const user = userEvent.setup();
+    stubFetch(api(CSCO));
+    renderApp("/company/CSCO");
+    const live = (await screen.findByRole("heading", { level: 2, name: "In the live test" })).closest("section")!;
+    expect(within(live).queryAllByRole("link", { name: /CSCO/ })).toHaveLength(0);
+    await user.click(within(live).getByRole("button", { name: "View as table" }));
+    expect(within(live).getByRole("table")).toHaveTextContent("CSCO");
+    expect(within(live).queryAllByRole("link", { name: /CSCO/ })).toHaveLength(0);
+  });
+
+  it("names the company in the accessible name of a ticker link, and leaves its visible text as the ticker", async () => {
+    stubFetch(api(CSCO));
+    renderApp("/company/CSCO");
+    const nav = await screen.findByRole("navigation", { name: "Other companies" });
+    const link = within(nav).getByRole("link", { name: "CRWV, CoreWeave, Inc." });
+    expect(link).toHaveTextContent(/^CRWV$/);
+    expect(link).toHaveAttribute("href", "/company/CRWV");
+  });
+
+  it("announces the table's change politely when all the reports are shown", async () => {
+    const user = userEvent.setup();
+    stubFetch(api(CSCO));
+    renderApp("/company/CSCO");
+    const past = await section("Past reports");
+    const status = within(past).getByText("Showing the latest 12 reports.");
+    expect(status).toHaveAttribute("role", "status");
+    expect(status).toHaveClass("sr-only");
+    await user.click(within(past).getByRole("button", { name: "All 88 reports" }));
+    expect(within(past).getByText("Showing all 88 reports.")).toHaveAttribute("role", "status");
   });
 });

@@ -70,6 +70,9 @@ const SOURCES = [
 
 const predicted = (r: LockedReport, key: (typeof SOURCES)[number]["key"]): number | null => (key === "implied" ? r.implied : (r.predictions[key] ?? null));
 
+/** A locked report as the page uses it: a row that came without its `predictions` is read as one with none (it is shown without them, never a crash). */
+const normalized = (r: LockedReport): LockedReport => ({ ...r, predictions: Object.assign({}, r.predictions) });
+
 /**
  * What a scored report was, in one sentence: how far the stock moved, what each source said, and who was closest.
  * "Cisco Systems moved 6.2% on Fri, Nov 13. Its own history (B0) said 6.2%, the model (v0) 7.2% and options 8.9%; its own history was closest."
@@ -129,7 +132,7 @@ export type LiveTestView = {
  * locked yet."), and one whose release has passed with nothing locked ("Was due ... No prediction was locked first, so it is not in the test.").
  */
 export function liveTestView(company: Pick<Company, "live" | "upcoming">, name: string, now: Date, live: boolean, year: number): LiveTestView | null {
-  const reports = [...company.live].sort((a, b) => b.reaction_day.localeCompare(a.reaction_day));
+  const reports = company.live.map(normalized).sort((a, b) => b.reaction_day.localeCompare(a.reaction_day));
   const upcoming = [...company.upcoming].sort((a, b) => a.report_date.localeCompare(b.report_date));
   const lockedDays = new Set(reports.map((r) => r.report_date));
   const sentences: string[] = [];
@@ -140,15 +143,17 @@ export function liveTestView(company: Pick<Company, "live" | "upcoming">, name: 
     const day = dayIn(r.reaction_day, year);
     return r.status === "bar missing" ? `${day} has closed but its price is not in the data yet.` : `the move is measured on ${day}.`;
   };
+  // "Reported" is said only when a filing confirms the results are out; from the calendar alone a report was due.
+  const reportedWord = (r: LockedReport): string => (r.reaction_day_filed === null ? "Was due" : "Reported");
 
   reports.forEach((r, i) => {
     if (i === 0 && isScored(r)) sentences.push(scoredSentence(name, r, year));
     else if (i === 0) {
       const out = outNote(r);
-      sentences.push(`A prediction is locked for ${possessive(name)} report on ${when(r.report_date, r.session, year)}.${out ? ` It is out but not scored yet: ${out}` : ""}`);
+      sentences.push(`A prediction is locked for ${possessive(name)} report on ${when(r.report_date, r.session, year)}.${out ? ` ${r.reaction_day_filed === null ? "It was due then and is not scored yet" : "It is out but not scored yet"}: ${out}` : ""}`);
     } else if (!isScored(r)) {
       const out = outNote(r);
-      if (out) sentences.push(`Reported ${when(r.report_date, r.session, year)}. Not scored yet: ${out}`);
+      if (out) sentences.push(`${reportedWord(r)} ${when(r.report_date, r.session, year)}. Not scored yet: ${out}`);
     }
   });
   for (const u of upcoming.filter((x) => !lockedDays.has(x.report_date))) {
@@ -193,8 +198,27 @@ export function pastReportsLead(events: readonly PastEvent[]): string {
   const [first, last] = [days[0], days[days.length - 1]];
   if (first === undefined || last === undefined) return "";
   const n = events.length;
-  if (n === 1) return `One report, on ${dayYear(first)}.`;
-  return `${formatCount(n)}${NBSP}reports, from ${dayYear(first)} to ${dayYear(last)}.`;
+  if (n === 1) return `One report on file, ${dayYear(first)}.`;
+  return `${formatCount(n)}${NBSP}reports on file, ${dayYear(first)} to ${dayYear(last)}.`;
+}
+
+/**
+ * The days of the company's live-test reports that are later than the newest report in the table, oldest first: the table stops at the last rebuild
+ * of the history, so a report scored in the live test is not in it yet.
+ */
+export function laterThanTable(events: readonly PastEvent[], live: readonly Pick<LockedReport, "reaction_day">[]): string[] {
+  const newest = events.reduce((best, e) => (e.reaction_day > best ? e.reaction_day : best), "");
+  return [...new Set(live.map((r) => r.reaction_day).filter((d) => d > newest))].sort();
+}
+
+/** What the table's note says of those: "Its Fri, Nov 13 report is in the live test above and joins this table when the history is next rebuilt." Empty when there are none. */
+export function joinNote(days: readonly string[], year: number): string {
+  if (days.length === 0) return "";
+  const list = days.map((d) => dayIn(d, year));
+  const named = list.length === 1 ? list[0] : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
+  return days.length === 1
+    ? `Its ${named} report is in the live test above and joins this table when the history is next rebuilt.`
+    : `Its ${named} reports are in the live test above and join this table when the history is next rebuilt.`;
 }
 
 /** The companies before and after `ticker` in ticker order; null at either end of the list, or when the ticker is not in it. */

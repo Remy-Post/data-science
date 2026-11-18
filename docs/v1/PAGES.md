@@ -56,14 +56,22 @@ Purpose: everything about one company's earnings days, reachable from any ticker
    has passed, that it is out and not yet scored). Several rows: the sentence is for the newest, the
    strip shows all. "Scoring is provisional" is the block's small note, linked to `/live#how-to-read`.
    If it reports later in the window the block is one sentence and no strip: "Reports {day},
-   {session}. Not locked yet."
+   {session}. Not locked yet." "Reported" is said only when a filing confirms the results are out; from
+   the calendar alone a report "was due". Tickers are never links to the page you are on.
 3. **Gap paths** (chart 4), small multiples of the last eight reports.
-4. **Implied history** (chart 9), if the company has a surface row.
+4. **Implied history** (chart 9), if the company has a surface row. A missing value's reason is
+   never printed as the API sends it (`null_reason` is pipeline text): one plain sentence by class.
+   Before the report the title is in the past tense and names the last snapshot ("At the last snapshot,
+   Fri, Nov 13, options priced 5.0% a day, up from 3.3% on Wed, Nov 4.").
 5. **Past reports**: table of all past events, grouped by year (a year row, then its days; a day
    outside the current year never appears without its year): day, move (signed), typical day
    (sigma20), how many typical days the move was; the report's session is the sub-line under the day.
-   Newest first, 12 rows open, the rest behind "All {n} reports". The table is as wide as its
-   content needs (about 30rem), left-aligned on the grid.
+   Newest first, 12 rows open, the rest behind "All {n} reports" (announced politely). The table is as
+   wide as its content needs, left-aligned on the grid. The history stops at the last rebuild, so the
+   section says "{n} reports on file, {first day with year} to {last day with year}.", and when a
+   live-test report is later than the newest one in the table its note adds: "Its {day} report is in
+   the live test above and joins this table when the history is next rebuilt." The gap paths' title
+   says "last eight reports on file".
    A company with no past events shows no gap paths and no table; the lede says so.
 6. Navigation: back to `/live`; previous and next company by ticker. Unknown ticker: the 404 page
    with a link to `/live`, drawn inside the same one-screen-tall block the loading state uses, so
