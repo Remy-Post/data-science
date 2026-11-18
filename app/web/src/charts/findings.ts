@@ -208,7 +208,7 @@ export function heatmapFinding(s: HeatStat): string {
 /** What the implied history's title states. */
 export type ImpliedStat =
   | { kind: "after"; peak: number; after: number; sessionsBefore: number }
-  | { kind: "before"; now: number; then: number | null; thenDay: string | null }
+  | { kind: "before"; now: number; nowDay: string; then: number | null; thenDay: string | null }
   | { kind: "range"; min: number; max: number; n: number }
   | { kind: "none" };
 
@@ -220,10 +220,12 @@ export function impliedFinding(s: ImpliedStat, year?: number): string {
   if (s.kind === "after") return `Options priced ${s.sessionsBefore === 1 ? "" : "a peak of "}${percent(s.peak)} a day before the report and ${percent(s.after)} a day after it.`;
   if (s.kind === "before") {
     const now = percent(s.now);
-    if (s.then === null || s.thenDay === null) return `Options are pricing ${now} a day.`;
+    // The history is of snapshots, the last of which may be days old: the sentence says which, and is in the past tense.
+    const at = `At the last snapshot, ${day(s.nowDay)},`;
+    if (s.then === null || s.thenDay === null) return nbsp(`${at} options priced ${now} a day.`);
     const then = percent(s.then);
-    if (now === then) return nbsp(`Options are pricing ${now} a day, the same as on ${day(s.thenDay)}.`);
-    return nbsp(`Options are pricing ${now} a day, ${s.now > s.then ? "up" : "down"} from ${then} on ${day(s.thenDay)}.`);
+    if (now === then) return nbsp(`${at} options priced ${now} a day, the same as on ${day(s.thenDay)}.`);
+    return nbsp(`${at} options priced ${now} a day, ${s.now > s.then ? "up" : "down"} from ${then} on ${day(s.thenDay)}.`);
   }
   const [lo, hi] = [percent(s.min), percent(s.max)];
   if (s.n === 1) return `Options priced ${lo} a day on the one session so far.`;
@@ -257,10 +259,10 @@ export function gapsFinding(company: string, sizes: readonly number[], drawn: nu
   const mid = n % 2 === 1 ? (sortedSizes[(n - 1) / 2] ?? 0) : ((sortedSizes[n / 2 - 1] ?? 0) + (sortedSizes[n / 2] ?? 0)) / 2;
   const lo = sortedSizes[0] ?? 0;
   const hi = sortedSizes[n - 1] ?? 0;
-  const of = drawn > n ? `${possessive(company)} last ${NUMBER_WORDS[drawn] ?? String(drawn)} reports: ${n === 1 ? "the one that has a close for its reaction day" : `the ${NUMBER_WORDS[n] ?? String(n)} that have a close for their reaction day`}` : null;
-  if (n === 1) return of ? `${of} moved it by ${percent(lo)}.` : `${possessive(company)} last report moved it by ${percent(lo)}.`;
+  const of = drawn > n ? `${possessive(company)} last ${NUMBER_WORDS[drawn] ?? String(drawn)} reports on file: ${n === 1 ? "the one that has a close for its reaction day" : `the ${NUMBER_WORDS[n] ?? String(n)} that have a close for their reaction day`}` : null;
+  if (n === 1) return of ? `${of} moved it by ${percent(lo)}.` : `${possessive(company)} last report on file moved it by ${percent(lo)}.`;
   const word = NUMBER_WORDS[n] ?? String(n);
-  return of ? `${of} moved it by ${percent(mid)} at the median, from ${percent(lo)} to ${percent(hi)}.` : `${possessive(company)} last ${word} reports moved it by ${percent(mid)} at the median, from ${percent(lo)} to ${percent(hi)}.`;
+  return of ? `${of} moved it by ${percent(mid)} at the median, from ${percent(lo)} to ${percent(hi)}.` : `${possessive(company)} last ${word} reports on file moved it by ${percent(mid)} at the median, from ${percent(lo)} to ${percent(hi)}.`;
 }
 
 /** What the break's title states about the report on show. `move` is the signed move in percent from the price path. */

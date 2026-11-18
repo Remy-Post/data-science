@@ -353,7 +353,7 @@ describe("ImpliedHistory", () => {
   });
   it("says where it is now when the report is still to come, and draws no report line", () => {
     const { container } = render(<ImpliedHistory company={companies.PANW} />);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/^Options are pricing 5\.0% a day, up from 3\.3% on Wed, Nov.4\./);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/^At the last snapshot, Fri, Nov.13, options priced 5\.0% a day, up from 3\.3% on Wed, Nov.4\./);
     expect(svgOf(container).textContent).not.toContain("Report,");
     expect(screen.getByText(/The company reports on Wed, Nov 18/)).toBeInTheDocument();
   });
@@ -431,7 +431,7 @@ describe("GapPaths", () => {
   const aapl = companies.AAPL;
   it("states the median and the range of the sizes of the last reports' moves", () => {
     render(<GapPaths company={aapl.company} days={aapl.price_paths.days} paths={aapl.price_paths.paths} />);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Apple’s last eight reports moved it by 2.2% at the median, from 0.4% to 7.4%.");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Apple’s last eight reports on file moved it by 2.2% at the median, from 0.4% to 7.4%.");
   });
   it("draws a panel per report on one shared scale, symmetric around 100: the same tick labels in every panel", () => {
     const { container } = render(<GapPaths company={aapl.company} days={aapl.price_paths.days} paths={aapl.price_paths.paths} />);
@@ -716,7 +716,7 @@ describe("the part B charts wired to the API", () => {
       }),
     );
     render(wrap(<><CompanyGapPaths ticker="CSCO" headingLevel={3} /><CompanyImpliedHistory ticker="CSCO" headingLevel={3} /></>));
-    expect(await screen.findByText(/Cisco Systems’ last eight reports/)).toBeInTheDocument();
+    expect(await screen.findByText(/Cisco Systems’ last eight reports on file/)).toBeInTheDocument();
     expect(await screen.findByText(/Options priced a peak of 8\.6% a day before the report/)).toBeInTheDocument();
     expect(calls.every((u) => u === "/api/v1/companies/CSCO")).toBe(true);
   });
@@ -783,7 +783,7 @@ describe("the review's findings", () => {
   it("the small multiples' title counts the panels drawn", () => {
     const m = companyEdge["Missing days and an unknown typical day"];
     render(<GapPaths company={m.company} days={m.price_paths.days} paths={m.price_paths.paths} />);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/last four reports: the three that have a close for their reaction day moved it by/);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/last four reports on file: the three that have a close for their reaction day moved it by/);
   });
 });
 
@@ -791,19 +791,19 @@ describe("a ticker in a chart's readout or table view is a link to its company p
   it("links the company in the break's readout, and its name between the steps", () => {
     render(<TheBreak live={breakLive} sessions={sessions} />);
     const band = screen.getByRole("status");
-    expect(within(band).getByRole("link", { name: "AMAT" })).toHaveAttribute("href", "/company/AMAT");
+    expect(within(band).getByRole("link", { name: /^AMAT(,|$)/ })).toHaveAttribute("href", "/company/AMAT");
     const stepper = screen.getByText(/Report 19 of 19/).closest("p")!;
     expect(within(stepper).getByRole("link", { name: "Applied Materials" })).toHaveAttribute("href", "/company/AMAT");
   });
   it("links the ticker in the heatmap's readout and in its table view", async () => {
     const user = userEvent.setup();
     render(<ImpliedHeatmap surface={surface} />);
-    expect(within(screen.getByRole("status")).getByRole("link", { name: "CSCO" })).toHaveAttribute("href", "/company/CSCO");
+    expect(within(screen.getByRole("status")).getByRole("link", { name: /^CSCO(,|$)/ })).toHaveAttribute("href", "/company/CSCO");
     await user.click(screen.getByRole("button", { name: "View as table" }));
     const table = screen.getByRole("table");
     const links = within(table).getAllByRole("link");
     expect(links).toHaveLength(19);
-    expect(within(table).getByRole("link", { name: "CSCO" })).toHaveAttribute("href", "/company/CSCO");
+    expect(within(table).getByRole("link", { name: /^CSCO(,|$)/ })).toHaveAttribute("href", "/company/CSCO");
   });
   it("links the other reports at the same spot in the event field's readout, too", async () => {
     const user = userEvent.setup();
@@ -830,6 +830,6 @@ describe("a ticker in a chart's readout or table view is a link to its company p
     svgOf(container).focus();
     await user.keyboard("{Home}{Enter}");
     const first = eventRows(events).filter((r) => r.year === 2004).sort((a, b) => b.move - a.move)[0]!;
-    expect(within(screen.getByRole("status")).getByRole("link", { name: first.ticker })).toHaveAttribute("href", `/company/${first.ticker}`);
+    expect(within(screen.getByRole("status")).getByRole("link", { name: new RegExp(`^${first.ticker}(,|$)`) })).toHaveAttribute("href", `/company/${first.ticker}`);
   });
 });
