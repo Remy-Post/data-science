@@ -22,12 +22,35 @@ const fixture = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const meta = fixture("../src/charts/__fixtures__/meta.json");
 const live = fixture("../src/charts/__fixtures__/live.json");
 const health = fixture("../src/routes/__fixtures__/health.json");
+// What the story's chapters read as they are scrolled to.
+const events = fixture("../src/charts/__fixtures__/events.json");
+const surface = fixture("../src/charts/__fixtures__/surface.json");
+const validation = fixture("../src/charts/__fixtures__/validation.json");
+const nvda = fixture("../src/story/__fixtures__/NVDA.json");
 const jobs = fixture("../src/routes/__fixtures__/jobs.json");
 const offlineJobs = JSON.stringify({ ...JSON.parse(jobs), runs_enabled: false });
 
 // What each URL path answers. Nothing else under /api or /data exists in a smoke run.
-const API = { "/api/v1/meta": meta, "/api/v1/live": live, "/api/v1/health": health, "/api/jobs": jobs };
-const OFFLINE = { "/data/v1/meta.json": meta, "/data/v1/live.json": live, "/data/v1/health.json": health, "/data/jobs.json": offlineJobs };
+const API = {
+  "/api/v1/meta": meta,
+  "/api/v1/live": live,
+  "/api/v1/health": health,
+  "/api/v1/events": events,
+  "/api/v1/surface": surface,
+  "/api/v1/validation": validation,
+  "/api/v1/companies/NVDA": nvda,
+  "/api/jobs": jobs,
+};
+const OFFLINE = {
+  "/data/v1/meta.json": meta,
+  "/data/v1/live.json": live,
+  "/data/v1/health.json": health,
+  "/data/v1/events.json": events,
+  "/data/v1/surface.json": surface,
+  "/data/v1/validation.json": validation,
+  "/data/v1/companies/NVDA.json": nvda,
+  "/data/jobs.json": offlineJobs,
+};
 
 const safePath = (url) => {
   try {
@@ -54,6 +77,31 @@ const failures = [];
 // The footer reads /api/v1/meta on every route and says where its data came from; wait for that before judging the page.
 async function settle(page) {
   await page.waitForFunction(() => /Data to |Checked |Offline copy|Last live data|No data source can be reached/.test(document.querySelector("footer")?.textContent ?? ""), null, { timeout: 15000 });
+}
+
+// The story's chapters and figures load as they come near: scroll through it, as a reader does, until none is waiting, and
+// check that every one of them arrived and that the chapter list followed.
+async function scrollThroughStory(page, here) {
+  for (let round = 0; round < 8; round += 1) {
+    const height = await page.evaluate(() => document.documentElement.scrollHeight);
+    for (let y = 0; y < height; y += 500) {
+      await page.evaluate((top) => window.scrollTo(0, top), y);
+      await page.waitForTimeout(80);
+    }
+    await page.waitForTimeout(600);
+    const waiting = await page.evaluate(() => document.querySelectorAll('[aria-busy="true"], .chapter-body, .chapter-finding [role=status]').length);
+    if (waiting === 0) break;
+  }
+  const state = await page.evaluate(() => ({
+    waiting: document.querySelectorAll('[aria-busy="true"], .chapter-body, .chapter-finding [role=status]').length,
+    figures: [...document.querySelectorAll(".story-fig svg[role=group], .story-fig svg[role=img]")].length,
+    errors: [...document.querySelectorAll('[role=alert]')].map((e) => e.textContent.slice(0, 60)),
+    current: document.querySelector('nav[aria-label="Chapters"] [aria-current]')?.textContent ?? null,
+  }));
+  if (state.waiting > 0) here(`the story still has ${state.waiting} part(s) waiting after it was scrolled through`);
+  if (state.errors.length > 0) here(`the story shows an error: ${state.errors.join("; ")}`);
+  if (state.figures < 9) here(`the story drew ${state.figures} of its 9 figures`);
+  if (state.current !== "Limits") here(`at the end of the page the chapter list marks ${JSON.stringify(state.current)}, not "Limits"`);
 }
 
 const isApiOrData = (url) => url.origin === origin && /^\/(api|data)\//.test(url.pathname);
@@ -102,6 +150,7 @@ try {
         if (!state.footer.test(footer)) here(`the footer does not say ${state.footer} (${JSON.stringify(footer.slice(0, 120))})`);
         const h1 = await page.locator("h1").first().innerText();
         if (!h1) here("page has no h1");
+        if (route === "/") await scrollThroughStory(page, here);
         const theme = await page.evaluate(() => ({ first: window.__themeAtFirstState, now: document.documentElement.getAttribute("data-theme") }));
         if (theme.first !== "dark" || theme.now !== "dark") here(`stored dark theme not applied before first paint (${JSON.stringify(theme)})`);
         await context.close();

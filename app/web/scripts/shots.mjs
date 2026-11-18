@@ -198,6 +198,24 @@ async function focusRingProblems(page, table, context) {
 
 // The footer reads /api/v1/meta on every route. `vite preview` never finishes its 404 for a proxied API that is
 // not running, so "network idle" cannot be used: wait for the footer to say where its data came from instead.
+// The story's chapters and figures load as they come near. Scroll through it, as a reader does and at a reader's pace, until nothing
+// is waiting, then back to the top: the audit and the pictures below see the whole page, and the layout shift counted includes the
+// parts arriving.
+async function scrollThroughStory(page) {
+  for (let round = 0; round < 8; round += 1) {
+    const height = await page.evaluate(() => document.documentElement.scrollHeight);
+    for (let y = 0; y < height; y += 400) {
+      await page.evaluate((top) => window.scrollTo(0, top), y);
+      await page.waitForTimeout(120);
+    }
+    await page.waitForTimeout(700);
+    const waiting = await page.evaluate(() => document.querySelectorAll('[aria-busy="true"], .chapter-body, .chapter-finding [role=status]').length);
+    if (waiting === 0) break;
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(400);
+}
+
 async function settle(page) {
   await page.waitForFunction(() => /Data to |Checked |Offline copy|Last live data|No data source can be reached/.test(document.querySelector("footer")?.textContent ?? ""), null, { timeout: 15000 });
 }
@@ -605,6 +623,7 @@ try {
         await settle(page);
         await page.evaluate(() => document.fonts.ready);
         await page.waitForTimeout(400);
+        if (route === "/") await scrollThroughStory(page);
         const title = await page.title();
         if (!title || title === "Earnings" && route !== "/") problems.push(`tab title was not set (got "${title}")`);
         problems.push(...(await page.evaluate(audit, { scalePx: SCALE_PX, families: FAMILIES })));

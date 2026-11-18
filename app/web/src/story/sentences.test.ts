@@ -18,7 +18,6 @@ import {
   liveProgress,
   mainSources,
   marketLede,
-  modelsCompared,
   modelsLede,
   questionLede,
   sealedSentence,
@@ -229,7 +228,6 @@ describe("the models chapter", () => {
 describe("heldUpLede", () => {
   it("states the null result for H1 and the result for H2 on the real tables", () => {
     expect(heldUpLede(validation)).toBe("On the validation years, no model beat a stock’s own history, and technology stocks do move more than the rest.");
-    expect(modelsCompared(validation)).toBe(7);
   });
   it("names a model that beats the baseline", () => {
     expect(heldUpLede(validationEdge["One model beats the baseline"])).toBe("On the validation years, the linear model on v0 features beat a stock’s own history.");
@@ -240,7 +238,6 @@ describe("heldUpLede", () => {
     expect(heldUpLede(validationEdge["No models yet"])).toBeNull();
     expect(heldUpLede({ ...validation, regression: validation.regression.filter((r) => r.model === "b0") })).toBe("Technology stocks do move more than the rest.");
     expect(heldUpLede(null)).toBeNull();
-    expect(modelsCompared(null)).toBe(0);
   });
   it("says no clear difference when the adjusted p-value does not clear 0.05, and less when the difference is negative", () => {
     const h2 = (diff: number, holm: number): ValidationPayload => ({ ...validation, tests: validation.tests.map((t) => (t.family === "H2" && t.comparison.startsWith("abs_move") ? { ...t, mean_diff: diff, p_holm: holm } : t)) });

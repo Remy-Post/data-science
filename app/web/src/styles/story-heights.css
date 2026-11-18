@@ -1,31 +1,100 @@
 /*
  * The room each part of the story takes once it has loaded, held while it has not: a chapter's body (everything under its title) and
  * a figure. Without it the chapters would stack up short, so that all of them were "near" at once and loaded together, and each part
- * would move what is below it when it arrived. A figure holds its room only while it is loading (a figure that is finished, empty or
- * failed is as tall as it is). Measured on the real payloads, every part loaded, at 320, 390, 480 and 768 px: the layout changes at
+ * would move what is below it when it arrived. A figure keeps its room while it loads and once it is drawn (a chart is drawn at its container's
+ * measured width, and is briefly another height before that is known); a figure that is empty or failed, or that shows its table, is as tall
+ * as it is. Measured on the real payloads, every part loaded, at 320, 390, 480 and 768 px: the layout changes at
  * 390, 480 and 640 px, and from 768 px up the heights do not change. They are reservations in px, not design values: re-measure
  * when a chapter's text or a figure's layout changes (`node scripts/shots.mjs` reports the page's layout shift with everything loaded).
  */
 @layer components {
   .story {
-    --body-question: 1705px; --body-data: 2040px; --body-market: 2355px; --body-models: 1364px; --body-held-up: 2811px; --body-live-test: 2228px; --body-limits: 1094px; --fig-break: 1275px; --fig-gap: 777px; --fig-events: 1058px; --fig-heat: 1659px; --fig-split: 702px; --fig-baseline: 1154px; --fig-tech: 977px; --fig-score: 879px; --fig-running: 842px;
+    --pending-sources: 824px;
+    --pending-limits: 856px;
+    --body-question: 1705px;
+    --body-data: 2040px;
+    --body-market: 2355px;
+    --body-models: 1364px;
+    --body-held-up: 2605px;
+    --body-live-test: 2228px;
+    --body-limits: 1094px;
+    --fig-break: 1283px;
+    --fig-gap: 777px;
+    --fig-events: 1058px;
+    --fig-heat: 1659px;
+    --fig-split: 702px;
+    --fig-baseline: 1154px;
+    --fig-tech: 977px;
+    --fig-score: 879px;
+    --fig-running: 842px;
   }
 
   @media (min-width: 390px) {
     .story {
-      --body-question: 1504px; --body-data: 1865px; --body-market: 2132px; --body-models: 1157px; --body-held-up: 2488px; --body-live-test: 2028px; --body-limits: 902px; --fig-break: 1108px; --fig-gap: 685px; --fig-events: 965px; --fig-heat: 1547px; --fig-split: 579px; --fig-baseline: 1030px; --fig-tech: 916px; --fig-score: 806px; --fig-running: 769px;
+      --pending-sources: 742px;
+      --pending-limits: 693px;
+      --body-question: 1504px;
+      --body-data: 1865px;
+      --body-market: 2132px;
+      --body-models: 1157px;
+      --body-held-up: 2336px;
+      --body-live-test: 2028px;
+      --body-limits: 902px;
+      --fig-break: 1116px;
+      --fig-gap: 685px;
+      --fig-events: 965px;
+      --fig-heat: 1547px;
+      --fig-split: 579px;
+      --fig-baseline: 1030px;
+      --fig-tech: 916px;
+      --fig-score: 806px;
+      --fig-running: 769px;
     }
   }
 
   @media (min-width: 480px) {
     .story {
-      --body-question: 1403px; --body-data: 1709px; --body-market: 1972px; --body-models: 1103px; --body-held-up: 2300px; --body-live-test: 1856px; --body-limits: 712px; --fig-break: 1073px; --fig-gap: 722px; --fig-events: 892px; --fig-heat: 1470px; --fig-split: 579px; --fig-baseline: 942px; --fig-tech: 843px; --fig-score: 744px; --fig-running: 715px;
+      --pending-sources: 688px;
+      --pending-limits: 529px;
+      --body-question: 1403px;
+      --body-data: 1709px;
+      --body-market: 1972px;
+      --body-models: 1103px;
+      --body-held-up: 2175px;
+      --body-live-test: 1856px;
+      --body-limits: 712px;
+      --fig-break: 1081px;
+      --fig-gap: 722px;
+      --fig-events: 892px;
+      --fig-heat: 1470px;
+      --fig-split: 579px;
+      --fig-baseline: 942px;
+      --fig-tech: 843px;
+      --fig-score: 744px;
+      --fig-running: 715px;
     }
   }
 
   @media (min-width: 640px) {
     .story {
-      --body-question: 1293px; --body-data: 1748px; --body-market: 3315px; --body-models: 990px; --body-held-up: 2089px; --body-live-test: 1825px; --body-limits: 655px; --fig-break: 1100px; --fig-gap: 722px; --fig-events: 931px; --fig-heat: 2867px; --fig-split: 547px; --fig-baseline: 842px; --fig-tech: 843px; --fig-score: 713px; --fig-running: 715px;
+      --pending-sources: 688px;
+      --pending-limits: 502px;
+      --body-question: 1293px;
+      --body-data: 1748px;
+      --body-market: 3315px;
+      --body-models: 990px;
+      --body-held-up: 1992px;
+      --body-live-test: 1825px;
+      --body-limits: 655px;
+      --fig-break: 1108px;
+      --fig-gap: 722px;
+      --fig-events: 931px;
+      --fig-heat: 2867px;
+      --fig-split: 547px;
+      --fig-baseline: 842px;
+      --fig-tech: 843px;
+      --fig-score: 713px;
+      --fig-running: 715px;
     }
   }
 
@@ -57,39 +126,49 @@
     min-height: var(--body-limits);
   }
 
-  .story-fig-break:has([aria-busy="true"]) {
+  .story-fig-break:not(:has(figure[aria-label], table)) {
     min-height: var(--fig-break);
   }
 
-  .story-fig-gap:has([aria-busy="true"]) {
+  .story-fig-gap:not(:has(figure[aria-label], table)) {
     min-height: var(--fig-gap);
   }
 
-  .story-fig-events:has([aria-busy="true"]) {
+  .story-fig-events:not(:has(figure[aria-label], table)) {
     min-height: var(--fig-events);
   }
 
-  .story-fig-heat:has([aria-busy="true"]) {
+  .story-fig-heat:not(:has(figure[aria-label], table)) {
     min-height: var(--fig-heat);
   }
 
-  .story-fig-split:has([aria-busy="true"]) {
+  .story-fig-split:not(:has(figure[aria-label], table)) {
     min-height: var(--fig-split);
   }
 
-  .story-fig-baseline:has([aria-busy="true"]) {
+  .story-fig-baseline:not(:has(figure[aria-label], table)) {
     min-height: var(--fig-baseline);
   }
 
-  .story-fig-tech:has([aria-busy="true"]) {
+  .story-fig-tech:not(:has(figure[aria-label], table)) {
     min-height: var(--fig-tech);
   }
 
-  .story-fig-score:has([aria-busy="true"]) {
+  .story-fig-score:not(:has(figure[aria-label], table)) {
     min-height: var(--fig-score);
   }
 
-  .story-fig-running:has([aria-busy="true"]) {
+  .story-fig-running:not(:has(figure[aria-label], table)) {
     min-height: var(--fig-running);
+  }
+
+  /* What waits for a payload inside a chapter that has already loaded: the sources (prose and table) of the data chapter and the
+     limits list. The sources block is measured from the figure above it to the link below, margins included. */
+  .story-pending-sources {
+    min-height: calc(var(--pending-sources) - var(--spacing-8) - var(--spacing-6));
+  }
+
+  .story-pending-limits {
+    min-height: var(--pending-limits);
   }
 }

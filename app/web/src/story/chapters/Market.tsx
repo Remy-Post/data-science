@@ -3,8 +3,8 @@ import { Prose } from "../../ui";
 import { Detail, Finding } from "../Chapter";
 import { StoryFigure } from "../StoryFigure";
 import { day, marketLede } from "../sentences";
+import { LIKE } from "../like";
 
-const LIKE = "Across the 19 scored reports with an options estimate, options priced an average move of 10.6% and the stocks moved an average of 11.6%.";
 
 /** The body of the chapter: loaded when the chapter is near, so its payloads are asked for then. */
 export default function Body() {
@@ -14,7 +14,7 @@ export default function Body() {
   const since = surface.data?.data.meta.sessions[0];
   return (
     <>
-      <Finding text={lede} like={LIKE} label="Loading the finding" />
+      <Finding text={lede} like={LIKE.market} label="Loading the finding" />
       <div className="chapter-figure">
         <StoryFigure kind="heat" />
       </div>

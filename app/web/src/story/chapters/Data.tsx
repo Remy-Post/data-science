@@ -6,8 +6,8 @@ import { EmptyState, RowHead, Skeleton, Table, Prose, type Column } from "../../
 import { Detail, Finding } from "../Chapter";
 import { StoryFigure } from "../StoryFigure";
 import { crossCheckSentence, dataLede, filingsSentence, mainSources, type SourceRow } from "../sentences";
+import { LIKE } from "../like";
 
-const LIKE = "The history holds 7,018 earnings reports from 101 companies, 2004 to 2026.";
 
 const columns = (): Column<SourceRow>[] => [
   { id: "dataset", header: "Dataset", kind: "text", cell: (r) => <RowHead main={r.label} sub={r.source ? [r.source] : []} /> },
@@ -34,7 +34,7 @@ export default function Body() {
   const crossCheck = crossCheckSentence(health.data?.data ?? null);
   return (
     <>
-      <Finding text={lede} like={LIKE} label="Loading the finding" />
+      <Finding text={lede} like={LIKE.data} label="Loading the finding" />
       <div className="chapter-figure">
         <StoryFigure kind="events" />
       </div>
@@ -53,7 +53,7 @@ export default function Body() {
           The <Link to="/health">data page</Link> lists every source when it can be reached.
         </EmptyState>
       ) : (
-        <div className="chapter-prose">
+        <div className="chapter-prose story-pending-sources">
           <Skeleton lines={4} label="Loading the sources" />
         </div>
       )}

@@ -7,9 +7,9 @@ import { Detail, Finding } from "../Chapter";
 import { STORY_TICKER } from "../chapters";
 import { StoryFigure } from "../StoryFigure";
 import { questionLede } from "../sentences";
+import { LIKE } from "../like";
 
 const TICKER = STORY_TICKER;
-const LIKE = "In the 5,497 reports that train and check the models, 51.9% moved the stock by more than twice its typical day.";
 
 /** The body of the chapter: loaded when the chapter is near, so its payloads are asked for then. */
 export default function Body() {
@@ -26,7 +26,7 @@ export default function Body() {
   const name = plainCompanyName(company.data?.data.company) || "NVIDIA";
   return (
     <>
-      <Finding text={text} like={LIKE} label="Loading the finding" />
+      <Finding text={text} like={LIKE.question} label="Loading the finding" />
       <div className="chapter-figure">
         <StoryFigure kind="gap" />
       </div>

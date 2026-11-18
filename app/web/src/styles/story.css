@@ -98,3 +98,30 @@
     letter-spacing: var(--text-44--letter-spacing);
   }
 }
+
+/*
+ * On the first screen the break's picture has to be as high as it can be, so on this one figure how to read it is set after the
+ * picture, under it, instead of between the finding and the picture. (The order in the page's source, which assistive technology
+ * follows, is the figure's own: title, how to read, picture.) Unlayered, like the title block above.
+ */
+.story-fig-break figure:not([aria-busy]) {
+  display: flex;
+  flex-direction: column;
+}
+
+.story-fig-break figure:not([aria-busy]) > p {
+  order: 2;
+  margin-top: var(--spacing-4);
+}
+
+.story-fig-break figure:not([aria-busy]) > div {
+  order: 1;
+}
+
+.story-fig-break figure:not([aria-busy]) > div:last-of-type {
+  order: 3;
+}
+
+.story-fig-break figure:not([aria-busy]) > figcaption {
+  order: 4;
+}

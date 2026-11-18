@@ -2,18 +2,17 @@ import { useApiResource } from "../../api";
 import { Prose } from "../../ui";
 import { Finding } from "../Chapter";
 import { StoryFigure } from "../StoryFigure";
-import { heldUpLede, modelsCompared } from "../sentences";
+import { heldUpLede } from "../sentences";
+import { LIKE } from "../like";
 
-const LIKE = "On the validation years, no model beat a stock’s own history, and technology stocks do move more than the rest.";
 
 /** The body of the chapter: loaded when the chapter is near, so its payloads are asked for then. */
 export default function Body() {
   const validation = useApiResource("validation");
   const lede = validation.data ? heldUpLede(validation.data.data) : validation.isError ? null : undefined;
-  const n = modelsCompared(validation.data?.data ?? null);
   return (
     <>
-      <Finding text={lede} like={LIKE} label="Loading the finding" />
+      <Finding text={lede} like={LIKE.heldUp} label="Loading the finding" />
       <div className="chapter-figure">
         <StoryFigure kind="baseline" />
       </div>
@@ -21,10 +20,6 @@ export default function Body() {
         <StoryFigure kind="tech" />
       </div>
       <Prose className="chapter-prose">
-        <p>
-          A model counts as beating the baseline only if its whole 95% interval lies below zero and its adjusted p-value is under 0.05
-          {n > 1 ? `. ${n} models are compared at once, and the adjustment guards against a lucky one` : ""}.
-        </p>
         <p>The validation years also picked each model’s settings, so even a small edge there would not settle the question: the sealed years will.</p>
         <p>The comparison of technology and the rest describes the size of moves in every year, so it holds whatever any model does.</p>
       </Prose>

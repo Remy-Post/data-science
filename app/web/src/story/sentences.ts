@@ -201,11 +201,6 @@ export function heldUpLede(validation: ValidationPayload | null): string | null 
   return null;
 }
 
-/** How many models are compared against the baseline at once (the seven that make the adjusted p-value necessary). */
-export function modelsCompared(validation: ValidationPayload | null): number {
-  return validation ? baselineRows(validation).length : 0;
-}
-
 // ---- 7. The live test
 
 /**

@@ -3,8 +3,8 @@ import { Prose, Seal, TickerLink } from "../../ui";
 import { Detail, Finding } from "../Chapter";
 import { StoryFigure } from "../StoryFigure";
 import { firstLock, liveProgress } from "../sentences";
+import { LIKE } from "../like";
 
-const LIKE = "19 predictions are locked and 19 of them are scored, 10 of 27 trading days into the test.";
 
 /** The body of the chapter: loaded when the chapter is near, so its payloads are asked for then. */
 export default function Body() {
@@ -15,7 +15,7 @@ export default function Body() {
   const lock = live.data ? firstLock(live.data.data) : null;
   return (
     <>
-      <Finding text={lede} like={LIKE} label="Loading the finding" />
+      <Finding text={lede} like={LIKE.liveTest} label="Loading the finding" />
       <div className="chapter-figure">
         <StoryFigure kind="score" />
       </div>

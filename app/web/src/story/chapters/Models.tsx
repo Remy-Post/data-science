@@ -1,10 +1,10 @@
 import { useApiResource } from "../../api";
-import { Prose } from "../../ui";
+import { Prose, Skeleton } from "../../ui";
 import { Finding } from "../Chapter";
 import { StoryFigure } from "../StoryFigure";
 import { modelsLede, sealedSentence } from "../sentences";
+import { LIKE } from "../like";
 
-const LIKE = "Both predictors were frozen on Wed, Nov 4, the day the live test began.";
 
 /** The body of the chapter: loaded when the chapter is near, so its payloads are asked for then. */
 export default function Body() {
@@ -13,7 +13,7 @@ export default function Body() {
   const lede = meta.data ? modelsLede(meta.data.data) : meta.isError ? null : undefined;
   return (
     <>
-      <Finding text={lede} like={LIKE} label="Loading the finding" />
+      <Finding text={lede} like={LIKE.models} label="Loading the finding" />
       <div className="chapter-figure">
         <StoryFigure kind="split" />
       </div>
@@ -36,7 +36,11 @@ export default function Body() {
         <Prose className="chapter-prose">
           <p>{sealedSentence(events.data.data)}</p>
         </Prose>
-      ) : null}
+      ) : events.isError ? null : (
+        <div className="chapter-prose">
+          <Skeleton lines={2} label="Loading the years held back" className="max-w-measure" />
+        </div>
+      )}
     </>
   );
 }
