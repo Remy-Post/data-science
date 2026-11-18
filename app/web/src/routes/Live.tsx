@@ -2,23 +2,27 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useApiResource } from "../api";
 import { LiveLedger, LiveRunningError, LiveScoreboard } from "../charts";
-import { NBSP } from "../lib/format";
+import { asOfPrefix, formatDay } from "../lib/format";
 import { liveLede } from "../lib/liveStatus";
 import { Page, Plate, TextSkeleton } from "../ui";
+
 import { ComingUp } from "./live/ComingUp";
 import { HowToRead } from "./live/HowToRead";
 
+/** A lede of the usual length, for the skeleton: it wraps onto as many lines as the real one will. */
+const SKELETON_LEDE = `Predictions of how far Nasdaq\u2011100 stocks move on earnings day, each locked before its report. 19\u00A0of\u00A019 are scored after 9\u00A0of\u00A027 trading\u00A0days; it is too early to rank the three sources.`;
+
 /**
- * The lede: the computed sentence. It waits for the live window too (so the sentence never changes under the reader), shows
- * a skeleton of the same shape meanwhile, and says nothing when the reports could not be loaded (the figures
- * below say so). Inside a <p>, so it is made of spans.
+ * The lede: the computed sentence, with the copy's day in front when the figures are not live. It waits for the live window too (so
+ * the sentence never changes under the reader), shows a skeleton of the same shape meanwhile, and says nothing when the reports
+ * could not be loaded (the figures below say so). Inside a <p>, so it is made of spans.
  */
 function Lede() {
   const live = useApiResource("live");
   const meta = useApiResource("meta");
-  if (live.data && !meta.isPending) return <>{liveLede(live.data.data, meta.data?.data ?? null)}</>;
+  if (live.data && !meta.isPending) return <>{asOfPrefix(live.data.source, live.data.generatedAt) + liveLede(live.data.data, meta.data?.data ?? null)}</>;
   if (live.isError && !live.data) return null;
-  return <TextSkeleton label="Loading the state of the test" like={`19${NBSP}predictions locked, 19 scored, 9${NBSP}of${NBSP}27 trading${NBSP}days${NBSP}done.`} />;
+  return <TextSkeleton label="Loading the state of the test" like={SKELETON_LEDE} />;
 }
 
 /**
@@ -41,7 +45,7 @@ export function Live() {
     <Page title="The live test" lead={<Lede />}>
       <div className={settled ? undefined : "min-h-dvh"}>
         <Plate>
-          <LiveScoreboard />
+          <LiveScoreboard definitions="#how-to-read" />
         </Plate>
         {settled ? (
           <>
@@ -54,9 +58,9 @@ export function Live() {
             <ComingUp />
             <HowToRead />
             <p className="mt-18 max-w-measure-15 text-15 text-pretty text-ink-2">
-              Scoring is provisional: the site shows display values, and the official scorer is separate. Option prices come from Cboe’s
-              delayed chains, prices from Tiingo, filing times from SEC EDGAR and the report calendar from Alpha Vantage. The{" "}
-              <Link to="/health">data page</Link> lists each source and how fresh it is.
+              {live.data?.data.data_as_of ? `Data to ${formatDay(live.data.data.data_as_of)}. ` : ""}Scoring is provisional: the site shows display values, and the
+              official scorer is separate. Option prices come from Cboe’s delayed chains, prices from Tiingo, filing times from SEC
+              EDGAR and the report calendar from Alpha Vantage. The <Link to="/health">data page</Link> lists each source and how fresh it is.
             </p>
           </>
         ) : null}

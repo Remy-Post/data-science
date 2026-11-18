@@ -3,7 +3,7 @@
 // a zero.
 
 import type { components } from "../api/schema";
-import { formatCount, formatDay, formatPercent, NBSP, parseCalendarDate } from "./format";
+import { formatCount, formatDay, formatPercent, NBSP, nbsp, parseCalendarDate, parseInstant } from "./format";
 
 export type Health = components["schemas"]["HealthPayload"];
 
@@ -23,6 +23,9 @@ export function sectionOf<K extends keyof Health>(health: Health, key: K): Secti
 
 const files = (n: number) => `${formatCount(n)}${NBSP}price ${n === 1 ? "file" : "files"}`;
 
+/** A price file that ends this many calendar days before the last market day has stopped updating: weeks, not "waiting for its report". */
+export const STOPPED_DAYS = 21;
+
 export type PriceDay = {
   /** The last bar's day, as the API writes it (a calendar date). */
   day: string;
@@ -31,7 +34,11 @@ export type PriceDay = {
   behind: string[];
   /** The newest market day. */
   newest: boolean;
+  /** The files that end here have had no new price for weeks: not just waiting for a report. */
+  stopped: boolean;
 };
+
+const daysBetween = (later: string, earlier: string): number => ((parseCalendarDate(later)?.getTime() ?? 0) - (parseCalendarDate(earlier)?.getTime() ?? 0)) / 86_400_000;
 
 /**
  * One row per last-bar day, newest first, with the tickers of the files that are more than five sessions behind (the
@@ -47,21 +54,27 @@ export function priceDays(prices: Loose<Health["prices"]>): PriceDay[] {
       files: n,
       behind: old.filter((o) => o.last === day).map((o) => o.ticker),
       newest: day === prices.market_last,
+      stopped: parseCalendarDate(prices.market_last) !== null && daysBetween(prices.market_last ?? "", day) > STOPPED_DAYS && old.some((o) => o.last === day),
     }));
 }
 
 /**
- * "7 of 112 price files end on the last market day, Fri, Nov 13. 93 are more than five sessions behind." Says so when the
- * last market day is unknown, or when none is behind.
+ * The sentence above the price table: "7 of 112 price files end on the last market day, Fri, Nov 13. 91 end earlier by design:
+ * prices are kept current only for companies about to report. 2 have not had a new price for weeks and are marked below." The count
+ * "by design" leaves out the files that stopped updating, so the sentence does not excuse what it cannot.
  */
 export function pricesLead(prices: Loose<Health["prices"]>): string {
   const total = prices.files ?? 0;
-  const behind = (prices.old ?? []).length;
+  const old = prices.old ?? [];
   if (total === 0) return "No price files are on record.";
   if (!parseCalendarDate(prices.market_last)) return `${files(total)} are on record; the last market day is not known.`;
   const onLast = prices.by_last_date?.[prices.market_last ?? ""] ?? 0;
-  const tail = behind === 0 ? "None is more than five sessions behind." : `${formatCount(behind)} ${behind === 1 ? "is" : "are"} more than five sessions behind.`;
-  return `${formatCount(onLast)} of ${files(total)} end on the last market day, ${formatDay(prices.market_last)}. ${tail}`;
+  const stopped = old.filter((o) => daysBetween(prices.market_last ?? "", o.last) > STOPPED_DAYS).length;
+  const byDesign = old.length - stopped;
+  const head = `${formatCount(onLast)} of ${files(total)} end on the last market day, ${nbsp(formatDay(prices.market_last))}.`;
+  const earlier = byDesign === 0 ? "None ends more than five sessions earlier." : `${formatCount(byDesign)} end more than five sessions earlier, by design: prices are kept current only for companies about to report.`;
+  const gone = stopped === 0 ? "" : ` ${formatCount(stopped)} ${stopped === 1 ? "has" : "have"} had no new price for weeks and ${stopped === 1 ? "is" : "are"} marked below.`;
+  return `${head} ${earlier}${gone}`;
 }
 
 /** "calendar_2026-11-04.csv" is the calendar fetched on Wed, Nov 4; any other name is shown as it is. */
@@ -81,13 +94,60 @@ export function coverageLead(av: Loose<Health["alpha_vantage"]>): string {
 }
 
 /**
- * Whether the processed files are out of date. When they are, the validation tables predate the waiting histories,
- * because they are computed from the processed files. The count of tickers is in the table, not repeated here.
+ * Whether a rebuild of the processed files is flagged. The payload cannot yet tell "fresh" from "no processed table to compare":
+ * a missing table also reads as no rebuild needed. So the page never says "up to date": with no rebuild flagged it says exactly that.
+ * When one is flagged, the validation tables predate the waiting histories, because they are computed from the processed files.
+ * The count of tickers is in the table, not repeated here.
  */
 export function processedLead(processed: Loose<Health["processed"]>): string {
   return processed.rebuild_needed
     ? "The processed data needs a rebuild: earnings histories have arrived since it was built, so the validation tables predate them."
-    : "The processed data is up to date.";
+    : "No rebuild is flagged.";
+}
+
+/**
+ * The data page's lede: what the page is, then the verdict, which agrees with every table below. `jobs` is the jobs sentence
+ * (pipelineVerdict); the processed clause is left out when the payload has no processed section.
+ */
+export function healthLede(jobs: string, processed: Loose<Health["processed"]> | null): string {
+  const intro = "Where the numbers come from and how fresh they are.";
+  const first = jobs.replace(/\.$/, "");
+  if (processed === null) return `${intro} ${first}.`;
+  const clause = processed.rebuild_needed ? "the processed tables need a rebuild" : "no rebuild of the processed tables is flagged";
+  return `${intro} ${first}; ${clause}.`;
+}
+
+const range = (a: number, b: number): string => (a === b ? formatCount(a) : `${formatCount(a)} to ${formatCount(b)}`);
+
+/**
+ * One sentence on the option snapshot runs listed: "110 of 112 tickers in each of the last 12 runs." When the runs differ, the
+ * ranges. The payload does not name the tickers that were missing, so the sentence does not.
+ */
+export function snapshotSummary(runs: Health["snapshots"]): string {
+  if (runs.length === 0) return "No option snapshot runs are on record.";
+  const ok = runs.map((r) => r.ok);
+  const total = runs.map((r) => r.total);
+  const each = runs.length === 1 ? "the last run" : `each of the last ${formatCount(runs.length)} runs`;
+  return `${range(Math.min(...ok), Math.max(...ok))} of ${range(Math.min(...total), Math.max(...total))} tickers in ${each}.`;
+}
+
+/** How much later than a snapshot run's start its commit can come (the run takes minutes, then pulls and pushes). */
+const COMMIT_LAG_MS = 30 * 60_000;
+
+/**
+ * Whether the job's last commit is later than the newest snapshot run in this payload's data: the job table (from the repository's
+ * history) and the snapshot table (from the data files on this machine) are built from different places, and a data folder that has
+ * not caught up shows an older newest run than the job's last commit. True only when the gap is more than a run's own lag.
+ */
+export function snapshotsBehindJob(newestRunStarted: string | null | undefined, jobLastRun: Date | null): boolean {
+  const started = parseInstant(newestRunStarted);
+  return started !== null && jobLastRun !== null && jobLastRun.getTime() - started.getTime() > COMMIT_LAG_MS;
+}
+
+/** The sentence above the events table: how often the SEC filing and Alpha Vantage name the same reaction day, or null when it was not measured. */
+export function eventsLead(rate: number | null | undefined): string | null {
+  const text = agreementText(rate);
+  return text === null ? null : `The SEC filing and Alpha Vantage name the same reaction day for ${text} of the events they both cover.`;
 }
 
 /** The share of events where the SEC filing and Alpha Vantage name the same reaction day, as "92.6%", or null when it was not measured. */

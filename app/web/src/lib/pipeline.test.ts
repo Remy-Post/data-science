@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GRACE_HOURS, JOBS, jobStatus, jobStatuses, newestSlot, pipelineVerdict, scheduleText, triggerText } from "./pipeline";
+import { GRACE_HOURS, JOBS, LATE_RULE, jobsLead, jobStatus, jobStatuses, newestSlot, pipelineVerdict, scheduleText, triggerText } from "./pipeline";
 
 const at = (iso: string) => new Date(iso);
 const daily = JOBS.find((j) => j.key === "daily-data")!;
@@ -55,7 +55,7 @@ describe("jobStatus", () => {
     expect(jobStatus(daily, "2026-11-17T00:31:33-05:00", at("2026-11-17T16:48:00Z")).state).toBe("on time");
   });
 
-  it("is late when the API holds no commit in its window", () => {
+  it("is late when the API holds no commit for this job in its window", () => {
     const s = jobStatus(options, undefined, at("2026-11-17T16:48:00Z"));
     expect(s).toMatchObject({ state: "late", lastRun: null, age: null });
   });
@@ -82,6 +82,24 @@ describe("jobStatus", () => {
   });
 });
 
+describe("jobStatus due", () => {
+  it("gives the start the job is judged against: the newest scheduled start that is more than nine hours old", () => {
+    // Tuesday 16:48 UTC: nine hours back is 07:48, so the newest start before it is Monday 23:45.
+    expect(jobStatus(daily, "2026-11-17T05:31:33Z", at("2026-11-17T16:48:00Z")).due).toEqual(at("2026-11-16T23:45:00Z"));
+    expect(jobStatus(options, "2026-11-17T04:02:49Z", at("2026-11-17T16:48:00Z")).due).toEqual(at("2026-11-16T21:23:00Z"));
+  });
+  it("has none for a job run by hand", () => {
+    expect(jobStatus(sec, undefined, at("2026-11-17T16:48:00Z")).due).toBeNull();
+  });
+});
+
+describe("a skipped run behind a later one", () => {
+  it("is not seen: the rule judges the newest commit only, which is why the page says the newest run is on time", () => {
+    // The 21:23 run on Monday was skipped, but the 19:37 run committed at 02:38 on Tuesday, after 21:23: on time.
+    expect(jobStatus(options, "2026-11-17T02:38:28Z", at("2026-11-17T16:48:00Z")).state).toBe("on time");
+  });
+});
+
 describe("pipelineVerdict", () => {
   const now = at("2026-11-17T16:48:00Z");
   const commits = (over: Record<string, string> = {}) => ({
@@ -90,8 +108,8 @@ describe("pipelineVerdict", () => {
     ...Object.fromEntries(Object.entries(over).map(([k, v]) => [k, { committed: v }])),
   });
 
-  it("says collection is on schedule when no scheduled job is late", () => {
-    expect(pipelineVerdict(jobStatuses(commits(), now))).toBe("Collection is on schedule.");
+  it("says only what is known when no scheduled job is late: the newest run of each is on time", () => {
+    expect(pipelineVerdict(jobStatuses(commits(), now))).toBe("The newest run of each scheduled job is on time.");
   });
 
   it("names the one late job, in the singular", () => {
@@ -102,14 +120,38 @@ describe("pipelineVerdict", () => {
     expect(pipelineVerdict(jobStatuses(commits({ "daily-data": "2026-11-14T03:49:45Z", "options-snapshot": "2026-11-14T03:49:45Z" }), now))).toBe("2 of 2 scheduled jobs are late: option snapshots and daily data.");
   });
 
-  it("counts a job with no commit as late, and the job run by hand not at all", () => {
-    expect(pipelineVerdict(jobStatuses({}, now))).toBe("2 of 2 scheduled jobs are late: option snapshots and daily data.");
+  it("says job history is not available when no job has a commit at all, not that both are late", () => {
+    const statuses = jobStatuses({}, now);
+    expect(statuses.map((s) => s.state)).toEqual(["unknown", "unknown", "by hand"]);
+    expect(pipelineVerdict(statuses)).toBe("Job history is not available.");
+    expect(pipelineVerdict(jobStatuses({ "options-snapshot": null }, now))).toBe("Job history is not available.");
+  });
+
+  it("calls a job with no commit late when the other job has one: the history is there, and this job is missing from it", () => {
+    const statuses = jobStatuses({ "daily-data": { committed: "2026-11-17T05:31:33Z" } }, now);
+    expect(statuses.map((s) => s.state)).toEqual(["late", "on time", "by hand"]);
+    expect(pipelineVerdict(statuses)).toBe("1 of 2 scheduled jobs is late: option snapshots.");
+  });
+
+  it("says the newest run of the scheduled job, in the singular, when one job is scheduled", () => {
+    expect(pipelineVerdict([jobStatus(daily, "2026-11-17T05:31:33Z", now), jobStatus(sec, undefined, now)])).toBe("The newest run of the scheduled job is on time.");
   });
 
   it("lists three late jobs with commas when more are scheduled", () => {
     const extra = { ...daily, key: "daily-data" as const, inSentence: "third" };
-    const statuses = [jobStatus(options, undefined, now), jobStatus(daily, undefined, now), jobStatus(extra, undefined, now)];
+    const statuses = [jobStatus(options, "2026-11-01T00:00:00Z", now), jobStatus(daily, "2026-11-01T00:00:00Z", now), jobStatus(extra, "2026-11-01T00:00:00Z", now)];
     expect(pipelineVerdict(statuses)).toBe("3 of 3 scheduled jobs are late: option snapshots, daily data and third.");
+  });
+});
+
+describe("jobsLead and LATE_RULE", () => {
+  it("says which jobs run on a schedule and when the judgement was made", () => {
+    expect(jobsLead(at("2026-11-17T17:07:22Z"))).toBe(`2 of the 3 jobs run on a schedule; SEC collection is run by hand. Judged Nov 17, 17:07\u00A0UTC, when the data on this page was built.`);
+  });
+  it("states the rule in two short sentences, the second saying a skipped run can hide behind a later one", () => {
+    expect(LATE_RULE.split(". ")).toHaveLength(2);
+    expect(LATE_RULE).toContain("once that start is 9 hours old");
+    expect(LATE_RULE).toContain("a skipped run can hide behind a later one");
   });
 });
 

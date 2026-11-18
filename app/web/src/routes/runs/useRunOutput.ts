@@ -18,6 +18,10 @@ export type RunOutput = {
   notice: string | null;
   /** Follow a run from its first line. */
   attach: (run: RunInfo, token: string) => void;
+  /** Stop following (the page was locked, or left): the stream is aborted and the token it was given is no longer held. The text on screen stays; `message` says why. */
+  stop: (message?: string) => void;
+  /** Replace the followed run's record with a newer one from the jobs list (a stream that dropped never learned the run had ended). */
+  settle: (run: RunInfo) => void;
   clearNotice: () => void;
 };
 
@@ -25,7 +29,7 @@ export type RunOutput = {
  * Follows one run's output: lines arrive in batches (one render per 80 ms, not one per line), the pane keeps the newest
  * MAX_LINES, a lost connection is retried once from the last line and then reported. Following stops when the page does.
  */
-export function useRunOutput(callbacks: { onEnded: (run: RunInfo) => void; onRefused: () => void }): RunOutput {
+export function useRunOutput(callbacks: { onEnded: (run: RunInfo) => void; onRefused: () => void; onLost: () => void }): RunOutput {
   const [active, setActive] = useState<RunInfo | null>(null);
   const [lines, setLines] = useState<string[]>([]);
   const [dropped, setDropped] = useState(0);
@@ -67,8 +71,9 @@ export function useRunOutput(callbacks: { onEnded: (run: RunInfo) => void; onRef
           token,
           received.current,
           {
-            onLine: (line) => {
-              received.current += 1;
+            onLine: (line, id) => {
+              // The server's own line number, so a retry resumes from the right place even after it dropped lines beyond its cap.
+              received.current = id ?? received.current + 1;
               pending.current.push(stripAnsi(line));
               timer.current ??= window.setTimeout(flush, 80);
             },
@@ -95,7 +100,10 @@ export function useRunOutput(callbacks: { onEnded: (run: RunInfo) => void; onRef
           return;
         }
       }
-      if (!controller.signal.aborted) setNotice("The output stream was lost. Use “View output” on the run to follow it again.");
+      if (!controller.signal.aborted) {
+        setNotice("The output stream was lost. Use “View output” on the run to follow it again.");
+        latest.current.onLost();
+      }
     },
     [flush],
   );
@@ -118,6 +126,20 @@ export function useRunOutput(callbacks: { onEnded: (run: RunInfo) => void; onRef
     [follow],
   );
 
+  const stop = useCallback((message?: string) => {
+    // A notice already on screen (the server refused the token) says more than "locked", so it stays.
+    if (message) setNotice((current) => current ?? message);
+    abort.current?.abort();
+    abort.current = null;
+    pending.current = [];
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+  }, []);
+
+  const settle = useCallback((run: RunInfo) => {
+    setActive((current) => (current?.id === run.id ? run : current));
+  }, []);
+
   useEffect(
     () => () => {
       abort.current?.abort();
@@ -132,6 +154,8 @@ export function useRunOutput(callbacks: { onEnded: (run: RunInfo) => void; onRef
     dropped,
     notice,
     attach,
+    stop,
+    settle,
     clearNotice: () => {
       setNotice(null);
     },

@@ -195,7 +195,7 @@ async function focusRingProblems(page, table, context) {
 // The footer reads /api/v1/meta on every route. `vite preview` never finishes its 404 for a proxied API that is
 // not running, so "network idle" cannot be used: wait for the footer to say where its data came from instead.
 async function settle(page) {
-  await page.waitForFunction(() => /Live data|Offline copy|Last live data|No data source can be reached/.test(document.querySelector("footer")?.textContent ?? ""), null, { timeout: 15000 });
+  await page.waitForFunction(() => /Data to |Checked |Offline copy|Last live data|No data source can be reached/.test(document.querySelector("footer")?.textContent ?? ""), null, { timeout: 15000 });
 }
 
 
@@ -249,8 +249,8 @@ async function endOfScroll(browser, origin, route, scheme, width) {
   return { problems, seen };
 }
 
-// The footer with data: /api/v1/meta is answered (mocked: no API runs here) so the footer reads "Live data, data to <day>,
-// <age> old". Every other shot shows the no-API state.
+// The footer with data: /api/v1/meta is answered (mocked: no API runs here) so the footer reads "Data to <day>, checked <age> ago".
+// Every other shot shows the no-API state.
 async function footerWithData(browser, origin, route, scheme, width) {
   const problems = [];
   const context = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: scheme, deviceScaleFactor: 1 });
@@ -271,7 +271,7 @@ async function footerWithData(browser, origin, route, scheme, width) {
   await settle(page);
   await page.evaluate(() => document.fonts.ready);
   const text = await page.locator("footer").innerText();
-  if (!/Live data, data to \w{3}, \w{3} \d+, \d+ minutes? old/.test(text.replace(/\u00A0/g, " ")) || !/moves, Nov 4 to Dec 11, 2026\./.test(text.replace(/\u00A0/g, " "))) problems.push(`footer does not show the data: ${JSON.stringify(text.slice(0, 160))}`);
+  if (!/Data to \w{3}, \w{3} \d+, checked \d+ minutes? ago/.test(text.replace(/\u00A0/g, " ")) || !/moves, Nov 4 to Dec 11, 2026\./.test(text.replace(/\u00A0/g, " "))) problems.push(`footer does not show the data: ${JSON.stringify(text.slice(0, 160))}`);
   problems.push(...(await page.evaluate(audit, { scalePx: SCALE_PX, families: FAMILIES })));
   await page.locator("footer").screenshot({ path: join(outDir, `${slug(route)}-${width}-${scheme}-footer-data.png`) });
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa", "best-practice"]).analyze();

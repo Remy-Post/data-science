@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "../api";
@@ -140,15 +140,20 @@ describe("LedgerStrip", () => {
     expect(screen.queryByRole("heading")).not.toBeInTheDocument();
   });
 
+  it("opens on the newest report, so its readout shows a real row with its seal and lock time before anything is touched", () => {
+    render(<LedgerStrip live={live} />);
+    const readout = screen.getByRole("status");
+    expect(readout).toHaveTextContent("AMAT");
+    expect(readout).toHaveTextContent(/Locked .*UTC/);
+    expect(readout.textContent).not.toMatch(/Select a|Tap a|arrow keys/i);
+  });
+
   it("reads a picked row from the keyboard in the readout under the title", async () => {
     const user = userEvent.setup();
     const { container } = render(<LedgerStrip live={live} />);
-    expect(screen.getByRole("status")).toHaveTextContent(/Select a row/);
-    svgOf(container).dispatchEvent(new FocusEvent("focus"));
     (svgOf(container) as SVGSVGElement).focus();
-    await user.keyboard("{ArrowDown}");
+    // The pick starts on the newest report (AMAT); the arrow keys go on from it.
     const readout = screen.getByRole("status");
-    // The newest reaction day first, AMAT before CSCO.
     expect(readout).toHaveTextContent("AMAT");
     // The company in title case, without SEC's "/DE".
     expect(readout).toHaveTextContent("Applied Materials Inc");
@@ -159,14 +164,16 @@ describe("LedgerStrip", () => {
     expect(readout).toHaveTextContent(/Locked .*UTC/);
     await user.keyboard("{ArrowDown}");
     expect(screen.getByRole("status")).toHaveTextContent("CSCO");
+    // Escape returns to the default pick: the band is never an empty slot.
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("status")).toHaveTextContent("AMAT");
   });
 
   it("shows the unconfirmed note only for an unconfirmed report", async () => {
     const user = userEvent.setup();
     const { container } = render(<LedgerStrip live={liveEdge["An unconfirmed report"]} />);
     (svgOf(container) as SVGSVGElement).focus();
-    await user.keyboard("{ArrowDown}");
-    // The unconfirmed report is one of the two rows: step through both.
+    // The unconfirmed report is one of the two rows: the default pick is the first, then the second.
     const text = () => screen.getByRole("status").textContent;
     const seen = [text()];
     await user.keyboard("{ArrowDown}");
@@ -219,25 +226,31 @@ describe("LedgerStrip", () => {
 });
 
 describe("Scoreboard", () => {
+  /** The scoreboard is a picture with no readout band: three rows that already carry their values. */
+  const boardOf = (container: HTMLElement) => {
+    const svg = container.querySelector("svg[role=img]");
+    if (!svg) throw new Error("no scoreboard svg");
+    return svg;
+  };
   /** The three score figures, in the order the rows are drawn. */
   const figures = (svg: Element) => [...svg.querySelectorAll("text.font-serif")].map((t) => t.textContent);
   it("shows the common-set means to two decimals in three rows, in the fixed order under twenty reports, with none muted", () => {
     const { container } = render(<Scoreboard live={live} />);
-    const svg = svgOf(container);
+    const svg = boardOf(container);
     expect(figures(svg)).toEqual(["3.44pts", "3.78pts", "3.91pts"]);
     expect([...svg.querySelectorAll("text.font-serif")].every((t) => !t.classList.contains("fill-ink-2"))).toBe(true);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Too few to rank: 15 of the 20 reports needed. On those 15, each stock’s own history (B0) is closest.");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Too early to rank: on the 15 reports all three called, each stock’s own history (B0) is closest.");
   });
   it("names each row with its mark, and has no separate stat row above the axis", () => {
     const { container } = render(<Scoreboard live={live} />);
-    const names = [...svgOf(container).querySelectorAll("text.text-15")].map((t) => t.textContent);
+    const names = [...boardOf(container).querySelectorAll("text.text-15")].map((t) => t.textContent);
     expect(names).toEqual(["B0, each stock’s own history", "v0, the linear model", "Options, the options market"]);
     expect(screen.queryAllByRole("definition")).toHaveLength(0);
   });
   it("matches the API's means exactly (they are what a recomputation gives; see scores.test.ts)", () => {
     const items = scoreItems(live.scoreboard);
     const { container } = render(<Scoreboard live={live} />);
-    expect(figures(svgOf(container))).toEqual(items.map((i) => `${(i.mae ?? 0).toFixed(2)}pts`));
+    expect(figures(boardOf(container))).toEqual(items.map((i) => `${(i.mae ?? 0).toFixed(2)}pts`));
   });
   it("always shows n, the left-out reports and the unconfirmed count", () => {
     render(<Scoreboard live={live} />);
@@ -247,7 +260,7 @@ describe("Scoreboard", () => {
   });
   it("sorts best first and mutes the others from twenty common reports on", () => {
     const { container } = render(<Scoreboard live={liveEdge["Twenty or more reports (ranked)"]} />);
-    const values = [...svgOf(container).querySelectorAll("text.font-serif")];
+    const values = [...boardOf(container).querySelectorAll("text.font-serif")];
     expect(values[0]).toHaveTextContent("0.76");
     expect(values[0]).not.toHaveClass("fill-ink-2");
     expect(values[1]).toHaveClass("fill-ink-2");
@@ -256,7 +269,7 @@ describe("Scoreboard", () => {
   });
   it("puts each mark on its own row at its true position on one axis from zero", () => {
     const { container } = render(<Scoreboard live={live} />);
-    const svg = svgOf(container);
+    const svg = boardOf(container);
     // 300px: zero at 8, axis 0 to 4 over 8..192 (184px); rows 76 apart, hairline centres at 56, 132, 208.
     const b0 = svg.querySelector("circle.fill-b0");
     expect(Number(b0?.getAttribute("cx"))).toBeCloseTo(8 + (3.4436 / 4) * 184, 1);
@@ -267,8 +280,8 @@ describe("Scoreboard", () => {
   });
   it("names the chart by its finding and describes how to read it", () => {
     const { container } = render(<Scoreboard live={live} />);
-    const svg = svgOf(container);
-    expect(svg.getAttribute("aria-label")).toMatch(/^Too few to rank/);
+    const svg = boardOf(container);
+    expect(svg.getAttribute("aria-label")).toMatch(/^Too early to rank/);
     const described = document.getElementById(svg.getAttribute("aria-describedby") ?? "");
     expect(described).toHaveTextContent(/shorter the line/);
   });
@@ -276,15 +289,31 @@ describe("Scoreboard", () => {
     render(<Scoreboard live={liveEdge["Nothing scored yet"]} />);
     expect(screen.getByRole("figure", { name: "No report has been called by all three yet." })).toBeInTheDocument();
   });
-  it("reads a row from the keyboard, without saying the same figure twice", async () => {
-    const user = userEvent.setup();
+  it("has no readout band and is not a tab stop: its three rows already carry their values", () => {
     const { container } = render(<Scoreboard live={live} />);
-    (svgOf(container) as SVGSVGElement).focus();
-    await user.keyboard("{ArrowDown}{ArrowDown}");
-    expect(screen.getByRole("status")).toHaveTextContent(/v0, the linear model/);
-    expect(screen.getByRole("status")).toHaveTextContent(/3\.78 points on the 15 reports all three called, which is every report it predicted\./);
-    await user.keyboard("{ArrowDown}");
-    expect(screen.getByRole("status")).toHaveTextContent(/On every report it predicted: 4\.38 points over 19 reports/);
+    expect(container.querySelector("[data-readout]")).toBeNull();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(boardOf(container)).not.toHaveAttribute("tabindex");
+    expect(container.querySelector("svg[role=group]")).toBeNull();
+  });
+  it("says under twenty reports that the site ranks only from twenty, as a display threshold and not a rule of the test", () => {
+    render(<Scoreboard live={live} />);
+    expect(screen.getByText(/The site ranks only from 20 common reports: that is a display threshold, not one of the test’s rules\./)).toBeInTheDocument();
+  });
+  it("leaves that sentence out once twenty reports are in", () => {
+    render(<Scoreboard live={liveEdge["Twenty or more reports (ranked)"]} />);
+    expect(screen.queryByText(/display threshold/)).not.toBeInTheDocument();
+  });
+  it("links to the definitions only where the page says where they are", () => {
+    const { unmount } = render(<Scoreboard live={live} />);
+    expect(screen.queryByRole("link", { name: "How to read this" })).not.toBeInTheDocument();
+    unmount();
+    render(<Scoreboard live={live} definitions="#how-to-read" />);
+    expect(screen.getByRole("link", { name: "How to read this" })).toHaveAttribute("href", "#how-to-read");
+  });
+  it("says the data day and 'provisional' nowhere in its note: the page says them once", () => {
+    render(<Scoreboard live={live} />);
+    expect(screen.getByRole("figure").textContent).not.toMatch(/Data to|Provisional/);
   });
   it("shows the table view with both sets and, by name, the reports left out", async () => {
     const user = userEvent.setup();
@@ -306,7 +335,8 @@ describe("RunningError", () => {
     const svg = svgOf(container);
     const labels = [...svg.querySelectorAll("text")].map((t) => t.textContent);
     expect(labels).toEqual(expect.arrayContaining(["B0 3.44", "v0 3.78", "Options 3.91"]));
-    expect(svg.querySelectorAll("circle.fill-b0")).toHaveLength(1);
+    // The end mark, and the same mark again under the ring of the day picked on open (the latest).
+    expect(svg.querySelectorAll("circle.fill-b0")).toHaveLength(2);
     expect(svg.querySelectorAll("path[fill=none]")).toHaveLength(3);
     const label = [...svg.querySelectorAll("text")].find((t) => t.textContent === "B0 3.44");
     expect(label).toHaveClass("stroke-bg");
@@ -316,7 +346,7 @@ describe("RunningError", () => {
     chartWidth.value = 700;
     viewport(1024);
     const { container } = render(<RunningError live={live} meta={meta} />);
-    expect(svgOf(container).querySelectorAll("circle.fill-b0")).toHaveLength(live.running_error.length);
+    expect(svgOf(container).querySelectorAll("circle.fill-b0")).toHaveLength(live.running_error.length + 1);
   });
   it("says how far the test has run below 480px, and not above", () => {
     const { unmount } = render(<RunningError live={live} meta={meta} />);
@@ -335,9 +365,9 @@ describe("RunningError", () => {
     expect([...svg.querySelectorAll("text")].map((t) => t.textContent)).toContain("Trading sessions");
     expect(svg.querySelectorAll("line[y2]").length).toBeGreaterThan(27);
   });
-  it("states that there are too few reports to rank, and who is ahead so far", () => {
+  it("says how far apart the three averages are, without ranking anyone or repeating the scoreboard", () => {
     render(<RunningError live={live} meta={meta} />);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Too few to rank: 15 of the 20 reports needed. So far each stock’s own history (B0) has the smallest average miss.");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("After 15 reports the three averages are within 0.47 points of each other.");
   });
   it("writes Too few to rank inside the shading", () => {
     chartWidth.value = 700;
@@ -369,13 +399,27 @@ describe("RunningError", () => {
     viewport(1024);
     const gap = { ...live, running_error: live.running_error.map((p, i) => (i === 2 ? { ...p, mae: { B0: p.mae["B0"] ?? 0, implied: p.mae["implied"] ?? 0 } } : p)) };
     const { container } = render(<RunningError live={gap} meta={meta} />);
-    expect(svgOf(container).querySelectorAll("rect.fill-v0")).toHaveLength(live.running_error.length - 1);
+    // One mark fewer, plus the ringed copy of the latest day (picked on open).
+    expect(svgOf(container).querySelectorAll("rect.fill-v0")).toHaveLength(live.running_error.length);
+  });
+  it("opens on the latest day, so the readout is a real day before anything is touched", () => {
+    render(<RunningError live={live} meta={meta} />);
+    expect(screen.getByRole("status")).toHaveTextContent(/Fri, Nov 13, after 15 reports/);
+    expect(screen.getByRole("status").textContent).not.toMatch(/Select a|Tap a|arrow keys/i);
+  });
+  it("draws a longer tick at each Monday, so the weeks can be counted", () => {
+    chartWidth.value = 700;
+    viewport(1024);
+    const { container } = render(<RunningError live={live} meta={meta} />);
+    const mondays = meta.live_window.session_dates.filter((d) => new Date(`${d}T00:00:00Z`).getUTCDay() === 1);
+    expect(mondays.length).toBeGreaterThan(4);
+    expect(svgOf(container).querySelectorAll("line.stroke-ink-3[y2]:not([x1='0'])").length).toBeGreaterThanOrEqual(mondays.length);
   });
   it("reads a picked day from the keyboard", async () => {
     const user = userEvent.setup();
     const { container } = render(<RunningError live={live} meta={meta} />);
     (svgOf(container) as SVGSVGElement).focus();
-    await user.keyboard("{ArrowDown}");
+    await user.keyboard("{Home}");
     expect(screen.getByRole("status")).toHaveTextContent(`Thu, Nov 5, after 1 report`);
     await user.keyboard("{End}");
     expect(screen.getByRole("status")).toHaveTextContent(/Fri, Nov 13, after 15 reports/);
@@ -437,9 +481,10 @@ describe("BaselineChart", () => {
   it("reads a picked model from the keyboard", async () => {
     const user = userEvent.setup();
     const { container } = render(<BaselineChart validation={validation} />);
-    (svgOf(container) as SVGSVGElement).focus();
-    await user.keyboard("{ArrowDown}");
+    // The default pick is the closest model.
     expect(screen.getByRole("status")).toHaveTextContent("Linear, v0 features");
+    (svgOf(container) as SVGSVGElement).focus();
+    await user.keyboard("{ArrowDown}{ArrowUp}");
     expect(screen.getByRole("status")).toHaveTextContent("frozen for the live test");
     expect(screen.getByRole("status")).toHaveTextContent(/95% interval/);
     // Both p-values go through formatP: 0.43 unadjusted, 1.00 adjusted.
@@ -540,7 +585,7 @@ describe("the charts wired to the API", () => {
   it("load the running error from live and meta together", async () => {
     vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(json(url.includes("meta") ? meta : live))));
     render(wrap(<LiveRunningError />));
-    expect(await screen.findByRole("heading", { level: 2 })).toHaveTextContent("So far each stock’s own history (B0) has the smallest average miss");
+    expect(await screen.findByRole("heading", { level: 2 })).toHaveTextContent("After 15 reports the three averages are within 0.47 points of each other.");
   });
   it("waits for meta as well as live before it draws the ledger, so its wording and band never change when meta arrives", async () => {
     let releaseMeta: (r: Response) => void = () => undefined;
@@ -571,11 +616,11 @@ describe("the charts wired to the API", () => {
 
 describe("the readout keeps one height, so picking never moves the chart", () => {
   const nodes = (container: HTMLElement) => [...container.querySelectorAll("[data-readout-sizer]")];
-  it("lays out the hint and every row's readout in the same cell, hidden, so the band is as tall as the longest", async () => {
+  it("lays out every row's readout in the same cell, hidden, so the band is as tall as the longest", async () => {
     const user = userEvent.setup();
     const { container } = render(<LedgerStrip live={live} />);
     const before = nodes(container);
-    expect(before).toHaveLength(live.reports.length + 1);
+    expect(before).toHaveLength(live.reports.length);
     for (const n of before) {
       expect(n).toHaveAttribute("aria-hidden", "true");
       expect(n).toHaveClass("invisible", "col-start-1", "row-start-1");
@@ -590,12 +635,13 @@ describe("the readout keeps one height, so picking never moves the chart", () =>
     expect(nodes(container)).toHaveLength(before.length);
     expect(screen.getByRole("status")).not.toBeEmptyDOMElement();
   });
-  it("does the same for the scoreboard, the running error and the baseline", () => {
+  it("does the same for the running error and the baseline, and the scoreboard has no band", () => {
     chartWidth.value = 300;
+    expect(render(<Scoreboard live={live} />).container.querySelector("[data-readout]")).toBeNull();
+    cleanup();
     for (const [node, n] of [
-      [<Scoreboard key="s" live={live} />, 3 + 1],
-      [<RunningError key="r" live={live} meta={meta} />, live.running_error.length + 1],
-      [<BaselineChart key="b" validation={validation} />, baselineRows(validation).length + 1],
+      [<RunningError key="r" live={live} meta={meta} />, live.running_error.length],
+      [<BaselineChart key="b" validation={validation} />, baselineRows(validation).length],
     ] as const) {
       const { container, unmount } = render(node);
       expect(nodes(container)).toHaveLength(n);
@@ -609,7 +655,7 @@ describe("the ledger's wording for a report filed on a different day", () => {
     const user = userEvent.setup();
     const { container } = render(<LedgerStrip live={live} sessions={meta.live_window.session_dates} />);
     (svgOf(container) as SVGSVGElement).focus();
-    await user.keyboard("{ArrowDown}{ArrowDown}");
+    await user.keyboard("{ArrowDown}");
     const status = screen.getByRole("status");
     expect(status).toHaveTextContent("Scheduled to report after close on Wed, Nov 11. The results came a day later, after close on Thu, Nov 12, so the move is measured on Fri, Nov 13.");
     expect(status).toHaveTextContent("Cisco Systems, Inc.");
@@ -640,7 +686,6 @@ describe("the ledger's wording for a report filed on a different day", () => {
     expect(pending.reports.every((r) => !r.confirmed && r.status === "pending")).toBe(true);
     const { container } = render(<LedgerStrip live={pending} />);
     (svgOf(container) as SVGSVGElement).focus();
-    await user.keyboard("{ArrowDown}");
     expect(screen.getByRole("status")).not.toHaveTextContent(/official filing|not confirmed/);
     await user.click(screen.getByRole("button", { name: "View as table" }));
     expect(screen.getByRole("table")).not.toHaveTextContent("not confirmed");
@@ -670,38 +715,27 @@ describe("the ledger's wording for a report filed on a different day", () => {
   });
 });
 
-describe("the ledger's legend and key", () => {
-  it("is four short items on one line, and the unconfirmed note sits under the chart", () => {
+describe("the ledger's key", () => {
+  it("is the readout's own: four marks with their names in the values grid, and the unconfirmed note sits under the chart", () => {
     const { container } = render(<LedgerStrip live={live} />);
-    expect([...screen.getByRole("status").querySelectorAll("[data-legend] li")].map((li) => li.textContent)).toEqual(["B0", "v0", "Options", "Realized"]);
-    expect(container.querySelector("[data-readout]")).not.toBeNull();
+    expect(within(screen.getByRole("status")).getAllByRole("term").map((t) => t.textContent)).toEqual(["B0", "v0", "Options", "Realized"]);
+    expect(container.querySelector("[data-legend]")).toBeNull();
     expect(screen.getByText(/An outlined bar is a report day not confirmed by a filing\./)).toBeInTheDocument();
-  });
-  it("leaves out Realized when nothing is scored: there is no bar to name", () => {
-    render(<LedgerStrip live={liveEdge["Nothing scored yet"]} />);
-    expect([...screen.getByRole("status").querySelectorAll("[data-legend] li")].map((li) => li.textContent)).toEqual(["B0", "v0", "Options"]);
-  });
-  it("puts the hint at the bottom of the band where a chart has no legend, and keeps it at the top beside the legend", () => {
-    const { unmount } = render(<Scoreboard live={live} />);
-    expect(screen.getByRole("status")).toHaveClass("self-end");
-    unmount();
-    render(<LedgerStrip live={live} />);
-    expect(screen.getByRole("status")).not.toHaveClass("self-end");
   });
   it("shows the unconfirmed note only when the data has an unconfirmed report", () => {
     render(<LedgerStrip live={liveEdge["One report"]} />);
     expect(screen.queryByText(/An outlined bar is/)).not.toBeInTheDocument();
   });
-  it("is replaced by the readout while a row is picked", async () => {
+  it("has no empty slot: a tap on empty room returns to the default pick, and the band says no instructions", async () => {
     const user = userEvent.setup();
     const { container } = render(<LedgerStrip live={live} />);
-    // At rest the band holds the legend and a one-line hint; a picked row's readout replaces both.
-    expect(screen.getByRole("status").querySelector("[data-legend]")).not.toBeNull();
-    expect(screen.getByRole("status")).toHaveTextContent(/Select a row/);
     (svgOf(container) as SVGSVGElement).focus();
-    await user.keyboard("{ArrowDown}");
-    expect(screen.getByRole("status").querySelector("[data-legend]")).toBeNull();
-    expect(screen.getByRole("status")).not.toHaveTextContent(/Select a row/);
+    await user.keyboard("{ArrowDown}{ArrowDown}{Escape}");
+    expect(screen.getByRole("status")).toHaveTextContent("AMAT");
+    expect(screen.getByRole("status")).not.toHaveTextContent(/Select a row|Tap a row/);
+    // The instructions are in the accessible description.
+    const described = document.getElementById(svgOf(container).getAttribute("aria-describedby") ?? "");
+    expect(described).toHaveTextContent(/arrow keys/);
   });
   it("writes a pending value as an en dash", () => {
     const { container } = render(<LedgerStrip live={liveEdge["Nothing scored yet"]} />);
@@ -775,7 +809,7 @@ describe("the table views follow the table-view rules", () => {
 });
 
 describe("a readout is at most four short lines", () => {
-  const lines = (container: HTMLElement) => [...container.querySelectorAll("[data-readout-sizer]")].slice(1).map((n) => n.firstElementChild?.children.length ?? 0);
+  const lines = (container: HTMLElement) => [...container.querySelectorAll("[data-readout-sizer]")].map((n) => n.firstElementChild?.children.length ?? 0);
   it("holds to four blocks in the ledger (what, when with the seal, the values on one grid, a note only when needed)", () => {
     const { container } = render(<LedgerStrip live={live} sessions={meta.live_window.session_dates} />);
     const counts = lines(container);
@@ -789,7 +823,6 @@ describe("a readout is at most four short lines", () => {
   });
   it("holds to three blocks or fewer elsewhere", () => {
     for (const [node, max] of [
-      [<Scoreboard key="s" live={live} />, 2],
       [<RunningError key="r" live={live} meta={meta} />, 2],
       [<BaselineChart key="b" validation={validation} />, 3],
     ] as const) {

@@ -22,11 +22,12 @@ export function LiveLedger({ headingLevel }: { headingLevel?: 2 | 3 }) {
   return live.data ? <LedgerStrip live={live.data.data} sessions={meta.data?.data.live_window.session_dates ?? []} {...(headingLevel ? { headingLevel } : {})} /> : null;
 }
 
-export function LiveScoreboard({ headingLevel }: { headingLevel?: 2 | 3 }) {
+/** `definitions` is where the page defines its terms (an in-page link such as "#how-to-read"); the scoreboard's note links to it. */
+export function LiveScoreboard({ headingLevel, definitions }: { headingLevel?: 2 | 3; definitions?: string }) {
   const live = useApiResource("live");
   const early = figureState([live], <ScoreboardSkeleton />, "the scoreboard");
   if (early) return early;
-  return live.data ? <Scoreboard live={live.data.data} {...(headingLevel ? { headingLevel } : {})} /> : null;
+  return live.data ? <Scoreboard live={live.data.data} {...(headingLevel ? { headingLevel } : {})} {...(definitions ? { definitions } : {})} /> : null;
 }
 
 export function LiveRunningError({ headingLevel }: { headingLevel?: 2 | 3 }) {

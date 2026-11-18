@@ -2,7 +2,9 @@
 // still to come grouped by day. Pure functions, so every branch is tested.
 
 import type { LivePayload, MetaPayload } from "../charts/types";
-import { formatDay, NBSP } from "./format";
+import { leaders } from "../charts/findings";
+import { MODELS, RANKING_MINIMUM, type ModelKey } from "../charts/types";
+import { formatDay, MARKET_ZONE, NBSP, nbsp } from "./format";
 
 type Report = LivePayload["reports"][number];
 type Upcoming = LivePayload["upcoming"][number];
@@ -12,32 +14,98 @@ const count = (n: number, one: string, many: string): string => `${n}${NBSP}${n 
 /** A report with an outcome: the same test the ledger uses, so the lede and the ledger's counts agree. */
 const isScored = (r: Report): boolean => r.status === "scored" && r.realized !== null;
 
+/** "Nasdaq-100" with a non-breaking hyphen: a compound name never breaks. */
+const NASDAQ = "Nasdaq\u2011100";
+const WHAT = `Predictions of how far ${NASDAQ} stocks move on earnings day, each locked before its report.`;
+
+/** Who is closest on the reports all three called, in words, as "is closest so far" needs it; null when nobody has a score. */
+function closest(common: Pick<LivePayload["scoreboard"]["common"], "mae">): { names: string; level: boolean } | null {
+  const keys = leaders(common.mae);
+  if (keys.length === 0) return null;
+  return { names: keys.map((k) => (k in MODELS ? MODELS[k as ModelKey].plain : k)).join(" and "), level: keys.length > 1 };
+}
+
 /**
- * The one sentence under the page title: where the pre-registered test stands.
+ * The lede under the page title: what is tested, and where it stands (docs/v1/PAGES.md).
  *
- * - Before the window: "Starts Wed, Nov 4."
- * - In it: "19 predictions locked, 19 scored, 9 of 27 trading days done." The days are the sessions before today
- *   (`live_window.sessions_done`): today's own session is not counted until it has happened, so the sentence never says
- *   "day 9" on the tenth.
- * - After it: "Finished: 19 reports scored."
+ * - In the window: "Predictions of how far Nasdaq-100 stocks move on earnings day, each locked before its report. 19 of 19 are
+ *   scored after 9 of 27 trading days; it is too early to rank the three sources." From 20 common reports the last clause is
+ *   "{leader} is closest so far." The days are the sessions before today (`live_window.sessions_done`).
+ * - Before the window: "...The test starts Wed, Nov 4." After it: "...The test is finished: 19 reports scored; {leader} was closest."
  *
- * Without `meta` (it failed to load) the window is unknown and the sentence gives the counts alone. The counts come from
- * the reports themselves, as the ledger's do, not from `meta.progress`.
+ * Numbers stay with their nouns (non-breaking spaces). Without `meta` (it failed to load) the window is unknown and the
+ * sentence leaves it out. Counts come from the reports themselves, as the ledger's do, not from `meta.progress`.
  */
-export function liveLede(live: Pick<LivePayload, "reports">, meta: Pick<MetaPayload, "live_window"> | null): string {
+export function liveLede(live: Pick<LivePayload, "reports" | "scoreboard">, meta: Pick<MetaPayload, "live_window"> | null): string {
   const locked = live.reports.length;
   const scored = live.reports.filter(isScored).length;
   const window = meta?.live_window ?? null;
+  const { common } = live.scoreboard;
+  const lead = closest(common);
+  const ranked = common.n >= RANKING_MINIMUM && lead !== null;
 
-  if (window && window.today < window.start) return `Starts ${formatDay(window.start)}.`;
-  if (window && window.today > window.end) return `Finished: ${count(scored, "report", "reports")} scored.`;
+  if (window && window.today < window.start) return `${WHAT} The test starts ${nbsp(formatDay(window.start))}.`;
+  if (window && window.today > window.end) {
+    const who = ranked ? `; ${lead.names} ${lead.level ? "were level and closest" : "was closest"}` : "";
+    return `${WHAT} The test is finished: ${count(scored, "report", "reports")} scored${who}.`;
+  }
 
-  const counts =
-    locked === 0
-      ? "No predictions locked yet"
-      : `${count(locked, "prediction", "predictions")} locked, ${scored === 0 ? "none" : scored} scored`;
-  if (!window) return `${counts}.`;
-  return `${counts}, ${window.sessions_done}${NBSP}of${NBSP}${window.sessions} trading${NBSP}days${NBSP}done.`;
+  const days = window ? ` after ${window.sessions_done}${NBSP}of${NBSP}${window.sessions} trading${NBSP}days` : "";
+  if (locked === 0) return `${WHAT} None is locked yet${window ? `; ${window.sessions_done}${NBSP}of${NBSP}${window.sessions} trading${NBSP}days have passed` : ""}.`;
+  const tail = ranked ? `${lead.names} ${lead.level ? "are level and closest" : "is closest"} so far` : "it is too early to rank the three sources";
+  return `${WHAT} ${scored}${NBSP}of${NBSP}${locked} ${locked === 1 ? "is" : "are"} scored${days}; ${tail}.`;
+}
+
+/** The market's clock: the New York day (YYYY-MM-DD) and the minutes since midnight at `now`. */
+function marketClock(now: Date): { day: string; minutes: number } {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: MARKET_ZONE, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
+  return { day: `${get("year")}-${get("month")}-${get("day")}`, minutes: Number(get("hour")) * 60 + Number(get("minute")) };
+}
+
+/** From when a report's expected release counts as out, in New York minutes: before-open reports from the open (09:30), after-close and intraday ones from the close (16:00). */
+const OUT_FROM: Record<string, number> = { pre_market: 9 * 60 + 30, intraday: 16 * 60, after_close: 16 * 60 };
+
+/**
+ * Whether a calendar report's expected release has passed at `now`. One helper for every page. The API sends every report
+ * dated today or later, so a before-open report dated today is still listed after it has come out. A report dated before today is out;
+ * one dated today is out from 09:30 New York (before open) or 16:00 (after close). When the API says so itself
+ * (`expected_release_passed`, a field being added to each upcoming row) its answer is used instead.
+ */
+export function releasePassed(row: Pick<Upcoming, "report_date" | "session">, now: Date): boolean {
+  const own = (row as { expected_release_passed?: unknown }).expected_release_passed;
+  if (typeof own === "boolean") return own;
+  const clock = marketClock(now);
+  if (row.report_date < clock.day) return true;
+  return row.report_date === clock.day && clock.minutes >= (OUT_FROM[row.session] ?? OUT_FROM["after_close"] ?? 960);
+}
+
+/**
+ * The upcoming reports split into those still to come and those whose release has passed at `now`. A report that already has
+ * a scored row in the ledger is in neither (it is shown there).
+ */
+export function partitionUpcoming(
+  upcoming: readonly Upcoming[] | null | undefined,
+  reports: readonly Pick<Report, "ticker" | "report_date" | "status" | "realized">[],
+  now: Date,
+): { coming: Upcoming[]; out: Upcoming[] } {
+  const scored = new Set(reports.filter((r) => r.status === "scored" && r.realized !== null).map((r) => `${r.ticker}|${r.report_date}`));
+  const open = (upcoming ?? []).filter((u) => !scored.has(`${u.ticker}|${u.report_date}`));
+  return { coming: open.filter((u) => !releasePassed(u, now)), out: open.filter((u) => releasePassed(u, now)) };
+}
+
+/**
+ * The reports that have come out and are not scored yet, in one short line each for today and for earlier days: "Reported today,
+ * not yet scored: PDD." The tickers are the line's `tickers`; an empty list has no line.
+ */
+export function outLines(out: readonly Upcoming[], now: Date): { label: string; tickers: string[] }[] {
+  const today = marketClock(now).day;
+  const todays = out.filter((u) => u.report_date === today).map((u) => u.ticker);
+  const earlier = out.filter((u) => u.report_date !== today).map((u) => u.ticker);
+  return [
+    ...(todays.length > 0 ? [{ label: "Reported today, not yet scored", tickers: todays }] : []),
+    ...(earlier.length > 0 ? [{ label: "Reported earlier, not yet scored", tickers: earlier }] : []),
+  ];
 }
 
 export type UpcomingRow = {

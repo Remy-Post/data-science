@@ -8,13 +8,13 @@ type Definition = { term: string; mark: MarkKind | "seal"; meaning: ReactNode };
  * its terms. The wording of the baseline follows `meta.models` (the API's own description of it).
  */
 export const DEFINITIONS: readonly Definition[] = [
-  { term: "Locked", mark: "seal", meaning: "A prediction is locked when it is saved, with the time, before the company reports; the seal shows that time." },
+  { term: "Locked", mark: "seal", meaning: "Written down, with the time, before the company reports. The seal shows that time." },
   {
     term: "Baseline (B0)",
     mark: "b0",
     meaning: (
       <>
-        The stock’s own typical <Nb>earnings-day</Nb> move: the average of its last eight.
+        The stock’s own typical move: the average of its last eight <Nb>earnings-day</Nb> moves.
       </>
     ),
   },
@@ -25,8 +25,8 @@ export const DEFINITIONS: readonly Definition[] = [
     mark: "real",
     meaning: (
       <>
-        How far the stock’s close moved on the reaction day, up or down, as a share of the previous close; a hollow bar is “not confirmed”: no official filing was found to check
-        the report day, so the day comes from the earnings calendar.
+        How far the stock’s close moved on the reaction day, up or down. “Not confirmed” means no official filing was found to check the report day, so the day
+        comes from the earnings calendar.
       </>
     ),
   },

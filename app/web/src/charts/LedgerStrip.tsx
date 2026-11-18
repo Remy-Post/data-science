@@ -5,7 +5,7 @@ import { EmptyState, Figure, Mark, RowHead, Seal, Table, TickerLink, type Column
 import { ClaimMark, OutcomeBar } from "./marks";
 import { LEDGER, layoutLedger, ledgerHit, ledgerRows, resultsLate, type LedgerRow, type LedgerRowLayout } from "./ledger";
 import { ledgerFinding } from "./findings";
-import { Legend, TickLabel, VGrid, sessionText, sourceNote, useChartLabel } from "./parts";
+import { TickLabel, VGrid, sessionText, sourceNote, useChartLabel } from "./parts";
 import { Readout } from "./Readout";
 import { shortDay } from "./running";
 import { useMinWidth } from "./useMinWidth";
@@ -129,7 +129,7 @@ export function LedgerStrip({ live, sessions = [], headingLevel = 2 }: { live: L
   const rows = useMemo(() => ledgerRows(live.reports), [live.reports]);
   const [ref, width] = useChartWidth<HTMLDivElement>();
   const layout = useMemo(() => layoutLedger(rows, width, formatDay), [rows, width]);
-  const { index, bind } = usePick({ count: rows.length, locate: (x, y) => ledgerHit(layout, x, y) });
+  const { index, bind } = usePick({ count: rows.length, locate: (x, y) => ledgerHit(layout, x, y), fallback: 0 });
   const title = ledgerFinding(live.reports);
   const readouts = useMemo(() => rows.map((row) => <ReadoutRow key={row.report.ticker + row.report.report_date} row={row} sessions={sessions} />), [rows, sessions]);
   const withLock = useMinWidth(768);
@@ -145,10 +145,10 @@ export function LedgerStrip({ live, sessions = [], headingLevel = 2 }: { live: L
       title={title}
       headingLevel={headingLevel}
       subtitle="Each row is one report: the marks are what each source predicted, the bar is what happened. Pending reports show the predictions only."
-      source={sourceNote("Absolute move in percentage points; the outcome is measured on the reaction day.", live.data_as_of, live.provisional)}
+      source={sourceNote("Absolute move in percentage points; the outcome is measured on the reaction day.")}
       table={<Table caption="Predictions and outcomes, one row per report, in percentage points" columns={ledgerColumns(sessions, withLock)} rows={rows} rowKey={(r) => r.report.ticker + r.report.report_date} fit />}
     >
-      <Readout noun="a row" plural="rows" rest={<Legend realized={rows.some((r) => r.scored)} />} items={readouts} index={index} />
+      <Readout items={readouts} index={index} />
       <div ref={ref} className="mt-4">
         {label.description}
         <svg width={width || "100%"} height={layout.height} role="group" {...label.svg} className="block select-none" {...bind}>

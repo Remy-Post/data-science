@@ -37,7 +37,7 @@ export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePaylo
   const wide = useMinWidth(WIDE_FROM);
   const beside = useMinWidth(768);
   const layout = useMemo(() => layoutRunning(live.running_error, sessions, width, wide, beside), [live.running_error, sessions, width, wide, beside]);
-  const { index, bind } = usePick({ count: layout.days.length, locate: (x, y) => runningHit(layout, x, y) });
+  const { index, bind } = usePick({ count: layout.days.length, locate: (x, y) => runningHit(layout, x, y), fallback: layout.days.length - 1 });
   const title = runningFinding(live.running_error);
   const label = useChartLabel(title, "Three lines, one per predictor: the average miss so far, from zero, after each day that added a report. The shaded stretch is too early to rank. The arrow keys move between days.");
   const picked = index === null ? null : layout.days[index];
@@ -78,10 +78,10 @@ export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePaylo
       title={title}
       headingLevel={headingLevel}
       subtitle={`The average miss so far, in percentage points, after each day that added a report.${narrow ? ` ${done}\u00A0of\u00A0${total} trading sessions have passed.` : ""}`}
-      source={sourceNote("Cumulative mean absolute error on the reports all three predicted, by reaction day.", live.data_as_of, live.provisional)}
+      source={sourceNote("Cumulative mean absolute error on the reports all three predicted, by reaction day.")}
       table={<Table caption="Cumulative average miss by reaction day, in percentage points" columns={runningColumns()} rows={layout.days} rowKey={(d) => d.day} fit />}
     >
-      {empty ? null : <Readout noun="a day" plural="days" action="read the scores after it" items={readouts} index={index} />}
+      {empty ? null : <Readout items={readouts} index={index} />}
       <div ref={ref} className="mt-4">
         {label.description}
         <svg width={width || "100%"} height={empty ? EMPTY_HEIGHT : layout.height} role={empty ? "img" : "group"} {...label.svg} className="block select-none" {...(empty ? {} : bind)}>
@@ -104,6 +104,10 @@ export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePaylo
               <line x1={plot.left} x2={plot.right} y1={plot.bottom} y2={plot.bottom} className="stroke-hair-strong" strokeWidth={1} />
               {layout.sessionTicks.map((tx) => (
                 <line key={tx} x1={tx} x2={tx} y1={plot.bottom} y2={plot.bottom + 4} className="stroke-hair-strong" strokeWidth={1} />
+              ))}
+              {/* A longer tick for each Monday, so the weeks can be counted. */}
+              {layout.mondayTicks.map((tx) => (
+                <line key={`m${tx}`} x1={tx} x2={tx} y1={plot.bottom} y2={plot.bottom + 9} className="stroke-ink-3" strokeWidth={1} />
               ))}
               {[0, ...layout.yTicks].map((t) => (
                 <TickLabel key={t} x={plot.left - 6} y={layout.y(t) + 4} anchor="end">

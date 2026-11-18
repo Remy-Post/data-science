@@ -3,9 +3,9 @@ import { Link } from "react-router";
 import { useApiResource } from "../api";
 import { useMinWidth } from "../charts/useMinWidth";
 import { useMinuteClock } from "../lib/clock";
-import { agreementText, calendarDay, coverageLead, priceDays, pricesLead, processedLead, sectionOf, type Health as HealthPayload } from "../lib/healthView";
-import { formatCount, formatDay, formatMoment, MISSING, NBSP, parseInstant } from "../lib/format";
-import { GRACE_HOURS, jobStatuses, pipelineVerdict, scheduleText, triggerText, type JobStatus } from "../lib/pipeline";
+import { calendarDay, coverageLead, eventsLead, healthLede, priceDays, pricesLead, processedLead, sectionOf, snapshotsBehindJob, snapshotSummary, type Health as HealthPayload } from "../lib/healthView";
+import { asOfPrefix, formatCount, formatDay, formatMoment, MISSING, NBSP, parseInstant } from "../lib/format";
+import { jobsLead, jobStatuses, LATE_RULE, pipelineVerdict, scheduleText, triggerText, type JobStatus } from "../lib/pipeline";
 import { ErrorState, Page, RowHead, Section, TextSkeleton, type Column } from "../ui";
 import { FactTable, stateClass } from "./health/tables";
 import { Empty, PageTable, TableNote, TableSkeleton } from "./pageTables";
@@ -13,145 +13,136 @@ import { Empty, PageTable, TableNote, TableSkeleton } from "./pageTables";
 // The route is /health, not /data: Caddy serves the offline copy under /data/*, so app routes stay out of that prefix.
 
 const TICKERS = (list: readonly string[]) => <span className="block max-w-measure-13 font-mono text-12 text-ink-3">{list.join(", ")}</span>;
-const stateWord = (s: JobStatus) => (s.state === "late" ? "Late" : s.state === "on time" ? "On time" : "By hand");
+const STATE_WORD: Record<JobStatus["state"], string> = { late: "Late", "on time": "On time", "by hand": "By hand", unknown: "Not known" };
 
-function Jobs({ health, now, wide }: { health: HealthPayload; now: Date; wide: boolean }) {
-  const jobs = sectionOf(health, "jobs");
-  if (!jobs) return <Empty title="No job record is on file." />;
-  const rows = jobStatuses(jobs, now);
-  const lastRan = (s: JobStatus) => (s.lastRun ? formatMoment(s.lastRun) : `No run in the last 10${NBSP}days`);
-  const ago = (s: JobStatus) => (s.age ? `${s.age} ago` : null);
+type Snapshot = HealthPayload["snapshots"][number];
+
+function Jobs({ rows, wide }: { rows: JobStatus[]; wide: boolean }) {
+  const ran = (s: JobStatus) => (s.lastRun ? formatMoment(s.lastRun) : `No run in the last 10${NBSP}days`);
+  const due = (s: JobStatus) => (s.due ? formatMoment(s.due) : MISSING);
   const columns: Column<JobStatus>[] = [
     {
       id: "job",
       header: "Job",
-      cell: (s) => <RowHead main={<span className="font-medium">{s.spec.name}</span>} sub={wide ? [s.spec.does] : [s.spec.does, (s.lastRun ? `Last ran ${lastRan(s)}` : lastRan(s)), scheduleText(s.spec.slots)]} />,
+      cell: (s) => (
+        <RowHead
+          main={<span className="font-medium">{s.spec.name}</span>}
+          sub={wide ? [s.spec.does] : [s.spec.does, scheduleText(s.spec.slots), s.due ? `Due ${due(s)}` : null, s.lastRun ? `Ran ${ran(s)}, ${s.age} ago` : ran(s)]}
+        />
+      ),
     },
     ...(wide
       ? ([
-          { id: "last", header: "Last ran", nowrap: true, cell: (s) => <RowHead main={lastRan(s)} sub={[ago(s)]} /> },
           { id: "every", header: "Should run", wide: true, cell: (s) => scheduleText(s.spec.slots) },
+          { id: "due", header: "Due", nowrap: true, cell: (s) => due(s) },
+          { id: "ran", header: "Ran", nowrap: true, cell: (s) => <RowHead main={ran(s)} sub={[s.age ? `${s.age} ago` : null]} /> },
         ] satisfies Column<JobStatus>[])
       : []),
-    { id: "state", header: "State", nowrap: true, cell: (s) => <span className={stateClass(s.state === "late")}>{stateWord(s)}</span> },
+    { id: "state", header: "State", nowrap: true, cell: (s) => <span className={stateClass(s.state)}>{STATE_WORD[s.state]}</span> },
   ];
   return (
     <>
-      <PageTable caption="Scheduled jobs: what each does, when it last ran, when it should run and whether it is late" columns={columns} rows={rows} rowKey={(s) => s.spec.key} />
-      <TableNote>
-        A scheduled job is late when it has not committed since its latest start, once that start is more than {GRACE_HOURS} hours old. GitHub often starts
-        runs hours late (up to seven so far), hence the allowance. No commit in the last 10 days counts as late, and a job run only by hand is never late.
-        A run that finds nothing new makes no commit, so it looks late. Judged {formatMoment(now)}, when this was built.
-      </TableNote>
+      <PageTable caption="Scheduled jobs: what each does, when it should run, when it was due, when it ran and whether it is late" columns={columns} rows={rows} rowKey={(s) => s.spec.key} />
+      <TableNote>{LATE_RULE}</TableNote>
     </>
   );
 }
 
-function Snapshots({ health, wide }: { health: HealthPayload; wide: boolean }) {
-  const runs = sectionOf(health, "snapshots");
-  if (!runs || runs.length === 0) return <Empty title="No option snapshot runs are on record." />;
-  const columns: Column<HealthPayload["snapshots"][number]>[] = [
+function Snapshots({ runs, wide }: { runs: readonly Snapshot[]; wide: boolean }) {
+  const [latest, earlier] = [runs.slice(0, 3), runs.slice(3)];
+  const columns: Column<Snapshot>[] = [
     { id: "when", header: "Started", cell: (r) => <RowHead main={formatMoment(r.started_utc)} sub={wide ? [] : [triggerText(r.trigger)]} /> },
     { id: "ok", header: "Collected", kind: "num", wide: true, cell: (r) => `${formatCount(r.ok)} of ${formatCount(r.total)}` },
-    ...(wide ? ([{ id: "trigger", header: "Trigger", nowrap: true, cell: (r) => triggerText(r.trigger) }] satisfies Column<HealthPayload["snapshots"][number]>[]) : []),
+    ...(wide ? ([{ id: "trigger", header: "Trigger", nowrap: true, cell: (r) => triggerText(r.trigger) }] satisfies Column<Snapshot>[]) : []),
   ];
   return (
     <>
-      <PageTable caption="The last option snapshot runs" columns={columns} rows={runs} rowKey={(r) => r.run_id} />
+      <PageTable caption="The latest option snapshot runs" columns={columns} rows={latest} rowKey={(r) => r.run_id} />
+      {earlier.length > 0 ? (
+        <details className="mt-4">
+          <summary className="inline-flex min-h-touch cursor-pointer list-none items-center rounded-control border border-control px-4 text-15 font-medium hover:bg-surface [&::-webkit-details-marker]:hidden">
+            Earlier runs ({earlier.length})
+          </summary>
+          <div className="mt-4">
+            <PageTable caption="Earlier option snapshot runs" columns={columns} rows={earlier} rowKey={(r) => r.run_id} />
+          </div>
+        </details>
+      ) : null}
       <TableNote>Collected is the number of tickers whose option chain was recorded, of the tickers asked for.</TableNote>
     </>
   );
 }
 
-function Prices({ health }: { health: HealthPayload }) {
-  const prices = sectionOf(health, "prices");
-  const days = prices ? priceDays(prices) : [];
-  if (!prices || days.length === 0) return <Empty title="No price files are on record." />;
+function Prices({ prices }: { prices: NonNullable<ReturnType<typeof sectionOf<"prices">>> }) {
+  const days = priceDays(prices);
   const columns: Column<(typeof days)[number]>[] = [
     {
       id: "day",
       header: "Last day in the file",
-      cell: (d) => <RowHead main={<span className="font-medium">{formatDay(d.day)}</span>} sub={[d.newest ? "Newest market day" : null, d.behind.length > 0 ? TICKERS(d.behind) : null]} />,
+      cell: (d) => (
+        <RowHead
+          main={<span className="font-medium">{formatDay(d.day)}</span>}
+          sub={[d.newest ? "Newest market day" : null, d.stopped ? "No new price for weeks:" : null, d.behind.length > 0 ? TICKERS(d.behind) : null]}
+        />
+      ),
     },
     { id: "files", header: "Files", kind: "num", cell: (d) => formatCount(d.files) },
   ];
   return (
     <>
-      <p className="mb-6 max-w-measure-15 text-15 text-pretty text-ink-2">{pricesLead(prices)}</p>
       <PageTable caption="Price files by the last day each one has" columns={columns} rows={days} rowKey={(d) => d.day} />
-      <TableNote>
-        The tickers under a day are the files that end there and are more than five sessions behind. The daily job refreshes prices only for companies
-        reporting around now and for two index funds, so most files end earlier by design.
-      </TableNote>
+      <TableNote>The tickers under a day are the files that end there and are more than five sessions behind.</TableNote>
     </>
   );
 }
 
-function Histories({ health }: { health: HealthPayload }) {
-  const av = sectionOf(health, "alpha_vantage");
-  if (!av) return <Empty title="No earnings history coverage is on record." />;
+function Histories({ av }: { av: NonNullable<ReturnType<typeof sectionOf<"alpha_vantage">>> }) {
   const calendar = calendarDay(av.newest_calendar);
   const missing = av.missing ?? [];
   return (
-    <>
-      <p className="mb-6 max-w-measure-15 text-15 text-pretty text-ink-2">{coverageLead(av)}</p>
-      <FactTable
-        caption="Alpha Vantage earnings histories and the earnings calendar"
-        facts={[
-          { id: "have", label: "Histories in", value: `${formatCount(av.have)} of ${formatCount(av.universe)}` },
-          { id: "missing", label: "Histories missing", value: missing.length === 0 ? "None" : formatCount(missing.length), sub: missing.length > 0 ? [TICKERS(missing)] : [] },
-          {
-            id: "calendar",
-            label: "Newest calendar",
-            value: calendar && "day" in calendar ? formatDay(calendar.day) : (calendar?.name ?? MISSING),
-            sub: calendar && "day" in calendar ? [<span key="f" className="font-mono">{av.newest_calendar}</span>] : [],
-          },
-        ]}
-      />
-    </>
+    <FactTable
+      caption="Alpha Vantage earnings histories and the earnings calendar"
+      facts={[
+        { id: "have", label: "Histories in", value: `${formatCount(av.have)} of ${formatCount(av.universe)}` },
+        { id: "missing", label: "Histories missing", value: missing.length === 0 ? "None" : formatCount(missing.length), sub: missing.length > 0 ? [TICKERS(missing)] : [] },
+        {
+          id: "calendar",
+          label: "Newest calendar",
+          value: calendar && "day" in calendar ? formatDay(calendar.day) : (calendar?.name ?? MISSING),
+          sub: calendar && "day" in calendar ? [<span key="f" className="font-mono">{av.newest_calendar}</span>] : [],
+        },
+      ]}
+    />
   );
 }
 
-function Processed({ health }: { health: HealthPayload }) {
-  const processed = sectionOf(health, "processed");
-  if (!processed) return <Empty title="No record of the processed data is on file." />;
+function Processed({ processed }: { processed: NonNullable<ReturnType<typeof sectionOf<"processed">>> }) {
   const waiting = processed.stale_tickers ?? [];
   return (
-    <>
-      <p className="mb-6 max-w-measure-15 text-15 text-pretty text-ink-2">{processedLead(processed)}</p>
-      <FactTable
-        caption="Whether the processed data needs a rebuild"
-        facts={[
-          { id: "needed", label: "Rebuild needed", value: processed.rebuild_needed ? "Yes" : "No" },
-          { id: "waiting", label: "Tickers waiting", value: formatCount(waiting.length), sub: waiting.length > 0 ? [TICKERS(waiting)] : [] },
-        ]}
-      />
-    </>
+    <FactTable
+      caption="Whether a rebuild of the processed data is flagged"
+      facts={[
+        { id: "needed", label: "Rebuild flagged", value: processed.rebuild_needed ? "Yes" : "No" },
+        { id: "waiting", label: "Tickers waiting", value: formatCount(waiting.length), sub: waiting.length > 0 ? [TICKERS(waiting)] : [] },
+      ]}
+    />
   );
 }
 
-function Sources({ health, wide }: { health: HealthPayload; wide: boolean }) {
-  const rows = sectionOf(health, "provenance");
-  if (!rows || rows.length === 0) return <Empty title="No source record is on file." />;
-  type Row = HealthPayload["provenance"][number];
+function Sources({ rows, wide }: { rows: readonly HealthPayload["provenance"][number][]; wide: boolean }) {
+  type Row = (typeof rows)[number];
   const moment = (r: Row) => (r.retrieved_at_utc ? formatMoment(r.retrieved_at_utc) : MISSING);
+  const id = (r: Row) => <span className="font-mono">{r.dataset}</span>;
   const columns: Column<Row>[] = [
-    {
-      id: "dataset",
-      header: "Dataset",
-      kind: "id",
-      cell: (r) => <RowHead mono main={r.dataset} sub={wide ? [] : [r.source ?? null, `Retrieved ${moment(r)}`]} />,
-    },
-    ...(wide ? ([{ id: "source", header: "Source", wide: true, cell: (r) => r.source ?? MISSING }] satisfies Column<Row>[]) : []),
+    // The plain-language source leads; the dataset's identifier is the second line.
+    { id: "source", header: "Source", cell: (r) => <RowHead main={<span className="font-medium">{r.source ?? r.dataset}</span>} sub={wide ? [id(r)] : [id(r), `Retrieved ${moment(r)}`]} /> },
     { id: "rows", header: "Rows", kind: "num", wide: true, cell: (r) => (r.rows === null ? MISSING : formatCount(r.rows)) },
     ...(wide ? ([{ id: "retrieved", header: "Last retrieved", nowrap: true, cell: (r) => moment(r) }] satisfies Column<Row>[]) : []),
   ];
   return <PageTable caption="Where each dataset came from, how many rows it has and when it was last retrieved" columns={columns} rows={rows} rowKey={(r) => r.dataset} />;
 }
 
-function Events({ health }: { health: HealthPayload }) {
-  const ev = sectionOf(health, "events");
-  if (!ev) return <Empty title="No event counts are on file." />;
+function Events({ ev }: { ev: NonNullable<ReturnType<typeof sectionOf<"events">>> }) {
   const n = (v: number | null | undefined) => (typeof v === "number" ? formatCount(v) : MISSING);
   return (
     <FactTable
@@ -160,35 +151,27 @@ function Events({ health }: { health: HealthPayload }) {
         { id: "filings", label: "SEC filings", value: n(ev.filings) },
         { id: "events", label: "Earnings events", value: n(ev.events) },
         { id: "companies", label: "Companies", value: n(ev.companies) },
-        { id: "agree", label: "Events where the SEC and Alpha Vantage name the same reaction day", value: agreementText(ev.timing_agree_rate) ?? MISSING },
       ]}
     />
   );
 }
 
-const SECTIONS = [
-  { id: "jobs", title: "Scheduled jobs", rows: 3 },
-  { id: "snapshots", title: "Option snapshots", rows: 12 },
-  { id: "prices", title: "Prices", rows: 8 },
-  { id: "histories", title: "Earnings histories and calendar", rows: 3 },
-  { id: "processed", title: "Processed data", rows: 2 },
-  { id: "sources", title: "Sources", rows: 10 },
-  { id: "events", title: "Events on file", rows: 4 },
-] as const;
+type SectionSpec = { id: string; title: string; lead?: ReactNode; body: ReactNode };
 
-/** The verdict under the title: computed from the jobs, a skeleton of two lines while loading, nothing when the data did not load. */
-function Verdict({ now }: { now: Date | null }) {
+/** The lede: what the page is, then the verdict; a skeleton the shape of it while loading; nothing when the data did not load. */
+function Lede({ now }: { now: Date | null }) {
   const health = useApiResource("health");
   if (health.data && now) {
-    // With no job record there is nothing to judge: the jobs section says so, and the lede is left out.
     const jobs = sectionOf(health.data.data, "jobs");
-    return jobs ? <>{pipelineVerdict(jobStatuses(jobs, now))}</> : null;
+    const processed = sectionOf(health.data.data, "processed");
+    const text = healthLede(pipelineVerdict(jobStatuses(jobs ?? {}, now)), processed);
+    return <>{asOfPrefix(health.data.source, health.data.generatedAt) + text}</>;
   }
-  if (health.isError && !health.data) return null;
-  return <TextSkeleton label="Loading the state of the pipeline" like="Collection is on schedule." />;
+  if (health.isError && !health.data) return <>Where the numbers come from and how fresh they are.</>;
+  return <TextSkeleton label="Loading the state of the pipeline" like="Where the numbers come from and how fresh they are. The newest run of each scheduled job is on time; the processed tables need a rebuild." />;
 }
 
-/** `/health`, nav label "Data": can the numbers be trusted today? Tables only. */
+/** `/health`, nav label "Data": can the numbers be trusted today? Tables only; each has a sentence above it that says what it shows. */
 export function Health() {
   const health = useApiResource("health");
   const wide = useMinWidth(768);
@@ -197,47 +180,96 @@ export function Health() {
   // Judged at the moment the payload was built, so an offline copy reads as it was then, not as the clock says now.
   const now = health.data ? (parseInstant(health.data.generatedAt) ?? new Date(clock)) : null;
 
-  let body;
+  let body: ReactNode;
   if (health.isError && !data) {
     body = (
       <ErrorState title="Could not load the state of the pipeline." onRetry={() => void health.refetch()} className="mt-8 max-w-chart">
         {health.error.kind === "malformed" ? "The data could not be read." : "The live API did not answer and there is no usable offline copy."}
       </ErrorState>
     );
-  } else {
-    const content: Record<(typeof SECTIONS)[number]["id"], ReactNode> | null =
-      data && now
-        ? {
-            jobs: <Jobs health={data} now={now} wide={wide} />,
-            snapshots: <Snapshots health={data} wide={wide} />,
-            prices: <Prices health={data} />,
-            histories: <Histories health={data} />,
-            processed: <Processed health={data} />,
-            sources: <Sources health={data} wide={wide} />,
-            events: <Events health={data} />,
-          }
-        : null;
-    // While the first load is out, only the first section is drawn (as its skeleton), in a body one screen tall: the footer stays
-    // below the fold and the rest is added in one go when the data is in, so nothing on screen moves (see Live.tsx).
-    body = content ? (
+  } else if (data && now) {
+    const jobs = sectionOf(data, "jobs");
+    const statuses = jobStatuses(jobs ?? {}, now);
+    const snapshots = sectionOf(data, "snapshots");
+    const prices = sectionOf(data, "prices");
+    const days = prices ? priceDays(prices) : [];
+    const av = sectionOf(data, "alpha_vantage");
+    const processed = sectionOf(data, "processed");
+    const provenance = sectionOf(data, "provenance");
+    const events = sectionOf(data, "events");
+    const optionsJob = statuses.find((s) => s.spec.key === "options-snapshot");
+    const behind = snapshots && snapshots.length > 0 && snapshotsBehindJob(snapshots[0]?.started_utc, optionsJob?.lastRun ?? null);
+    const agreement = events ? eventsLead(events.timing_agree_rate) : null;
+    const sections: SectionSpec[] = [
+      {
+        id: "jobs",
+        title: "Scheduled jobs",
+        lead: jobs ? jobsLead(now) : undefined,
+        body: jobs ? <Jobs rows={statuses} wide={wide} /> : <Empty title="No job record is on file." />,
+      },
+      {
+        id: "snapshots",
+        title: "Option snapshots",
+        lead:
+          snapshots && snapshots.length > 0
+            ? `${snapshotSummary(snapshots)}${behind ? ` The newest run listed started ${formatMoment(snapshots[0]?.started_utc)}, before the job’s last run (${formatMoment(optionsJob?.lastRun)}): the data on this page was built before that run.` : ""}`
+            : undefined,
+        body: snapshots && snapshots.length > 0 ? <Snapshots runs={snapshots} wide={wide} /> : <Empty title="No option snapshot runs are on record." />,
+      },
+      {
+        id: "prices",
+        title: "Prices",
+        lead: prices && days.length > 0 ? pricesLead(prices) : undefined,
+        body: prices && days.length > 0 ? <Prices prices={prices} /> : <Empty title="No price files are on record." />,
+      },
+      {
+        id: "histories",
+        title: "Earnings histories and calendar",
+        lead: av ? coverageLead(av) : undefined,
+        body: av ? <Histories av={av} /> : <Empty title="No earnings history coverage is on record." />,
+      },
+      {
+        id: "processed",
+        title: "Processed data",
+        lead: processed ? processedLead(processed) : undefined,
+        body: processed ? <Processed processed={processed} /> : <Empty title="No record of the processed data is on file." />,
+      },
+      {
+        id: "sources",
+        title: "Sources",
+        lead: provenance && provenance.length > 0 ? "Each dataset the numbers are built from, where it came from and when it was last retrieved." : undefined,
+        body: provenance && provenance.length > 0 ? <Sources rows={provenance} wide={wide} /> : <Empty title="No source record is on file." />,
+      },
+      {
+        id: "events",
+        title: "Events on file",
+        lead: agreement ?? undefined,
+        body: events ? <Events ev={events} /> : <Empty title="No event counts are on file." />,
+      },
+    ];
+    body = (
       <>
-        {SECTIONS.map((s, i) => (
-          <Section key={s.id} title={s.title} className={i === 0 ? "mt-8" : "mt-18"}>
-            {content[s.id]}
+        {sections.map((s, i) => (
+          <Section key={s.id} title={s.title} lead={s.lead} className={i === 0 ? "mt-8" : "mt-18"}>
+            {s.body}
           </Section>
         ))}
       </>
-    ) : (
+    );
+  } else {
+    // While the first load is out, only the first section is drawn (as its skeleton), in a body one screen tall: the footer stays
+    // below the fold and the rest is added in one go when the data is in, so nothing on screen moves (see Live.tsx).
+    body = (
       <div className="min-h-dvh">
-        <Section title={SECTIONS[0].title} className="mt-8">
-          <TableSkeleton rows={SECTIONS[0].rows} label={`Loading ${SECTIONS[0].title.toLowerCase()}`} />
+        <Section title="Scheduled jobs" className="mt-8">
+          <TableSkeleton rows={3} label="Loading scheduled jobs" />
         </Section>
       </div>
     );
   }
 
   return (
-    <Page title="Data" lead={<Verdict now={now} />}>
+    <Page title="Data" lead={<Lede now={now} />}>
       {body}
       <p className="mt-18 max-w-measure-15 text-15 text-pretty text-ink-2">
         To run a job by hand, use the token-protected runner on the <Link to="/runs">runs page</Link>.

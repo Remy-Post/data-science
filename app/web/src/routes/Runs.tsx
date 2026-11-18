@@ -4,6 +4,7 @@ import { cancelRun, loadJobs, startRun, type JobInfo, type RunInfo, type RunStat
 import { useMinWidth } from "../charts/useMinWidth";
 import { formatFixed, formatMoment, parseInstant } from "../lib/format";
 import { runToken, useRunToken } from "../lib/runToken";
+import { Link } from "react-router";
 import { Button, ErrorState, Page, RowHead, Section, type Column } from "../ui";
 import { Empty, PageTable, TableNote, TableSkeleton } from "./pageTables";
 import { RunToken } from "./runs/RunToken";
@@ -22,6 +23,18 @@ export function elapsed(seconds: number): string {
 
 const STATUS_WORD: Record<RunStatus, string> = { running: "Running", ok: "Finished", failed: "Failed", cancelled: "Cancelled", "timed out": "Timed out" };
 const statusClass = (s: RunStatus) => (s === "failed" || s === "timed out" ? "font-semibold text-alert" : s === "ok" || s === "running" ? "font-medium text-ink" : "text-ink-2");
+
+/**
+ * What a job does, without the command the API's text sometimes starts with ("python -m pytest -q. Reads the repository..."): the
+ * command is shown once, on its own line. Whatever else the text says is left as it is.
+ */
+export function describeJob(about: string): string {
+  const stripped = about.replace(/^python -m [\w.]+(?: -{1,2}[\w-]+(?: \d+)?)*[.:]\s+/, "");
+  return stripped === about ? about : stripped.charAt(0).toUpperCase() + stripped.slice(1);
+}
+
+/** The exit code of a run that finished by itself; a dash for one that was stopped or timed out (its code, a signal number, says nothing to a reader). */
+const exitText = (run: Pick<RunInfo, "status" | "exit_code">): string => (run.exit_code === null || run.status === "cancelled" || run.status === "timed out" ? "–" : formatFixed(run.exit_code, 0));
 
 /** How long a run has taken, ticking once a second while it runs and frozen at its end time after. */
 function useElapsed(run: RunInfo | null): string | null {
@@ -50,7 +63,7 @@ function JobCell({ job, run }: { job: JobInfo; run?: ReactNode }) {
   return (
     <span className="block">
       <span className="block font-medium">{job.title}</span>
-      <span className="mt-1 block max-w-measure-13 text-13 text-ink-2">{job.about}</span>
+      <span className="mt-1 block max-w-measure-13 text-13 text-ink-2">{describeJob(job.about)}</span>
       <code className="mt-1 block max-w-measure-13 font-mono text-12 text-ink-3">
         {job.command.split(" ").map((part, i) => (
           <Fragment key={i}>
@@ -73,7 +86,9 @@ export function Runs() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const output = useRunOutput({
+    // However the stream ends, ask the server what became of the run: a stream that dropped never learned that it finished.
     onEnded: () => void client.invalidateQueries({ queryKey: JOBS_KEY }),
+    onLost: () => void client.invalidateQueries({ queryKey: JOBS_KEY }),
     onRefused: () => {
       runToken.clear();
     },
@@ -100,6 +115,21 @@ export function Runs() {
       output.attach(going, token);
     }
   }, [unlocked, recent, token, output]);
+
+  // Locking stops the stream and drops the token it was given: nothing keeps arriving under a page that says it is locked.
+  const hadToken = useRef(false);
+  const { stop: stopStream } = output;
+  useEffect(() => {
+    if (token === null && hadToken.current) stopStream("Locked: the output stopped.");
+    hadToken.current = token !== null;
+  }, [token, stopStream]);
+
+  // The jobs list is the server's word: a run it lists as finished is finished, whatever this page last heard of it.
+  const { active: followed, settle } = output;
+  useEffect(() => {
+    const listed = followed ? recent.find((r) => r.id === followed.id) : undefined;
+    if (followed?.status === "running" && listed && listed.status !== "running") settle(listed);
+  }, [followed, recent, settle]);
 
   // Follow the end of the output unless the reader has scrolled up.
   const following = useRef(true);
@@ -128,21 +158,27 @@ export function Runs() {
     } else if (result.kind === "unauthorized") {
       runToken.clear();
       setNotice("The server refused the token. Enter it again.");
+    } else if (result.kind === "disabled") {
+      // The token is not at fault: runs are turned off on the server.
+      setNotice("Runs are turned off on this server: it has no run token set.");
+    } else if (result.kind === "limited") {
+      setNotice("Too many attempts. Try again later.");
     } else {
       setNotice(result.message);
     }
   };
 
-  const stop = async () => {
+  const cancel = async () => {
     if (token === null || !output.active) return;
     if (!(await cancelRun(output.active.id, token))) setNotice("The run could not be stopped; it may have just ended.");
   };
 
   const unavailable = loaded !== undefined && (loaded.fromCopy || !loaded.data.runs_enabled);
+  // "Runs are unavailable" is said once, in the lede; the lines below say what follows from it.
   const reason = loaded?.fromCopy
-    ? "Runs are unavailable: the project Mac did not answer, so this is the job list from the offline copy."
+    ? "These are the jobs as last saved, from the offline copy. None can run."
     : loaded && !loaded.data.runs_enabled
-      ? "Runs are unavailable: this server has no run token set."
+      ? "The Run buttons are off."
       : loaded && token === null
         ? "The Run buttons stay off until you enter the token."
         : busy
@@ -191,7 +227,7 @@ export function Runs() {
       ),
     },
     { id: "status", header: "Status", nowrap: true, cell: (r) => <span className={statusClass(r.status)}>{STATUS_WORD[r.status]}</span> },
-    { id: "exit", header: "Exit", kind: "num", cell: (r) => (r.exit_code === null ? "–" : formatFixed(r.exit_code, 0)) },
+    { id: "exit", header: "Exit", kind: "num", cell: (r) => exitText(r) },
     ...(unlocked && wide
       ? ([
           {
@@ -218,7 +254,7 @@ export function Runs() {
   const active = output.active;
 
   return (
-    <Page title="Runs" lead={unavailable ? "Runs are unavailable: the project Mac is not reachable." : "Jobs run on the project Mac. None spends an API quota, commits or locks a prediction."}>
+    <Page title="Runs" lead={unavailable ? (loaded.fromCopy ? "Runs are unavailable: the project Mac is not reachable." : "Runs are unavailable: this server has no run token set.") : "Jobs run on the project Mac. None spends an API quota, commits or locks a prediction."}>
       <div className={jobs.isPending ? "min-h-dvh" : undefined}>
         <Section title="Unlock runs" className="mt-8">
           <RunToken token={token} available={available} pending={jobs.isPending} />
@@ -250,7 +286,7 @@ export function Runs() {
                   <>
                     {active.title}: <span className={statusClass(active.status)}>{STATUS_WORD[active.status].toLowerCase()}</span>
                     {clock ? `, ${clock}` : ""}
-                    {active.exit_code !== null ? `, exit ${formatFixed(active.exit_code, 0)}` : ""}
+                    {active.status === "ok" || active.status === "failed" ? `, exit ${exitText(active)}` : ""}
                   </>
                 ) : undefined
               }
@@ -260,7 +296,7 @@ export function Runs() {
                   <div className="mb-4">
                     <Button
                       onClick={() => {
-                        void stop();
+                        void cancel();
                       }}
                     >
                       Stop
@@ -272,20 +308,28 @@ export function Runs() {
                     {output.notice}
                   </p>
                 ) : null}
-                <pre
-                  ref={pane}
-                  tabIndex={0}
-                  role="log"
-                  aria-live="off"
-                  aria-label="Job output"
-                  onScroll={(event) => {
-                    const el = event.currentTarget;
-                    following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-                  }}
-                  className="output-pane min-h-12 overflow-auto border border-hair bg-surface p-4 font-mono text-13 break-words whitespace-pre-wrap"
-                >
-                  {active ? (text ?? (active.status === "running" ? "Waiting for output." : "This run printed nothing.")) : "Start a job to read its output here."}
-                </pre>
+                {/* The end of a run is announced politely, once: a polite status that changes only when the state does (the clock beside it ticks silently). */}
+                <p role="status" className="sr-only">
+                  {active ? (active.status === "running" ? `${active.title} is running.` : `${active.title}: ${STATUS_WORD[active.status].toLowerCase()}.`) : ""}
+                </p>
+                {active ? (
+                  <pre
+                    ref={pane}
+                    tabIndex={0}
+                    role="log"
+                    aria-live="off"
+                    aria-label="Job output"
+                    onScroll={(event) => {
+                      const el = event.currentTarget;
+                      following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+                    }}
+                    className="output-pane min-h-12 overflow-auto border border-hair bg-surface p-4 font-mono text-13 break-words whitespace-pre-wrap"
+                  >
+                    {text ?? (active.status === "running" ? "Waiting for output." : "This run printed nothing.")}
+                  </pre>
+                ) : (
+                  <p className="min-h-12 border border-hair bg-surface p-4 text-15 text-ink-2">Start a job to read its output here.</p>
+                )}
               </div>
             </Section>
 
@@ -302,6 +346,9 @@ export function Runs() {
           </>
         )}
       </div>
+      <p className="mt-18 max-w-measure-15 text-15 text-pretty text-ink-2">
+        The <Link to="/health">data page</Link> shows what these jobs have collected and how fresh it is.
+      </p>
     </Page>
   );
 }

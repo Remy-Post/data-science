@@ -39,10 +39,10 @@ const safePath = (url) => {
 
 const STATES = [
   // The API answers; there is no offline copy to ask for.
-  { name: "API answering", answers: API, footer: /Live data/, expected: () => false },
+  { name: "API answering", answers: API, footer: /Data to \w{3}, \w{3} \d+, checked/, expected: () => false },
   // The API is refused (a sleeping Mac behind the tunnel answers 502); the offline copy answers. The refused /api requests are
   // the state under test, so they, and only they, are allowed to fail.
-  { name: "API down", answers: OFFLINE, footer: /Offline copy/, expected: (url) => /^\/api\//.test(safePath(url)) },
+  { name: "API down", answers: OFFLINE, footer: /Offline copy: data to \w{3}, \w{3} \d+, saved/, expected: (url) => /^\/api\//.test(safePath(url)) },
 ];
 
 const ROUTES = ["/", "/live", "/health", "/runs", "/company/NVDA", "/no/such/page"];
@@ -53,7 +53,7 @@ const failures = [];
 
 // The footer reads /api/v1/meta on every route and says where its data came from; wait for that before judging the page.
 async function settle(page) {
-  await page.waitForFunction(() => /Live data|Offline copy|Last live data|No data source can be reached/.test(document.querySelector("footer")?.textContent ?? ""), null, { timeout: 15000 });
+  await page.waitForFunction(() => /Data to |Checked |Offline copy|Last live data|No data source can be reached/.test(document.querySelector("footer")?.textContent ?? ""), null, { timeout: 15000 });
 }
 
 const isApiOrData = (url) => url.origin === origin && /^\/(api|data)\//.test(url.pathname);

@@ -3,7 +3,8 @@ import { useApiResource } from "../../api";
 import { sessionText } from "../../charts/parts";
 import { companyName } from "../../lib/companyName";
 import { formatDay, formatMoment } from "../../lib/format";
-import { splitUpcoming, upcomingByDay, type UpcomingDay, type UpcomingRow } from "../../lib/liveStatus";
+import { useMinuteClock } from "../../lib/clock";
+import { outLines, partitionUpcoming, splitUpcoming, upcomingByDay, type UpcomingDay, type UpcomingRow } from "../../lib/liveStatus";
 import { EmptyState, ErrorState, Section, Seal, TickerLink } from "../../ui";
 
 const TITLE = "Coming up";
@@ -87,6 +88,8 @@ function ListSkeleton() {
  */
 export function ComingUp() {
   const live = useApiResource("live");
+  // The wall clock, in whole minutes: whether a report has come out depends on the time now, and an old copy lists days that have passed.
+  const now = new Date(useMinuteClock());
   const result = live.data;
   const data = result?.data;
 
@@ -107,14 +110,34 @@ export function ComingUp() {
     );
   }
 
-  const days = upcomingByDay(data.upcoming, data.reports);
-  const total = days.reduce((n, d) => n + d.rows.length, 0);
+  // Reports whose release has passed are not "still to come": they get a short line of their own, and the count stays true.
+  const { coming, out } = partitionUpcoming(data.upcoming, data.reports, now);
+  const days = upcomingByDay(coming, data.reports);
+  const total = coming.length;
+  const outside = outLines(out, now);
+  const outLine = outside.length > 0 ? (
+    <div className="mt-6 max-w-measure-15 text-15 text-ink-2">
+      {outside.map((line) => (
+        <p key={line.label}>
+          {line.label}:{" "}
+          {line.tickers.map((t, i) => (
+            <span key={t}>
+              {i > 0 ? ", " : ""}
+              <TickerLink ticker={t} className="text-13" />
+            </span>
+          ))}
+          .
+        </p>
+      ))}
+    </div>
+  ) : null;
   if (total === 0) {
     return (
       <Section title={TITLE}>
-        <EmptyState title="No reports are still to come in the test window." className="max-w-chart">
+        <EmptyState title="No report is still to come in the test window." className="max-w-chart">
           Every company that reports in the window has reported.
         </EmptyState>
+        {outLine}
       </Section>
     );
   }
@@ -126,7 +149,8 @@ export function ComingUp() {
       title={TITLE}
       lead={
         <>
-          {total === 1 ? "1 report is" : `${total} reports are`} still to come. A seal marks a report whose prediction is already locked.
+          {total === 1 ? "1 report is" : `${total} reports are`} still to come.{" "}
+          {days.some((d) => d.rows.some((r) => r.locked)) ? "A seal marks a report whose prediction is already locked." : "None is locked yet; each locks before it reports."}
           {offline ? ` This copy was made ${formatMoment(result.generatedAt)}.` : null}
         </>
       }
@@ -144,6 +168,7 @@ export function ComingUp() {
           </details>
         ) : null}
       </div>
+      {outLine}
     </Section>
   );
 }

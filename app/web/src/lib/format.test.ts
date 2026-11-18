@@ -8,6 +8,7 @@ import {
   formatFixed,
   formatMoment,
   formatPercent,
+  asOfPrefix,
   formatRange,
   isUsableTime,
   NBSP,
@@ -118,6 +119,7 @@ describe("nbsp", () => {
   it("binds a number to its unit and a month to its day", () => {
     expect(nbsp("at 20 px and 34 rem, 4.5 pts")).toBe(`at 20${NBSP}px and 34${NBSP}rem, 4.5${NBSP}pts`);
     expect(nbsp("01:42 UTC on Nov 12")).toBe(`01:42${NBSP}UTC on Nov${NBSP}12`);
+    expect(nbsp("As of Thu, Nov 12: ready")).toBe(`As of Thu,${NBSP}Nov${NBSP}12: ready`);
   });
   it("leaves other text alone", () => {
     expect(nbsp("Nothing to bind here, 2004 to 2026")).toBe("Nothing to bind here, 2004 to 2026");
@@ -127,10 +129,10 @@ describe("nbsp", () => {
 
 describe("formatRange", () => {
   it("writes a window of days with the year once", () => {
-    expect(formatRange("2026-11-04", "2026-12-11")).toBe(`Nov${NBSP}4 to Dec${NBSP}11, 2026`);
+    expect(formatRange("2026-11-04", "2026-12-11")).toBe(`Nov${NBSP}4${NBSP}to${NBSP}Dec${NBSP}11,${NBSP}2026`);
   });
   it("writes both years when the window crosses a year", () => {
-    expect(formatRange("2026-12-20", "2027-01-05")).toBe(`Dec${NBSP}20, 2026 to Jan${NBSP}5, 2027`);
+    expect(formatRange("2026-12-20", "2027-01-05")).toBe(`Dec${NBSP}20,${NBSP}2026${NBSP}to${NBSP}Jan${NBSP}5,${NBSP}2027`);
   });
   it("is null when either end is not a date", () => {
     expect(formatRange(null, "2026-12-11")).toBeNull();
@@ -138,3 +140,18 @@ describe("formatRange", () => {
     expect(formatRange("2026-11-04", undefined)).toBeNull();
   });
 });
+
+const NB = "\u00A0";
+
+describe("asOfPrefix", () => {
+  it("is empty for live data and carries the copy's day for any other source", () => {
+    expect(asOfPrefix("live", "2026-11-14T15:00:00Z")).toBe("");
+    expect(asOfPrefix("offline", "2026-11-14T15:00:00Z")).toBe(`As of Sat,${NB}Nov${NB}14: `);
+    expect(asOfPrefix("last-live", "2026-11-14T15:00:00Z")).toBe(`As of Sat,${NB}Nov${NB}14: `);
+  });
+  it("uses the New York day of the moment the copy was built, and is empty when it cannot be told", () => {
+    expect(asOfPrefix("offline", "2026-11-15T02:00:00Z")).toBe(`As of Sat,${NB}Nov${NB}14: `);
+    expect(asOfPrefix("offline", null)).toBe("");
+  });
+});
+

@@ -251,37 +251,46 @@ describe("Button", () => {
 
 describe("SourceBadge", () => {
   const now = Date.parse("2026-11-14T15:00:00Z");
-  it("says live and how old the copy is, from the time it was built", () => {
-    render(<SourceBadge source="live" dataAsOf="2026-11-14" generatedAt="2026-11-14T14:56:00Z" now={now} />);
-    expect(screen.getByText("Live data")).toBeInTheDocument();
-    // Testing Library folds a non-breaking space into a plain one when matching, so the exact text is read directly.
+  it("says, live, the day the data covers and when it was checked, with nothing in bold", () => {
+    const { container } = render(<SourceBadge source="live" dataAsOf="2026-11-14" generatedAt="2026-11-14T14:56:00Z" now={now} />);
+    expect(container.textContent).toBe("Data to Sat, Nov 14, checked 4\u00A0minutes ago");
+    expect(container.querySelector(".font-semibold, .font-bold, strong, b")).toBeNull();
     const time = document.querySelector("time");
-    expect(time?.textContent).toBe("4\u00A0minutes old");
+    expect(time?.textContent).toBe("4\u00A0minutes ago");
     expect(time).toHaveAttribute("datetime", "2026-11-14T14:56:00.000Z");
   });
-  it("says offline copy, the day the data covers and the age of the copy", () => {
+  it("says 'Offline copy: data to {day}, saved {age} ago' for the offline copy", () => {
     const { container } = render(<SourceBadge source="offline" dataAsOf="2026-11-12" generatedAt="2026-11-14T14:55:00Z" now={now} />);
-    expect(container.textContent).toBe("Offline copy, data to Thu, Nov 12, 5\u00A0minutes old");
+    expect(container.textContent).toBe("Offline copy: data to Thu, Nov 12, saved 5\u00A0minutes ago");
   });
   it("tells a five-minute-old copy from a three-day-old one even when they cover the same day", () => {
     const fresh = render(<SourceBadge source="offline" dataAsOf="2026-11-12" generatedAt="2026-11-14T14:55:00Z" now={now} />).container.textContent;
     const stale = render(<SourceBadge source="offline" dataAsOf="2026-11-12" generatedAt="2026-11-11T15:00:00Z" now={now} />).container.textContent;
     expect(fresh).not.toBe(stale);
-    expect(stale).toContain("3\u00A0days old");
+    expect(stale).toContain("saved 3\u00A0days ago");
+  });
+  it("never puts a bold 'Live data' over old data: a live copy that is days old says so in words, in the same plain form", () => {
+    const { container } = render(<SourceBadge source="live" dataAsOf="2026-11-11" generatedAt="2026-11-11T15:00:00Z" now={now} />);
+    expect(container.textContent).toBe("Data to Wed, Nov 11, checked 3\u00A0days ago");
+    expect(container.textContent).not.toMatch(/Live data/);
   });
   it("without a build time, a timestamp as-of stands in for it; a bare date says nothing of age", () => {
     const stamp = render(<SourceBadge source="offline" dataAsOf="2026-11-12T01:42:43Z" now={now} />).container.textContent;
-    expect(stamp).toBe("Offline copy, data to Nov 12, 01:42\u00A0UTC, 2\u00A0days old");
+    expect(stamp).toBe("Offline copy: data to Nov 12, 01:42\u00A0UTC, saved 2\u00A0days ago");
   });
   it("never says live once the API has stopped answering", () => {
     const { container } = render(<SourceBadge source="last-live" dataAsOf="2026-11-14" generatedAt="2026-11-14T14:56:00Z" now={now} />);
+    expect(container.textContent).toBe("Last live data: data to Sat, Nov 14, checked 4\u00A0minutes ago");
     expect(screen.getByText("Last live data")).toBeInTheDocument();
-    expect(container).not.toHaveTextContent(/^Live data/);
   });
   it("shows a calendar-date as-of as a day, with no invented age", () => {
     const { container } = render(<SourceBadge source="live" dataAsOf="2026-11-12" now={now} />);
-    expect(container).toHaveTextContent("Live data, data to Thu, Nov 12");
-    expect(screen.queryByText(/old/)).not.toBeInTheDocument();
+    expect(container).toHaveTextContent("Data to Thu, Nov 12");
+    expect(screen.queryByText(/ago/)).not.toBeInTheDocument();
+  });
+  it("starts with a capital when only the age is known", () => {
+    const { container } = render(<SourceBadge source="live" dataAsOf={null} generatedAt="2026-11-14T14:56:00Z" now={now} />);
+    expect(container.textContent).toBe("Checked 4\u00A0minutes ago");
   });
   it("says only where the data came from when the as-of is missing or not an ISO time: nothing is guessed", () => {
     const { container, rerender } = render(<SourceBadge source="offline" dataAsOf={null} now={now} />);
@@ -331,8 +340,8 @@ describe("Footer", () => {
   it("shows where the data came from, read from meta", async () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify(payload("meta", { data_as_of: "2026-11-12", generated_at_utc: new Date(Date.now() - 5 * 60_000).toISOString() })), { headers: { "content-type": "application/json" } }))));
     render(withClient(<Footer commit={null} />));
-    expect(await screen.findByText("Live data")).toBeInTheDocument();
-    expect(screen.getByRole("contentinfo")).toHaveTextContent(/data to Thu, Nov 12, \d+ minutes? old/);
+    expect(await screen.findByText(/^Data to Thu, Nov 12, checked/)).toBeInTheDocument();
+    expect(screen.getByRole("contentinfo")).toHaveTextContent(/Data to Thu, Nov 12, checked \d+ minutes? ago/);
     // The live window comes from meta (it starts on Nov 4 in the API), not from the page.
     expect(screen.getByRole("contentinfo")).toHaveTextContent("earnings-day moves, Nov 4 to Dec 11, 2026.");
   });
@@ -341,6 +350,20 @@ describe("Footer", () => {
     render(withClient(<Footer commit={null} />));
     expect(await screen.findByText("No data source can be reached.")).toBeInTheDocument();
     expect(screen.queryByText(/Build/)).not.toBeInTheDocument();
+  });
+});
+
+describe("the wordmark", () => {
+  it("keeps its name for assistive technology when the word is hidden at 360px and below, and is a 44px target on its own", () => {
+    render(
+      <MemoryRouter>
+        <Nav />
+      </MemoryRouter>,
+    );
+    const link = screen.getByRole("link", { name: "Earnings" });
+    expect(link).toHaveClass("min-w-touch", "min-h-touch");
+    const word = within(link).getByText("Earnings");
+    expect(word).toHaveClass("max-[360px]:sr-only");
   });
 });
 
@@ -439,6 +462,12 @@ describe("TickerLink", () => {
     const link = screen.getByRole("link", { name: "NVDA" });
     expect(link).toHaveAttribute("href", "/company/NVDA");
     expect(link).toHaveClass("font-mono");
+  });
+
+  it("has a target of 44 by 44 px, centred on the text, that does not move it", () => {
+    render(<TickerLink ticker="AMAT" />);
+    const link = screen.getByRole("link", { name: "AMAT" });
+    for (const c of ["after:size-touch", "after:absolute", "after:left-1/2", "after:top-1/2", "after:-translate-x-1/2", "after:-translate-y-1/2"]) expect(link).toHaveClass(c);
   });
 
   it("is still a link outside a router, and keeps a ticker with a dot as one path segment", () => {

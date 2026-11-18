@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FIXTURES } from "../charts/fixtures";
-import { liveLede, splitUpcoming, upcomingByDay } from "./liveStatus";
+import { liveLede, outLines, partitionUpcoming, releasePassed, splitUpcoming, upcomingByDay } from "./liveStatus";
 
 const NB = "\u00A0";
 const window = (over: Record<string, unknown> = {}) => ({
@@ -8,48 +8,119 @@ const window = (over: Record<string, unknown> = {}) => ({
 });
 const report = (status: "scored" | "pending", realized: number | null = 0.05) => ({ status, realized }) as never;
 
-describe("liveLede", () => {
-  const nineteen = { reports: Array.from({ length: 19 }, () => report("scored")) };
+const WHAT = "Predictions of how far Nasdaq\u2011100 stocks move on earnings day, each locked before its report.";
+const board = (n: number, b0 = 0.034, v0 = 0.038, implied = 0.039) => ({ scoreboard: { common: { n, mae: { B0: b0, v0, implied } } } }) as never;
+const live = (reports: unknown[], n = 15, ...mae: number[]) => ({ reports, ...(board(n, ...mae) as object) }) as never;
 
-  it("counts locked and scored reports and the trading days done, inside the window", () => {
-    expect(liveLede(nineteen, window())).toBe(`19${NB}predictions locked, 19 scored, 9${NB}of${NB}27 trading${NB}days${NB}done.`);
+describe("liveLede", () => {
+  const nineteen = Array.from({ length: 19 }, () => report("scored"));
+
+  it("says what is tested, then how many are scored after how many trading days, and that it is too early to rank, under twenty common reports", () => {
+    expect(liveLede(live(nineteen), window())).toBe(`${WHAT} 19${NB}of${NB}19 are scored after 9${NB}of${NB}27 trading${NB}days; it is too early to rank the three sources.`);
   });
 
-  it("says one prediction, singular, and none scored", () => {
-    expect(liveLede({ reports: [report("pending", null)] }, window({ sessions_done: 0 }))).toBe(`1${NB}prediction locked, none scored, 0${NB}of${NB}27 trading${NB}days${NB}done.`);
+  it("names the leader from twenty common reports on", () => {
+    expect(liveLede(live(nineteen, 22, 0.04, 0.05, 0.03), window())).toBe(`${WHAT} 19${NB}of${NB}19 are scored after 9${NB}of${NB}27 trading${NB}days; the options market is closest so far.`);
+    expect(liveLede(live(nineteen, 20, 0.03, 0.03, 0.05), window())).toMatch(/each stock’s own history \(B0\) and the linear model \(v0\) are level and closest so far\.$/);
+  });
+
+  it("counts scored out of locked, one prediction in the singular, none scored", () => {
+    expect(liveLede(live([report("pending", null)], 0), window({ sessions_done: 0 }))).toBe(`${WHAT} 0${NB}of${NB}1 is scored after 0${NB}of${NB}27 trading${NB}days; it is too early to rank the three sources.`);
   });
 
   it("does not count a pending report, or a scored one without an outcome, as scored", () => {
     const reports = [report("scored"), report("pending", null), { status: "scored", realized: null } as never];
-    expect(liveLede({ reports }, window())).toBe(`3${NB}predictions locked, 1 scored, 9${NB}of${NB}27 trading${NB}days${NB}done.`);
+    expect(liveLede(live(reports), window())).toMatch(/ 1\u00A0of\u00A03 are scored after /);
   });
 
   it("says nothing is locked yet when the window is open and the list is empty", () => {
-    expect(liveLede({ reports: [] }, window({ sessions_done: 1 }))).toBe(`No predictions locked yet, 1${NB}of${NB}27 trading${NB}days${NB}done.`);
+    expect(liveLede(live([], 0), window({ sessions_done: 1 }))).toBe(`${WHAT} None is locked yet; 1${NB}of${NB}27 trading${NB}days have passed.`);
   });
 
   it("names the first day before the window", () => {
-    expect(liveLede({ reports: [] }, window({ today: "2026-11-02" }))).toBe("Starts Wed, Nov 4.");
+    expect(liveLede(live([], 0), window({ today: "2026-11-02" }))).toBe(`${WHAT} The test starts Wed,${NB}Nov${NB}4.`);
   });
 
   it("counts the window's first and last day as inside it", () => {
-    expect(liveLede(nineteen, window({ today: "2026-11-04", sessions_done: 0 }))).toMatch(/^19.predictions locked/);
-    expect(liveLede(nineteen, window({ today: "2026-12-11", sessions_done: 26 }))).toMatch(/26.of.27.trading.days.done\.$/);
+    expect(liveLede(live(nineteen), window({ today: "2026-11-04", sessions_done: 0 }))).toMatch(/are scored after 0/);
+    expect(liveLede(live(nineteen), window({ today: "2026-12-11", sessions_done: 26 }))).toMatch(/after 26.of.27 trading.days;/);
   });
 
-  it("says it has finished, with the scored count, after the window", () => {
-    expect(liveLede(nineteen, window({ today: "2026-12-12", sessions_done: 27 }))).toBe(`Finished: 19${NB}reports scored.`);
-    expect(liveLede({ reports: [report("scored")] }, window({ today: "2026-12-14" }))).toBe(`Finished: 1${NB}report scored.`);
+  it("says it has finished, with the scored count and who was closest, after the window", () => {
+    expect(liveLede(live(nineteen, 31, 0.04, 0.05, 0.06), window({ today: "2026-12-12", sessions_done: 27 }))).toBe(`${WHAT} The test is finished: 19${NB}reports scored; each stock’s own history (B0) was closest.`);
+    expect(liveLede(live([report("scored")]), window({ today: "2026-12-14" }))).toBe(`${WHAT} The test is finished: 1${NB}report scored.`);
+    expect(liveLede(live(nineteen, 25, 0.03, 0.03, 0.06), window({ today: "2026-12-14" }))).toMatch(/; each stock’s own history \(B0\) and the linear model \(v0\) were level and closest\.$/);
   });
 
-  it("gives the counts alone when the window is unknown", () => {
-    expect(liveLede(nineteen, null)).toBe(`19${NB}predictions locked, 19 scored.`);
-    expect(liveLede({ reports: [] }, null)).toBe("No predictions locked yet.");
+  it("leaves the window out when it is unknown", () => {
+    expect(liveLede(live(nineteen), null)).toBe(`${WHAT} 19${NB}of${NB}19 are scored; it is too early to rank the three sources.`);
+    expect(liveLede(live([], 0), null)).toBe(`${WHAT} None is locked yet.`);
   });
 
-  it("reads the real payloads", () => {
-    const text = liveLede(FIXTURES.live, FIXTURES.meta);
-    expect(text).toMatch(/^\d+.predictions? locked, (\d+|none) scored, \d+.of.27.trading.days.done\.$/);
+  it("never says 'closest so far' when nobody has a score", () => {
+    expect(liveLede({ reports: nineteen, scoreboard: { common: { n: 25, mae: { B0: null, v0: null, implied: null } } } } as never, window())).toMatch(/too early to rank/);
+  });
+
+  it("reads the real payloads: 19 of 19 scored, too early to rank", () => {
+    expect(liveLede(FIXTURES.live, FIXTURES.meta)).toBe(`${WHAT} 19${NB}of${NB}19 are scored after 8${NB}of${NB}27 trading${NB}days; it is too early to rank the three sources.`);
+  });
+});
+
+describe("releasePassed", () => {
+  const at = (iso: string) => new Date(iso);
+  const row = (report_date: string, session: "pre_market" | "intraday" | "after_close") => ({ report_date, session }) as never;
+  it("counts a before-open report as out from 09:30 New York on its day, not before", () => {
+    expect(releasePassed(row("2026-11-17", "pre_market"), at("2026-11-17T14:29:00Z"))).toBe(false);
+    expect(releasePassed(row("2026-11-17", "pre_market"), at("2026-11-17T14:30:00Z"))).toBe(true);
+  });
+  it("counts an after-close report as out from 16:00 New York on its day, not before", () => {
+    expect(releasePassed(row("2026-11-17", "after_close"), at("2026-11-17T20:59:00Z"))).toBe(false);
+    expect(releasePassed(row("2026-11-17", "after_close"), at("2026-11-17T21:00:00Z"))).toBe(true);
+    expect(releasePassed(row("2026-11-17", "intraday"), at("2026-11-17T20:59:00Z"))).toBe(false);
+  });
+  it("counts anything dated before today as out, and anything later as still to come", () => {
+    expect(releasePassed(row("2026-11-16", "after_close"), at("2026-11-17T13:00:00Z"))).toBe(true);
+    expect(releasePassed(row("2026-11-18", "pre_market"), at("2026-11-17T23:00:00Z"))).toBe(false);
+  });
+  it("reads the day in New York, not UTC: 02:00 UTC is still the evening before", () => {
+    expect(releasePassed(row("2026-11-17", "pre_market"), at("2026-11-18T02:00:00Z"))).toBe(true);
+    expect(releasePassed(row("2026-11-18", "pre_market"), at("2026-11-18T02:00:00Z"))).toBe(false);
+  });
+  it("uses the API's own answer when the row has one", () => {
+    expect(releasePassed({ report_date: "2026-12-01", session: "pre_market", expected_release_passed: true } as never, at("2026-11-17T12:00:00Z"))).toBe(true);
+    expect(releasePassed({ report_date: "2026-11-16", session: "pre_market", expected_release_passed: false } as never, at("2026-11-17T12:00:00Z"))).toBe(false);
+  });
+});
+
+describe("partitionUpcoming and outLines", () => {
+  const now = new Date("2026-11-17T16:48:00Z");
+  const u = (ticker: string, report_date: string, session: "pre_market" | "intraday" | "after_close", registered = false) =>
+    ({ ticker, company: ticker, report_date, session, session_source: "x", reaction_day_expected: report_date, registered }) as never;
+  const list = [u("PDD", "2026-11-17", "pre_market"), u("NVDA", "2026-11-17", "after_close"), u("PANW", "2026-11-18", "after_close"), u("OLD", "2026-11-14", "after_close")];
+
+  it("splits what is still to come from what has come out, so the count sentence stays true", () => {
+    const { coming, out } = partitionUpcoming(list, [], now);
+    expect(coming.map((x) => x.ticker)).toEqual(["NVDA", "PANW"]);
+    expect(out.map((x) => x.ticker)).toEqual(["PDD", "OLD"]);
+  });
+  it("leaves out a report that already has a scored row in the ledger", () => {
+    const { out } = partitionUpcoming(list, [{ ticker: "PDD", report_date: "2026-11-17", status: "scored", realized: 0.05 }], now);
+    expect(out.map((x) => x.ticker)).toEqual(["OLD"]);
+  });
+  it("does not leave out one whose ledger row is pending", () => {
+    const { out } = partitionUpcoming(list, [{ ticker: "PDD", report_date: "2026-11-17", status: "pending", realized: null }], now);
+    expect(out.map((x) => x.ticker)).toEqual(["PDD", "OLD"]);
+  });
+  it("words the out reports in one line for today and one for earlier days", () => {
+    const { out } = partitionUpcoming(list, [], now);
+    expect(outLines(out, now)).toEqual([
+      { label: "Reported today, not yet scored", tickers: ["PDD"] },
+      { label: "Reported earlier, not yet scored", tickers: ["OLD"] },
+    ]);
+    expect(outLines([], now)).toEqual([]);
+  });
+  it("copes with a payload that left the list out", () => {
+    expect(partitionUpcoming(null, [], now)).toEqual({ coming: [], out: [] });
   });
 });
 

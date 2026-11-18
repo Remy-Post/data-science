@@ -37,20 +37,25 @@ function asJobs(body: unknown): JobsResponse {
   return { jobs: jobs as JobInfo[], runs, runs_enabled: body["runs_enabled"] === true };
 }
 
-/** `fetch` with a deadline of TIMEOUT_MS that also follows `parent` (built by hand: AbortSignal.timeout and .any are missing in older Safari). */
-async function timedFetch(url: string, init: RequestInit, parent?: AbortSignal): Promise<Response> {
+/**
+ * One request with a deadline of TIMEOUT_MS that also follows `parent`, and that covers reading the answer too: `read` gets the response
+ * and its body is read inside the deadline, so a server that sends headers and then stalls times out (and the job list falls back to
+ * the offline copy) instead of hanging. Built by hand: AbortSignal.timeout and .any are missing in older Safari.
+ */
+async function request<T>(url: string, init: RequestInit, parent: AbortSignal | undefined, read: (res: Response) => Promise<T>): Promise<T> {
   const { signal, release } = limited(parent, TIMEOUT_MS);
   try {
-    return await fetch(url, { ...init, signal });
+    return await read(await fetch(url, { ...init, signal }));
   } finally {
     release();
   }
 }
 
 async function getJson(url: string, signal?: AbortSignal): Promise<unknown> {
-  const res = await timedFetch(url, { cache: "no-store", headers: { Accept: "application/json" } }, signal);
-  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-  return (await res.json()) as unknown;
+  return request(url, { cache: "no-store", headers: { Accept: "application/json" } }, signal, async (res) => {
+    if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+    return (await res.json()) as unknown;
+  });
 }
 
 /** `/api/jobs` when the Mac answers, otherwise the offline copy `/data/jobs.json` (the list, never runnable). It throws when neither has one. */
@@ -71,18 +76,29 @@ export type AuthResult = "ok" | "wrong" | "limited" | "disabled" | "unreachable"
 /** Asks the API whether the token is right (204). The token goes in the header only. */
 export async function checkToken(token: string): Promise<AuthResult> {
   try {
-    const res = await timedFetch("/api/auth", { method: "POST", headers: bearer(token) });
-    if (res.status === 204) return "ok";
-    if (res.status === 401) return "wrong";
-    if (res.status === 429) return "limited";
-    if (res.status === 403) return "disabled";
-    return "unreachable";
+    return await request("/api/auth", { method: "POST", headers: bearer(token) }, undefined, (res) => {
+      if (res.status === 204) return Promise.resolve("ok" as const);
+      if (res.status === 401) return Promise.resolve("wrong" as const);
+      if (res.status === 429) return Promise.resolve("limited" as const);
+      if (res.status === 403) return Promise.resolve("disabled" as const);
+      return Promise.resolve("unreachable" as const);
+    });
   } catch {
     return "unreachable";
   }
 }
 
-export type StartResult = { kind: "started"; run: RunInfo } | { kind: "busy"; message: string } | { kind: "unauthorized" } | { kind: "error"; message: string };
+/**
+ * What starting a job came to. `unauthorized` (401) is the only one that means the token is wrong; `disabled` (403: the server has no
+ * run token, runs are off) and `limited` (429: too many attempts) say nothing against a token that was accepted a moment ago.
+ */
+export type StartResult =
+  | { kind: "started"; run: RunInfo }
+  | { kind: "busy"; message: string }
+  | { kind: "unauthorized" }
+  | { kind: "disabled" }
+  | { kind: "limited" }
+  | { kind: "error"; message: string };
 
 async function detail(res: Response): Promise<string> {
   try {
@@ -95,11 +111,14 @@ async function detail(res: Response): Promise<string> {
 
 export async function startRun(job: string, token: string): Promise<StartResult> {
   try {
-    const res = await timedFetch(`/api/jobs/${encodeURIComponent(job)}/runs`, { method: "POST", headers: bearer(token) });
-    if (res.status === 201) return { kind: "started", run: (await res.json()) as RunInfo };
-    if (res.status === 409) return { kind: "busy", message: await detail(res) };
-    if (res.status === 401 || res.status === 429 || res.status === 403) return { kind: "unauthorized" };
-    return { kind: "error", message: await detail(res) };
+    return await request(`/api/jobs/${encodeURIComponent(job)}/runs`, { method: "POST", headers: bearer(token) }, undefined, async (res): Promise<StartResult> => {
+      if (res.status === 201) return { kind: "started", run: (await res.json()) as RunInfo };
+      if (res.status === 409) return { kind: "busy", message: await detail(res) };
+      if (res.status === 401) return { kind: "unauthorized" };
+      if (res.status === 403) return { kind: "disabled" };
+      if (res.status === 429) return { kind: "limited" };
+      return { kind: "error", message: await detail(res) };
+    });
   } catch {
     return { kind: "error", message: "The project Mac did not answer." };
   }
@@ -107,8 +126,7 @@ export async function startRun(job: string, token: string): Promise<StartResult>
 
 export async function cancelRun(id: string, token: string): Promise<boolean> {
   try {
-    const res = await timedFetch(`/api/runs/${encodeURIComponent(id)}/cancel`, { method: "POST", headers: bearer(token) });
-    return res.ok;
+    return await request(`/api/runs/${encodeURIComponent(id)}/cancel`, { method: "POST", headers: bearer(token) }, undefined, (res) => Promise.resolve(res.ok));
   } catch {
     return false;
   }
@@ -118,7 +136,8 @@ export async function cancelRun(id: string, token: string): Promise<boolean> {
 export const startedAt = (run: Pick<RunInfo, "started_utc">): Date | null => parseInstant(run.started_utc);
 
 export type StreamHandlers = {
-  onLine: (line: string) => void;
+  /** A line of output and its absolute line number (1-based; the server's own, which counts the lines it has dropped), or null when the frame had none. */
+  onLine: (line: string, id: number | null) => void;
   /** The server dropped `lost` lines before the first one sent (it keeps 20,000 per run). */
   onGap: (lost: number) => void;
   onEnd: (run: RunInfo) => void;
@@ -184,8 +203,8 @@ export async function streamRun(id: string, token: string, from: number, handler
       const parser = new SseParser((event, data, lineId) => {
         if (event === "line") {
           try {
-            handlers.onLine(JSON.parse(data) as string);
             const n = lineId === null ? Number.NaN : Number(lineId);
+            handlers.onLine(JSON.parse(data) as string, Number.isFinite(n) ? n : null);
             next = Number.isFinite(n) ? n : next + 1;
           } catch {
             /* a malformed frame is skipped */

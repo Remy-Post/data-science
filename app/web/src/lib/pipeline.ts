@@ -4,7 +4,7 @@
 // is the rule, written from the workflows in .github/workflows. pipeline.test.ts reads those files and fails when the
 // schedule below no longer matches them.
 
-import { formatDuration, NBSP, parseInstant } from "./format";
+import { formatDuration, formatMoment, NBSP, parseInstant } from "./format";
 
 /** One run time of a scheduled job, in UTC on Monday to Friday (a GitHub cron `M H * * 1-5`). */
 export type Slot = { hour: number; minute: number };
@@ -82,7 +82,7 @@ export function newestSlot(slots: readonly Slot[] | null, at: Date): Date | null
   return null;
 }
 
-export type JobState = "on time" | "late" | "by hand";
+export type JobState = "on time" | "late" | "by hand" | "unknown";
 
 export type JobStatus = {
   spec: JobSpec;
@@ -91,26 +91,38 @@ export type JobStatus = {
   lastRun: Date | null;
   /** How long before `now` it was, as words ("11 hours"), or null with no run. */
   age: string | null;
+  /** The start time the job is judged against: its latest scheduled start that is already more than GRACE_HOURS old. Null for a job run by hand. */
+  due: Date | null;
 };
 
 /**
- * The rule. A scheduled job is late when it has not committed since its newest scheduled start that is already more
- * than GRACE_HOURS old. So a run due at 23:45 UTC counts as late from 08:45 the next morning, unless the job has committed
- * since 23:45. A job with no commit in the API's ten-day window is late. A job that is only run by hand is never late.
+ * The rule, applied to the job's newest commit only. A scheduled job is late when it has not committed since its newest scheduled
+ * start that is already more than GRACE_HOURS old: a run due at 23:45 UTC counts as late from 08:45 the next morning, unless the job
+ * has committed since 23:45. A job with no commit in the API's ten-day window is late. A job that is only run by hand is never late.
  * `committed` is the newest commit's time (an ISO timestamp), `now` the moment the judgement is made.
+ *
+ * This looks at one commit per job, so a skipped run can hide behind a later one (a 19:37 run that commits after the 21:23 run was
+ * due makes a skipped 21:23 run read "on time"). The page says so; judging each start needs the job's recent commits.
  */
 export function jobStatus(spec: JobSpec, committed: string | null | undefined, now: Date): JobStatus {
   const lastRun = parseInstant(committed);
   const age = lastRun ? formatDuration(now.getTime() - lastRun.getTime()) : null;
-  if (!spec.slots) return { spec, state: "by hand", lastRun, age };
+  if (!spec.slots) return { spec, state: "by hand", lastRun, age, due: null };
   const due = newestSlot(spec.slots, new Date(now.getTime() - GRACE_HOURS * HOUR));
   const late = due !== null && (lastRun === null || lastRun.getTime() < due.getTime());
-  return { spec, state: late ? "late" : "on time", lastRun, age };
+  return { spec, state: late ? "late" : "on time", lastRun, age, due };
 }
 
-/** Every job's status at `now`, in table order. */
+/**
+ * Every job's status at `now`, in table order. With no commit for any job (an empty map) there is no history to judge by, and
+ * a scheduled job is "unknown", not late: "2 of 2 are late" would claim what the data cannot say.
+ */
 export function jobStatuses(jobs: Readonly<Record<string, { committed?: string | null | undefined } | null | undefined>>, now: Date): JobStatus[] {
-  return JOBS.map((spec) => jobStatus(spec, jobs[spec.key]?.committed, now));
+  const some = Object.values(jobs).some((j) => j !== null && j !== undefined);
+  return JOBS.map((spec) => {
+    const status = jobStatus(spec, jobs[spec.key]?.committed, now);
+    return some || status.state === "by hand" ? status : { ...status, state: "unknown" };
+  });
 }
 
 function join(names: readonly string[]): string {
@@ -118,13 +130,15 @@ function join(names: readonly string[]): string {
 }
 
 /**
- * The verdict under the page title: "Collection is on schedule." or "1 of 2 scheduled jobs is late: daily data." The count
- * is of the jobs that have a schedule: a job run only by hand cannot be late, so it is not in it.
+ * The jobs part of the data page's verdict: "The newest run of each scheduled job is on time." (the rule judges the newest run
+ * only), "1 of 2 scheduled jobs is late: daily data.", or "Job history is not available." when there is no commit to judge by. The
+ * count is of the jobs that have a schedule: a job run only by hand cannot be late, so it is not in it.
  */
 export function pipelineVerdict(statuses: readonly JobStatus[]): string {
   const scheduled = statuses.filter((s) => s.state !== "by hand");
+  if (scheduled.length === 0 || scheduled.every((s) => s.state === "unknown")) return "Job history is not available.";
   const late = scheduled.filter((s) => s.state === "late");
-  if (late.length === 0) return "Collection is on schedule.";
+  if (late.length === 0) return scheduled.length === 1 ? "The newest run of the scheduled job is on time." : "The newest run of each scheduled job is on time.";
   return `${late.length} of ${scheduled.length} scheduled jobs ${late.length === 1 ? "is" : "are"} late: ${join(late.map((s) => s.spec.inSentence))}.`;
 }
 
@@ -149,3 +163,16 @@ export function triggerText(trigger: string): string {
       return trigger.replaceAll("_", " ");
   }
 }
+
+/**
+ * The sentence above the jobs table: which jobs run on a schedule, and when the judgement was made (the moment the data on the page
+ * was built, so an offline copy reads as it was then).
+ */
+export function jobsLead(now: Date): string {
+  const scheduled = JOBS.filter((j) => j.slots !== null).length;
+  const byHand = JOBS.filter((j) => j.slots === null).map((j) => j.name);
+  return `${scheduled} of the ${JOBS.length} jobs run on a schedule; ${join(byHand)} ${byHand.length === 1 ? "is" : "are"} run by hand. Judged ${formatMoment(now)}, when the data on this page was built.`;
+}
+
+/** The lateness rule, in two short sentences, for the note under the jobs table. */
+export const LATE_RULE = `A scheduled job is late when it has not committed since its latest start time, once that start is ${GRACE_HOURS} hours old (GitHub often starts runs hours late). Only the newest run is judged, so a skipped run can hide behind a later one.`;

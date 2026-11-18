@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agreementText, calendarDay, coverageLead, priceDays, pricesLead, processedLead, sectionOf, type Health } from "./healthView";
+import { agreementText, calendarDay, coverageLead, eventsLead, healthLede, priceDays, pricesLead, processedLead, sectionOf, snapshotsBehindJob, snapshotSummary, type Health } from "./healthView";
 
 const NB = "\u00A0";
 const prices = (over: Partial<Health["prices"]> = {}): Health["prices"] => ({
@@ -17,11 +17,20 @@ const prices = (over: Partial<Health["prices"]> = {}): Health["prices"] => ({
 describe("priceDays", () => {
   it("lists the last-bar days newest first, with the tickers more than five sessions behind under their day", () => {
     expect(priceDays(prices())).toEqual([
-      { day: "2026-11-13", files: 7, behind: [], newest: true },
-      { day: "2026-11-06", files: 6, behind: [], newest: false },
-      { day: "2026-11-05", files: 12, behind: ["ALAB"], newest: false },
-      { day: "2026-11-03", files: 69, behind: ["AAPL", "ADBE"], newest: false },
+      { day: "2026-11-13", files: 7, behind: [], newest: true, stopped: false },
+      { day: "2026-11-06", files: 6, behind: [], newest: false, stopped: false },
+      { day: "2026-11-05", files: 12, behind: ["ALAB"], newest: false, stopped: false },
+      { day: "2026-11-03", files: 69, behind: ["AAPL", "ADBE"], newest: false, stopped: false },
     ]);
+  });
+  it("marks a day whose files have had no new price for weeks (more than 21 days before the last market day)", () => {
+    const rows = priceDays(prices({ by_last_date: { "2026-11-13": 7, "2026-10-07": 1, "2026-08-04": 1 }, old: [{ ticker: "WBD", last: "2026-10-07" }, { ticker: "EA", last: "2026-08-04" }] }));
+    expect(rows.map((r) => [r.day, r.stopped])).toEqual([["2026-11-13", false], ["2026-10-07", true], ["2026-08-04", true]]);
+  });
+  it("does not mark a day that is merely behind: 21 days is the line, and a file not in the behind list is not stopped", () => {
+    const rows = priceDays(prices({ by_last_date: { "2026-11-13": 7, "2026-10-23": 1, "2026-10-22": 1 }, old: [{ ticker: "A", last: "2026-10-23" }, { ticker: "B", last: "2026-10-22" }] }));
+    expect(rows.map((r) => r.stopped)).toEqual([false, false, true]);
+    expect(priceDays(prices({ by_last_date: { "2026-11-13": 7, "2026-08-04": 1 }, old: [] })).map((r) => r.stopped)).toEqual([false, false]);
   });
   it("leaves out a key that is not a date, and copes with missing parts", () => {
     expect(priceDays(prices({ by_last_date: { oops: 3, "2026-11-13": 1 } })).map((d) => d.day)).toEqual(["2026-11-13"]);
@@ -30,14 +39,21 @@ describe("priceDays", () => {
 });
 
 describe("pricesLead", () => {
-  it("counts the files on the last market day and those more than five sessions behind", () => {
-    expect(pricesLead(prices())).toBe(`7 of 112${NB}price files end on the last market day, Fri, Nov 13. 3 are more than five sessions behind.`);
+  it("counts the files on the last market day, and says by design why the rest end earlier, where the number is", () => {
+    expect(pricesLead(prices())).toBe(
+      `7 of 112${NB}price files end on the last market day, Fri,${NB}Nov${NB}13. 3 end more than five sessions earlier, by design: prices are kept current only for companies about to report.`,
+    );
   });
-  it("says so when none is behind", () => {
-    expect(pricesLead(prices({ old: [] }))).toMatch(/None is more than five sessions behind\.$/);
+  it("does not call a file that stopped updating by design, and says how many have", () => {
+    const lead = pricesLead(prices({ old: [{ ticker: "AAPL", last: "2026-11-03" }, { ticker: "WBD", last: "2026-10-07" }, { ticker: "EA", last: "2026-08-04" }] }));
+    expect(lead).toContain("1 end more than five sessions earlier, by design");
+    expect(lead).toMatch(/ 2 have had no new price for weeks and are marked below\.$/);
+    expect(pricesLead(prices({ old: [{ ticker: "EA", last: "2026-08-04" }] }))).toBe(
+      `7 of 112${NB}price files end on the last market day, Fri,${NB}Nov${NB}13. None ends more than five sessions earlier. 1 has had no new price for weeks and is marked below.`,
+    );
   });
-  it("says one is behind, in the singular", () => {
-    expect(pricesLead(prices({ old: [{ ticker: "EA", last: "2026-08-04" }] }))).toMatch(/1 is more than five sessions behind\.$/);
+  it("says none ends earlier when none is behind", () => {
+    expect(pricesLead(prices({ old: [] }))).toMatch(/None ends more than five sessions earlier\.$/);
   });
   it("says there are no files, and when the last market day is not known", () => {
     expect(pricesLead(prices({ files: 0, by_last_date: {}, old: [] }))).toBe("No price files are on record.");
@@ -68,13 +84,61 @@ describe("coverageLead", () => {
 });
 
 describe("processedLead", () => {
-  it("says the data is up to date", () => {
-    expect(processedLead({ rebuild_needed: false, stale_tickers: [] })).toBe("The processed data is up to date.");
+  it("never says up to date: with no rebuild flagged it says exactly that, since a missing table reads the same", () => {
+    expect(processedLead({ rebuild_needed: false, stale_tickers: [] })).toBe("No rebuild is flagged.");
+    expect(processedLead({ rebuild_needed: false, stale_tickers: [] })).not.toMatch(/up to date|current|fresh/i);
   });
   it("says a rebuild is needed and that the validation tables predate the histories", () => {
     expect(processedLead({ rebuild_needed: true, stale_tickers: ["A", "B", "C"] })).toBe(
       "The processed data needs a rebuild: earnings histories have arrived since it was built, so the validation tables predate them.",
     );
+  });
+});
+
+describe("healthLede", () => {
+  const intro = "Where the numbers come from and how fresh they are.";
+  it("says what the page is, then a verdict whose two halves agree with the tables", () => {
+    expect(healthLede("The newest run of each scheduled job is on time.", { rebuild_needed: true })).toBe(`${intro} The newest run of each scheduled job is on time; the processed tables need a rebuild.`);
+    expect(healthLede("The newest run of each scheduled job is on time.", { rebuild_needed: false })).toBe(`${intro} The newest run of each scheduled job is on time; no rebuild of the processed tables is flagged.`);
+  });
+  it("carries a late job's names and the no-history sentence through", () => {
+    expect(healthLede("1 of 2 scheduled jobs is late: daily data.", { rebuild_needed: false })).toBe(`${intro} 1 of 2 scheduled jobs is late: daily data; no rebuild of the processed tables is flagged.`);
+    expect(healthLede("Job history is not available.", { rebuild_needed: true })).toBe(`${intro} Job history is not available; the processed tables need a rebuild.`);
+  });
+  it("leaves the processed clause out when the payload has no processed section", () => {
+    expect(healthLede("The newest run of each scheduled job is on time.", null)).toBe(`${intro} The newest run of each scheduled job is on time.`);
+  });
+});
+
+describe("snapshotSummary", () => {
+  const run = (ok: number, total = 112): Health["snapshots"][number] => ({ run_id: String(ok), trigger: "schedule", started_utc: "2026-11-14T01:30:06Z", ok, total, folder: "x" });
+  it("sums up runs that all collected the same tickers", () => {
+    expect(snapshotSummary(Array.from({ length: 12 }, () => run(110)))).toBe("110 of 112 tickers in each of the last 12 runs.");
+  });
+  it("gives ranges when the runs differ, and handles one run and none", () => {
+    expect(snapshotSummary([run(110), run(108), run(110, 113)])).toBe("108 to 110 of 112 to 113 tickers in each of the last 3 runs.");
+    expect(snapshotSummary([run(110)])).toBe("110 of 112 tickers in the last run.");
+    expect(snapshotSummary([])).toBe("No option snapshot runs are on record.");
+  });
+});
+
+describe("snapshotsBehindJob", () => {
+  it("is true when the job's last commit is more than half an hour later than the newest run in the data", () => {
+    expect(snapshotsBehindJob("2026-11-14T01:30:06Z", new Date("2026-11-17T04:02:49Z"))).toBe(true);
+  });
+  it("is false for the ordinary lag between a run's start and its commit", () => {
+    expect(snapshotsBehindJob("2026-11-17T03:55:00Z", new Date("2026-11-17T04:02:49Z"))).toBe(false);
+  });
+  it("is false when either side is unknown", () => {
+    expect(snapshotsBehindJob(null, new Date())).toBe(false);
+    expect(snapshotsBehindJob("2026-11-14T01:30:06Z", null)).toBe(false);
+  });
+});
+
+describe("eventsLead", () => {
+  it("gives the agreement its own sentence, and none when it was not measured", () => {
+    expect(eventsLead(0.9260143)).toBe("The SEC filing and Alpha Vantage name the same reaction day for 92.6% of the events they both cover.");
+    expect(eventsLead(null)).toBeNull();
   });
 });
 

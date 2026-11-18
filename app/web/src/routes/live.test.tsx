@@ -1,6 +1,6 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FIXTURES } from "../charts/fixtures";
 import { liveLede, splitUpcoming, upcomingByDay } from "../lib/liveStatus";
 import { renderApp, stubFetch } from "./testing";
@@ -14,13 +14,21 @@ const NB = "\u00A0";
 const plain = (text: string) => text.replaceAll(NB, " ");
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 
+/** The wall clock for a test (only `Date` is faked, so timers and the queries keep running). The fixtures were built on Sun, Nov 15. */
+const clockAt = (iso: string) => vi.useFakeTimers({ toFake: ["Date"], now: new Date(iso) });
+
+beforeEach(() => {
+  clockAt("2026-11-15T15:00:00Z");
+});
+
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
 /** The "Coming up" section once its list has loaded (the heading is there from the start, in the skeleton too). */
 async function comingUp() {
-  await screen.findByText(/still to come\. A seal marks/);
+  await screen.findByText(/still to come\./);
   return screen.getByRole("heading", { level: 2, name: "Coming up" }).closest("section")!;
 }
 
@@ -33,15 +41,18 @@ describe("/live on the real payloads", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "The live test" })).toBeInTheDocument();
     const lede = liveLede(live, meta);
     expect(await screen.findByText(plain(lede))).toBeInTheDocument();
-    expect(lede).toBe(`19${NB}predictions locked, 19 scored, 8${NB}of${NB}27 trading${NB}days${NB}done.`);
+    expect(lede).toBe(
+      `Predictions of how far Nasdaq\u2011100 stocks move on earnings day, each locked before its report. 19${NB}of${NB}19 are scored after 8${NB}of${NB}27 trading${NB}days; it is too early to rank the three sources.`,
+    );
 
     const titles = (await screen.findAllByRole("heading", { level: 2 })).map((h) => h.textContent);
-    const at = (pattern: RegExp) => titles.findIndex((t) => pattern.test(t));
-    // Scoreboard, running error, ledger, coming up, how to read this.
-    expect([at(/closest|smallest|best/i), at(/average miss|smallest average/i), at(/moved more than options/), at(/^Coming up$/), at(/^How to read this$/)].every((i) => i >= 0)).toBe(true);
-    expect(at(/moved more than options/)).toBeLessThan(at(/^Coming up$/));
-    expect(at(/^Coming up$/)).toBeLessThan(at(/^How to read this$/));
-    expect(at(/closest|smallest|best/i)).toBeLessThan(at(/moved more than options/));
+    // Scoreboard, running error, ledger, coming up, how to read this: five headings, no title repeated.
+    expect(titles).toHaveLength(5);
+    expect(new Set(titles).size).toBe(5);
+    expect(titles[0]).toBe("Too early to rank: on the 15 reports all three called, each stock’s own history (B0) is closest.");
+    expect(titles[1]).toBe("After 15 reports the three averages are within 0.47 points of each other.");
+    expect(titles[2]).toMatch(/moved more than options/);
+    expect(titles.slice(3)).toEqual(["Coming up", "How to read this"]);
   });
 
   it("lists the reports to come by day, three days open and the rest behind one disclosure", async () => {
@@ -50,7 +61,9 @@ describe("/live on the real payloads", () => {
     const section = await comingUp();
     const days = upcomingByDay(live.upcoming, live.reports);
     const { open, later, laterReports } = splitUpcoming(days);
-    expect(within(section).getByText(`${live.upcoming.length} reports are still to come. A seal marks a report whose prediction is already locked.`)).toBeInTheDocument();
+    // Nothing is locked among them yet, and the sentence says so instead of describing a seal that is not there.
+    expect(within(section).getByText(`${live.upcoming.length} reports are still to come. None is locked yet; each locks before it reports.`)).toBeInTheDocument();
+    expect(within(section).queryByText(/A seal marks/)).not.toBeInTheDocument();
     const details = section.querySelector("details")!;
     expect(details).not.toHaveAttribute("open");
     expect(within(section).getByText(`Later (${laterReports} reports)`)).toBeInTheDocument();
@@ -73,7 +86,7 @@ describe("/live on the real payloads", () => {
     expect(nvda.session).toBe("after_close");
     const link = within(section).getByRole("link", { name: "NVDA" });
     expect(link).toHaveAttribute("href", "/company/NVDA");
-    expect(within(link.closest("li")!).getByText("NVIDIA Corp")).toBeInTheDocument();
+    expect(within(link.closest("li")!).getByText("NVIDIA Corp.")).toBeInTheDocument();
     expect(within(link.closest("li")!).getByText("after close")).toBeInTheDocument();
     expect(section.textContent).not.toContain("NVIDIA CORP");
   });
@@ -131,6 +144,60 @@ describe("/live on the real payloads", () => {
   });
 });
 
+describe("/live: what has come out, and what is said once", () => {
+  it("does not list a report whose release has passed as still to come: it gets a line of its own, and the count stays true", async () => {
+    // Tue, Nov 17, 12:00 New York: PDD (before open, today) is out; NVDA (after close, today) is still to come.
+    clockAt("2026-11-17T17:00:00Z");
+    stubFetch(both);
+    renderApp("/live");
+    const section = await comingUp();
+    expect(within(section).getByText(/^16 reports are still to come\./)).toBeInTheDocument();
+    const line = within(section).getByText(/^Reported today, not yet scored:/);
+    expect(within(line).getByRole("link", { name: "PDD" })).toHaveAttribute("href", "/company/PDD");
+    // PDD is no longer in the list of days, and NVDA still is.
+    expect(within(section).getAllByRole("link", { name: "PDD" })).toHaveLength(1);
+    expect(within(section).getByRole("link", { name: "NVDA" })).toBeInTheDocument();
+  });
+
+  it("puts reports dated before today, which an old copy still lists, in the line for earlier days", async () => {
+    clockAt("2026-11-19T15:00:00Z");
+    stubFetch(both);
+    renderApp("/live");
+    const section = await comingUp();
+    const line = within(section).getByText(/^Reported earlier, not yet scored/);
+    expect(line).toHaveTextContent(/PDD.*NVDA|NVDA.*PDD/);
+    expect(line).toHaveTextContent("PANW");
+  });
+
+  it("says the data day and 'provisional' once, in the closing note, and not in any figure's note", async () => {
+    stubFetch(both);
+    renderApp("/live");
+    await screen.findByText(/Scoring is provisional/);
+    expect(screen.getAllByText(/Data to Fri, Nov 13\./)).toHaveLength(1);
+    expect(screen.getAllByText(/rovisional/)).toHaveLength(1);
+    for (const figure of screen.getAllByRole("figure")) expect(figure.textContent).not.toMatch(/Data to|rovisional/);
+  });
+
+  it("links to How to read this from the first figure's note, and the target is on the page", async () => {
+    stubFetch(both);
+    renderApp("/live");
+    const link = await screen.findByRole("link", { name: "How to read this" });
+    expect(link).toHaveAttribute("href", "#how-to-read");
+    expect(link.closest("figure")).toBe(screen.getAllByRole("figure")[0]);
+    expect(document.getElementById("how-to-read")).not.toBeNull();
+  });
+
+  it("opens the ledger on its newest report, with the seal and lock time in the readout", async () => {
+    stubFetch(both);
+    renderApp("/live");
+    const heading = await screen.findByRole("heading", { level: 2, name: /moved more than options/ });
+    const band = heading.closest("figure")!.querySelector("[role=status]")!;
+    expect(band).toHaveTextContent("AMAT");
+    expect(band).toHaveTextContent(/Locked Nov 12, 01:42/);
+    expect(within(band as HTMLElement).getByRole("link", { name: "AMAT" })).toHaveAttribute("href", "/company/AMAT");
+  });
+});
+
 describe("/live in its other states", () => {
   it("shows two lines of skeleton and the first figure as a skeleton while everything loads", async () => {
     stubFetch({ "/api/v1/live": () => new Promise<Response>(() => undefined), "/api/v1/meta": () => new Promise<Response>(() => undefined) });
@@ -147,33 +214,36 @@ describe("/live in its other states", () => {
   it("reads the offline copy when the API does not answer, and says the list is from a copy", async () => {
     stubFetch({ "/data/v1/live.json": live, "/data/v1/meta.json": meta });
     renderApp("/live");
-    expect(await screen.findByText(plain(liveLede(live, meta)))).toBeInTheDocument();
+    // A verdict from a copy carries the copy's day: "As of Sun, Nov 15: ..." on the lede, and the footer says the copy is a copy.
+    expect(await screen.findByText(plain(`As of Sun, Nov 15: ${liveLede(live, meta)}`))).toBeInTheDocument();
     expect(await screen.findByText(/This copy was made Nov 15, 12:32/)).toBeInTheDocument();
-    expect(await screen.findByText(/Offline copy/)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole("contentinfo")).toHaveTextContent(/Offline copy: data to Fri, Nov 13, saved/);
+    });
   });
 
   it("gives the counts alone when the live window cannot be loaded", async () => {
     stubFetch({ "/api/v1/live": live });
     renderApp("/live");
-    expect(await screen.findByText("19 predictions locked, 19 scored.")).toBeInTheDocument();
+    expect(await screen.findByText(/^Predictions of how far Nasdaq.100 stocks move on earnings day, each locked before its report\. 19 of 19 are scored; it is too early to rank the three sources\.$/)).toBeInTheDocument();
   });
 
   it("says nothing is locked yet, and that nothing is to come, when the lists are empty", async () => {
     stubFetch({ ...both, "/api/v1/live": { ...live, reports: [], upcoming: [], running_error: [], scoreboard: { ...live.scoreboard, common: { ...live.scoreboard.common, n: 0, n_unconfirmed: 0, n_scored: 0, excluded: [], mae: { B0: null, v0: null, implied: null } }, own: { B0: { n: 0, n_unconfirmed: 0, mae: null }, v0: { n: 0, n_unconfirmed: 0, mae: null }, implied: { n: 0, n_unconfirmed: 0, mae: null } } } } });
     renderApp("/live");
-    expect(await screen.findByText("No predictions locked yet, 8 of 27 trading days done.")).toBeInTheDocument();
-    expect(await screen.findByText("No reports are still to come in the test window.")).toBeInTheDocument();
+    expect(await screen.findByText(/each locked before its report\. None is locked yet; 8 of 27 trading days have passed\.$/)).toBeInTheDocument();
+    expect(await screen.findByText("No report is still to come in the test window.")).toBeInTheDocument();
   });
 
   it("names the first day before the window opens, and says it has finished after it closes", async () => {
     const window = (today: string) => ({ ...meta, live_window: { ...meta.live_window, today } });
     stubFetch({ ...both, "/api/v1/meta": window("2026-11-02") });
     const first = renderApp("/live");
-    expect(await screen.findByText("Starts Wed, Nov 4.")).toBeInTheDocument();
+    expect(await screen.findByText(/The test starts Wed, Nov 4\.$/)).toBeInTheDocument();
     first.unmount();
     stubFetch({ ...both, "/api/v1/meta": window("2026-12-14") });
     renderApp("/live");
-    expect(await screen.findByText("Finished: 19 reports scored.")).toBeInTheDocument();
+    expect(await screen.findByText(/The test is finished: 19 reports scored\.$/)).toBeInTheDocument();
   });
 
   it("tells each region it could not load, once, with a way to try again, when the API is down and there is no copy", async () => {
@@ -191,6 +261,6 @@ describe("/live in its other states", () => {
   it("reads a payload with an upcoming list that is null as nothing to come, not a crash", async () => {
     stubFetch({ ...both, "/api/v1/live": { ...live, upcoming: null } });
     renderApp("/live");
-    expect(await screen.findByText("No reports are still to come in the test window.")).toBeInTheDocument();
+    expect(await screen.findByText("No report is still to come in the test window.")).toBeInTheDocument();
   });
 });

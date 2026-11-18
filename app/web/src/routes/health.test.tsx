@@ -14,6 +14,8 @@ afterEach(() => {
 
 /** A section of the page by its heading, once the page has loaded (its skeleton shares the heading). */
 async function section(title: string) {
+  // The page is its own chunk, so its title is not there at once; then wait for the data.
+  await screen.findByRole("heading", { level: 1, name: "Data" });
   await waitFor(() => {
     expect(screen.queryByText("Loading the state of the pipeline")).not.toBeInTheDocument();
   });
@@ -21,15 +23,17 @@ async function section(title: string) {
 }
 const rowsOf = (table: HTMLElement) => within(table).getAllByRole("row").slice(1);
 
+const INTRO = "Where the numbers come from and how fresh they are.";
+/** The lede, once it has loaded (its skeleton shares the words, hidden). */
+const lede = () => screen.getByRole("heading", { level: 1, name: "Data" }).closest("header")!.querySelector("p")!;
+
 describe("/health on the real payload", () => {
-  it("states the verdict under the title and lists the seven sections in the order of docs/v1/PAGES.md, then links to the runs page", async () => {
+  it("opens with what the page is and a verdict that agrees with the tables, lists the seven sections in order, then links to the runs page", async () => {
     stubFetch({ "/api/v1/health": health });
     renderApp("/health");
     expect(await screen.findByRole("heading", { level: 1, name: "Data" })).toBeInTheDocument();
-    await waitFor(() => {
-      expect(screen.queryByText("Loading the state of the pipeline")).not.toBeInTheDocument();
-    });
-    expect(screen.getByText("Collection is on schedule.", { ignore: "[aria-hidden]" })).toBeInTheDocument();
+    await section("Scheduled jobs");
+    expect(lede()).toHaveTextContent(`${INTRO} The newest run of each scheduled job is on time; the processed tables need a rebuild.`);
     const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(titles).toEqual(["Scheduled jobs", "Option snapshots", "Prices", "Earnings histories and calendar", "Processed data", "Sources", "Events on file"]);
     expect(screen.getByRole("link", { name: "runs page" })).toHaveAttribute("href", "/runs");
@@ -37,58 +41,99 @@ describe("/health on the real payload", () => {
     expect(document.querySelector("svg[role=group], svg[role=img]")).toBeNull();
   });
 
-  it("shows each scheduled job with what it does, when it last ran, its schedule and a state word", async () => {
+  it("puts one sentence above every table", async () => {
+    stubFetch({ "/api/v1/health": health });
+    renderApp("/health");
+    await section("Scheduled jobs");
+    for (const title of ["Scheduled jobs", "Option snapshots", "Prices", "Earnings histories and calendar", "Processed data", "Sources", "Events on file"]) {
+      const region = screen.getByRole("heading", { level: 2, name: title }).closest("section")!;
+      const lead = region.querySelector("h2 + p");
+      expect(lead, title).not.toBeNull();
+      expect(lead?.textContent.trim().length, title).toBeGreaterThan(20);
+    }
+  });
+
+  it("shows each scheduled job with what it does, when it should run, when it was due, when it ran and a state word", async () => {
     stubFetch({ "/api/v1/health": health });
     stubViewport(1440);
     renderApp("/health");
     const jobs = await section("Scheduled jobs");
     const table = within(jobs).getByRole("table", { name: /Scheduled jobs/ });
-    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Job", "Last ran", "Should run", "State"]);
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Job", "Should run", "Due", "Ran", "State"]);
     const [options, daily, sec] = rowsOf(table);
     expect(options).toHaveTextContent("Option snapshots");
-    expect(options).toHaveTextContent("Nov 17, 04:02 UTC");
     expect(options).toHaveTextContent("Weekdays at 19:37 and 21:23 UTC");
+    expect(options).toHaveTextContent("Nov 16, 21:23 UTC");
+    expect(options).toHaveTextContent("Nov 17, 04:02 UTC");
     expect(options).toHaveTextContent("On time");
+    expect(daily).toHaveTextContent("Nov 16, 23:45 UTC");
     expect(daily).toHaveTextContent("Nov 17, 05:31 UTC");
-    expect(daily).toHaveTextContent("Weekdays at 23:45 UTC");
     expect(sec).toHaveTextContent("SEC collection");
     expect(sec).toHaveTextContent("No run in the last 10 days");
     expect(sec).toHaveTextContent("By hand");
   });
 
-  it("states the lateness rule, with the allowance, under the table, and when it was judged", async () => {
+  it("says in the jobs sentence which jobs run on a schedule and when it judged, and states the rule in two short sentences", async () => {
     stubFetch({ "/api/v1/health": health });
     renderApp("/health");
     const jobs = await section("Scheduled jobs");
-    const note = within(jobs).getByText(/A scheduled job is late when it has not committed since its latest start/);
-    expect(note).toHaveTextContent("more than 9 hours old");
-    expect(note).toHaveTextContent("a job run only by hand is never late");
-    expect(note).toHaveTextContent("Judged Nov 17, 17:07 UTC, when this was built.");
+    expect(jobs.querySelector("h2 + p")).toHaveTextContent("2 of the 3 jobs run on a schedule; SEC collection is run by hand. Judged Nov 17, 17:07 UTC, when the data on this page was built.");
+    const note = within(jobs).getByText(/A scheduled job is late when it has not committed since its latest start time/);
+    expect(note).toHaveTextContent("once that start is 9 hours old");
+    expect(note).toHaveTextContent("Only the newest run is judged, so a skipped run can hide behind a later one.");
+    expect(note.textContent.split(". ")).toHaveLength(2);
   });
 
-  it("lists the last twelve snapshot runs: when, tickers collected of the total, trigger", async () => {
+  it("sums up the snapshot runs in one sentence, shows the latest three as rows and the other nine behind a disclosure", async () => {
     stubFetch({ "/api/v1/health": health });
     stubViewport(1440);
     renderApp("/health");
-    const table = within(await section("Option snapshots")).getByRole("table");
-    expect(rowsOf(table)).toHaveLength(12);
-    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Started", "Collected", "Trigger"]);
-    const first = health.snapshots[0]!;
-    expect(rowsOf(table)[0]).toHaveTextContent(`Nov 14, 01:30 UTC`);
-    expect(rowsOf(table)[0]).toHaveTextContent(`${first.ok} of ${first.total}`);
-    expect(rowsOf(table)[0]).toHaveTextContent("scheduled");
+    const s = await section("Option snapshots");
+    expect(s.querySelector("h2 + p")).toHaveTextContent(/^110 of 112 tickers in each of the last 12 runs\./);
+    const tables = within(s).getAllByRole("table", { hidden: true });
+    expect(rowsOf(tables[0]!)).toHaveLength(3);
+    expect(within(tables[0]!).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Started", "Collected", "Trigger"]);
+    expect(rowsOf(tables[0]!)[0]).toHaveTextContent("Nov 14, 01:30 UTC");
+    expect(rowsOf(tables[0]!)[0]).toHaveTextContent(`${health.snapshots[0]!.ok} of ${health.snapshots[0]!.total}`);
+    const details = s.querySelector("details")!;
+    expect(details).not.toHaveAttribute("open");
+    expect(within(s).getByText("Earlier runs (9)")).toBeInTheDocument();
+    expect(rowsOf(within(details as HTMLElement).getByRole("table", { hidden: true }))).toHaveLength(9);
   });
 
-  it("says how many price files end on the last market day and lists the ones more than five sessions behind by their last day", async () => {
+  it("says in words when the data on the page was built before the job's last run: the two tables cannot disagree unexplained", async () => {
+    stubFetch({ "/api/v1/health": health });
+    renderApp("/health");
+    const s = await section("Option snapshots");
+    expect(s.querySelector("h2 + p")).toHaveTextContent("The newest run listed started Nov 14, 01:30 UTC, before the job’s last run (Nov 17, 04:02 UTC): the data on this page was built before that run.");
+  });
+
+  it("says nothing about being behind when the snapshots are as new as the job's last run", async () => {
+    const fresh = { ...health, snapshots: [{ ...health.snapshots[0]!, started_utc: "2026-11-17T03:59:00Z" }, ...health.snapshots.slice(1)] };
+    stubFetch({ "/api/v1/health": fresh });
+    renderApp("/health");
+    const s = await section("Option snapshots");
+    expect(s.querySelector("h2 + p")?.textContent).not.toMatch(/built before/);
+  });
+
+  it("explains, where the number is, why most price files end earlier, and marks the files that stopped updating", async () => {
     stubFetch({ "/api/v1/health": health });
     renderApp("/health");
     const prices = await section("Prices");
-    expect(within(prices).getByText(/^7 of 112.price files end on the last market day, Fri, Nov 13\. 93 are more than five sessions behind\.$/)).toBeInTheDocument();
+    expect(prices.querySelector("h2 + p")).toHaveTextContent(
+      "7 of 112 price files end on the last market day, Fri, Nov 13. 91 end more than five sessions earlier, by design: prices are kept current only for companies about to report. 2 have had no new price for weeks and are marked below.",
+    );
     const table = within(prices).getByRole("table");
     const nov3 = rowsOf(table).find((r) => r.textContent.includes("Tue, Nov 3"))!;
     expect(nov3).toHaveTextContent("69");
     for (const o of health.prices.old.filter((o) => o.last === "2026-11-03")) expect(nov3).toHaveTextContent(o.ticker);
-    // A day inside five sessions lists no tickers.
+    expect(nov3).not.toHaveTextContent("No new price for weeks");
+    // EA and WBD end months ago: labelled, not excused as waiting for a report.
+    for (const [day, ticker] of [["Wed, Oct 7", "WBD"], ["Tue, Aug 4", "EA"]] as const) {
+      const row = rowsOf(table).find((r) => r.textContent.includes(day))!;
+      expect(row).toHaveTextContent("No new price for weeks:");
+      expect(row).toHaveTextContent(ticker);
+    }
     const nov6 = rowsOf(table).find((r) => r.textContent.includes("Fri, Nov 6"))!;
     expect(nov6).not.toHaveTextContent(/AAPL/);
     expect(rowsOf(table)[0]).toHaveTextContent("Newest market day");
@@ -98,7 +143,7 @@ describe("/health on the real payload", () => {
     stubFetch({ "/api/v1/health": health });
     renderApp("/health");
     const s = await section("Earnings histories and calendar");
-    expect(within(s).getByText("109 of 110 earnings histories are in. 1 is missing.")).toBeInTheDocument();
+    expect(s.querySelector("h2 + p")).toHaveTextContent("109 of 110 earnings histories are in. 1 is missing.");
     const table = within(s).getByRole("table");
     expect(within(table).getByText("GOOG")).toBeInTheDocument();
     expect(within(table).getByText("Wed, Nov 4")).toBeInTheDocument();
@@ -109,33 +154,43 @@ describe("/health on the real payload", () => {
     stubFetch({ "/api/v1/health": health });
     renderApp("/health");
     const s = await section("Processed data");
-    expect(within(s).getByText(/so the validation tables predate them\.$/)).toBeInTheDocument();
+    expect(s.querySelector("h2 + p")).toHaveTextContent(/so the validation tables predate them\.$/);
     const table = within(s).getByRole("table");
     expect(within(table).getByText("Yes")).toBeInTheDocument();
     expect(within(table).getByText(String(health.processed.stale_tickers.length))).toBeInTheDocument();
   });
 
-  it("lists every source: dataset, source, rows, last retrieved", async () => {
+  it("lists every source with the plain-language source first and its identifier second, then rows and when it was retrieved", async () => {
     stubFetch({ "/api/v1/health": health });
     stubViewport(1440);
     renderApp("/health");
     const table = within(await section("Sources")).getByRole("table");
-    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Dataset", "Source", "Rows", "Last retrieved"]);
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Source", "Rows", "Last retrieved"]);
     expect(rowsOf(table)).toHaveLength(health.provenance.length);
-    expect(rowsOf(table)[0]).toHaveTextContent("prices_tiingo");
-    expect(rowsOf(table)[0]).toHaveTextContent("Tiingo EOD API");
+    const first = within(rowsOf(table)[0]!).getByRole("rowheader");
+    expect(first.firstElementChild?.firstElementChild).toHaveTextContent("Tiingo EOD API");
+    expect(first.querySelector(".sub-line")).toHaveTextContent("prices_tiingo");
     expect(rowsOf(table)[0]).toHaveTextContent("6,006");
     expect(rowsOf(table)[0]).toHaveTextContent("Nov 14, 03:43 UTC");
   });
 
-  it("shows filings, events, companies and the agreement between the SEC and Alpha Vantage", async () => {
+  it("gives the timing agreement its own sentence and lists filings, events and companies in the table", async () => {
     stubFetch({ "/api/v1/health": health });
     renderApp("/health");
-    const table = within(await section("Events on file")).getByRole("table");
-    expect(within(table).getByText("7,625")).toBeInTheDocument();
-    expect(within(table).getByText("7,064")).toBeInTheDocument();
-    expect(within(table).getByText("101")).toBeInTheDocument();
-    expect(within(table).getByText("92.6%")).toBeInTheDocument();
+    const s = await section("Events on file");
+    expect(s.querySelector("h2 + p")).toHaveTextContent("The SEC filing and Alpha Vantage name the same reaction day for 92.6% of the events they both cover.");
+    const table = within(s).getByRole("table");
+    for (const v of ["7,625", "7,064", "101"]) expect(within(table).getByText(v)).toBeInTheDocument();
+    expect(table).not.toHaveTextContent("92.6%");
+  });
+
+  it("gives every value cell the same weight", async () => {
+    stubFetch({ "/api/v1/health": health });
+    renderApp("/health");
+    await section("Scheduled jobs");
+    for (const td of document.querySelectorAll("main td[data-kind=num]")) {
+      expect(td.hasAttribute("data-strong")).toBe(false);
+    }
   });
 
   it("drops the optional columns on a phone and moves their content under the first column", async () => {
@@ -144,12 +199,13 @@ describe("/health on the real payload", () => {
     renderApp("/health");
     const jobs = within(await section("Scheduled jobs")).getByRole("table");
     expect(within(jobs).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Job", "State"]);
-    expect(jobs).toHaveTextContent("Last ran Nov 17, 04:02 UTC");
+    expect(jobs).toHaveTextContent("Due Nov 16, 21:23 UTC");
+    expect(jobs).toHaveTextContent("Ran Nov 17, 04:02 UTC");
     expect(jobs).toHaveTextContent("Weekdays at 19:37 and 21:23 UTC");
-    const snapshots = within(screen.getByRole("heading", { level: 2, name: "Option snapshots" }).closest("section")!).getByRole("table");
+    const snapshots = within(screen.getByRole("heading", { level: 2, name: "Option snapshots" }).closest("section")!).getAllByRole("table", { hidden: true })[0]!;
     expect(within(snapshots).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Started", "Collected"]);
     const sources = within(screen.getByRole("heading", { level: 2, name: "Sources" }).closest("section")!).getByRole("table");
-    expect(within(sources).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Dataset", "Rows"]);
+    expect(within(sources).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Source", "Rows"]);
     expect(sources).toHaveTextContent("Retrieved Nov 14, 03:43 UTC");
   });
 });
@@ -159,31 +215,52 @@ describe("/health when a job is late", () => {
     stubFetch({ "/api/v1/health": { ...health, jobs: { ...health.jobs, "daily-data": { ...health.jobs["daily-data"], committed: "2026-11-14T03:49:45Z" } } } });
     stubViewport(1440);
     renderApp("/health");
-    expect(await screen.findByText("1 of 2 scheduled jobs is late: daily data.", { ignore: "[aria-hidden]" })).toBeInTheDocument();
-    const jobs = within(screen.getByRole("heading", { level: 2, name: "Scheduled jobs" }).closest("section")!).getByRole("table");
-    const late = within(rowsOf(jobs)[1]!).getByText("Late");
-    expect(late).toHaveClass("text-alert");
-    expect(within(rowsOf(jobs)[0]!).getByText("On time")).not.toHaveClass("text-alert");
+    const jobs = await section("Scheduled jobs");
+    expect(lede()).toHaveTextContent(`${INTRO} 1 of 2 scheduled jobs is late: daily data; the processed tables need a rebuild.`);
+    const table = within(jobs).getByRole("table");
+    expect(within(rowsOf(table)[1]!).getByText("Late")).toHaveClass("text-alert");
+    expect(within(rowsOf(table)[0]!).getByText("On time")).not.toHaveClass("text-alert");
   });
 
   it("names both when both are late", async () => {
-    stubFetch({ "/api/v1/health": { ...health, jobs: {} } });
+    stubFetch({ "/api/v1/health": { ...health, jobs: { "options-snapshot": { ...health.jobs["options-snapshot"], committed: "2026-11-10T00:00:00Z" }, "daily-data": { ...health.jobs["daily-data"], committed: "2026-11-10T00:00:00Z" } } } });
     renderApp("/health");
-    expect(await screen.findByText("2 of 2 scheduled jobs are late: option snapshots and daily data.")).toBeInTheDocument();
+    await section("Scheduled jobs");
+    expect(lede()).toHaveTextContent("2 of 2 scheduled jobs are late: option snapshots and daily data;");
   });
 
-  it("judges an offline copy at the moment it was built, not by the clock now", async () => {
-    // Built Nov 17 17:07 UTC; today in the test run is later, but the copy still reads as on schedule.
+  it("says job history is not available when the payload holds no commit at all, never that both are late", async () => {
+    stubFetch({ "/api/v1/health": { ...health, jobs: {} } });
+    stubViewport(1440);
+    renderApp("/health");
+    const jobs = await section("Scheduled jobs");
+    expect(lede()).toHaveTextContent(`${INTRO} Job history is not available; the processed tables need a rebuild.`);
+    expect(lede()).not.toHaveTextContent(/late/);
+    expect(within(jobs).getAllByText("Not known")).toHaveLength(2);
+    expect(within(jobs).queryByText("Late")).not.toBeInTheDocument();
+  });
+
+  it("carries the copy's day on the lede of an offline copy, and judges it as it was built, not by the clock now", async () => {
     stubFetch({ "/data/v1/health.json": health, "/data/v1/meta.json": FIXTURES.meta });
     renderApp("/health");
-    expect(await screen.findByText("Collection is on schedule.")).toBeInTheDocument();
-    expect(await screen.findByText(/Offline copy/)).toBeInTheDocument();
+    await section("Scheduled jobs");
+    expect(lede()).toHaveTextContent(`As of Tue, Nov 17: ${INTRO} The newest run of each scheduled job is on time;`);
+    await waitFor(() => {
+      expect(screen.getByRole("contentinfo")).toHaveTextContent(/Offline copy: data to Fri, Nov 13, saved/);
+    });
     expect(screen.getByText(/Judged Nov 17, 17:07/)).toBeInTheDocument();
+  });
+
+  it("has no 'as of' on live data", async () => {
+    stubFetch({ "/api/v1/health": health });
+    renderApp("/health");
+    await section("Scheduled jobs");
+    expect(lede().textContent).not.toMatch(/^As of/);
   });
 });
 
 describe("/health in its other states", () => {
-  it("shows a skeleton for every section while it loads, and no verdict yet", async () => {
+  it("shows a skeleton of the first section while it loads, and no verdict yet", async () => {
     stubFetch({ "/api/v1/health": () => new Promise<Response>(() => undefined) });
     renderApp("/health");
     expect(await screen.findByText("Loading the state of the pipeline")).toBeInTheDocument();
@@ -197,8 +274,11 @@ describe("/health in its other states", () => {
     renderApp("/health");
     expect(await screen.findByText("Could not load the state of the pipeline.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
-    expect(screen.queryByText(/Collection is/)).not.toBeInTheDocument();
+    expect(lede()).toHaveTextContent(INTRO);
+    expect(lede().textContent).not.toMatch(/scheduled job/);
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    // The link to the operator is there in every state.
+    expect(screen.getByRole("link", { name: "runs page" })).toBeInTheDocument();
   });
 
   it("says a payload it cannot read could not be read", async () => {
@@ -220,25 +300,32 @@ describe("/health in its other states", () => {
     expect(screen.getByText("No source record is on file.")).toBeInTheDocument();
     expect(screen.getByText("No event counts are on file.")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    // The verdict says what it cannot say, and leaves out the processed clause it has no section for.
+    expect(lede()).toHaveTextContent(`${INTRO} Job history is not available.`);
   });
 
-  it("shows a dash, not a zero, for a count the payload did not measure", async () => {
+  it("shows a dash, not a zero, for a count the payload did not measure, and no agreement sentence", async () => {
     stubFetch({ "/api/v1/health": { ...health, events: { filings: null, events: null, companies: null, timing_agree_rate: null, session_counts: null } } });
     renderApp("/health");
-    const table = within(await section("Events on file")).getByRole("table");
-    expect(within(table).getAllByText("–")).toHaveLength(4);
+    const s = await section("Events on file");
+    const table = within(s).getByRole("table");
+    expect(within(table).getAllByText("–")).toHaveLength(3);
     expect(table).not.toHaveTextContent(/\b0\b/);
+    expect(s.querySelector("h2 + p")).toBeNull();
   });
 
-  it("says when every price file is within five sessions", async () => {
+  it("says none ends more than five sessions earlier when every price file is within five sessions", async () => {
     stubFetch({ "/api/v1/health": { ...health, prices: { ...health.prices, old: [] } } });
     renderApp("/health");
-    expect(await screen.findByText(/None is more than five sessions behind\./)).toBeInTheDocument();
+    expect(await screen.findByText(/None ends more than five sessions earlier\./)).toBeInTheDocument();
   });
 
-  it("says the processed data is up to date when no rebuild is needed", async () => {
+  it("never says the processed data is up to date: with no rebuild flagged it says exactly that", async () => {
     stubFetch({ "/api/v1/health": { ...health, processed: { rebuild_needed: false, stale_tickers: [] } } });
     renderApp("/health");
-    expect(await screen.findByText("The processed data is up to date.")).toBeInTheDocument();
+    const s = await section("Processed data");
+    expect(s.querySelector("h2 + p")).toHaveTextContent("No rebuild is flagged.");
+    expect(document.body.textContent).not.toMatch(/up to date/i);
+    expect(lede()).toHaveTextContent("no rebuild of the processed tables is flagged.");
   });
 });

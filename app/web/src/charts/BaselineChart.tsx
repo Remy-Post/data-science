@@ -82,7 +82,7 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
   const intervalColumn = useMinWidth(480);
   const shared = useMemo(() => tableShared(rows), [rows]);
   const layout = useMemo(() => layoutBaseline(rows, width, forest), [rows, width, forest]);
-  const { index, bind } = usePick({ count: rows.length, locate: (x, y) => baselineHit(layout, x, y) });
+  const { index, bind } = usePick({ count: rows.length, locate: (x, y) => baselineHit(layout, x, y), fallback: 0 });
   const title = baselineFinding(rows);
   const readouts = useMemo(
     () =>
@@ -128,7 +128,7 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
         </>
       }
     >
-      <Readout noun="a model" plural="models" action="read its difference and interval" items={readouts} index={index} />
+      <Readout items={readouts} index={index} />
       <div ref={ref} className="mt-4">
         {label.description}
         <svg width={width || "100%"} height={layout.height} role="group" {...label.svg} className="block select-none" {...bind}>

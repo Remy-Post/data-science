@@ -17,13 +17,14 @@ export const MARKET_ZONE = "America/New_York";
 export const NBSP = "\u00A0";
 
 /**
- * Binds a number to its unit ("20 px", "34 rem", "4 pts", "01:42 UTC") and a month to its day ("Nov 12") with a
- * non-breaking space, so they never break across lines.
+ * Binds a number to its unit ("20 px", "34 rem", "4 pts", "01:42 UTC"), a month to its day ("Nov 12") and a weekday to its date
+ * ("Thu, Nov 12") with non-breaking spaces, so they never break across lines.
  */
 export function nbsp(text: string): string {
   return text
     .replace(/(\d(?:[.,]\d+)?) (px|rem|pts|ms|kB|UTC)\b/g, `$1${NBSP}$2`)
-    .replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d)/g, `$1${NBSP}$2`);
+    .replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d)/g, `$1${NBSP}$2`)
+    .replace(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun), /g, `$1,${NBSP}`);
 }
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
@@ -98,14 +99,15 @@ export function formatMoment(input: string | Date | null | undefined): string {
   return `${MONTHS[d.getUTCMonth()] ?? MISSING} ${d.getUTCDate()}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}${NBSP}UTC`;
 }
 
-/** "Nov 4 to Dec 11, 2026": a window of days, the year once, month and day never split. Null when either end is not a date. */
+/** "Nov 4 to Dec 11, 2026": a window of days, the year once, written with non-breaking spaces throughout so it never splits. Null when either end is not a date. */
 export function formatRange(start: string | null | undefined, end: string | null | undefined): string | null {
   const a = parseCalendarDate(start);
   const b = parseCalendarDate(end);
   if (!a || !b) return null;
   const md = (d: Date) => `${MONTHS[d.getUTCMonth()] ?? MISSING}${NBSP}${d.getUTCDate()}`;
   const sameYear = a.getUTCFullYear() === b.getUTCFullYear();
-  return `${md(a)}${sameYear ? "" : `, ${a.getUTCFullYear()}`} to ${md(b)}, ${b.getUTCFullYear()}`;
+  // The whole range is one unit: it never breaks across lines.
+  return `${md(a)}${sameYear ? "" : `,${NBSP}${a.getUTCFullYear()}`}${NBSP}to${NBSP}${md(b)},${NBSP}${b.getUTCFullYear()}`;
 }
 
 /** How long, in words: "less than a minute", "3 minutes", "1 hour", "2 days". */
@@ -121,4 +123,14 @@ export function formatDuration(ms: number): string {
 
 function plural(n: number, unit: string): string {
   return `${formatCount(n)}${NBSP}${unit}${n === 1 ? "" : "s"}`;
+}
+
+/**
+ * "As of Sat, Nov 14: " in front of a lede whose figures come from a copy (the offline copy, or live data kept after the API
+ * stopped answering): a verdict with no date reads as today's. Empty while the data is live. The day is the New York day the copy was built.
+ */
+export function asOfPrefix(source: "live" | "offline" | "last-live", generatedAt: string | null): string {
+  if (source === "live") return "";
+  const day = formatDay(generatedAt);
+  return day === MISSING ? "" : `As of ${nbsp(day)}: `;
 }

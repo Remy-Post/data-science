@@ -9,6 +9,11 @@ type Options = {
   count: number;
   /** The index under a point in the chart's own coordinates (relative to its svg), or null when no mark is within HIT (24px). */
   locate: (x: number, y: number) => number | null;
+  /**
+   * What is picked when nothing has been (the chart opens on it, and returns to it on Escape or a tap on empty room), so the
+   * readout is never an empty slot: the newest report, the latest day, the closest model. Null for none.
+   */
+  fallback?: number | null;
 };
 
 type Touch = { startX: number; startY: number; x: number; y: number; scrubbing: boolean; timer: ReturnType<typeof setTimeout> | null };
@@ -18,7 +23,7 @@ type Touch = { startX: number; startY: number; x: number; y: number; scrubbing: 
  * (a quick swipe is still a scroll), and arrow keys, Home, End and Escape from the keyboard. Nothing depends on
  * hover. Spread `bind` on the chart's focusable <svg>.
  */
-export function usePick({ count, locate }: Options) {
+export function usePick({ count, locate, fallback = null }: Options) {
   const [picked, setPicked] = useState<number | null>(null);
   const ref = useRef<SVGSVGElement>(null);
   const locateRef = useRef(locate);
@@ -28,8 +33,8 @@ export function usePick({ count, locate }: Options) {
     locateRef.current = locate;
   });
 
-  // A pick that points past the data (the data shrank) is no pick.
-  const index = picked !== null && picked < count ? picked : null;
+  // A pick that points past the data (the data shrank) is no pick; with none, the fallback (if it points at data).
+  const index = picked !== null && picked < count ? picked : fallback !== null && fallback >= 0 && fallback < count ? fallback : null;
 
   const at = useCallback((clientX: number, clientY: number) => {
     const rect = ref.current?.getBoundingClientRect();

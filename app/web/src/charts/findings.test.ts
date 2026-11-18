@@ -63,16 +63,16 @@ describe("scoreboardFinding", () => {
   });
   it("ranks nothing under twenty reports", () => {
     expect(scoreboardFinding({ n: 15, mae: mae(0.034, 0.038, 0.039) })).toBe(
-      "Too few to rank: 15 of the 20 reports needed. On those 15, each stock’s own history (B0) is closest.",
+      "Too early to rank: on the 15 reports all three called, each stock’s own history (B0) is closest.",
     );
-    expect(scoreboardFinding({ n: 19, mae: mae(0.04, 0.03, 0.05) })).toContain("On those 19, the linear model (v0) is closest.");
+    expect(scoreboardFinding({ n: 19, mae: mae(0.04, 0.03, 0.05) })).toBe("Too early to rank: on the 19 reports all three called, the linear model (v0) is closest.");
   });
-  it("says that report, not those 1, when there is one", () => {
-    expect(scoreboardFinding({ n: 1, mae: mae(0.03, 0.05, 0.06) })).toBe("Too few to rank: 1 of the 20 reports needed. On that report, each stock\u2019s own history (B0) is closest.");
+  it("says the one report, not 1 reports, when there is one", () => {
+    expect(scoreboardFinding({ n: 1, mae: mae(0.03, 0.05, 0.06) })).toBe("Too early to rank: on the one report all three called, each stock\u2019s own history (B0) is closest.");
   });
   it("says so when two are level under twenty", () => {
     expect(scoreboardFinding({ n: 5, mae: mae(0.03, 0.03, 0.05) })).toBe(
-      "Too few to rank: 5 of the 20 reports needed. On those 5, each stock’s own history (B0) and the linear model (v0) are level and closest.",
+      "Too early to rank: on the 5 reports all three called, each stock’s own history (B0) and the linear model (v0) are level and closest.",
     );
   });
   it("names the leader from twenty reports on", () => {
@@ -106,23 +106,23 @@ describe("runningFinding", () => {
     expect(runningFinding([empty("2026-11-05"), empty("2026-11-06")])).toBe("Scores begin after the first reports are in.");
   });
   it("never says scores begin when the chart shows a score, even one day of it", () => {
-    expect(runningFinding([day("2026-11-05", 1, 0.02, 0.03, 0.04)])).toBe(
-      "Too few to rank: 1 of the 20 reports needed. So far each stock’s own history (B0) has the smallest average miss.",
-    );
+    expect(runningFinding([day("2026-11-05", 1, 0.02, 0.03, 0.04)])).toBe("After 1 report the three averages are within 2.00 points of each other.");
   });
-  it("under twenty reports ranks nothing: it says too few first, then who is ahead so far", () => {
+  it("under twenty reports ranks nobody: it says how far apart the three averages are on the last day", () => {
     const points = [day("2026-11-05", 1, 0.02, 0.03, 0.04), day("2026-11-06", 8, 0.025, 0.03, 0.037), day("2026-11-09", 15, 0.028, 0.032, 0.036)];
-    expect(runningFinding(points)).toBe("Too few to rank: 15 of the 20 reports needed. So far each stock’s own history (B0) has the smallest average miss.");
+    expect(runningFinding(points)).toBe("After 15 reports the three averages are within 0.80 points of each other.");
   });
-  it("under twenty, says so when two are level", () => {
+  it("under twenty, says the same for a tie, and never repeats the scoreboard's sentence", () => {
     const points = [day("2026-11-05", 4, 0.03, 0.03, 0.04)];
-    expect(runningFinding(points)).toBe(
-      "Too few to rank: 4 of the 20 reports needed. So far each stock’s own history (B0) and the linear model (v0) are level for the smallest average miss.",
-    );
+    expect(runningFinding(points)).toBe("After 4 reports the three averages are within 1.00 points of each other.");
+    expect(runningFinding(points)).not.toMatch(/closest|smallest|Too early/);
+  });
+  it("says only the predictors that have a score when fewer than two do", () => {
+    expect(runningFinding([{ reaction_day: "2026-11-05", n: 2, mae: { B0: 0.03 } }])).toBe("After 2 reports only each stock’s own history (B0) has an average miss.");
   });
   it("takes n from the latest day with scores, whatever the order of the points", () => {
     const points = [day("2026-11-09", 19, 0.028, 0.032, 0.036), empty("2026-11-10"), day("2026-11-05", 1, 0.02, 0.03, 0.04)];
-    expect(runningFinding(points)).toContain("19 of the 20 reports needed");
+    expect(runningFinding(points)).toContain("After 19 reports");
   });
   it("from twenty reports on, names the leader and the day it has led since", () => {
     const points = [enough("2026-11-05", 0.02, 0.03, 0.04, 20), enough("2026-11-06", 0.025, 0.03, 0.037, 21), enough("2026-11-09", 0.028, 0.032, 0.036, 22)];
@@ -148,10 +148,8 @@ describe("runningFinding", () => {
   it("from twenty on with a single day, the leader has led since that day", () => {
     expect(runningFinding([enough("2026-11-05", 0.02, 0.03, 0.04)])).toBe("Each stock’s own history (B0) has had the smallest average miss since Thu, Nov 5.");
   });
-  it("on the real payload, ranks nothing: 15 of the 20 reports, B0 ahead so far", () => {
-    expect(runningFinding(FIXTURES.live.running_error)).toBe(
-      "Too few to rank: 15 of the 20 reports needed. So far each stock’s own history (B0) has the smallest average miss.",
-    );
+  it("on the real payload, ranks nothing: after 15 reports the averages are 0.47 points apart", () => {
+    expect(runningFinding(FIXTURES.live.running_error)).toBe("After 15 reports the three averages are within 0.47 points of each other.");
   });
 });
 

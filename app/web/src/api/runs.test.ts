@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cancelRun, checkToken, loadJobs, SseParser, startRun, streamRun, type RunInfo } from "./runs";
+import { cancelRun, checkToken, loadJobs, SseParser, startRun, streamRun, TIMEOUT_MS, type RunInfo } from "./runs";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -101,15 +101,17 @@ describe("checkToken, startRun and cancelRun", () => {
     expect(await cancelRun("r1", "t")).toBe(false);
   });
 
-  it("starts a job: 201 is a run, 409 is busy with the server's words, 401 and 403 and 429 are refusals, anything else an error", async () => {
+  it("starts a job: 201 is a run, 409 is busy with the server's words, 401 is the only wrong token, 403 and 429 have their own kinds, anything else an error", async () => {
     answer(201, RUN);
     expect(await startRun("tests", "t")).toEqual({ kind: "started", run: RUN });
     answer(409, { detail: "a job is already running" });
     expect(await startRun("tests", "t")).toEqual({ kind: "busy", message: "a job is already running" });
-    for (const status of [401, 403, 429]) {
-      answer(status, { detail: "x" });
-      expect(await startRun("tests", "t")).toEqual({ kind: "unauthorized" });
-    }
+    answer(401, { detail: "x" });
+    expect(await startRun("tests", "t")).toEqual({ kind: "unauthorized" });
+    answer(403, { detail: "x" });
+    expect(await startRun("tests", "t")).toEqual({ kind: "disabled" });
+    answer(429, { detail: "x" });
+    expect(await startRun("tests", "t")).toEqual({ kind: "limited" });
     answer(500, { detail: "broken" });
     expect(await startRun("tests", "t")).toEqual({ kind: "error", message: "broken" });
     answer(500);
@@ -133,11 +135,14 @@ describe("checkToken, startRun and cancelRun", () => {
 
 describe("streamRun", () => {
   const handlers = () => {
-    const seen = { lines: [] as string[], gaps: [] as number[], ended: null as RunInfo | null, error: null as string | null };
+    const seen = { lines: [] as string[], ids: [] as (number | null)[], gaps: [] as number[], ended: null as RunInfo | null, error: null as string | null };
     return {
       seen,
       h: {
-        onLine: (l: string) => seen.lines.push(l),
+        onLine: (l: string, id: number | null) => {
+          seen.lines.push(l);
+          seen.ids.push(id);
+        },
         onGap: (n: number) => seen.gaps.push(n),
         onEnd: (r: RunInfo) => (seen.ended = r),
         onError: (m: string) => (seen.error = m),
@@ -152,6 +157,8 @@ describe("streamRun", () => {
     const { seen, h } = handlers();
     await streamRun("r1", "t", 0, h, new AbortController().signal);
     expect(seen.lines).toEqual(["a", "b"]);
+    // The server's own line numbers come with the lines (13 and 14: it had dropped 12 before them).
+    expect(seen.ids).toEqual([13, 14]);
     expect(seen.gaps).toEqual([12]);
     expect(seen.ended?.status).toBe("ok");
     expect(fn).toHaveBeenCalledTimes(1);
@@ -210,5 +217,51 @@ describe("streamRun", () => {
     const { seen, h } = handlers();
     await streamRun("r1", "t", 0, h, new AbortController().signal);
     expect(seen.lines).toEqual(["ok"]);
+  });
+});
+
+/** A fetch stub that answers with headers at once and a body that never finishes, and ends that body with an AbortError when the request's signal aborts (as a real fetch does). */
+function stalledBody(status = 200) {
+  return vi.fn((_url: string, init?: RequestInit) => {
+    const body = new ReadableStream({
+      start(controller) {
+        init?.signal?.addEventListener("abort", () => {
+          controller.error(new DOMException("The request was aborted", "AbortError"));
+        });
+      },
+    });
+    return Promise.resolve(new Response(body, { status, headers: { "content-type": "application/json" } }));
+  });
+}
+
+describe("the deadline covers the body", () => {
+  it("falls back to the offline copy when the job list's body stalls after the headers", async () => {
+    vi.useFakeTimers();
+    const stalled = stalledBody();
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => (url === "/api/jobs" ? stalled(url, init) : Promise.resolve(jsonRes(JOBS)))));
+    const loaded = loadJobs();
+    await vi.advanceTimersByTimeAsync(TIMEOUT_MS + 100);
+    const result = await loaded;
+    vi.useRealTimers();
+    expect(result.fromCopy).toBe(true);
+    expect(result.data.jobs).toHaveLength(1);
+  });
+
+  it("gives up on a start whose body stalls, with an error and not a hang", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", stalledBody(201));
+    const started = startRun("tests", "t");
+    await vi.advanceTimersByTimeAsync(TIMEOUT_MS + 100);
+    expect(await started).toEqual({ kind: "error", message: "The project Mac did not answer." });
+    vi.useRealTimers();
+  });
+
+  it("does not time out an answer that arrives in time, and clears its timer", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(jsonRes(JOBS))));
+    const loaded = await loadJobs();
+    expect(loaded.fromCopy).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
   });
 });

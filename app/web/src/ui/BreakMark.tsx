@@ -8,7 +8,7 @@ import { cx } from "../lib/cx";
 export function BreakMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 16 20" width="16" height="20" aria-hidden className={cx("shrink-0", className)}>
-      <path d="M0 14.5H6.5M9.5 5.5H16" fill="none" stroke="currentColor" strokeWidth="2.75" strokeLinecap="butt" />
+      <path d="M0 14.5H6.5M9.5 5.5H16" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="butt" />
     </svg>
   );
 }
