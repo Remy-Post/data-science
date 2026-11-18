@@ -1,0 +1,50 @@
+import { useApiResource } from "../../api";
+import { Prose } from "../../ui";
+import { Chapter, Finding } from "../Chapter";
+import { StoryFigure } from "../StoryFigure";
+import { modelsLede, sealedSentence } from "../sentences";
+
+const LIKE = "Both predictors were frozen on Wed, Nov 4, the day the live test began.";
+
+/** What the two predictors are and how the years are split. */
+export function Models() {
+  return (
+    <Chapter id="models">
+      {(near) => <Body near={near} />}
+    </Chapter>
+  );
+}
+
+function Body({ near }: { near: boolean }) {
+  const meta = useApiResource("meta", near);
+  const events = useApiResource("events", near);
+  const lede = meta.data ? modelsLede(meta.data.data) : meta.isError ? null : undefined;
+  return (
+    <>
+      <Finding text={lede} like={LIKE} label="Loading the finding" />
+      <div className="chapter-figure">
+        <StoryFigure kind="split" />
+      </div>
+      <dl className="chapter-prose grid max-w-measure gap-6">
+        <div>
+          <dt className="font-semibold">B0, each stock’s own history</dt>
+          <dd className="mt-1">
+            Goes in: the stock’s last eight earnings-day moves. Comes out: their average size, as the predicted size of the next move.
+          </dd>
+        </div>
+        <div>
+          <dt className="font-semibold">v0, the linear model</dt>
+          <dd className="mt-1">
+            Goes in: past earnings-day moves, recent volatility and whether the report comes before the open or after the close. Comes out: a
+            predicted size of move, from a linear regression on those inputs.
+          </dd>
+        </div>
+      </dl>
+      {events.data ? (
+        <Prose className="chapter-prose">
+          <p>{sealedSentence(events.data.data)}</p>
+        </Prose>
+      ) : null}
+    </>
+  );
+}

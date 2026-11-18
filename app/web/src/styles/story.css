@@ -1,0 +1,100 @@
+/* The story page (`/`): chapters in document order, the chapter list beside them from 1024px. Rhythm in the spacing scale only. */
+@layer components {
+  .story {
+    display: block;
+    margin-top: var(--spacing-8);
+  }
+
+  /* The chapter list is for readers with room for it; below 1024px the page is its own list. */
+  .chapter-rail {
+    display: none;
+  }
+
+  @media (min-width: 64rem) {
+    .story {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) var(--container-rail);
+      column-gap: var(--spacing-12);
+      align-items: start;
+    }
+
+    .story > .chapter-rail {
+      display: block;
+      grid-column: 2;
+      grid-row: 1;
+      position: sticky;
+      top: var(--spacing-6);
+    }
+
+    .story > .story-chapters {
+      grid-column: 1;
+      grid-row: 1;
+      min-width: 0;
+    }
+  }
+
+  .chapter {
+    margin-top: var(--spacing-18);
+  }
+
+  @media (min-width: 48rem) {
+    .chapter {
+      margin-top: var(--spacing-28);
+    }
+  }
+
+  /* The sentence that states a chapter's finding: the serif of a lede, in ink, at the text measure. */
+  .chapter-finding {
+    max-width: var(--container-measure);
+    margin-top: var(--spacing-3);
+    font-family: var(--font-serif);
+    font-size: var(--text-20);
+    line-height: var(--text-20--line-height);
+    text-wrap: pretty;
+  }
+
+  .chapter-figure,
+  .chapter-prose,
+  .chapter-table {
+    margin-top: var(--spacing-8);
+  }
+
+  /* Two figures in one chapter are two statements: space between them is the room of a section break's smaller sibling. */
+  .chapter-figure + .chapter-figure {
+    margin-top: var(--spacing-12);
+  }
+
+  /* A figure keeps one place on the page from before its code arrives to after: its box has the height of the finished figure. */
+  .story-fig {
+    width: 100%;
+  }
+}
+
+/*
+ * The story opens on the break, and the break has to be on the first screen (1440 x 900 included), so this page's title block is the
+ * quietest the page's type allows: from 1024px the title is 2.75rem like every other page's (the display sizes are for a phone,
+ * where the question has to fit in a few lines), the lede is 1.25rem and the block starts 3rem from the top bar. Unlayered, so it
+ * wins over the utilities on the shared page frame.
+ */
+@media (min-width: 48rem) {
+  .page-body:has(> .story) {
+    padding-block-start: var(--spacing-12);
+  }
+
+  .page-body:has(> .story) > header > p {
+    margin-top: var(--spacing-4);
+  }
+
+  .page-body:has(> .story) > header > p {
+    font-size: var(--text-20);
+    line-height: var(--text-20--line-height);
+  }
+}
+
+@media (min-width: 64rem) {
+  .page-body:has(> .story) > header > h1 {
+    font-size: var(--text-44);
+    line-height: var(--text-44--line-height);
+    letter-spacing: var(--text-44--letter-spacing);
+  }
+}

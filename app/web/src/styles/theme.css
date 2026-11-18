@@ -73,6 +73,8 @@
   --container-measure: 34rem;
   --container-measure-15: 30rem;
   --container-measure-13: 26rem;
+  /* The story's chapter list, beside the chapters from 1024px. */
+  --container-rail: 11rem;
 
   --breakpoint-md: 48rem;
   --breakpoint-lg: 64rem;
