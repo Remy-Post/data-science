@@ -9,7 +9,7 @@ const Side = ({ label, company }: { label: string; company: Neighbour }) =>
   company ? (
     <li className="flex min-h-touch flex-wrap items-center gap-x-2 text-15">
       <span className="text-ink-2">{label}</span>
-      <TickerLink ticker={company.ticker} />
+      <TickerLink ticker={company.ticker} company={company.company} />
       <span className="text-ink-2">{companyName(company.company)}</span>
     </li>
   ) : null;

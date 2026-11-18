@@ -18,10 +18,10 @@ import { Empty, PageTable, TableNote, TableSkeleton } from "./pageTables";
  */
 function TickerList({ tickers }: { tickers: readonly string[] }) {
   const companies = useApiResource("companies");
-  const known = new Set(companies.data?.data.companies.map((c) => c.ticker) ?? []);
+  const known = new Map(companies.data?.data.companies.map((c) => [c.ticker, c.company]) ?? []);
   return (
     <span className="flex max-w-measure-13 flex-wrap gap-x-4 gap-y-3 font-mono text-12 text-ink-3">
-      {tickers.map((t) => (known.has(t) ? <TickerLink key={t} ticker={t} className="text-12" /> : <span key={t}>{t}</span>))}
+      {tickers.map((t) => (known.has(t) ? <TickerLink key={t} ticker={t} company={known.get(t)} className="text-12" /> : <span key={t}>{t}</span>))}
     </span>
   );
 }

@@ -29,9 +29,9 @@ export function dayFlag(row: LedgerRow, sessions: readonly string[]): string | n
  * reaction day in the chart's format, so the table reads in the chart's order, then one flag where the report day needs
  * one ("results a day later", "not confirmed"). Rows are as tall as their own content.
  */
-export function ledgerColumns(sessions: readonly string[], withLock: boolean): Column<LedgerRow>[] {
+export function ledgerColumns(sessions: readonly string[], withLock: boolean, linkTickers = true): Column<LedgerRow>[] {
   const cols: Column<LedgerRow>[] = [
-    { id: "ticker", header: "Ticker", kind: "id", cell: (r) => <RowHead mono main={<TickerLink ticker={r.report.ticker} />} sub={[formatDay(r.report.reaction_day), dayFlag(r, sessions)]} /> },
+    { id: "ticker", header: "Ticker", kind: "id", cell: (r) => <RowHead mono main={linkTickers ? <TickerLink ticker={r.report.ticker} company={r.report.company} /> : r.report.ticker} sub={[formatDay(r.report.reaction_day), dayFlag(r, sessions)]} /> },
     { id: "realized", header: "Realized", kind: "num", strong: true, cell: (r) => points(r.realized) },
     { id: "B0", header: "B0", kind: "num", cell: (r) => points(r.values.B0) },
     { id: "v0", header: "v0", kind: "num", cell: (r) => points(r.values.v0) },
@@ -64,7 +64,7 @@ export function ReadoutRow({ row, sessions, company = true }: { row: LedgerRow; 
     <div className="grid">
       {company ? (
         <p className="text-13">
-          <TickerLink ticker={r.ticker} />
+          <TickerLink ticker={r.ticker} company={r.company} />
           {r.company ? <span className="text-ink-2"> {companyName(r.company)}</span> : null}
         </p>
       ) : null}
@@ -154,7 +154,7 @@ export function LedgerStrip({ live, sessions = [], headingLevel = 2, compact }: 
       {...(compact ? { label: compact.label } : { title, subtitle: "Each row is one report: the marks are what each source predicted, the bar is what happened. Pending reports show the predictions only." })}
       headingLevel={headingLevel}
       source={compact?.note ? <>{sourceNote("Absolute move in percentage points; the outcome is measured on the reaction day.")} {compact.note}</> : sourceNote("Absolute move in percentage points; the outcome is measured on the reaction day.")}
-      table={<Table caption="Predictions and outcomes, one row per report, in percentage points" columns={ledgerColumns(sessions, withLock)} rows={rows} rowKey={(r) => r.report.ticker + r.report.report_date} fit />}
+      table={<Table caption="Predictions and outcomes, one row per report, in percentage points" columns={ledgerColumns(sessions, withLock, !compact)} rows={rows} rowKey={(r) => r.report.ticker + r.report.report_date} fit />}
     >
       <Readout noun="a row" plural="rows" items={readouts} index={index} />
       <div ref={ref} className="mt-4">

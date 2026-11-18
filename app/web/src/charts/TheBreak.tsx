@@ -49,7 +49,7 @@ export function BreakReadout({ report, sessions }: { report: BreakReport; sessio
   return (
     <div className="grid">
       <p className="text-13">
-        <TickerLink ticker={report.ticker} />
+        <TickerLink ticker={report.ticker} company={report.company} />
         {report.company ? <span className="text-ink-2"> {companyName(report.company)}</span> : null}
       </p>
       <p className="text-13 text-ink-2">{came}</p>

@@ -159,12 +159,12 @@ describe("/health on the real payload", () => {
     const s = await section("Earnings histories and calendar");
     const table = within(s).getByRole("table");
     await waitFor(() => {
-      expect(within(table).getByRole("link", { name: "GOOG" })).toHaveAttribute("href", "/company/GOOG");
+      expect(within(table).getByRole("link", { name: /^GOOG(,|$)/ })).toHaveAttribute("href", "/company/GOOG");
     });
-    expect(within(table).queryByRole("link", { name: "ZZZ" })).not.toBeInTheDocument();
+    expect(within(table).queryByRole("link", { name: /^ZZZ(,|$)/ })).not.toBeInTheDocument();
     expect(within(table).getByText("ZZZ")).toBeInTheDocument();
     const waiting = within(await section("Processed data")).getByRole("table");
-    expect(within(waiting).getByRole("link", { name: "AAPL" })).toHaveAttribute("href", "/company/AAPL");
+    expect(within(waiting).getByRole("link", { name: /^AAPL(,|$)/ })).toHaveAttribute("href", "/company/AAPL");
   });
 
   it("leaves the tickers as plain text when the company list cannot be loaded", async () => {
