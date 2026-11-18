@@ -125,7 +125,7 @@ function Rows({ rows, picked, width }: { rows: readonly LedgerRowLayout[]; picke
  * first; the three claims in their own lanes and the outcome as a bar over them. Pending rows show claims only.
  */
 /** `sessions` is the live window's trading sessions (`meta.live_window.session_dates`), for counting how many sessions late a filing was. */
-export function LedgerStrip({ live, sessions = [], headingLevel = 2 }: { live: LivePayload; sessions?: readonly string[]; headingLevel?: 2 | 3 }) {
+export function LedgerStrip({ live, sessions = [], headingLevel = 2 }: { live: Pick<LivePayload, "reports">; sessions?: readonly string[]; headingLevel?: 2 | 3 }) {
   const rows = useMemo(() => ledgerRows(live.reports), [live.reports]);
   const [ref, width] = useChartWidth();
   const layout = useMemo(() => layoutLedger(rows, width, formatDay), [rows, width]);
