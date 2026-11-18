@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { formatDay, formatFixed } from "../lib/format";
 import { companyName } from "../lib/companyName";
 import { EmptyState, Figure, Mark, RowHead, Seal, Table, TickerLink, type Column } from "../ui";
@@ -51,7 +51,7 @@ export function dayNote(row: LedgerRow, sessions: readonly string[]): string | n
 }
 
 /** The readout of a row: at most four short lines (what, when, the values on one grid, and a note only when needed). */
-export function ReadoutRow({ row, sessions }: { row: LedgerRow; sessions: readonly string[] }) {
+export function ReadoutRow({ row, sessions, company = true }: { row: LedgerRow; sessions: readonly string[]; company?: boolean }) {
   const r = row.report;
   const note = dayNote(row, sessions);
   // When the results came on another day than scheduled, the "when" line shows the day they actually came.
@@ -62,10 +62,12 @@ export function ReadoutRow({ row, sessions }: { row: LedgerRow; sessions: readon
   ];
   return (
     <div className="grid">
-      <p className="text-13">
-        <TickerLink ticker={r.ticker} />
-        {r.company ? <span className="text-ink-2"> {companyName(r.company)}</span> : null}
-      </p>
+      {company ? (
+        <p className="text-13">
+          <TickerLink ticker={r.ticker} />
+          {r.company ? <span className="text-ink-2"> {companyName(r.company)}</span> : null}
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-center gap-x-3 text-13 text-ink-2">
         <span>{when}</span>
         <Seal lockedAt={r.locked_at_utc} />
@@ -124,14 +126,21 @@ function Rows({ rows, picked, width }: { rows: readonly LedgerRowLayout[]; picke
  * Chart 1, the ledger strip: how did each call compare with what happened? One row per report, newest reaction day
  * first; the three claims in their own lanes and the outcome as a bar over them. Pending rows show claims only.
  */
+/**
+ * The ledger as one part of a page that already says what it is (the company page): no figure title and no generic subtitle, the
+ * readout of the picked row always on show (it opens on the newest report and keeps its pick), without the company's name (the page
+ * is about it). `label` names the figure for assistive technology; `note` is the small note under it, after the unit.
+ */
+export type Compact = { label: string; note?: ReactNode };
+
 /** `sessions` is the live window's trading sessions (`meta.live_window.session_dates`), for counting how many sessions late a filing was. */
-export function LedgerStrip({ live, sessions = [], headingLevel = 2 }: { live: Pick<LivePayload, "reports">; sessions?: readonly string[]; headingLevel?: 2 | 3 }) {
+export function LedgerStrip({ live, sessions = [], headingLevel = 2, compact }: { live: Pick<LivePayload, "reports">; sessions?: readonly string[]; headingLevel?: 2 | 3; compact?: Compact }) {
   const rows = useMemo(() => ledgerRows(live.reports), [live.reports]);
   const [ref, width] = useChartWidth();
   const layout = useMemo(() => layoutLedger(rows, width, formatDay), [rows, width]);
   const { index, bind } = usePick({ count: rows.length, locate: (x, y) => ledgerHit(layout, x, y), initial: 0, keep: true });
   const title = ledgerFinding(live.reports);
-  const readouts = useMemo(() => rows.map((row) => <ReadoutRow key={row.report.ticker + row.report.report_date} row={row} sessions={sessions} />), [rows, sessions]);
+  const readouts = useMemo(() => rows.map((row) => <ReadoutRow key={row.report.ticker + row.report.report_date} row={row} sessions={sessions} company={!compact} />), [rows, sessions, compact]);
   const withLock = useMinWidth(768);
   const label = useChartLabel(title, "One row per report, newest first. The marks are what each source predicted, the bar is what happened. The arrow keys move between rows.");
 
@@ -142,10 +151,9 @@ export function LedgerStrip({ live, sessions = [], headingLevel = 2 }: { live: P
   const tickLabels = [0, ...layout.ticks].filter((t) => layout.x(t) + 12 <= layout.width - LEDGER.valueCol - LEDGER.gap);
   return (
     <Figure
-      title={title}
+      {...(compact ? { label: compact.label } : { title, subtitle: "Each row is one report: the marks are what each source predicted, the bar is what happened. Pending reports show the predictions only." })}
       headingLevel={headingLevel}
-      subtitle="Each row is one report: the marks are what each source predicted, the bar is what happened. Pending reports show the predictions only."
-      source={sourceNote("Absolute move in percentage points; the outcome is measured on the reaction day.")}
+      source={compact?.note ? <>{sourceNote("Absolute move in percentage points; the outcome is measured on the reaction day.")} {compact.note}</> : sourceNote("Absolute move in percentage points; the outcome is measured on the reaction day.")}
       table={<Table caption="Predictions and outcomes, one row per report, in percentage points" columns={ledgerColumns(sessions, withLock)} rows={rows} rowKey={(r) => r.report.ticker + r.report.report_date} fit />}
     >
       <Readout noun="a row" plural="rows" items={readouts} index={index} />
