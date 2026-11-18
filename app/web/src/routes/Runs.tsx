@@ -198,7 +198,7 @@ export function Runs() {
   );
   const jobColumns: Column<JobInfo>[] = [
     { id: "job", header: "Job", cell: (j) => <JobCell job={j} {...(wide ? {} : { run: runButton(j) })} /> },
-    ...(wide ? ([{ id: "run", header: <span className="sr-only">Run</span>, nowrap: true, cell: runButton }] satisfies Column<JobInfo>[]) : []),
+    ...(wide ? ([{ id: "run", header: <span className="sr-only">Run</span>, nowrap: true, cell: (j) => <span className="flex justify-end">{runButton(j)}</span> }] satisfies Column<JobInfo>[]) : []),
   ];
 
   const runColumns: Column<RunInfo>[] = [
