@@ -1,4 +1,5 @@
 import type { PayloadOf } from "../api";
+import { plainReason } from "../lib/nullReason";
 import { FONT, textWidth } from "../lib/textWidth";
 import { HIT, axisTicks, linear, niceUpper, toPoints, type LinearScale } from "./geometry";
 import type { ImpliedStat } from "./findings";
@@ -28,7 +29,7 @@ export function historyPoints(h: History): HistPoint[] {
   return h.sessions.map((session, index) => {
     const v = h.h_norm[index];
     const raw = h.h_raw[index];
-    return { index, session, value: typeof v === "number" ? toPoints(v) : null, raw: typeof raw === "number" ? toPoints(raw) : null, dte: h.dte[index] ?? null, theo: h.quality[index] === "theo", reason: h.null_reason[index] ?? null };
+    return { index, session, value: typeof v === "number" ? toPoints(v) : null, raw: typeof raw === "number" ? toPoints(raw) : null, dte: h.dte[index] ?? null, theo: h.quality[index] === "theo", reason: typeof h.null_reason[index] === "string" ? plainReason(h.null_reason[index] ?? null) : null };
   });
 }
 
@@ -74,7 +75,7 @@ export function impliedStat(points: readonly HistPoint[], release: Release | nul
   if (release?.upcoming) {
     const first = known[0];
     const now = known[known.length - 1];
-    if (first && now) return { kind: "before", now: now.value, then: first.index === now.index ? null : first.value, thenDay: first.index === now.index ? null : first.session };
+    if (first && now) return { kind: "before", now: now.value, nowDay: now.session, then: first.index === now.index ? null : first.value, thenDay: first.index === now.index ? null : first.session };
   }
   const values = known.map((p) => p.value);
   return { kind: "range", min: Math.min(...values), max: Math.max(...values), n: known.length };

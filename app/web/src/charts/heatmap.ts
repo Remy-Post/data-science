@@ -22,17 +22,9 @@ export function stepOf(percentPerDay: number): Step {
 
 export const STEP_LABELS = ["under 2", "2 to 4", "4 to 6", "6 to 9", "9 or more"] as const;
 
-/**
- * A missing cell's reason in plain words: the API's reason is the pipeline's raw text (snapshot file codes, quote rules, status
- * codes), which a reader cannot use. One of four sentences, by what the raw text names.
- */
-export function plainReason(raw: string | null): string {
-  if (raw === null) return "No value.";
-  if (raw.includes("ticker_status_no_options")) return "This company has no listed options.";
-  if (raw.includes("ticker_status_http")) return "The options source did not return this company that day.";
-  if (raw.includes("stale_chain") || raw.includes("cboe_timestamp")) return "The option quotes that day were stale or came before the market opened.";
-  return "No usable option quote in either snapshot that day.";
-}
+import { plainReason } from "../lib/nullReason";
+
+export { plainReason };
 
 export type Cell = {
   /** Percent a day (h_norm), or null where there is no usable value. */

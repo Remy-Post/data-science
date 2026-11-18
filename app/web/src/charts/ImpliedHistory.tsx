@@ -25,7 +25,7 @@ function pointReadout(p: HistPoint, release: Release | null, year: number) {
       <p className="text-13 text-ink-2">{isReport ? `${release.text}.` : release?.reactionIndex === p.index ? "The first session after the report." : " "}</p>
       <p className="max-w-measure-13 text-13 text-pretty">
         {p.value === null ? (
-          <span className="text-ink-2">No value{p.reason ? `: ${p.reason}` : ""}.</span>
+          <span className="text-ink-2">{p.reason ?? "No value."}</span>
         ) : (
           <>
             <span className="font-semibold tnum">{perDay(p.value)}</span>
