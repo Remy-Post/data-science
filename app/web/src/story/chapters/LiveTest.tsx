@@ -1,5 +1,5 @@
 import { useApiResource } from "../../api";
-import { Prose, Seal } from "../../ui";
+import { Prose, Seal, TickerLink } from "../../ui";
 import { Detail, Finding } from "../Chapter";
 import { StoryFigure } from "../StoryFigure";
 import { firstLock, liveProgress } from "../sentences";
@@ -29,7 +29,7 @@ export default function Body() {
         </p>
         {lock ? (
           <div>
-            <p className="text-13 text-ink-2">The first prediction of the test, {lock.ticker}’s:</p>
+            <p className="text-13 text-ink-2">The first prediction of the test, <TickerLink ticker={lock.ticker} />’s:</p>
             <Seal lockedAt={lock.lockedAt} />
           </div>
         ) : null}

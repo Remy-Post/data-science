@@ -144,13 +144,3 @@ export function formatDayYear(input: string | null | undefined): string {
   const d = parseCalendarDate(input);
   return d ? `${formatDay(input)}, ${d.getUTCFullYear()}` : MISSING;
 }
-
-/**
- * "As of Sat, Nov 14: " in front of a lede whose figures come from a copy (the offline copy, or live data kept after the API
- * stopped answering): a verdict with no date reads as today's. Empty while the data is live. The day is the New York day the copy was built.
- */
-export function asOfPrefix(source: "live" | "offline" | "last-live", generatedAt: string | null): string {
-  if (source === "live") return "";
-  const day = formatDay(generatedAt);
-  return day === MISSING ? "" : `As of ${nbsp(day)}: `;
-}

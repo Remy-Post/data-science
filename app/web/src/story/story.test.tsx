@@ -1,4 +1,4 @@
-import { screen, waitFor, within, fireEvent } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NBSP } from "../lib/format";
@@ -24,6 +24,9 @@ const chapter = (id: string): HTMLElement => {
 };
 const finding = (id: string): string => read(chapter(id).querySelector(".chapter-finding")?.textContent);
 
+/** Text that is really on the page: a skeleton keeps a sentence of the usual length in its bar, hidden from assistive technology, and is not it. */
+const real = (re: RegExp | string) => screen.findByText(re, { ignore: "[aria-hidden='true'], [aria-hidden='true'] *, script, style" });
+
 let observer: ReturnType<typeof installObserver>;
 beforeEach(() => {
   forgetLoaded();
@@ -34,11 +37,29 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** Put the chapters at these distances from the top of the screen (jsdom lays nothing out) and scroll. The page is long, so not at its end. */
+function scrollTo(tops: Record<string, number>) {
+  vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(20000);
+  for (const [id, top] of Object.entries(tops)) vi.spyOn(chapter(id), "getBoundingClientRect").mockReturnValue({ top } as DOMRect);
+  fireEvent.scroll(window);
+}
+
 /** Render the story and bring every chapter near, as scrolling through it does, and wait for the payloads. */
 async function openAll() {
   await renderStory();
   await observer.intersect();
-  await screen.findByText(/^Models learn from/, undefined, { timeout: 5000 }).catch(() => undefined);
+  // Every chapter has loaded its code and its payloads: no chapter placeholder and no sentence's bar is left. The figures inside
+  // the chapters only now exist to be watched, so they come near in a second pass.
+  await waitFor(
+    () => {
+      expect(screen.queryAllByText("Loading the chapter")).toHaveLength(0);
+      expect(document.querySelectorAll(".chapter-finding [role=status], header [role=status]")).toHaveLength(0);
+      expect(screen.queryByText("Loading the limits")).toBeNull();
+    },
+    { timeout: 5000 },
+  );
+  await observer.intersect();
+  await screen.findByText("The running figure");
 }
 
 describe("the story at /, with every payload live", () => {
@@ -50,8 +71,8 @@ describe("the story at /, with every payload live", () => {
     await renderStory();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Can free data predict how far a stock moves on earnings day?");
     expect(document.title).toBe("Can free data predict earnings-day moves? – Earnings");
-    expect(await screen.findByText(/Too early to call/)).toBeInTheDocument();
-    expect(read(screen.getByText(/Too early to call/).textContent)).toBe("Too early to call: after 15 reports that all three predicted, each stock’s own history (B0) is closest, missing by 3.44 points on average, against 3.78 for the model (v0) and 3.91 for the options market.");
+    expect(await real(/Too early to call/)).toBeInTheDocument();
+    expect(read((await real(/Too early to call/)).textContent)).toBe("Too early to call: after 15 reports that all three predicted, each stock’s own history (B0) is closest, missing by 3.44 points on average, against 3.78 for the model (v0) and 3.91 for the options market.");
     // The break is the first figure and loads at once; nothing else has been near.
     expect(await screen.findByText("The break figure")).toBeInTheDocument();
     expect(screen.queryByText("The gap figure")).not.toBeInTheDocument();
@@ -72,9 +93,12 @@ describe("the story at /, with every payload live", () => {
   it("marks the current chapter in the chapter list with aria-current, one at a time", async () => {
     await renderStory();
     await screen.findByText("The break figure");
+    scrollTo({ verdict: 120, question: 1500, data: 3000, market: 4500, models: 6000, "held-up": 7500, "live-test": 9000, limits: 10500 });
     const rail = within(screen.getByRole("navigation", { name: "Chapters" }));
-    const current = rail.getAllByRole("link").filter((a) => a.getAttribute("aria-current") === "location");
-    expect(current.map((a) => a.textContent)).toEqual(["The verdict"]);
+    await waitFor(() => {
+      const current = rail.getAllByRole("link").filter((a) => a.getAttribute("aria-current") === "location");
+      expect(current.map((a) => a.textContent)).toEqual(["The verdict"]);
+    });
   });
 
   it("loads a chapter's text and figures only when the chapter comes near", async () => {
@@ -83,7 +107,9 @@ describe("the story at /, with every payload live", () => {
     expect(screen.getAllByText("Loading the chapter")).toHaveLength(7);
     expect(screen.queryByText(/typical day/)).not.toBeInTheDocument();
     await observer.intersect("#question");
-    expect(await screen.findByText(/more than twice its typical day/)).toBeInTheDocument();
+    expect(await real(/more than twice its typical day/)).toBeInTheDocument();
+    // Its figure is its own box and comes near on its own.
+    await observer.intersect("#question .story-fig");
     expect(await screen.findByText("The gap figure")).toBeInTheDocument();
     // The chapters below have not been near: still waiting, nothing asked of their payloads.
     expect(screen.getAllByText("Loading the chapter")).toHaveLength(6);
@@ -135,7 +161,7 @@ describe("the story at /, with every payload live", () => {
     expect(within(chapter("live-test")).getByRole("link", { name: "The full ledger, report by report" })).toHaveAttribute("href", "/live");
     expect(within(chapter("limits")).getByRole("link")).toHaveAttribute("href", "/health");
     const hrefs = [...document.querySelectorAll("main a[href]")].map((a) => a.getAttribute("href") ?? "");
-    expect(hrefs.filter((h) => !h.startsWith("#") && !["/live", "/health", "/company/NVDA"].includes(h))).toEqual([]);
+    expect(hrefs.filter((h) => !h.startsWith("#") && !["/live", "/health", "/company/NVDA"].includes(h) && !/^\/company\/[A-Z]+$/.test(h))).toEqual([]);
   });
 
   it("shows the Seal once, with the first prediction's lock time", async () => {
@@ -173,19 +199,19 @@ describe("the story when the figures are not live", () => {
   it("dates the verdict with the offline copy's day", async () => {
     mockFetch({ live: false, stamp: { live: "2026-11-14T22:00:00Z" } });
     await renderStory();
-    expect(read((await screen.findByText(/Too early to call/)).textContent)).toMatch(/^As of Sat, Nov 14: Too early to call: after 15 reports/);
+    expect(read((await real(/Too early to call/)).textContent)).toMatch(/^As of Sat, Nov 14: Too early to call: after 15 reports/);
   });
 
   it("dates it with the day of an old copy", async () => {
     mockFetch({ live: false, stamp: { live: "2026-11-09T15:00:00Z" } });
     await renderStory();
-    expect(read((await screen.findByText(/Too early to call/)).textContent)).toMatch(/^As of Mon, Nov 9: /);
+    expect(read((await real(/Too early to call/)).textContent)).toMatch(/^As of Mon, Nov 9: /);
   });
 
   it("adds nothing when the data is live", async () => {
     mockFetch();
     await renderStory();
-    expect(read((await screen.findByText(/Too early to call/)).textContent)).toMatch(/^Too early to call/);
+    expect(read((await real(/Too early to call/)).textContent)).toMatch(/^Too early to call/);
   });
 });
 
@@ -193,7 +219,7 @@ describe("the story with nothing scored", () => {
   it("says there is no verdict, and that there is nothing to compare, instead of inventing a score", async () => {
     mockFetch({ bodies: { ...BODIES, live: STORY.liveEdge["Nothing scored yet"] } });
     await openAll();
-    expect(await screen.findByText(/^No verdict yet: no report has been scored\./)).toBeInTheDocument();
+    expect(await real(/^No verdict yet: no report has been scored\./)).toBeInTheDocument();
     await waitFor(() => {
       expect(finding("market")).toBe("Options prices are collected before each report. No report has been scored yet, so there is nothing to compare.");
     });
@@ -211,7 +237,7 @@ describe("the story with a payload missing", () => {
     expect(finding("data")).toBe("The history holds 7,018 earnings reports from 101 companies, 2004 to 2026.");
     const limits = await within(chapter("limits")).findAllByRole("listitem");
     // Without health the one sentence about the companies on file is shorter, not wrong.
-    expect(read(limits.find((li) => /Only today’s index/.test(li.textContent))?.textContent)).toBe("Only today’s index. The 110 companies studied are the Nasdaq-100’s members in 2026, so stocks that left it earlier are not in the history.");
+    expect(read(limits.find((li) => li.textContent.includes("Only today’s index"))?.textContent)).toBe("Only today’s index. The 110 companies studied are the Nasdaq-100’s members in 2026, so stocks that left it earlier are not in the history.");
   });
 
   it("falls back to NVIDIA's own reports for the question when the validation tables are missing", async () => {
@@ -260,22 +286,27 @@ describe("the story with the API down and no copy", () => {
 describe("a figure whose code does not arrive", () => {
   it("is an error state with a way to try again, and the rest of the page is untouched", async () => {
     mockFetch();
-    const real = FIGURES.gap;
+    const original = FIGURES.gap;
     let calls = 0;
     FIGURES.gap = () => {
       calls += 1;
-      return calls === 1 ? Promise.reject(new Error("chunk")) : real();
+      return calls === 1 ? Promise.reject(new Error("chunk")) : original();
     };
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     await renderStory();
     await observer.intersect("#question");
+    await real(/more than twice its typical day/);
+    await observer.intersect("#question .story-fig");
     expect(await screen.findByText("Could not load this figure.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
-    expect(await screen.findByText(/more than twice its typical day/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await real(/more than twice its typical day/)).toBeInTheDocument();
+    await act(async () => {
+      await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await Promise.resolve();
+    });
     expect(await screen.findByText("The gap figure")).toBeInTheDocument();
     expect(calls).toBe(2);
-    FIGURES.gap = real;
+    FIGURES.gap = original;
     consoleError.mockRestore();
   });
 });
@@ -296,11 +327,7 @@ describe("the chapter list", () => {
     mockFetch();
     await renderStory();
     await screen.findByText("The break figure");
-    const tops: Record<string, number> = { verdict: -3000, question: -2000, data: -900, market: 200, models: 1500, "held-up": 2500, "live-test": 3500, limits: 4500 };
-    for (const [id, top] of Object.entries(tops)) {
-      vi.spyOn(chapter(id), "getBoundingClientRect").mockReturnValue({ top } as DOMRect);
-    }
-    fireEvent.scroll(window);
+    scrollTo({ verdict: -3000, question: -2000, data: -900, market: 200, models: 1500, "held-up": 2500, "live-test": 3500, limits: 4500 });
     await waitFor(() => {
       expect(within(screen.getByRole("navigation", { name: "Chapters" })).getByRole("link", { current: "location" })).toHaveTextContent("The market’s guess");
     });

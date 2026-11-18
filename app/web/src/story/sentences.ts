@@ -6,7 +6,7 @@ import { gapSeriesList, type GapSeries, type PricePath } from "../charts/gap";
 import { toPoints } from "../charts/geometry";
 import { timeParts, yearsText } from "../charts/splitParts";
 import type { LivePayload, MetaPayload, ValidationPayload } from "../charts/types";
-import { NBSP, formatCount, formatDay, formatFixed } from "../lib/format";
+import { NBSP, formatCount, formatDay, formatFixed, nbDay } from "../lib/format";
 
 // What the story page says, in sentences computed from the payloads (docs/v1/PAGES.md, `/`). Pure functions, so every branch is
 // tested (sentences.test.ts): nothing scored, no model prediction, an old copy, a payload that is missing. A sentence that cannot
@@ -15,8 +15,8 @@ import { NBSP, formatCount, formatDay, formatFixed } from "../lib/format";
 type Health = PayloadOf<"health">;
 type Surface = PayloadOf<"surface">;
 
-/** A day as "Wed, Nov 4" with every space bound, so a date never breaks across lines. */
-export const day = (d: string | null | undefined): string => formatDay(d).replaceAll(" ", NBSP);
+/** A day as "Wed, Nov 4", kept whole so a date never breaks across lines. */
+export const day = (d: string | null | undefined): string => nbDay(formatDay(d));
 const percent = (value: number, decimals = 1): string => `${formatFixed(value, decimals)}%`;
 const count = (n: number, one: string, many = `${one}s`): string => `${formatCount(n)}${NBSP}${n === 1 ? one : many}`;
 
