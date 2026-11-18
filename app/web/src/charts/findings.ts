@@ -1,4 +1,4 @@
-import { formatDay, formatFixed, nbsp } from "../lib/format";
+import { formatDay, formatDayIn, formatFixed, nbsp } from "../lib/format";
 import { beatsBaseline, type BaselineRow } from "./baseline";
 import { toPoints } from "./geometry";
 import { MODELS, MODEL_KEYS, RANKING_MINIMUM, type CommonScore, type LiveReport, type ModelKey, type RunningPoint } from "./types";
@@ -212,8 +212,9 @@ export type ImpliedStat =
   | { kind: "range"; min: number; max: number; n: number }
   | { kind: "none" };
 
-/** Chart 9. Percent a day. */
-export function impliedFinding(s: ImpliedStat): string {
+/** Chart 9. Percent a day. `year` is the current year: a day in another year carries its year (DESIGN.md section 9). */
+export function impliedFinding(s: ImpliedStat, year?: number): string {
+  const day = (d: string): string => (year === undefined ? formatDay(d) : formatDayIn(d, year));
   if (s.kind === "none") return "Options prices are not available for this company yet.";
   // One session before the report is not a peak, only what options priced then.
   if (s.kind === "after") return `Options priced ${s.sessionsBefore === 1 ? "" : "a peak of "}${percent(s.peak)} a day before the report and ${percent(s.after)} a day after it.`;
@@ -221,8 +222,8 @@ export function impliedFinding(s: ImpliedStat): string {
     const now = percent(s.now);
     if (s.then === null || s.thenDay === null) return `Options are pricing ${now} a day.`;
     const then = percent(s.then);
-    if (now === then) return nbsp(`Options are pricing ${now} a day, the same as on ${formatDay(s.thenDay)}.`);
-    return nbsp(`Options are pricing ${now} a day, ${s.now > s.then ? "up" : "down"} from ${then} on ${formatDay(s.thenDay)}.`);
+    if (now === then) return nbsp(`Options are pricing ${now} a day, the same as on ${day(s.thenDay)}.`);
+    return nbsp(`Options are pricing ${now} a day, ${s.now > s.then ? "up" : "down"} from ${then} on ${day(s.thenDay)}.`);
   }
   const [lo, hi] = [percent(s.min), percent(s.max)];
   if (s.n === 1) return `Options priced ${lo} a day on the one session so far.`;

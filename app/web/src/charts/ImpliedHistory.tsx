@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { plainCompanyName } from "../lib/companyName";
-import { formatDay, formatFixed } from "../lib/format";
+import { useCurrentYear } from "../lib/clock";
+import { formatDayIn, formatFixed } from "../lib/format";
 import { claimGeometry } from "../lib/markShape";
 import { EmptyState, Figure, RowHead, Table, type Column } from "../ui";
 import { impliedFinding } from "./findings";
@@ -16,11 +17,11 @@ import { usePick } from "./usePick";
 const dash = "–";
 const perDay = (v: number): string => `${formatFixed(v, 1)}% a day`;
 
-function pointReadout(p: HistPoint, release: Release | null) {
+function pointReadout(p: HistPoint, release: Release | null, year: number) {
   const isReport = release?.releaseIndex === p.index;
   return (
     <div className="grid">
-      <p className="text-15 font-semibold">{formatDay(p.session)}</p>
+      <p className="text-15 font-semibold">{formatDayIn(p.session, year)}</p>
       <p className="text-13 text-ink-2">{isReport ? `${release.text}.` : release?.reactionIndex === p.index ? "The first session after the report." : " "}</p>
       <p className="max-w-measure-13 text-13 text-pretty">
         {p.value === null ? (
@@ -37,8 +38,8 @@ function pointReadout(p: HistPoint, release: Release | null) {
   );
 }
 
-const columns = (release: Release | null): Column<HistPoint>[] => [
-  { id: "session", header: "Session", kind: "text", cell: (p) => <RowHead main={formatDay(p.session)} sub={[release?.releaseIndex === p.index ? release.text : null, p.theo ? "theoretical values" : null, p.value === null ? p.reason : null]} /> },
+const columns = (release: Release | null, year: number): Column<HistPoint>[] => [
+  { id: "session", header: "Session", kind: "text", cell: (p) => <RowHead main={formatDayIn(p.session, year)} sub={[release?.releaseIndex === p.index ? release.text : null, p.theo ? "theoretical values" : null, p.value === null ? p.reason : null]} /> },
   { id: "day", header: "A day", kind: "num", strong: true, cell: (p) => (p.value === null ? dash : `${formatFixed(p.value, 1)}%`) },
   { id: "expiry", header: "To expiry", kind: "num", cell: (p) => (p.raw === null ? dash : `${formatFixed(p.raw, 1)}%`) },
   { id: "dte", header: "Sessions to expiry", kind: "num", cell: (p) => (p.dte === null ? dash : String(p.dte)) },
@@ -54,14 +55,15 @@ export function ImpliedHistory({ company, headingLevel = 2 }: { company: Company
   const points = useMemo(() => (history ? historyPoints(history) : []), [history]);
   const release = useMemo(() => releaseOf(reportOf(company), sessions), [company, sessions]);
   const stat = useMemo(() => impliedStat(points, release), [points, release]);
-  const title = impliedFinding(stat);
+  const year = useCurrentYear();
+  const title = impliedFinding(stat, year);
   const [ref, width] = useChartWidth();
   const phone = !useMinWidth(480);
   const layout = useMemo(() => layoutHistory(points, sessions, release, width, phone), [points, sessions, release, width, phone]);
   // Opens on the latest session, so the band is never an empty slot.
   const { index, bind } = usePick({ count: points.length, locate: (x, y) => historyHit(layout, x, y), initial: points.length - 1, keep: true });
   const label = useChartLabel(title, "A line of the implied move per trading day, session by session, from zero, with the company's report marked. The arrow keys move between sessions.");
-  const readouts = useMemo(() => points.map((p) => <div key={p.session}>{pointReadout(p, release)}</div>), [points, release]);
+  const readouts = useMemo(() => points.map((p) => <div key={p.session}>{pointReadout(p, release, year)}</div>), [points, release, year]);
 
   if (stat.kind === "none") return <Figure state={<EmptyState title={`${plainCompanyName(company.company) || "This company"} has no options prices in the data yet.`}>The history starts with the first option snapshot taken after a close.</EmptyState>} />;
 
@@ -73,13 +75,13 @@ export function ImpliedHistory({ company, headingLevel = 2 }: { company: Company
     <Figure
       headingLevel={headingLevel}
       title={title}
-      subtitle={`The implied move per trading day, after each close, from zero.${release?.releaseIndex != null ? " The vertical line is the company's report." : release?.upcoming ? ` The company reports on ${formatDay(company.upcoming[0]?.report_date)}, after the last session shown.` : ""}`}
+      subtitle={`The implied move per trading day, after each close, from zero.${release?.releaseIndex != null ? " The vertical line is the company's report." : release?.upcoming ? ` The company reports on ${formatDayIn(company.upcoming[0]?.report_date, year)}, after the last session shown.` : ""}`}
       source={sourceNote(
         `Implied move per trading day, in percent: the at-the-money straddle price over the forward price, to the nearest expiry, divided by the square root of the sessions to it${hasGap ? "; a gap is a session with no usable value" : ""}.`,
         company.data_as_of,
         false,
       )}
-      table={<Table caption="Implied move per trading day by session, in percent" columns={columns(release)} rows={points} rowKey={(p) => p.session} fit numCol="m" />}
+      table={<Table caption="Implied move per trading day by session, in percent" columns={columns(release, year)} rows={points} rowKey={(p) => p.session} fit numCol="m" />}
     >
       <Readout noun="a session" plural="sessions" items={readouts} index={index} />
       <div ref={ref} className="mt-4">

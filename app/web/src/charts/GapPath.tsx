@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import type { PayloadOf } from "../api";
 import { plainCompanyName } from "../lib/companyName";
-import { formatDay, formatFixed } from "../lib/format";
+import { useCurrentYear } from "../lib/clock";
+import { formatDayIn, formatFixed } from "../lib/format";
 import { EmptyState, Figure, RowHead, Table, type Column } from "../ui";
 import { HIT, tickDecimalsOf, tickText, type Box } from "./geometry";
 import { BASE, gapDayAt, gapDomain, gapSeries, gapSymmetricDomain, gapSeriesList, layoutGapPlot, type GapPlot, type GapSeries, type PricePath } from "./gap";
@@ -20,8 +21,8 @@ const dash = "–";
 
 /** Layout of the single gap path. */
 export const GAP_SINGLE = { left: 40, right: 8, top: 28, plot: 260, plotPhone: 200, below: 52, gap: 28, gapPhone: 22, titleY: 12 } as const;
-/** Layout of one small multiple. */
-export const GAP_PANEL = { header: 30, left: 30, right: 4, plot: 104, below: 20, rowGap: 20, colGap: 16, gap: 8 } as const;
+/** Layout of one small multiple. The selection frame is the panel's own box; the date label sits `labelX` inside it and every mark, tick label and line keeps clear of it. */
+export const GAP_PANEL = { header: 30, left: 34, right: 8, plot: 104, below: 28, rowGap: 20, colGap: 16, gap: 8, labelX: 6, labelY: 17 } as const;
 
 const dayName = (offset: number): string => (offset === -1 ? "Day −1, the last close before the report" : offset === 0 ? "Day 0, the reaction day" : `Day ${offset > 0 ? "+" : "−"}${Math.abs(offset)}`);
 
@@ -177,19 +178,19 @@ export function panelAt(layout: PanelLayout, px: number, py: number): number | n
   return i === -1 ? null : i;
 }
 
-const multiplesColumns = (): Column<GapSeries>[] => [
-  { id: "day", header: "Reaction day", kind: "text", cell: (s) => <RowHead main={formatDay(s.reactionDay)} sub={[sessionText(s.session)]} /> },
+const multiplesColumns = (year: number): Column<GapSeries>[] => [
+  { id: "day", header: "Reaction day", kind: "text", cell: (s) => <RowHead main={formatDayIn(s.reactionDay, year)} sub={[sessionText(s.session)]} /> },
   { id: "move", header: "Move", kind: "num", strong: true, cell: (s) => (s.move === null ? dash : signedPercent(s.move)) },
   { id: "typical", header: "Typical day", kind: "num", cell: (s) => (s.sigma === null ? dash : `${formatFixed(s.sigma * 100, 1)}%`) },
   { id: "times", header: "Times typical", kind: "num", cell: (s) => (s.times === null ? dash : `${formatFixed(s.times, 1)}×`) },
 ];
 
-function panelReadout(s: GapSeries) {
+function panelReadout(s: GapSeries, year: number) {
   return (
     <div className="grid gap-1">
-      <p className="text-15 font-semibold">{formatDay(s.reactionDay)}</p>
+      <p className="text-15 font-semibold">{formatDayIn(s.reactionDay, year)}</p>
       <p className="text-13 text-ink-2">
-        Reported {formatDay(s.reportDate)}, {sessionText(s.session)}.
+        Reported {formatDayIn(s.reportDate, year)}, {sessionText(s.session)}.
       </p>
       <p className="text-13">{s.move === null ? "The reaction day's close is not in the data yet." : `Moved ${signedPercent(s.move)}${s.times === null ? "" : `, ${formatFixed(s.times, 1)} times a typical day (${formatFixed((s.sigma ?? 0) * 100, 1)}%)`}.`}</p>
     </div>
@@ -202,6 +203,7 @@ function panelReadout(s: GapSeries) {
  */
 export function GapPaths({ company, days, paths, asOf = null, headingLevel = 2 }: { company: string | null; days: readonly number[]; paths: readonly PricePath[]; asOf?: string | null; headingLevel?: 2 | 3 }) {
   const list = useMemo(() => gapSeriesList(days, paths), [days, paths]);
+  const year = useCurrentYear();
   const [ref, width] = useChartWidth();
   const wide = useMinWidth(640);
   const cols = wide ? 4 : 2;
@@ -212,7 +214,7 @@ export function GapPaths({ company, days, paths, asOf = null, headingLevel = 2 }
   const sizes = list.flatMap((s) => (s.move === null ? [] : [Math.abs(s.move)]));
   const title = gapsFinding(name, sizes, list.length);
   const label = useChartLabel(title, "One small chart per report, newest first, all on the same scale: closing prices indexed to the last close before the report, with the move across the break labelled. The arrow keys move between reports.");
-  const readouts = useMemo(() => list.map((s) => <div key={s.reactionDay}>{panelReadout(s)}</div>), [list]);
+  const readouts = useMemo(() => list.map((s) => <div key={s.reactionDay}>{panelReadout(s, year)}</div>), [list, year]);
 
   if (list.length === 0) return <Figure state={<EmptyState title={`${name} has no earlier reports with prices.`}>The history starts when a company's first report is in the data.</EmptyState>} />;
 
@@ -224,7 +226,7 @@ export function GapPaths({ company, days, paths, asOf = null, headingLevel = 2 }
       headingLevel={headingLevel}
       subtitle="Each small chart is one report, newest first, all on the same scale. The line breaks where the report came out, and the bracket is the move."
       source={sourceNote("Adjusted closing prices indexed to the last close before each report (100), from 20 trading days before to 5 after. The shaded band is one typical day: the standard deviation of the daily moves over the 20 sessions before.", asOf, false)}
-      table={<Table caption="The size of the move on each earnings day" columns={multiplesColumns()} rows={list} rowKey={(s) => s.reactionDay} fit numCol="m" />}
+      table={<Table caption="The size of the move on each earnings day" columns={multiplesColumns(year)} rows={list} rowKey={(s) => s.reactionDay} fit numCol="m" />}
     >
       <Readout noun="a report" plural="reports" items={readouts} index={index} />
       <div ref={ref} className="mt-4">
@@ -234,8 +236,8 @@ export function GapPaths({ company, days, paths, asOf = null, headingLevel = 2 }
             ? layout.panels.map((p, i) => (
                 <g key={p.series.reactionDay}>
                   {index === i ? <rect x={p.x + 0.75} y={p.y + 0.75} width={layout.panelWidth - 1.5} height={layout.panelHeight - 1.5} fill="none" className="stroke-ink" strokeWidth={1.5} /> : null}
-                  <text x={p.x} y={p.y + 11} className="fill-ink-2 font-sans text-12 font-semibold">
-                    {formatDay(p.series.reactionDay)}
+                  <text x={p.x + GAP_PANEL.labelX} y={p.y + GAP_PANEL.labelY} className="fill-ink-2 font-sans text-12 font-semibold">
+                    {formatDayIn(p.series.reactionDay, year)}
                   </text>
                   {p.series.usable ? <PlotMarks plot={p.plot} series={p.series} showTitle={false} tickDecimals={decimals} /> : <PlotEmpty plot={p.plot} />}
                 </g>

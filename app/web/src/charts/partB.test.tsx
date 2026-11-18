@@ -446,6 +446,59 @@ describe("GapPaths", () => {
     const below = distinct.map(Number).filter((t) => t < 100);
     expect(above.map((t) => t - 100)).toEqual(below.map((t) => 100 - t).reverse());
   });
+  it.each([
+    [1440, 800],
+    [390, 350],
+    [320, 280],
+  ])("keeps the selection frame clear of the date label, the ticks, the lines and the move label of the picked panel, at %ipx", (px, width) => {
+    viewport(px);
+    chartWidth.value = width;
+    const { container } = render(<GapPaths company={aapl.company} days={aapl.price_paths.days} paths={aapl.price_paths.paths} />);
+    // The picked panel (the newest, opened by default) is drawn inside a frame: a rect in ink.
+    const frame = svgOf(container).querySelector("rect.stroke-ink")!;
+    const [fx, fy, fw, fh] = ["x", "y", "width", "height"].map((a) => Number(frame.getAttribute(a)));
+    const [left, top, right, bottom] = [fx!, fy!, fx! + fw!, fy! + fh!];
+    const panel = frame.parentElement!;
+    const CLEAR = 4;
+    const labels = [...panel.querySelectorAll("text")];
+    expect(labels.length).toBeGreaterThan(4);
+    for (const t of labels) {
+      const [x, y] = [Number(t.getAttribute("x")), Number(t.getAttribute("y"))];
+      const anchor = t.getAttribute("text-anchor") ?? "start";
+      // A 12px label: about 9px above its baseline and 3px below.
+      expect(y - 9, `${t.textContent} top`).toBeGreaterThanOrEqual(top + CLEAR);
+      expect(y + 3, `${t.textContent} bottom`).toBeLessThanOrEqual(bottom - CLEAR);
+      if (anchor === "start") expect(x, `${t.textContent} left`).toBeGreaterThanOrEqual(left + CLEAR);
+      // Right-anchored labels end at x, left-anchored ones begin there: only the ends we know are checked.
+      if (anchor === "end") expect(x, `${t.textContent} right edge`).toBeLessThanOrEqual(right - CLEAR);
+    }
+    // Lines (gridlines, the axis, the bracket) stay inside the frame with room to spare.
+    for (const l of panel.querySelectorAll("line")) {
+      for (const a of ["x1", "x2"]) {
+        const v = Number(l.getAttribute(a));
+        expect(v).toBeGreaterThanOrEqual(left + CLEAR);
+        expect(v).toBeLessThanOrEqual(right - CLEAR);
+      }
+      for (const a of ["y1", "y2"]) {
+        const v = Number(l.getAttribute(a));
+        expect(v).toBeGreaterThanOrEqual(top + CLEAR);
+        expect(v).toBeLessThanOrEqual(bottom - CLEAR);
+      }
+    }
+    // The label of the day is the first thing in the panel and starts inside the frame, not on it.
+    const date = labels.find((t) => /^\w{3}, \w{3} \d+/.test(t.textContent))!;
+    expect(Number(date.getAttribute("x"))).toBeGreaterThan(left + CLEAR);
+  });
+  it("puts the year on the label of a panel whose report is not this year's", () => {
+    render(<GapPaths company={aapl.company} days={aapl.price_paths.days} paths={aapl.price_paths.paths} />);
+    const labels = [...document.querySelectorAll("svg text")].map((t) => t.textContent).filter((t) => /^\w{3}, \w{3} \d+/.test(t));
+    expect(labels).toHaveLength(8);
+    const thisYear = new Date().getFullYear();
+    for (const [i, path] of aapl.price_paths.paths.entries()) {
+      const hasYear = / \d{4}$/.test(labels[i] ?? "");
+      expect(hasYear, labels[i]).toBe(Number(path.reaction_day.slice(0, 4)) !== thisYear);
+    }
+  });
   it("uses two columns on a phone and four on a wide screen", () => {
     const wide = render(<GapPaths company={aapl.company} days={aapl.price_paths.days} paths={aapl.price_paths.paths} />);
     const heightWide = Number(svgOf(wide.container).getAttribute("height"));
@@ -751,6 +804,25 @@ describe("a ticker in a chart's readout or table view is a link to its company p
     const links = within(table).getAllByRole("link");
     expect(links).toHaveLength(19);
     expect(within(table).getByRole("link", { name: "CSCO" })).toHaveAttribute("href", "/company/CSCO");
+  });
+  it("links the other reports at the same spot in the event field's readout, too", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<EventField events={events} />);
+    svgOf(container).focus();
+    await user.keyboard("{Home}{Enter}");
+    // Some report in 2004 sits where another does: the readout lists it under "Also here".
+    const rows2004 = eventRows(events).filter((r) => r.year === 2004).sort((a, b) => b.move - a.move);
+    for (let tries = rows2004.length; tries > 0; tries -= 1) {
+      const line = [...screen.getByRole("status").querySelectorAll("p")].find((p) => p.textContent.startsWith("Also here"));
+      if (line) {
+        const links = within(line).getAllByRole("link");
+        expect(links.length).toBeGreaterThan(0);
+        for (const l of links) expect(l).toHaveAttribute("href", `/company/${l.textContent}`);
+        return;
+      }
+      await user.keyboard("{ArrowDown}");
+    }
+    throw new Error("no report in 2004 shares a spot with another: pick another year");
   });
   it("links the ticker in the event field's readout of a report", async () => {
     const user = userEvent.setup();
