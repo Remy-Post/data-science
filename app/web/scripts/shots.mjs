@@ -491,7 +491,7 @@ async function chartStates(browser, origin, scheme, width) {
     await demo.getByRole("button", { name: "View as chart" }).click();
     await page.waitForTimeout(200);
     const back = await demo.evaluate((root) => {
-      const svg = root.querySelector("svg[role=group]");
+      const svg = root.querySelector("svg[role=group], svg[role=img]");
       const canvas = root.querySelector("canvas");
       return { width: svg?.getBoundingClientRect().width ?? 0, drawn: svg ? svg.querySelectorAll("line, rect, path, circle, text").length : 0, canvasWidth: canvas ? canvas.width : null };
     });
