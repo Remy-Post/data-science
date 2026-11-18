@@ -28,7 +28,7 @@ export function LiveTest({ view, sessions, sessionsPending }: { view: LiveTestVi
       {view.reports.length === 0 ? null : (
         <>
           {sealed ? (
-            <p className="flex max-w-measure-15 items-start gap-2 text-13 text-pretty text-ink-2">
+            <p className="flex max-w-measure-13 items-start gap-2 text-13 text-pretty text-ink-2">
               <span className="mt-1">
                 <SealMark />
               </span>

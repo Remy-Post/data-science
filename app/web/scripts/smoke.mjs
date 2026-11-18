@@ -57,10 +57,10 @@ const safePath = (url) => {
 
 const STATES = [
   // The API answers; there is no offline copy to ask for.
-  { name: "API answering", answers: API, footer: /Data to \w{3}, \w{3} \d+, checked/, expected: () => false },
+  { name: "API answering", answers: API, footer: /Data to \w{3},\s\w{3}\s\d+, checked/, expected: () => false },
   // The API is refused (a sleeping Mac behind the tunnel answers 502); the offline copy answers. The refused /api requests are
   // the state under test, so they, and only they, are allowed to fail.
-  { name: "API down", answers: OFFLINE, footer: /Offline copy: data to \w{3}, \w{3} \d+, saved/, expected: (url) => /^\/api\//.test(safePath(url)) },
+  { name: "API down", answers: OFFLINE, footer: /Offline copy: data to \w{3},\s\w{3}\s\d+, saved/, expected: (url) => /^\/api\//.test(safePath(url)) },
 ];
 
 // /company/NOPE is a ticker that is not a company: the page asks for the list only, never for a file that is not there.
