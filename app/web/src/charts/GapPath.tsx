@@ -233,7 +233,7 @@ export function GapPaths({ company, days, paths, asOf = null, headingLevel = 2 }
           {width > 0
             ? layout.panels.map((p, i) => (
                 <g key={p.series.reactionDay}>
-                  {index === i ? <rect x={p.x - 4} y={p.y - 4} width={layout.panelWidth + 8} height={layout.panelHeight + 4} fill="none" className="stroke-ink" strokeWidth={1.5} /> : null}
+                  {index === i ? <rect x={p.x + 0.75} y={p.y + 0.75} width={layout.panelWidth - 1.5} height={layout.panelHeight - 1.5} fill="none" className="stroke-ink" strokeWidth={1.5} /> : null}
                   <text x={p.x} y={p.y + 11} className="fill-ink-2 font-sans text-12 font-semibold">
                     {formatDay(p.series.reactionDay)}
                   </text>

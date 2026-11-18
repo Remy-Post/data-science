@@ -279,22 +279,21 @@ async function footerWithData(browser, origin, route, scheme, width) {
 
 // The chart gallery (/styleguide/charts): each chart on the real payload, once with a mark picked (by the keyboard, the
 // path every input method ends in) so its readout is showing, and once with the table view open.
-// A wide chart (the event field, the heatmap, the break) uses the plate; every other one is held to 45rem. `still` charts show
-// the picked report whatever happens (the break), so they have no resting hint; `bandLimit` is the readout band's height limit
-// where its resting content (a legend) is taller than the usual.
+// A wide chart (the event field, the heatmap, the break) uses the plate; every other one is held to 45rem. `still` charts open on a
+// default pick, so their band shows a real readout at rest and never a hint; `motion` charts play an animation when they appear.
 const CHARTS = [
   { id: "ledger" },
   { id: "scoreboard" },
   { id: "running" },
   { id: "baseline" },
   { id: "break", wide: true, still: true, motion: true },
-  { id: "gap" },
-  { id: "gap-cisco" },
-  { id: "gaps" },
-  { id: "events", wide: true },
-  { id: "tech" },
-  { id: "heat", wide: true, bandLimit: 200 },
-  { id: "history" },
+  { id: "gap", still: true },
+  { id: "gap-cisco", still: true },
+  { id: "gaps", still: true },
+  { id: "events", wide: true, still: true },
+  { id: "tech", still: true },
+  { id: "heat", wide: true, still: true },
+  { id: "history", still: true },
 ];
 
 // A screenshot of a whole gallery entry, from its top to the last line of its source note, however tall it is. (An element
@@ -481,6 +480,46 @@ async function chartStates(browser, origin, scheme, width) {
   return problems;
 }
 
+// The break on four real reports (the keys step the stepper from its first report, APP, or from its last, AMAT, the newest), at the
+// widths the review asked for: the outcome must be the first thing the eye lands on. One is a rise (APP), one has no v0 (MELI).
+const BREAK_REPORTS = [
+  ["AMAT", []],
+  ["CSCO", ["End", "ArrowLeft"]],
+  ["MELI", ["Home", "ArrowRight", "ArrowRight"]],
+  ["APP", ["Home"]],
+];
+async function breakReports(browser, origin, scheme, width) {
+  const problems = [];
+  const touch = width <= TOUCH_WIDTH;
+  const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme, deviceScaleFactor: 1, ...(touch ? { hasTouch: true, isMobile: true } : {}) });
+  const page = await context.newPage();
+  await page.goto(origin + "/styleguide/charts", { waitUntil: "load" });
+  await settle(page);
+  await page.evaluate(() => document.fonts.ready);
+  const demo = page.locator('[data-demo="break"]');
+  await demo.scrollIntoViewIfNeeded();
+  const svg = demo.locator("svg[role=group]").first();
+  for (const [ticker, keys] of BREAK_REPORTS) {
+    await svg.focus();
+    for (const key of keys) await page.keyboard.press(key);
+    await page.waitForTimeout(800);
+    const shown = (await demo.locator("[role=status]").first().innerText()).trim();
+    if (!shown.includes(ticker)) problems.push(`break: expected ${ticker} in the readout, got ${JSON.stringify(shown.slice(0, 40))}`);
+    // The move is the one large figure, in the serif, and inside the picture.
+    const move = await demo.evaluate((root) => {
+      const text = root.querySelector("svg[role=group] text.font-serif");
+      const box = root.querySelector("svg[role=group]")?.getBoundingClientRect();
+      const t = text?.getBoundingClientRect();
+      return text && box && t ? { text: text.textContent, size: parseFloat(getComputedStyle(text).fontSize), inside: t.left >= box.left - 1 && t.right <= box.right + 1 && t.top >= box.top - 1 && t.bottom <= box.bottom + 1 } : null;
+    });
+    if (!move) problems.push(`break ${ticker}: no signed move in the picture`);
+    else if (!move.inside) problems.push(`break ${ticker}: the signed move runs outside the picture`);
+    await snap(page, demo, join(outDir, `break-${ticker}-${width}-${scheme}.png`));
+  }
+  await context.close();
+  return problems;
+}
+
 const browser = await chromium.launch();
 const failures = [];
 let captured = 0;
@@ -575,6 +614,18 @@ try {
         console.log(`${problems.length === 0 ? "ok  " : "FAIL"} /styleguide/charts ${width}px ${scheme} picked and table views`);
         for (const p of problems) failures.push(`/styleguide/charts ${width}px ${scheme} picked and table views: ${p}`);
         captured += CHARTS.length * 3;
+      }
+    }
+  }
+
+  // The break on AMAT, CSCO, MELI and APP at 320, 390, 768 and 1440.
+  if (routes.includes("/styleguide/charts")) {
+    for (const scheme of SCHEMES) {
+      for (const width of [320, 390, 768, 1440]) {
+        const problems = await breakReports(browser, origin, scheme, width);
+        console.log(`${problems.length === 0 ? "ok  " : "FAIL"} /styleguide/charts ${width}px ${scheme} the break on four reports`);
+        for (const p of problems) failures.push(`/styleguide/charts ${width}px ${scheme} the break on four reports: ${p}`);
+        captured += BREAK_REPORTS.length;
       }
     }
   }
