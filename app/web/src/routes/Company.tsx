@@ -3,7 +3,7 @@ import { useApiResource } from "../api";
 import { GapPaths, ImpliedHistory } from "../charts";
 import { figureState } from "../charts/parts";
 import { GapPathsSkeleton } from "../charts/skeletons";
-import { useMinuteClock } from "../lib/clock";
+import { useCurrentYear, useMinuteClock } from "../lib/clock";
 import { companyName, plainCompanyName } from "../lib/companyName";
 import { companyLede, liveTestView, neighbours, possessive } from "../lib/companyView";
 import { asOfPrefix } from "../lib/format";
@@ -16,7 +16,7 @@ import { PastReports } from "./company/PastReports";
 const TICKER = /^[A-Za-z]{1,5}([.-][A-Za-z])?$/;
 
 /** A lede of the usual length, for the skeleton: it wraps onto as many lines as the real one will. */
-const SKELETON_LEDE = "Cisco Systems’ last eight reports moved it 6.9% at the median, from 1.2% to 13.4%.";
+const SKELETON_LEDE = "Cisco Systems has 88 earnings reports on file since 2004. The largest moved the stock −12.3% on Thu, Feb 12, 2021.";
 
 /**
  * The company's name as the page title, with its ticker beside it in the mono face at body size (a ticker is not the title). The
@@ -60,8 +60,17 @@ function CompanyPage({ symbol }: { symbol: string }) {
   // there), or straight away when the list could not be loaded at all (then the payload itself decides).
   const company = useApiResource(`companies/${symbol}`, list.data ? row !== undefined : list.isError);
   const now = new Date(useMinuteClock());
+  const year = useCurrentYear();
 
-  if (list.data && row === undefined) return <NotFound />;
+  // Not a company: the list says so. The one-screen block is the loading state's, so nothing moves.
+  const notFound = list.data ? row === undefined : false;
+  if (notFound) {
+    return (
+      <NotFound>
+        <div key="missing" className="min-h-dvh" />
+      </NotFound>
+    );
+  }
 
   const data = company.data;
   const rawName = row?.company ?? data?.data.company ?? "";
@@ -97,7 +106,7 @@ function CompanyPage({ symbol }: { symbol: string }) {
   }
 
   const payload = data.data;
-  const view = liveTestView(payload, plain, now, data.source === "live");
+  const view = liveTestView(payload, plain, now, data.source === "live", year);
   const around = list.data ? neighbours(list.data.data.companies, symbol) : null;
   return (
     <Page title={title} documentTitle={documentTitle} lead={asOfPrefix(data.source, data.generatedAt) + companyLede(plain, payload.events)}>

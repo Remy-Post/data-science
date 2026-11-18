@@ -1,8 +1,9 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Page } from "../ui";
 
-/** One title and one sentence, with real links to the places a reader can go. */
-export function NotFound() {
+/** One title and one sentence, with real links to the places a reader can go. `children` is for a route that holds its place while it finds out (the company page keeps its one-screen block, so the footer does not move). */
+export function NotFound({ children }: { children?: ReactNode }) {
   return (
     <Page
       title="Page not found"
@@ -12,6 +13,8 @@ export function NotFound() {
           <Link to="/health">data</Link> page.
         </>
       }
-    />
+    >
+      {children}
+    </Page>
   );
 }

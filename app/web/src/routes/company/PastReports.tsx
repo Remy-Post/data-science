@@ -3,13 +3,16 @@ import { useMinWidth } from "../../charts/useMinWidth";
 import { sessionText } from "../../charts/parts";
 import { formatDay } from "../../lib/format";
 import { OPEN_ROWS, pastReportsLead, pastRows, type PastEvent, type PastRow } from "../../lib/companyView";
-import { Button, RowHead, Section, type Column } from "../../ui";
-import { PageTable, TableNote } from "../pageTables";
+import { Button, RowHead, Section, Table, type Column } from "../../ui";
+import { TableNote } from "../pageTables";
 
-/** The table's columns. Typical day is optional: it is left out where there is no room (nothing scrolls sideways), and "Times typical" carries it. */
+/**
+ * The table's columns. The day is the day the move happened, with the part of the day the company reported under it; its year is the group
+ * label above it. Typical day is optional: it is left out where there is no room (nothing scrolls sideways), and "Times typical" carries it.
+ */
 function columns(withTypical: boolean): Column<PastRow>[] {
   return [
-    { id: "report", header: "Report", kind: "text", cell: (r) => <RowHead main={formatDay(r.event.report_date)} sub={[sessionText(r.event.session)]} /> },
+    { id: "day", header: "Day", kind: "text", cell: (r) => <RowHead main={formatDay(r.event.reaction_day)} sub={[`reported ${sessionText(r.event.session)}`]} /> },
     { id: "move", header: "Move", kind: "num", strong: true, cell: (r) => r.move },
     ...(withTypical ? ([{ id: "typical", header: "Typical day", kind: "num", cell: (r) => r.typical }] satisfies Column<PastRow>[]) : []),
     { id: "times", header: "Times typical", kind: "num", cell: (r) => r.times },
@@ -17,8 +20,9 @@ function columns(withTypical: boolean): Column<PastRow>[] {
 }
 
 /**
- * "Past reports": every report in the data, newest first, the latest twelve open and the rest behind "All {n} reports", which
- * extends the same table (so the columns stay in line) and then offers to fold it back.
+ * "Past reports": every report in the data, newest first and grouped by year (a day never appears without its year), the latest twelve open
+ * and the rest behind "All {n} reports", which extends the same table (so the columns stay in line) and then offers to fold it back. The table is
+ * as wide as its content, not stretched across the page.
  */
 export function PastReports({ events }: { events: readonly PastEvent[] }) {
   const [all, setAll] = useState(false);
@@ -29,7 +33,14 @@ export function PastReports({ events }: { events: readonly PastEvent[] }) {
   return (
     <Section title="Past reports" lead={pastReportsLead(events)} className="">
       <div id={tableId}>
-        <PageTable caption="Each past earnings report: the day, the move, the typical day before it and how many typical days the move was" columns={columns(withTypical)} rows={shown} rowKey={(r) => r.event.report_date + r.event.reaction_day} />
+        <Table
+          caption="Each past earnings report by year: the day the move happened, the move, the typical day before it and how many typical days the move was"
+          columns={columns(withTypical)}
+          rows={shown}
+          rowKey={(r) => r.event.report_date + r.event.reaction_day}
+          groupBy={(r) => r.year}
+          fit
+        />
       </div>
       {rows.length > OPEN_ROWS ? (
         <div className="mt-4">

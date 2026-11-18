@@ -1,16 +1,23 @@
+import { Link } from "react-router";
 import { LedgerStrip } from "../../charts";
 import { ChartSkeleton, Figure, Section } from "../../ui";
 import type { LiveTestView } from "../../lib/companyView";
 
 /**
- * "In the live test": where this company stands in the pre-registered test. The computed sentence says it in words (a report not
- * locked yet, one that is out and not scored); the ledger strip shows each locked report with its seal, the outcome if scored and,
- * in its readout, the plain-word note when the results came on a different day or no filing was found.
+ * "In the live test": where this company stands in the pre-registered test. One computed sentence says it in words (how the newest report
+ * compared with what each source said; a report locked and not scored yet; a report not locked yet), and the compact ledger strip under it
+ * shows every locked report: its readout is always on show, with the seal and lock time, the three predictions, the outcome and, in plain
+ * words, why the move is measured on another day or that no filing was found. Scoring is provisional, in the small note.
  *
- * The strip waits for the live window (its wording of "a day later" counts sessions), as the live page's ledger does; if that
- * failed it draws with plainer words.
+ * The strip waits for the live window (its wording of "a day later" counts sessions), as the live page's ledger does; if that failed it
+ * draws with plainer words.
  */
 export function LiveTest({ view, sessions, sessionsPending }: { view: LiveTestView; sessions: readonly string[]; sessionsPending: boolean }) {
+  const note = view.scored ? (
+    <>
+      Scoring is provisional. <Link to="/live#how-to-read">How to read this</Link>.
+    </>
+  ) : undefined;
   return (
     <Section title="In the live test" lead={view.lead} className="">
       {view.reports.length === 0 ? null : sessionsPending ? (
@@ -18,7 +25,7 @@ export function LiveTest({ view, sessions, sessionsPending }: { view: LiveTestVi
           <ChartSkeleton rows={2} label="Loading the live test" />
         </Figure>
       ) : (
-        <LedgerStrip live={{ reports: view.reports }} sessions={sessions} headingLevel={3} />
+        <LedgerStrip live={{ reports: view.reports }} sessions={sessions} compact={{ label: "This company’s locked reports in the live test", ...(note ? { note } : {}) }} />
       )}
     </Section>
   );

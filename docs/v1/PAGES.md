@@ -40,19 +40,34 @@ Purpose: where the pre-registered test stands today, and proof that each predict
 Purpose: everything about one company's earnings days, reachable from any ticker on the site.
 
 1. Title: the company's name, with the ticker in mono beside it at body size (not as the title).
-   Lede, computed from its past events: "{Company}'s last eight reports moved it {median}% at the
-   median, from {min}% to {max}%." (fewer than two past events: say how many there are.)
-2. **In the live test** (only if it has a locked report or reports in the window): its row or rows
-   as a small ledger strip with the `Seal`, the outcome if scored, and the filed-day wording if the
-   filing came on a different day. If it reports later in the window: "Reports {day}, {session}.
-   Not locked yet."
+   Lede, computed from its past events (it does not repeat the gap paths' title, which keeps the
+   median): "{Company} has {n} earnings reports on file since {first year}. The largest moved the
+   stock {signed max}% on {day with year}." One report: "{Company} has one earnings report on file:
+   {day with year}, a move of {signed}%." None: "{Company} has no past reports in the event data."
+   A day is the day the move happened (the reaction day), here and in every figure on the page.
+2. **In the live test** (only if it has a locked report or reports in the window): one computed
+   sentence, then the row or rows as a compact ledger strip (no figure title and no generic
+   subtitle; the readout always shows the row: `Seal`, lock time, the three predictions, the
+   outcome, and the filed-day or no-filing note; the table view is kept). Scored, all three sources:
+   "{Company} moved {realized}% on {reaction day}. Its own history (B0) said {b0}%, the model (v0)
+   {v0}% and options {implied}%; {closest} was closest." (ties: "B0 and v0 were equally close"; a
+   source with no prediction is left out and named: "The model made no prediction.") Locked, not
+   scored: "A prediction is locked for {Company}'s report on {day}, {session}." (and, once its release
+   has passed, that it is out and not yet scored). Several rows: the sentence is for the newest, the
+   strip shows all. "Scoring is provisional" is the block's small note, linked to `/live#how-to-read`.
+   If it reports later in the window the block is one sentence and no strip: "Reports {day},
+   {session}. Not locked yet."
 3. **Gap paths** (chart 4), small multiples of the last eight reports.
 4. **Implied history** (chart 9), if the company has a surface row.
-5. **Past reports**: table of all past events: day, before open / after close, move (signed),
-   typical day (sigma20), how many typical days the move was. Newest first, 12 rows open, the rest
-   behind "All {n} reports".
+5. **Past reports**: table of all past events, grouped by year (a year row, then its days; a day
+   outside the current year never appears without its year): day, move (signed), typical day
+   (sigma20), how many typical days the move was; the report's session is the sub-line under the day.
+   Newest first, 12 rows open, the rest behind "All {n} reports". The table is as wide as its
+   content needs (about 30rem), left-aligned on the grid.
+   A company with no past events shows no gap paths and no table; the lede says so.
 6. Navigation: back to `/live`; previous and next company by ticker. Unknown ticker: the 404 page
-   with a link to `/live`.
+   with a link to `/live`, drawn inside the same one-screen-tall block the loading state uses, so
+   nothing moves when the company list answers.
 Company names from the API are sometimes SEC upper case ("CISCO SYSTEMS, INC."): show them in title
 case with the legal suffix kept ("Cisco Systems, Inc."), by rule in one helper with tests, never by a
 hand-kept list.

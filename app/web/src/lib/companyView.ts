@@ -3,10 +3,9 @@
 // functions, so every branch is tested.
 
 import type { PayloadOf } from "../api";
-import { median, sorted } from "../charts/stats";
 import { sessionText } from "../charts/parts";
-import { countWord, signedPercent } from "../charts/text";
-import { formatDay, formatDayYear, formatFixed, MISSING, NBSP, nbDay } from "./format";
+import { signedPercent } from "../charts/text";
+import { formatCount, formatDayIn, formatDayYear, formatFixed, MISSING, NBSP, nbDay } from "./format";
 import { releasePassed } from "./liveStatus";
 
 type Company = PayloadOf<"companies/AAPL">;
@@ -15,97 +14,157 @@ export type LockedReport = Company["live"][number];
 export type UpcomingReport = Company["upcoming"][number];
 export type CompanyRow = PayloadOf<"companies">["companies"][number];
 
-/** How many of the latest reports the lede and the gap paths speak of. */
-export const RECENT_REPORTS = 8;
 /** The past reports shown before "All {n} reports". */
 export const OPEN_ROWS = 12;
 
 /** A name's possessive: "Apple’s", "Cisco Systems’". */
 export const possessive = (name: string): string => (name.endsWith("s") ? `${name}’` : `${name}’s`);
 
-/** A fraction as percent with one decimal, the sign dropped: 0.0624 is "6.2%". Sizes of move are always shown without a sign. */
-const size = (fraction: number): string => `${formatFixed(fraction * 100, 1)}%`;
-
 /** Newest report first (the API sends them so; the order is made sure of here, because the lede takes "the last eight"). */
 export function newestFirst(events: readonly PastEvent[]): PastEvent[] {
   return [...events].sort((a, b) => b.report_date.localeCompare(a.report_date) || b.reaction_day.localeCompare(a.reaction_day));
 }
 
+/** A day with its year, kept whole: "Thu, Feb 12, 2021" never breaks, the year bound to the date. */
+const dayYear = (day: string): string => nbDay(formatDayYear(day)).replace(/, (\d{4})$/, `,${NBSP}$1`);
+
 /**
- * The lede under the company's name, from its past reports (docs/v1/PAGES.md).
+ * The lede under the company's name, from its past reports (docs/v1/PAGES.md). It does not repeat the gap paths' title, which keeps
+ * the median: it says how many reports are on file and the largest move, with its day and year (the day the move happened).
  *
- * - Eight or more: "Cisco Systems’ last eight reports moved it 6.9% at the median, from 1.2% to 13.4%."
- * - Two to seven: the same with their count in place of "last eight": "Intel’s five past reports moved it ...".
- * - One: "Arm has one past report in the data. It moved the stock 6.2%."
- * - None: "Arm has no past reports in the data yet."
+ * - "Cisco Systems has 88 earnings reports on file since 2004. The largest moved the stock −12.3% on Thu, Feb 12, 2021."
+ * - One: "Arm Holdings has one earnings report on file: Thu, Nov 5, 2026, a move of +13.1%."
+ * - None: "Arm Holdings has no past reports in the event data."
  *
- * The sizes are the events' absolute moves (a size has no sign). `name` is the name as the subject of a sentence (no legal form).
+ * `name` is the name as the subject of a sentence (no legal form). A tie for largest goes to the newest report.
  */
 export function companyLede(name: string, events: readonly PastEvent[]): string {
-  const latest = newestFirst(events).slice(0, RECENT_REPORTS);
-  const n = latest.length;
-  if (n === 0) return `${name} has no past reports in the data yet.`;
-  const moves = sorted(latest.map((e) => e.abs_move));
-  if (n === 1) return `${name} has one past report in the data. It moved the stock ${size(moves[0] ?? 0)}.`;
-  const mid = median(moves) ?? 0;
-  const which = n === RECENT_REPORTS ? `last ${countWord(n)}` : `${countWord(n)} past`;
-  return `${possessive(name)} ${which} reports moved it ${size(mid)} at the median, from ${size(moves[0] ?? 0)} to ${size(moves[n - 1] ?? 0)}.`;
+  const all = newestFirst(events);
+  const n = all.length;
+  const largest = all.reduce<PastEvent | null>((best, e) => (best === null || e.abs_move > best.abs_move ? e : best), null);
+  if (n === 0 || largest === null) return `${name} has no past reports in the event data.`;
+  if (n === 1) return `${name} has one earnings report on file: ${dayYear(largest.reaction_day)}, a move of ${signedPercent(largest.move * 100)}.`;
+  const since = (all[n - 1]?.report_date ?? "").slice(0, 4);
+  return `${name} has ${formatCount(n)}${NBSP}earnings${NBSP}reports on file since ${since}. The largest moved the stock ${signedPercent(largest.move * 100)} on ${dayYear(largest.reaction_day)}.`;
 }
 
 /** A report whose outcome is known: the same test the ledger and the live page use. */
 const isScored = (r: Pick<LockedReport, "status" | "realized">): boolean => r.status === "scored" && r.realized !== null;
 
+/** A day under the house rule (its year when it is not this year), kept whole: the weekday, the date and the year never break apart. */
+const dayIn = (day: string, year: number): string => nbDay(formatDayIn(day, year)).replace(/, (\d{4})$/, `,${NBSP}$1`);
+
 /** "Wed, Nov 18, after close": the day kept whole, then the part of the day. */
-const when = (day: string, session: string): string => `${nbDay(formatDay(day))}, ${sessionText(session)}`;
+const when = (day: string, session: string, year: number): string => `${dayIn(day, year)}, ${sessionText(session)}`;
+
+const capital = (text: string): string => text.replace(/^./, (c) => c.toUpperCase());
+/** A size of move in percent, one decimal, from a fraction. */
+const pct = (fraction: number): string => `${formatFixed(fraction * 100, 1)}%`;
+
+/** The three sources, in the order the live test names them: how a sentence refers to each, the same words as the ledger's key. */
+const SOURCES = [
+  { key: "B0", short: "its own history (B0)", plain: "its own history", plural: false },
+  { key: "v0", short: "the model (v0)", plain: "the model", plural: false },
+  { key: "implied", short: "options", plain: "options", plural: true },
+] as const;
+
+const predicted = (r: LockedReport, key: (typeof SOURCES)[number]["key"]): number | null => (key === "implied" ? r.implied : (r.predictions[key] ?? null));
+
+/**
+ * What a scored report was, in one sentence: how far the stock moved, what each source said, and who was closest.
+ * "Cisco Systems moved 6.2% on Fri, Nov 13. Its own history (B0) said 6.2%, the model (v0) 7.2% and options 8.9%; its own history was closest."
+ * A tie is "its own history and the model were equally close" ("all three were equally close"). A source with no prediction is left out
+ * of the sentence and named after it ("The model made no prediction."; for options, "There was no options estimate."). One source
+ * alone cannot be closest, so no one is named. A day the filing did not confirm is "the day the calendar gives".
+ */
+export function scoredSentence(name: string, r: LockedReport, year: number): string {
+  const realized = r.realized ?? 0;
+  const present = SOURCES.flatMap((s) => {
+    const value = predicted(r, s.key);
+    return value === null ? [] : [{ ...s, value }];
+  });
+  const missing = SOURCES.filter((s) => predicted(r, s.key) === null);
+  const day = dayIn(r.reaction_day, year);
+  const moved = `${name} moved ${pct(realized)} on ${day}${r.confirmed ? "" : ", the day the calendar gives"}.`;
+  const said = present.map((s, i) => (i === 0 ? `${capital(s.short)} said ${pct(s.value)}` : `${s.short} ${pct(s.value)}`));
+  const list = said.length <= 1 ? said.join("") : `${said.slice(0, -1).join(", ")} and ${said[said.length - 1]}`;
+  // Closest: the smallest distance from the outcome, to a thousandth of a point so that equal numbers tie.
+  const away = present.map((s) => ({ s, d: Math.round(Math.abs(s.value - realized) * 1e5) }));
+  const best = Math.min(...away.map((a) => a.d));
+  const nearest = away.filter((a) => a.d === best).map((a) => a.s);
+  const closest =
+    present.length < 2
+      ? ""
+      : nearest.length === 1
+        ? `; ${nearest[0]?.plain} ${nearest[0]?.plural ? "were" : "was"} closest`
+        : nearest.length === present.length && present.length === 3
+          ? "; all three were equally close"
+          : `; ${nearest.map((s) => s.plain).join(" and ")} were equally close`;
+  const said_ = present.length === 0 ? " No source made a prediction." : ` ${list}${closest}.`;
+  const left = missing.filter(() => present.length > 0).map((s) => (s.key === "implied" ? " There was no options estimate." : ` ${capital(s.plain)} made no prediction.`));
+  return `${moved}${said_}${left.join("")}`;
+}
 
 export type LiveTestView = {
   /** The locked reports, for the ledger strip. Empty when the company only reports later in the window. */
   reports: LockedReport[];
   /** What the section says in words: where the company stands in the test. One paragraph. */
   lead: string;
+  /** At least one locked report is scored: the block's note says scoring is provisional. */
+  scored: boolean;
 };
 
 /**
  * The company's place in the live test, or null when it has none (no locked report, and no report later in the window): the page
  * then has no such section.
  *
- * `name` is the plain company name. `now` is the wall clock and `live` says the data is live: whether a report has come out is
- * decided by the API's `expected_release_passed` for live data, and by the clock for a copy (an older copy cannot know), the way the
- * live page decides it (`releasePassed`). Sentences, in the order reports are met:
- * - the locked ones: "One prediction is locked for Cisco Systems, made before its report." ("Two predictions are locked ..., each made before its report."), and "Scoring is provisional." when one is scored;
- * - a locked report whose release has passed and is not scored: "Reported Wed, Nov 18, after close. Not scored yet: the move is measured on Thu, Nov 19." (or "... Thu, Nov 19 has closed but its price is not in the data yet.");
- * - a report later in the window with no prediction: "Reports Wed, Nov 18, after close. Not locked yet.";
- * - the same once its release has passed: "Was due Wed, Nov 18, after close. No prediction was locked first, so it is not in the test."
+ * `name` is the plain company name; `year` the current year (a day in another year carries its own); `now` is the wall clock and `live`
+ * says the data is live: whether a report has come out is decided by the API's `expected_release_passed` for live data, and by the clock
+ * for a copy (an older copy cannot know), the way the live page decides it (`releasePassed`). The sentence is for the newest locked report
+ * (the strip shows them all):
+ * - scored: {@link scoredSentence};
+ * - locked, not scored: "A prediction is locked for Cisco Systems’ report on Wed, Nov 18, after close." and, once its release has passed,
+ *   "It is out but not scored yet: the move is measured on Thu, Nov 19." (or "Thu, Nov 19 has closed but its price is not in the data yet.");
+ * then, for the others: an older locked report that is out and not scored, a report later in the window ("Reports Wed, Nov 18, after close. Not
+ * locked yet."), and one whose release has passed with nothing locked ("Was due ... No prediction was locked first, so it is not in the test.").
  */
-export function liveTestView(company: Pick<Company, "live" | "upcoming">, name: string, now: Date, live: boolean): LiveTestView | null {
+export function liveTestView(company: Pick<Company, "live" | "upcoming">, name: string, now: Date, live: boolean, year: number): LiveTestView | null {
   const reports = [...company.live].sort((a, b) => b.reaction_day.localeCompare(a.reaction_day));
   const upcoming = [...company.upcoming].sort((a, b) => a.report_date.localeCompare(b.report_date));
   const lockedDays = new Set(reports.map((r) => r.report_date));
   const sentences: string[] = [];
 
-  if (reports.length > 0) {
-    const n = reports.length;
-    sentences.push(n === 1 ? `One prediction is locked for ${name}, made before its report.` : `${countWord(n).replace(/^./, (c) => c.toUpperCase())} predictions are locked for ${name}, each made before its report.`);
-    if (reports.some(isScored)) sentences.push("Scoring is provisional.");
-  }
-  for (const r of reports.filter((x) => !isScored(x))) {
+  const outNote = (r: LockedReport): string | null => {
     const match = upcoming.find((u) => u.report_date === r.report_date);
-    if (!releasePassed(match ?? r, now, live)) continue;
-    const after = r.status === "bar missing" ? `${nbDay(formatDay(r.reaction_day))} has closed but its price is not in the data yet.` : `the move is measured on ${nbDay(formatDay(r.reaction_day))}.`;
-    sentences.push(`Reported ${when(r.report_date, r.session)}. Not scored yet: ${after}`);
-  }
+    if (!releasePassed(match ?? r, now, live)) return null;
+    const day = dayIn(r.reaction_day, year);
+    return r.status === "bar missing" ? `${day} has closed but its price is not in the data yet.` : `the move is measured on ${day}.`;
+  };
+
+  reports.forEach((r, i) => {
+    if (i === 0 && isScored(r)) sentences.push(scoredSentence(name, r, year));
+    else if (i === 0) {
+      const out = outNote(r);
+      sentences.push(`A prediction is locked for ${possessive(name)} report on ${when(r.report_date, r.session, year)}.${out ? ` It is out but not scored yet: ${out}` : ""}`);
+    } else if (!isScored(r)) {
+      const out = outNote(r);
+      if (out) sentences.push(`Reported ${when(r.report_date, r.session, year)}. Not scored yet: ${out}`);
+    }
+  });
   for (const u of upcoming.filter((x) => !lockedDays.has(x.report_date))) {
     // A report the API says is locked whose row is not among the locked ones (its lock time is not on file): said as it is.
-    if (u.registered) sentences.push(`Reports ${when(u.report_date, u.session)}. A prediction is locked.`);
-    else if (releasePassed(u, now, live)) sentences.push(`Was due ${when(u.report_date, u.session)}. No prediction was locked first, so it is not in the test.`);
-    else sentences.push(`Reports ${when(u.report_date, u.session)}. Not locked yet.`);
+    if (u.registered) sentences.push(`Reports ${when(u.report_date, u.session, year)}. A prediction is locked.`);
+    else if (releasePassed(u, now, live)) sentences.push(`Was due ${when(u.report_date, u.session, year)}. No prediction was locked first, so it is not in the test.`);
+    else sentences.push(`Reports ${when(u.report_date, u.session, year)}. Not locked yet.`);
   }
-  return sentences.length === 0 ? null : { reports, lead: sentences.join(" ") };
+  return sentences.length === 0 ? null : { reports, lead: sentences.join(" "), scored: reports.some(isScored) };
 }
 
 /** One row of the past-reports table. */
 export type PastRow = {
   event: PastEvent;
+  /** The year of the day the move happened: the table's group label. */
+  year: string;
   /** The move as a signed percent ("−6.2%"), and the typical day before the report as percent; `MISSING` where it is not known. */
   move: string;
   typical: string;
@@ -113,12 +172,14 @@ export type PastRow = {
   times: string;
 };
 
+/** The rows of the table, newest first, each in the year of its day (the move's day). */
 export function pastRows(events: readonly PastEvent[]): PastRow[] {
   return newestFirst(events).map((event) => {
     // A typical day of zero is no typical day: dividing by it would say infinity.
     const known = event.sigma20 !== null && event.sigma20 > 0;
     return {
       event,
+      year: event.reaction_day.slice(0, 4),
       move: signedPercent(event.move * 100),
       typical: known ? `${formatFixed((event.sigma20 ?? 0) * 100, 1)}%` : MISSING,
       times: known ? `${formatFixed(event.abs_move / (event.sigma20 ?? 1), 1)}×` : MISSING,
@@ -126,17 +187,14 @@ export function pastRows(events: readonly PastEvent[]): PastRow[] {
   });
 }
 
-/** A day with its year, the year bound to the date so it never breaks off alone: "Thu, Nov 12, 2020". */
-const dayYear = (day: string): string => nbDay(formatDayYear(day)).replace(/, (\d{4})$/, `,${NBSP}$1`);
-
 /** What the past-reports section says above its table: how many reports and over what years. */
 export function pastReportsLead(events: readonly PastEvent[]): string {
-  const days = events.map((e) => e.report_date).sort();
+  const days = events.map((e) => e.reaction_day).sort();
   const [first, last] = [days[0], days[days.length - 1]];
   if (first === undefined || last === undefined) return "";
   const n = events.length;
   if (n === 1) return `One report, on ${dayYear(first)}.`;
-  return `${n} reports, from ${dayYear(first)} to ${dayYear(last)}.`;
+  return `${formatCount(n)}${NBSP}reports, from ${dayYear(first)} to ${dayYear(last)}.`;
 }
 
 /** The companies before and after `ticker` in ticker order; null at either end of the list, or when the ticker is not in it. */
