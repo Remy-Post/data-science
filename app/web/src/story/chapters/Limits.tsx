@@ -2,23 +2,15 @@ import { useMemo } from "react";
 import { Link } from "react-router";
 import { useApiResource } from "../../api";
 import { Prose, Skeleton } from "../../ui";
-import { Chapter, Detail } from "../Chapter";
+import { Detail } from "../Chapter";
 import { limits } from "../sentences";
 
-/** What limits the results, each with its size where the payloads can measure it. */
-export function Limits() {
-  return (
-    <Chapter id="limits">
-      {(near) => <Body near={near} />}
-    </Chapter>
-  );
-}
-
-function Body({ near }: { near: boolean }) {
-  const live = useApiResource("live", near);
-  const meta = useApiResource("meta", near);
-  const health = useApiResource("health", near);
-  const surface = useApiResource("surface", near);
+/** The body of the chapter: loaded when the chapter is near, so its payloads are asked for then. */
+export default function Body() {
+  const live = useApiResource("live");
+  const meta = useApiResource("meta");
+  const health = useApiResource("health");
+  const surface = useApiResource("surface");
   const queries = [live, meta, health, surface];
   const settled = queries.every((q) => !q.isPending);
   const list = useMemo(() => limits({ live: live.data?.data ?? null, meta: meta.data?.data ?? null, health: health.data?.data ?? null, surface: surface.data?.data ?? null }), [live.data, meta.data, health.data, surface.data]);

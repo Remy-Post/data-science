@@ -1,23 +1,15 @@
 import { useApiResource } from "../../api";
 import { Prose } from "../../ui";
-import { Chapter, Finding } from "../Chapter";
+import { Finding } from "../Chapter";
 import { StoryFigure } from "../StoryFigure";
 import { modelsLede, sealedSentence } from "../sentences";
 
 const LIKE = "Both predictors were frozen on Wed, Nov 4, the day the live test began.";
 
-/** What the two predictors are and how the years are split. */
-export function Models() {
-  return (
-    <Chapter id="models">
-      {(near) => <Body near={near} />}
-    </Chapter>
-  );
-}
-
-function Body({ near }: { near: boolean }) {
-  const meta = useApiResource("meta", near);
-  const events = useApiResource("events", near);
+/** The body of the chapter: loaded when the chapter is near, so its payloads are asked for then. */
+export default function Body() {
+  const meta = useApiResource("meta");
+  const events = useApiResource("events");
   const lede = meta.data ? modelsLede(meta.data.data) : meta.isError ? null : undefined;
   return (
     <>

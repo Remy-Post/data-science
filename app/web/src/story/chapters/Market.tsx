@@ -1,23 +1,15 @@
 import { useApiResource } from "../../api";
 import { Prose } from "../../ui";
-import { Chapter, Detail, Finding } from "../Chapter";
+import { Detail, Finding } from "../Chapter";
 import { StoryFigure } from "../StoryFigure";
 import { day, marketLede } from "../sentences";
 
 const LIKE = "Across the 19 scored reports with an options estimate, options priced an average move of 10.6% and the stocks moved an average of 11.6%.";
 
-/** What the options market expected, and when. */
-export function Market() {
-  return (
-    <Chapter id="market">
-      {(near) => <Body near={near} />}
-    </Chapter>
-  );
-}
-
-function Body({ near }: { near: boolean }) {
-  const live = useApiResource("live", near);
-  const surface = useApiResource("surface", near);
+/** The body of the chapter: loaded when the chapter is near, so its payloads are asked for then. */
+export default function Body() {
+  const live = useApiResource("live");
+  const surface = useApiResource("surface");
   const lede = live.data ? marketLede(live.data.data) : live.isError ? null : undefined;
   const since = surface.data?.data.meta.sessions[0];
   return (

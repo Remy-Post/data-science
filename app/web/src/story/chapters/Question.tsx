@@ -3,7 +3,7 @@ import { useApiResource } from "../../api";
 import { gapSeriesList } from "../../charts/gap";
 import { plainCompanyName } from "../../lib/companyName";
 import { Prose } from "../../ui";
-import { Chapter, Detail, Finding } from "../Chapter";
+import { Detail, Finding } from "../Chapter";
 import { STORY_TICKER } from "../chapters";
 import { StoryFigure } from "../StoryFigure";
 import { questionLede } from "../sentences";
@@ -11,18 +11,10 @@ import { questionLede } from "../sentences";
 const TICKER = STORY_TICKER;
 const LIKE = "In the 5,497 reports that train and check the models, 51.9% moved the stock by more than twice its typical day.";
 
-/** Why earnings day is different: the share of past reports that moved a stock by more than twice its typical day, and one well-known company's largest recent move. */
-export function Question() {
-  return (
-    <Chapter id="question">
-      {(near) => <Body near={near} />}
-    </Chapter>
-  );
-}
-
-function Body({ near }: { near: boolean }) {
-  const validation = useApiResource("validation", near);
-  const company = useApiResource(`companies/${TICKER}`, near);
+/** The body of the chapter: loaded when the chapter is near, so its payloads are asked for then. */
+export default function Body() {
+  const validation = useApiResource("validation");
+  const company = useApiResource(`companies/${TICKER}`);
   const text = useMemo(() => {
     if (!validation.data && !validation.isError) return undefined;
     if (validation.data) return questionLede(validation.data.data, null);

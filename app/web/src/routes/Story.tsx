@@ -1,13 +1,7 @@
 import { Nb, Page } from "../ui";
+import { Chapter } from "../story/Chapter";
 import { ChapterRail } from "../story/ChapterRail";
-import { Data } from "../story/chapters/Data";
-import { HeldUp } from "../story/chapters/HeldUp";
-import { Limits } from "../story/chapters/Limits";
-import { LiveTest } from "../story/chapters/LiveTest";
-import { Market } from "../story/chapters/Market";
-import { Models } from "../story/chapters/Models";
 import { Opening, Verdict } from "../story/chapters/Opening";
-import { Question } from "../story/chapters/Question";
 
 /**
  * `/`, the story: one scrolling page of eight chapters in the order of docs/v1/PAGES.md. The page title is the question and the
@@ -31,13 +25,13 @@ export function Story() {
         <ChapterRail />
         <div className="story-chapters">
           <Opening />
-          <Question />
-          <Data />
-          <Market />
-          <Models />
-          <HeldUp />
-          <LiveTest />
-          <Limits />
+          <Chapter id="question" load={() => import("../story/chapters/Question")} />
+          <Chapter id="data" load={() => import("../story/chapters/Data")} />
+          <Chapter id="market" load={() => import("../story/chapters/Market")} />
+          <Chapter id="models" load={() => import("../story/chapters/Models")} />
+          <Chapter id="held-up" load={() => import("../story/chapters/HeldUp")} />
+          <Chapter id="live-test" load={() => import("../story/chapters/LiveTest")} />
+          <Chapter id="limits" load={() => import("../story/chapters/Limits")} />
         </div>
       </div>
     </Page>

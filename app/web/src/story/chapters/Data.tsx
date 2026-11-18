@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { useApiResource } from "../../api";
 import { formatCount } from "../../lib/format";
 import { EmptyState, RowHead, Skeleton, Table, Prose, type Column } from "../../ui";
-import { Chapter, Detail, Finding } from "../Chapter";
+import { Detail, Finding } from "../Chapter";
 import { StoryFigure } from "../StoryFigure";
 import { crossCheckSentence, dataLede, filingsSentence, mainSources, type SourceRow } from "../sentences";
 
@@ -24,18 +24,10 @@ function Sources({ rows }: { rows: readonly SourceRow[] }) {
   );
 }
 
-/** The history of earnings reports and where it comes from. */
-export function Data() {
-  return (
-    <Chapter id="data">
-      {(near) => <Body near={near} />}
-    </Chapter>
-  );
-}
-
-function Body({ near }: { near: boolean }) {
-  const events = useApiResource("events", near);
-  const health = useApiResource("health", near);
+/** The body of the chapter: loaded when the chapter is near, so its payloads are asked for then. */
+export default function Body() {
+  const events = useApiResource("events");
+  const health = useApiResource("health");
   const lede = events.data ? dataLede(events.data.data) : events.isError ? null : undefined;
   const sources = useMemo(() => mainSources(health.data?.data.provenance), [health.data]);
   const filings = filingsSentence(health.data?.data ?? null, events.data?.data ?? null);

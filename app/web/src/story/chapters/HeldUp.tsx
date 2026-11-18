@@ -1,22 +1,14 @@
 import { useApiResource } from "../../api";
 import { Prose } from "../../ui";
-import { Chapter, Finding } from "../Chapter";
+import { Finding } from "../Chapter";
 import { StoryFigure } from "../StoryFigure";
 import { heldUpLede, modelsCompared } from "../sentences";
 
 const LIKE = "On the validation years, no model beat a stock’s own history, and technology stocks do move more than the rest.";
 
-/** The null result for H1 and the result for H2, each as plainly as the other. */
-export function HeldUp() {
-  return (
-    <Chapter id="held-up">
-      {(near) => <Body near={near} />}
-    </Chapter>
-  );
-}
-
-function Body({ near }: { near: boolean }) {
-  const validation = useApiResource("validation", near);
+/** The body of the chapter: loaded when the chapter is near, so its payloads are asked for then. */
+export default function Body() {
+  const validation = useApiResource("validation");
   const lede = validation.data ? heldUpLede(validation.data.data) : validation.isError ? null : undefined;
   const n = modelsCompared(validation.data?.data ?? null);
   return (

@@ -1,5 +1,5 @@
 import { useApiResource } from "../../api";
-import { BreakSkeleton } from "../../charts/skeletons";
+import { BreakSkeleton } from "../../charts/BreakSkeleton";
 import { TheBreak } from "../../charts/TheBreak";
 import { figureState } from "../../charts/parts";
 import { Figure } from "../../ui";

@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import { useApiResource } from "../../api";
 import { StoryFigure } from "../StoryFigure";
 import { TextSkeleton } from "../TextSkeleton";
-import { ledeFor } from "../sentences";
+import { ledeFor } from "../verdict";
 
 /** A verdict of the usual length, for the skeleton: it wraps onto as many lines as the real one will. */
 const LIKE_VERDICT = "Too early to call: after 15 reports that all three predicted, each stock’s own history (B0) is closest, missing by 3.44 points on average, against 3.78 for the model (v0) and 3.91 for the options market.";
