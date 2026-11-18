@@ -104,6 +104,44 @@ async function scrollThroughStory(page, here) {
   if (state.current !== "Limits") here(`at the end of the page the chapter list marks ${JSON.stringify(state.current)}, not "Limits"`);
 }
 
+// Every chapter and figure of the story holds, until it has loaded, the room styles/story-heights.css reserves for it (measured by hand
+// on the real payloads). A text change that makes a part taller or shorter than its reservation moves everything below it when it
+// arrives, so here every part, loaded, is measured against its reservation at 390 and 1440 px on the fixture payloads. A part off by
+// more than a fortieth of the screen's height (the layout-shift budget of 0.02, with a little slack for the fixtures) fails the run.
+async function checkReservedHeights(browser, origin, width, height, failures) {
+  const context = await browser.newContext({ viewport: { width, height } });
+  await context.route(isApiOrData, (r) => {
+    const body = API[new URL(r.request().url()).pathname];
+    return body === undefined ? r.fulfill({ status: 404, contentType: "text/plain", body: "Not found" }) : r.fulfill({ status: 200, contentType: "application/json", body });
+  });
+  const page = await context.newPage();
+  const here = (message) => failures.push(`reserved heights at ${width}px: ${message}`);
+  await page.goto(origin + "/", { waitUntil: "load" });
+  await settle(page);
+  await scrollThroughStory(page, here);
+  const rows = await page.evaluate(() => {
+    const px = (name) => parseFloat(getComputedStyle(document.querySelector(".story")).getPropertyValue(name));
+    const out = [];
+    for (const section of document.querySelectorAll("section.chapter")) {
+      const h2 = section.querySelector("h2");
+      out.push({ name: `chapter ${section.id}`, real: section.getBoundingClientRect().bottom - h2.getBoundingClientRect().bottom, reserved: px(`--body-${section.id}`) });
+    }
+    for (const box of document.querySelectorAll(".story-fig")) {
+      const kind = box.dataset.figure;
+      // A figure that is empty, failed or showing its table is as tall as it is; only a drawn chart is held to its reservation.
+      if (box.querySelector("figure[aria-label], table")) continue;
+      out.push({ name: `figure ${kind}`, real: box.getBoundingClientRect().height, reserved: px(`--fig-${kind}`) });
+    }
+    return out;
+  });
+  const allowed = height / 40;
+  for (const r of rows) {
+    if (!Number.isFinite(r.reserved)) here(`${r.name} has no reserved height`);
+    else if (Math.abs(r.real - r.reserved) > allowed) here(`${r.name} is ${Math.round(r.real)}px tall and reserves ${Math.round(r.reserved)}px (more than ${Math.round(allowed)}px apart: re-measure styles/story-heights.css)`);
+  }
+  await context.close();
+}
+
 const isApiOrData = (url) => url.origin === origin && /^\/(api|data)\//.test(url.pathname);
 
 try {
@@ -157,6 +195,8 @@ try {
       }
     }
   }
+  await checkReservedHeights(browser, origin, 390, 800, failures);
+  await checkReservedHeights(browser, origin, 1440, 900, failures);
 } finally {
   await browser.close();
   await new Promise((done) => server.httpServer.close(done));

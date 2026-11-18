@@ -40,7 +40,7 @@ export default function Body() {
           </Prose>
         ) : null
       ) : events.isError ? null : (
-        <div className="chapter-prose">
+        <div className="chapter-prose story-pending-fit">
           <Skeleton lines={8} label="Loading what each model learns from" className="max-w-measure" />
         </div>
       )}
