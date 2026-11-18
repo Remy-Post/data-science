@@ -13,7 +13,10 @@ function watchObservers() {
   class Fake {
     private readonly entry: { rootMargin: string | undefined; disconnected: boolean; fire: () => void };
     constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
-      this.entry = { rootMargin: options?.rootMargin, disconnected: false, fire: () => callback([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver) };
+      this.entry = { rootMargin: options?.rootMargin, disconnected: false, fire: () => {
+          callback([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+        },
+      };
       made.push(this.entry);
     }
     observe() {

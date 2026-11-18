@@ -176,7 +176,8 @@ export function TheBreak({ live, sessions = [], headingLevel = 2, tightReadout =
   const [ref, width] = useChartWidth();
   const wide = useMinWidth(BREAK.phoneBelow);
   // With `tightReadout`, under 768px the readout is a line pair under the title instead of a band: the picture starts as high as it can.
-  const tight = tightReadout && !useMinWidth(768);
+  const from768 = useMinWidth(768);
+  const tight = tightReadout && !from768;
   const swipe = useRef<{ x: number; y: number } | null>(null);
   // The newest scored report unless the reader has stepped; a step past the data (it shrank) is the newest.
   const at = chosen !== null && chosen < shown.length ? chosen : shown.length - 1;

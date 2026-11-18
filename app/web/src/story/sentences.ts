@@ -277,7 +277,7 @@ export function limits(input: { live: LivePayload | null; meta: MetaPayload | nu
     const end = meta?.live_window.end;
     out.push({
       id: "sample",
-      text: `Few reports. ${scored.length === 0 ? "None is" : `${formatCount(scored.length)} ${scored.length === 1 ? "is" : "are"}`} scored so far${end ? ` and the live test ends on ${day(end, yearOfData(meta?.live_window.today))}` : ""}, so the comparison with the options market rests on a small sample.`,
+      text: `Few reports. ${scored.length === 0 ? "None is" : `${formatCount(scored.length)} ${scored.length === 1 ? "is" : "are"}`} scored so far${end ? ` and the live test ends on ${day(end, yearOfData(meta.live_window.today))}` : ""}, so the comparison with the options market rests on a small sample.`,
     });
     const unconfirmed = scored.filter((r) => !r.confirmed).length;
     if (unconfirmed > 0) {
