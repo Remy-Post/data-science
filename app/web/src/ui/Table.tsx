@@ -40,6 +40,8 @@ type TableProps<T> = {
   fit?: boolean;
   /** The fixed width of the numeric columns of a `fit` table: "s" 3rem (default), "m" 3.5rem, "l" 4.5rem, for longer heads. */
   numCol?: "s" | "m" | "l";
+  /** A `fit` table only: 16px between the label column and the numbers, for a label with a sub-line that would otherwise run up to the first number. */
+  gutter?: boolean;
   /** A `fit` table only: rows are grouped by this label (a year), and a label row stands above the first row of each group. */
   groupBy?: (row: T) => string;
   /** Narrow number columns and a narrow first column (a ticker), so the numbers fit beside the frozen columns on a phone. */
@@ -240,13 +242,13 @@ export function Table<T>(props: TableProps<T>) {
   return props.fit ? <FitTable {...props} /> : <ScrollTable {...props} />;
 }
 
-function FitTable<T>({ caption, columns, rows, rowKey, empty, numCol = "s", groupBy }: TableProps<T>) {
+function FitTable<T>({ caption, columns, rows, rowKey, empty, numCol = "s", groupBy, gutter }: TableProps<T>) {
   if (rows.length === 0) return <>{empty ?? <EmptyState title="Nothing to show." />}</>;
   const kind = (c: Column<T>) => c.kind ?? "text";
   const [first, ...rest] = columns;
   return (
     <div className="table-fit">
-      <table className="data-table data-table-fit" data-num={numCol}>
+      <table className="data-table data-table-fit" data-num={numCol} data-gutter={gutter ? "" : undefined}>
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr>

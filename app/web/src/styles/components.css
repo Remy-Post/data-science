@@ -311,6 +311,12 @@
     white-space: nowrap;
   }
 
+  /* The label column keeps 16px between it and the first number. */
+  .data-table.data-table-fit[data-gutter] th:first-child,
+  .data-table.data-table-fit[data-gutter] td:first-child {
+    padding-right: var(--spacing-4);
+  }
+
   /* A group label row (a year): small, bold, a strong hairline above it, and the group's first row sits directly under it. */
   .data-table.data-table-fit tr[data-group] > th {
     height: auto;

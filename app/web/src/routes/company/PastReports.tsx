@@ -43,6 +43,7 @@ export function PastReports({ events, live }: { events: readonly PastEvent[]; li
           rowKey={(r) => r.event.report_date + r.event.reaction_day}
           groupBy={(r) => r.year}
           fit
+          gutter
         />
       </div>
       {rows.length > OPEN_ROWS ? (
