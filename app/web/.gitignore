@@ -4,3 +4,4 @@ dist
 .shots-build/
 .build-commit
 test-results/
+.perf-build/

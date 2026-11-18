@@ -320,7 +320,7 @@ describe("RunningError", () => {
   });
   it("says how far the test has run below 480px, and not above", () => {
     const { unmount } = render(<RunningError live={live} meta={meta} />);
-    expect(screen.getByText(/8 of 27 trading sessions have passed\./)).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`${meta.live_window.sessions_done} of ${meta.live_window.sessions} trading sessions have passed\\.`))).toBeInTheDocument();
     unmount();
     chartWidth.value = 700;
     viewport(1024);

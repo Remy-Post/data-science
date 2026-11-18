@@ -33,7 +33,7 @@ export function runningColumns(): Column<RunningDay>[] {
  */
 export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePayload; meta: MetaPayload; headingLevel?: 2 | 3 }) {
   const sessions = meta.live_window.session_dates;
-  const [ref, width] = useChartWidth<HTMLDivElement>();
+  const [ref, width] = useChartWidth();
   const wide = useMinWidth(WIDE_FROM);
   const beside = useMinWidth(768);
   const layout = useMemo(() => layoutRunning(live.running_error, sessions, width, wide, beside), [live.running_error, sessions, width, wide, beside]);

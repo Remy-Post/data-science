@@ -77,7 +77,7 @@ const pNumberOrDash = (p: number | null): string => (p === null ? dash : pNumber
  */
 export function BaselineChart({ validation, headingLevel = 2 }: { validation: ValidationPayload; headingLevel?: 2 | 3 }) {
   const rows = useMemo(() => baselineRows(validation), [validation]);
-  const [ref, width] = useChartWidth<HTMLDivElement>();
+  const [ref, width] = useChartWidth();
   const forest = useMinWidth(FOREST_FROM);
   const intervalColumn = useMinWidth(480);
   const shared = useMemo(() => tableShared(rows), [rows]);

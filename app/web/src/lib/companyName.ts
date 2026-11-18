@@ -69,3 +69,17 @@ export function companyName(raw: string | null | undefined): string {
     .map(titleWord)
     .join(" ");
 }
+
+/** Legal forms a sentence leaves out: "Cisco Systems, Inc." is Cisco Systems when it is the subject of a sentence. */
+const LEGAL_FORM = /(?:,\s*|\s+)(?:inc\.?|corp\.?|corporation|co\.?|company|ltd\.?|limited|plc|llc|n\.v\.|nv|s\.a\.|sa|ag|se)$/i;
+
+/** The name as the subject of a sentence: {@link companyName} without its legal form ("Cisco Systems, Inc." becomes "Cisco Systems"). A name that is only a legal form is kept. */
+export function plainCompanyName(raw: string | null | undefined): string {
+  let name = companyName(raw);
+  for (let i = 0; i < 2; i += 1) {
+    const shorter = name.replace(LEGAL_FORM, "").trim();
+    if (shorter === "" || shorter === name) break;
+    name = shorter;
+  }
+  return name;
+}
