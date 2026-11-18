@@ -311,10 +311,27 @@
     white-space: nowrap;
   }
 
-  /* The label column keeps 16px between it and the first number. */
-  .data-table.data-table-fit[data-gutter] th:first-child,
-  .data-table.data-table-fit[data-gutter] td:first-child {
-    padding-right: var(--spacing-4);
+  /* A table of a label and a few numbers (the past reports): the numeric columns are as narrow as their content and a head may wrap to two
+     lines over its numbers ("Typical / day"), each 1.5rem from the column before it, so no two heads touch; on a phone the table fills the
+     plate, from 48rem it is as wide as its content. */
+  .data-table.data-table-fit[data-gutter] {
+    width: 100%;
+  }
+
+  @media (width >= 48rem) {
+    .data-table.data-table-fit[data-gutter] {
+      width: max-content;
+    }
+  }
+
+  .data-table.data-table-fit[data-gutter] [data-kind="num"] {
+    width: 1%;
+    min-width: 0;
+    padding-left: var(--spacing-6);
+  }
+
+  .data-table.data-table-fit[data-gutter] thead th[data-kind="num"] {
+    text-wrap: wrap;
   }
 
   /* A group label row (a year): small, bold, a strong hairline above it, and the group's first row sits directly under it. */
@@ -322,8 +339,8 @@
     height: auto;
     padding: var(--spacing-6) 0 var(--spacing-1);
     border-top: 1px solid var(--hair-strong);
-    font-size: var(--text-12);
-    line-height: var(--text-12--line-height);
+    font-size: var(--text-13);
+    line-height: var(--text-13--line-height);
     font-weight: 600;
     color: var(--ink-2);
   }

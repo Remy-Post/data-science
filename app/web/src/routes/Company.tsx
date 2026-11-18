@@ -1,4 +1,4 @@
-import { Navigate, useLocation, useParams } from "react-router";
+import { Link, Navigate, useLocation, useParams } from "react-router";
 import { useApiResource } from "../api";
 import { GapPaths, ImpliedHistory } from "../charts";
 import { figureState } from "../charts/parts";
@@ -67,7 +67,18 @@ function CompanyPage({ symbol }: { symbol: string }) {
   const notFound = list.data ? row === undefined : company.error?.status === 404;
   if (notFound) {
     return (
-      <NotFound>
+      <NotFound
+        title={
+          <>
+            No company with the ticker <span className="font-mono tracking-normal">{symbol}</span>.
+          </>
+        }
+        lead={
+          <>
+            A company page shows one Nasdaq{"\u2011"}100 company’s earnings-day moves and its place in the live test. Go back to the <Link to="/live">live test</Link> to find one.
+          </>
+        }
+      >
         <div key="missing" className="min-h-dvh" />
       </NotFound>
     );
@@ -110,7 +121,7 @@ function CompanyPage({ symbol }: { symbol: string }) {
   const view = liveTestView(payload, plain, now, data.source === "live", year);
   const around = list.data ? neighbours(list.data.data.companies, symbol) : null;
   return (
-    <Page size="name" title={title} documentTitle={documentTitle} lead={asOfPrefix(data.source, data.generatedAt) + companyLede(plain, payload.events)}>
+    <Page size="name" title={title} documentTitle={documentTitle} lead={asOfPrefix(data.source, data.generatedAt) + companyLede(plain, payload.events, payload.live)}>
       <div key="loaded" className="mt-8 grid gap-18">
         {view ? <LiveTest view={view} sessions={meta.data?.data.live_window.session_dates ?? []} sessionsPending={meta.isPending} /> : null}
         {payload.events.length > 0 ? (

@@ -8,12 +8,12 @@ import { Button, RowHead, Section, Table, type Column } from "../../ui";
 import { TableNote } from "../pageTables";
 
 /**
- * The table's columns. The day is the day the move happened, with the part of the day the company reported under it; its year is the group
+ * The table's columns. The day is the day the move happened (a report that did not come out at the company's usual time says so under it); its year is the group
  * label above it. Typical day is optional: it is left out where there is no room (nothing scrolls sideways), and "Times typical" carries it.
  */
 function columns(withTypical: boolean): Column<PastRow>[] {
   return [
-    { id: "day", header: "Day", kind: "text", cell: (r) => <RowHead main={formatDay(r.event.reaction_day)} sub={[`reported ${sessionText(r.event.session)}`]} /> },
+    { id: "day", header: "Day", kind: "text", cell: (r) => <RowHead main={formatDay(r.event.reaction_day)} sub={[r.unusual ? `reported ${sessionText(r.unusual)}` : null]} /> },
     { id: "move", header: "Move", kind: "num", strong: true, cell: (r) => r.move },
     ...(withTypical ? ([{ id: "typical", header: "Typical day", kind: "num", cell: (r) => r.typical }] satisfies Column<PastRow>[]) : []),
     { id: "times", header: "Times typical", kind: "num", cell: (r) => r.times },

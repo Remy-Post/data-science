@@ -44,20 +44,28 @@ Purpose: everything about one company's earnings days, reachable from any ticker
    median): "{Company} has {n} earnings reports on file since {first year}. The largest moved the
    stock {signed max}% on {day with year}." One report: "{Company} has one earnings report on file:
    {day with year}, a move of {signed}%." None: "{Company} has no past reports in the event data."
+   and, when the live report's note says it files as a foreign private issuer: "...: it files as a
+   foreign company, without the US earnings filing the history is built from."
    A day is the day the move happened (the reaction day), here and in every figure on the page.
-2. **In the live test** (only if it has a locked report or reports in the window): one computed
-   sentence, then the row or rows as a compact ledger strip (no figure title and no generic
-   subtitle; the readout always shows the row: `Seal`, lock time, the three predictions, the
-   outcome, and the filed-day or no-filing note; the table view is kept). Scored, all three sources:
-   "{Company} moved {realized}% on {reaction day}. Its own history (B0) said {b0}%, the model (v0)
-   {v0}% and options {implied}%; {closest} was closest." (ties: "B0 and v0 were equally close"; a
-   source with no prediction is left out and named: "The model made no prediction.") Locked, not
-   scored: "A prediction is locked for {Company}'s report on {day}, {session}." (and, once its release
-   has passed, that it is out and not yet scored). Several rows: the sentence is for the newest, the
-   strip shows all. "Scoring is provisional" is the block's small note, linked to `/live#how-to-read`.
-   If it reports later in the window the block is one sentence and no strip: "Reports {day},
-   {session}. Not locked yet." "Reported" is said only when a filing confirms the results are out; from
-   the calendar alone a report "was due". Tickers are never links to the page you are on.
+2. **In the live test** (only if it has a locked report or reports in the window): one computed sentence,
+   one seal line, one plain sentence when the day shifted, and the row as the picture. Scored:
+   "{Company} {rose|fell} {x}% on {reaction day}. Its own history (B0) said {b0}%, the model (v0)
+   {v0}% and options {implied}%; {closest} was closest." (the sign is read from the price path;
+   "moved" only when the path does not have it; ties: "its own history and the model were equally
+   close"; a source with no prediction is left out and named: "The model made no prediction.") Locked,
+   not scored: "A prediction is locked for {Company}'s report." (and, once its release has passed, that
+   it is out, or was due, and not scored yet.) The seal line: "Locked {moment}, before its report on
+   {report day with weekday}, {session}." Then, only when the results came on another day than the
+   report was due, or no filing was found: "It was due {day}; the results came a day later, after the
+   close on {day}." / "No official filing was found, so the day is the earnings calendar's." The
+   strip is the compact ledger: no figure title, no subtitle, no numeric readout block (the numbers
+   are said once, in the sentence), no capsule round a selected row (with several rows the selection
+   is the surface band alone, so an outlined "not confirmed" bar is never framed), the key under the
+   chart, the table view kept. "Scoring is provisional" is its small note, linked to
+   `/live#how-to-read`. Several rows: the sentence and the seal line are for the newest. "Reported" is
+   said only when a filing confirms it; from the calendar alone a report "was due". If it reports
+   later in the window the block is one sentence and no strip: "Reports {day}, {session}. Not locked
+   yet." Tickers are never links to the page you are on.
 3. **Gap paths** (chart 4), small multiples of the last eight reports.
 4. **Implied history** (chart 9), if the company has a surface row. A missing value's reason is
    never printed as the API sends it (`null_reason` is pipeline text): one plain sentence by class.
@@ -65,7 +73,8 @@ Purpose: everything about one company's earnings days, reachable from any ticker
    Fri, Nov 13, options priced 5.0% a day, up from 3.3% on Wed, Nov 4.").
 5. **Past reports**: table of all past events, grouped by year (a year row, then its days; a day
    outside the current year never appears without its year): day, move (signed), typical day
-   (sigma20), how many typical days the move was; the report's session is the sub-line under the day.
+   (sigma20), how many typical days the move was. The company's usual session is said once above the
+   table ("...; after the close unless marked."), and only a report that differs has a sub-line.
    Newest first, 12 rows open, the rest behind "All {n} reports" (announced politely). The table is as
    wide as its content needs, left-aligned on the grid. The history stops at the last rebuild, so the
    section says "{n} reports on file, {first day with year} to {last day with year}.", and when a
@@ -74,8 +83,11 @@ Purpose: everything about one company's earnings days, reachable from any ticker
    says "last eight reports on file".
    A company with no past events shows no gap paths and no table; the lede says so.
 6. Navigation: back to `/live`; previous and next company by ticker. Unknown ticker: the 404 page
-   with a link to `/live`, drawn inside the same one-screen-tall block the loading state uses, so
-   nothing moves when the company list answers.
+   with a link to `/live`: "No company with the ticker {TICKER}." (the ticker as typed, upper-cased,
+   in mono), one sentence on what company pages are, the live test as the way back; drawn inside the
+   same one-screen-tall block the loading state uses, so nothing moves when the company list answers.
+   The bottom navigation is one shape: "Back to the live test" on its own line, then two columns,
+   Previous left and Next right (the word, the ticker link, the name under it).
 Company names from the API are sometimes SEC upper case ("CISCO SYSTEMS, INC."): show them in title
 case with the legal suffix kept ("Cisco Systems, Inc."), by rule in one helper with tests, never by a
 hand-kept list.
