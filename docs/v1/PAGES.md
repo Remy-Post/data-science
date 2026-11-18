@@ -13,13 +13,21 @@ evidence and the evidence before the method.
 ## `/live` — the live test (F2)
 Purpose: where the pre-registered test stands today, and proof that each prediction was locked first.
 
-1. Title "The live test". Lede, computed: "{locked} predictions locked, {scored} scored, on day {done}
-   of {total}." (before the window: "Starts {day}."; after it: "Finished: {scored} reports scored.")
+1. Title "The live test". Lede, computed, saying what is tested and where it stands: "Predictions of
+   how far Nasdaq-100 stocks move on earnings day, each locked before its report. {scored} of
+   {locked} are scored after {done} of {total} trading days; it is too early to rank the three
+   sources." From 20 common reports the last clause becomes "{leader} is closest so far." Before the
+   window: "...each locked before its report. The test starts {day}." After it: "...The test is
+   finished: {scored} reports scored; {leader} was closest." Numbers stay with their nouns
+   (non-breaking spaces).
 2. **Scoreboard** (chart 2). The first thing a reader sees is who is closest, like for like, or that
    it is too early to say.
 3. **Running error** (chart 3).
-4. **Ledger strip** (chart 1), every locked report. Each row's readout carries the `Seal` with its
-   lock time, and links to the company page.
+4. **Ledger strip** (chart 1), every locked report. It opens with the newest report picked, so the
+   readout shows a real row with its `Seal` and lock time on first load: the proof that predictions
+   were locked first is visible without touching anything. Each readout links to the company page.
+   "Data to {day}" and "provisional" are said once, in the page's closing note; figure notes say
+   only what is particular to the figure.
 5. **Coming up**: a plain list grouped by day (day label rows as in the ledger) of the reports still
    to come in the window: ticker, company, before open / after close, and the `Seal` if already
    locked. No chart. First three days open; the rest behind one "Later (n reports)" disclosure.
@@ -53,12 +61,20 @@ hand-kept list.
 Purpose: can the numbers be trusted today? Checked daily, and by a grader checking the data's
 robustness.
 
-1. Title "Data". Lede, computed verdict: "Collection is on schedule." or "{n} of 3 scheduled jobs
-   are late: {names}." A job is late by the same rule V0 used; state the rule under the table.
+1. Title "Data". Lede: what the page is, then the computed verdict, which must agree with everything
+   below it: "Where the numbers come from and how fresh they are. Both scheduled jobs ran on time;
+   the processed tables need a rebuild." (other forms: "...{n} of {m} scheduled jobs are late:
+   {names}."; "...and the processed tables are current."). The lateness rule is stated in two short
+   sentences under the jobs table, and each job row shows when it was due and when it ran.
+   Every table has one sentence above it that says what it shows and, where a number could alarm,
+   why it is as it is, at the place the reader meets it (prices: "7 of 112 price files end on the
+   last market day. 93 end earlier by design: prices are kept current only for companies about to
+   report." ).
 2. **Scheduled jobs**: table, one row per job (options snapshot, daily data, SEC collection): what
    it does in a few words, when it last ran (a moment, with its age), how often it should run, and
    a state word (on time / late) in ink or `--alert` with the word, never colour alone.
-3. **Option snapshots**: the last twelve runs: when, tickers collected of total, trigger.
+3. **Option snapshots**: one sentence summing up the last twelve runs ("110 of 112 tickers each
+   time; the two missing are {names}"), the latest three as rows, the rest behind a disclosure.
 4. **Prices**: last market day, how many price files end on it, and the list of files more than
    five sessions behind (ticker and last day), if any.
 5. **Earnings histories and calendar**: Alpha Vantage coverage (have of total, missing tickers),

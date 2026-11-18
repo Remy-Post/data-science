@@ -48,6 +48,13 @@ def models():
     return importlib.import_module("app.api.v1.models")
 
 
+def skipped_row_warnings(payload) -> list[str]:
+    """The payload's warnings about malformed filing rows. Tests about those rows assert on these alone: the
+    real filing list keeps growing, and any row accepted after the fixed build time NOW adds a (correct)
+    'dated after the build time' warning that is no business of theirs."""
+    return [w for w in payload.warnings if "were malformed and were skipped" in w]
+
+
 # ======================================================================== 1. the filed reaction day
 def filings(*rows) -> pd.DataFrame:
     """Item 2.02 filings in the shape of `live.load_filings`: (tickers, acceptance_utc)."""
@@ -329,7 +336,8 @@ def test_in_steady_state_a_damaged_recent_filing_row_is_skipped_with_a_warning_n
     lv = live.build_live(NOW)                                            # builds: the row keeps its accession number
     c = next(r for r in lv.reports if r.ticker == "CSCO")
     assert c.confirmed is False and c.basis_note == live.SKIPPED_ROW and c.reaction_day == date(2026, 11, 12)
-    assert len(lv.warnings) == 1 and "CSCO" in lv.warnings[0] and "1 of" in lv.warnings[0]
+    [warning] = skipped_row_warnings(lv)
+    assert "CSCO" in warning and "1 of" in warning
     assert next(r for r in lv.reports if r.ticker == "AMAT").confirmed                  # other reports are untouched
     # the same row losing its accession number too is a lost id: that is the hard failure, with the repair hint
     f.loc[row, "accession"] = None
@@ -357,7 +365,8 @@ def test_a_wave_of_damaged_recent_filings_fails_the_build_but_a_few_are_skipped(
     cap = max(live.DAMAGED_MIN, live.DAMAGED_SHARE * len(recent))
     monkeypatch.setattr(live, "SEC_FILINGS", damaged_filings_copy(tmp_path, recent[: int(cap)], column))
     ok = live.build_live(NOW)                                            # up to the cap: skipped with a named warning
-    assert len(ok.warnings) == 1 and f"{int(cap)} of" in ok.warnings[0]
+    [warning] = skipped_row_warnings(ok)
+    assert f"{int(cap)} of" in warning
     monkeypatch.setattr(live, "SEC_FILINGS", damaged_filings_copy(tmp_path, recent[: int(cap) + 1], column))
     with pytest.raises(ValueError, match="damaged") as e:                # one more than the cap
         live.build_live(NOW)
@@ -391,7 +400,8 @@ def test_a_filing_row_that_stays_damaged_ages_out_of_the_cap_and_the_record(tmp_
     old = {i: "2026-01-02" for i in wave[:4]}
     rewrite_record(lambda r: r["filings"]["dates"].update(old))
     ok = live.build_live(NOW)
-    assert len(ok.warnings) == 1 and f"{len(wave)} of" in ok.warnings[0]        # still reported as skipped rows
+    [warning] = skipped_row_warnings(ok)
+    assert f"{len(wave)} of" in warning                                  # still reported as skipped rows
     after = json.loads((paths.cache_dir() / sources.RECORD).read_text())["filings"]
     assert not set(old) & set(after["ids"]) and set(wave[4:]) <= set(after["ids"])      # aged out of the record, the rest carried
     assert set(after["dates"]) == set(after["ids"])
@@ -549,8 +559,13 @@ def test_a_truncated_or_missing_predictions_file_makes_the_live_build_fail(tmp_p
         live.build_live(NOW)
     path.write_text("prediction_id,created_at_utc,model,ticker,report_date,expected_session,session_source,"
                     "expected_reaction_day,asof_close_date,predicted_abs_move,predicted_big_move,"
-                    "implied_move_at_prediction,notes\n")                  # header only: not a valid list
+                    "sigma20_asof,implied_move_at_prediction,notes\n")                  # header only: not a valid list
     with pytest.raises(ValueError, match="data rows"):
+        live.build_live(NOW)
+    path.write_text("prediction_id,created_at_utc,model,ticker,report_date,expected_session,session_source,"
+                    "expected_reaction_day,asof_close_date,predicted_abs_move,predicted_big_move,"
+                    "implied_move_at_prediction,notes\n")                  # no sigma20_asof column: sigma20 would be silently null
+    with pytest.raises(ValueError, match="sigma20_asof"):
         live.build_live(NOW)
     path.unlink()
     with pytest.raises(FileNotFoundError):
@@ -615,10 +630,10 @@ def test_a_documented_6k_filer_is_only_called_unconfirmable_while_it_has_no_item
 def pred_frame(*rows) -> pd.DataFrame:
     cols = ["prediction_id", "created_at_utc", "model", "ticker", "report_date", "expected_session",
             "session_source", "expected_reaction_day", "asof_close_date", "predicted_abs_move",
-            "predicted_big_move", "implied_move_at_prediction", "notes"]
+            "predicted_big_move", "sigma20_asof", "implied_move_at_prediction", "notes"]
     base = dict(created_at_utc="2026-11-10T18:00:00Z", model="B0", ticker="AAA", report_date="2026-11-11",
                 expected_session="after_close", session_source="av_calendar", expected_reaction_day="2026-11-12",
-                asof_close_date="2026-11-10", predicted_abs_move=0.04, predicted_big_move=0,
+                asof_close_date="2026-11-10", predicted_abs_move=0.04, predicted_big_move=0, sigma20_asof=0.03,
                 implied_move_at_prediction=0.05, notes=None)
     return pd.DataFrame([{**base, **r} for r in rows], columns=cols)
 
@@ -712,6 +727,241 @@ def test_finite_move_rejects_zero_and_missing_bars(cal):
     assert live.finite_move("A", "2026-11-12", cal, closes) is None
     assert live.finite_move("B", "2026-11-12", cal, closes) == pytest.approx(0.05)
     assert live.finite_move("C", "2026-11-12", cal, closes) is None
+
+
+# ======================================================================== 1b. price path, sigma20, results day, future filings
+PATH_DAYS = list(range(-20, 4))
+
+
+def path_bars(cal, reaction_day, base=40.0, step=0.5):
+    """One bar per session for days -20..+3 around `reaction_day`: close(k) = base + step * (k + 1), so day -1 = base."""
+    return series({cal.offset(reaction_day, k).isoformat(): base + step * (k + 1) for k in PATH_DAYS})
+
+
+def one_report(cal, bars, market, *, f=None, **row):
+    pred = pred_frame(dict(prediction_id="a_b0", **row))
+    [r] = live.build_reports(pred, cal, StubCloses({"AAA": bars} if bars is not None else {}),
+                             f if f is not None else filings(), {}, market, ["B0"])
+    return r
+
+
+def test_a_report_carries_its_price_path_indexed_to_the_close_before_the_report(cal):
+    # Expected 11-12 (after the close on 11-11), filed after the close on 11-12: the reaction day is Fri 11-13.
+    rd = date(2026, 11, 13)
+    r = one_report(cal, path_bars(cal, rd), date(2026, 11, 18), f=filings(("AAA", "2026-11-12T21:06:00Z")))
+    p = r["price_path"]
+    assert r["reaction_day"] == "2026-11-13"
+    assert [x["day"] for x in p] == PATH_DAYS and len(p) == 24
+    assert [x["date"] for x in p] == [cal.offset(rd, k).isoformat() for k in PATH_DAYS]
+    assert p[0]["date"] == "2026-10-16" and p[PATH_DAYS.index(-1)]["date"] == "2026-11-12"      # the pre-close day
+    by_day = {x["day"]: x["close"] for x in p}
+    assert by_day[-1] == 100.0
+    assert by_day[0] == pytest.approx(100 * 40.5 / 40.0, abs=1e-4) and by_day[-20] == pytest.approx(100 * 30.5 / 40.0, abs=1e-4)
+    assert by_day[3] == pytest.approx(100 * 42.0 / 40.0, abs=1e-4)
+    assert all(x["close"] is not None for x in p)
+
+
+def test_the_price_path_is_centred_on_the_filed_day_not_the_expected_one(cal):
+    expected, filed = date(2026, 11, 12), date(2026, 11, 13)
+    bars = path_bars(cal, filed)
+    r = one_report(cal, bars, date(2026, 11, 18), f=filings(("AAA", "2026-11-12T21:06:00Z")))
+    assert {x["day"]: x["date"] for x in r["price_path"]}[0] == filed.isoformat()
+    r = one_report(cal, path_bars(cal, expected), date(2026, 11, 18))                          # no filing: the calendar day
+    assert {x["day"]: x["date"] for x in r["price_path"]}[0] == expected.isoformat()
+
+
+def test_a_missing_or_priceless_bar_is_null_in_the_path_and_every_other_point_stays(cal):
+    rd = date(2026, 11, 12)
+    bars = path_bars(cal, rd)
+    bars = bars.drop(pd.Timestamp(cal.offset(rd, -7)))                                         # a missing bar
+    bars[pd.Timestamp(cal.offset(rd, 2))] = float("nan")                                       # a bar without a price
+    r = one_report(cal, bars, date(2026, 11, 18))
+    by_day = {x["day"]: x["close"] for x in r["price_path"]}
+    assert len(r["price_path"]) == 24
+    assert by_day[-7] is None and by_day[2] is None
+    assert sum(v is None for v in by_day.values()) == 2 and by_day[-1] == 100.0
+
+
+def test_the_whole_price_path_is_null_without_the_close_before_the_report(cal):
+    rd = date(2026, 11, 12)
+    no_base = path_bars(cal, rd).drop(pd.Timestamp(cal.offset(rd, -1)))
+    assert one_report(cal, no_base, date(2026, 11, 18))["price_path"] is None
+    nan_base = path_bars(cal, rd)
+    nan_base[pd.Timestamp(cal.offset(rd, -1))] = float("nan")
+    assert one_report(cal, nan_base, date(2026, 11, 18))["price_path"] is None
+    zero_base = path_bars(cal, rd)
+    zero_base[pd.Timestamp(cal.offset(rd, -1))] = 0.0
+    assert one_report(cal, zero_base, date(2026, 11, 18))["price_path"] is None
+    assert one_report(cal, None, date(2026, 11, 18))["price_path"] is None                    # no price file at all
+    r = one_report(cal, no_base, date(2026, 11, 18))
+    assert r["status"] == "bar missing" and r["realized"] is None                              # the rest of the report is as before
+
+
+def test_the_price_path_of_a_report_not_yet_scored_stops_at_the_last_bar_on_file(cal):
+    rd = date(2026, 11, 13)
+    bars = path_bars(cal, rd)
+    bars = bars[bars.index <= pd.Timestamp("2026-11-12")]                                      # last bar: the pre-close day
+    r = one_report(cal, bars, date(2026, 11, 12), expected_reaction_day="2026-11-13")
+    assert r["status"] == "pending"
+    p = r["price_path"]
+    assert p[-1] == {"day": -1, "date": "2026-11-12", "close": 100.0} and len(p) == 20          # days -20..-1; nothing after
+    # the same report once its day has come, but the market is still one bar ahead of this ticker's file: a gap, not a stop
+    r = one_report(cal, bars, date(2026, 11, 13), expected_reaction_day="2026-11-13")
+    assert r["status"] == "bar missing" and r["price_path"][-1] == {"day": 0, "date": "2026-11-13", "close": None}
+    assert len(r["price_path"]) == 21
+    # no market date at all: the ticker's own last bar is the end
+    r = one_report(cal, bars, None, expected_reaction_day="2026-11-13")
+    assert r["price_path"][-1]["day"] == -1
+
+
+def test_a_price_path_whose_day_before_the_report_has_not_closed_yet_is_null(cal):
+    rd = date(2026, 11, 20)                       # reaction day in the future: day -1 is 11-19
+    bars = path_bars(cal, rd)
+    bars = bars[bars.index <= pd.Timestamp("2026-11-17")]
+    r = one_report(cal, bars, date(2026, 11, 17), expected_reaction_day="2026-11-20")
+    assert r["status"] == "pending" and r["price_path"] is None
+
+
+def test_a_scored_report_stops_at_the_last_day_that_has_happened(cal):
+    rd = date(2026, 11, 13)
+    bars = path_bars(cal, rd)
+    bars = bars[bars.index <= pd.Timestamp("2026-11-16")]                                      # day +1 is the newest bar
+    r = one_report(cal, bars, date(2026, 11, 16), f=filings(("AAA", "2026-11-12T21:06:00Z")))
+    assert r["status"] == "scored"
+    assert [x["day"] for x in r["price_path"]] == list(range(-20, 2))                          # +2 and +3 have not happened
+
+
+def test_sigma20_is_the_one_recorded_with_the_locked_prediction(cal):
+    pred = pred_frame(
+        dict(prediction_id="a_b0", created_at_utc="2026-11-10T09:00:00Z", sigma20_asof=0.021),
+        dict(prediction_id="a_v0", created_at_utc="2026-11-10T20:00:00Z", model="v0", sigma20_asof=0.024))
+    [r] = live.build_reports(pred, cal, StubCloses({}), filings(), {}, None, ["B0", "v0"])
+    assert r["sigma20"] == 0.021 and r["locked_at_utc"] == "2026-11-10T09:00:00Z"            # the earliest row's, like asof_close_date
+    for missing in (float("nan"), None):
+        [r] = live.build_reports(pred_frame(dict(prediction_id="x", sigma20_asof=missing)), cal, StubCloses({}),
+                                 filings(), {}, None, ["B0"])
+        assert r["sigma20"] is None
+
+
+def walk(cal, last_day, n=40, seed=7):
+    """A price series with irregular daily returns on the `n` sessions ending at `last_day`, and those returns."""
+    import numpy as np
+    rets = np.random.default_rng(seed).normal(0.0, 0.02, n)
+    days = [cal.offset(last_day, k) for k in range(-n + 1, 1)]
+    prices = 50.0 * np.cumprod(1.0 + rets)
+    return series({d.isoformat(): float(v) for d, v in zip(days, prices)}), rets
+
+
+def test_sigma20_on_is_the_sample_sd_of_the_20_returns_ending_that_day(cal):
+    import numpy as np
+    from app.api.v1 import pricepath
+    day = date(2026, 11, 12)
+    s, rets = walk(cal, day)
+    assert pricepath.sigma20_on(s, cal, day) == pytest.approx(np.std(rets[-20:], ddof=1), rel=1e-9)
+    earlier = cal.offset(day, -3)                                                            # any session, not only the newest
+    assert pricepath.sigma20_on(s, cal, earlier) == pytest.approx(np.std(rets[-23:-3], ddof=1), rel=1e-9)
+
+
+def test_sigma20_on_is_null_when_a_bar_is_missing_never_a_figure_over_a_stretched_window(cal):
+    from app.api.v1 import pricepath
+    day = date(2026, 11, 12)
+    s, _ = walk(cal, day)
+    assert pricepath.sigma20_on(s, cal, day) is not None
+    assert pricepath.sigma20_on(s.drop(pd.Timestamp(day)), cal, day) is None                  # no bar on the day itself
+    assert pricepath.sigma20_on(s.drop(pd.Timestamp(cal.offset(day, -9))), cal, day) is None  # a gap inside the window
+    assert pricepath.sigma20_on(s.drop(pd.Timestamp(cal.offset(day, -20))), cal, day) is None  # the base close of the first return
+    nan = s.copy()
+    nan[pd.Timestamp(cal.offset(day, -5))] = float("nan")
+    assert pricepath.sigma20_on(nan, cal, day) is None
+    assert pricepath.sigma20_on(s.iloc[-15:], cal, day) is None                               # fewer than 21 closes
+    assert pricepath.sigma20_on(s, cal, date(2026, 11, 14)) is None                           # a Saturday
+    assert pricepath.sigma20_on(None, cal, day) is None and pricepath.sigma20_on(s, cal, None) is None
+    assert pricepath.sigma20_on(s.iloc[:0], cal, day) is None
+
+
+def test_a_report_carries_both_sigma20s_the_one_the_models_saw_and_the_one_on_the_close_before_the_report(cal):
+    import numpy as np
+    reaction = date(2026, 11, 13)                         # filed after the close on 11-12: the close before the report is 11-12
+    s, rets = walk(cal, date(2026, 11, 13), n=45)         # bars through the reaction day
+    r = one_report(cal, s, date(2026, 11, 18), f=filings(("AAA", "2026-11-12T21:06:00Z")), sigma20_asof=0.031)
+    assert r["reaction_day"] == reaction.isoformat()
+    assert r["sigma20"] == 0.031                                                              # as recorded with the prediction
+    assert r["sigma20_preclose"] == pytest.approx(np.std(rets[-21:-1], ddof=1), abs=5e-7)     # the 20 returns up to 11-12, rounded to 6 places
+    assert r["sigma20"] != r["sigma20_preclose"]
+    assert round(r["sigma20_preclose"], 6) == r["sigma20_preclose"]
+
+
+def test_sigma20_preclose_is_null_without_the_bars_and_leaves_sigma20_alone(cal):
+    s, _ = walk(cal, date(2026, 11, 12), n=45)
+    no_pre = s.drop(pd.Timestamp("2026-11-11"))                                              # the close before an 11-12 reaction day
+    for bars in (no_pre, None):
+        r = one_report(cal, bars, date(2026, 11, 18), sigma20_asof=0.031, expected_reaction_day="2026-11-12")
+        assert r["sigma20_preclose"] is None and r["sigma20"] == 0.031
+    pending = s[s.index <= pd.Timestamp("2026-11-10")]                                       # day -1 has not closed yet
+    r = one_report(cal, pending, date(2026, 11, 10), sigma20_asof=0.031, expected_reaction_day="2026-11-12")
+    assert r["status"] == "pending" and r["sigma20_preclose"] is None
+
+
+@pytest.mark.parametrize("accepted, report_date, day, session, reaction", [
+    ("2026-11-12T21:06:24Z", "2026-11-11", "2026-11-12", "after_close", "2026-11-13"),    # Cisco: 16:06 ET, a day after the calendar
+    ("2026-11-09T11:53:11Z", "2026-11-09", "2026-11-09", "pre_market", "2026-11-09"),     # 06:53 ET
+    ("2026-11-12T15:00:00Z", "2026-11-12", "2026-11-12", "intraday", "2026-11-12"),       # 10:00 ET
+    ("2026-11-14T15:00:00Z", "2026-11-13", "2026-11-14", "pre_market", "2026-11-16"),     # Saturday: rolls to Monday
+    ("2026-11-12T01:30:00Z", "2026-11-11", "2026-11-11", "after_close", "2026-11-12"),    # UTC says the 12th; New York is the 11th, 20:30
+    ("2026-11-27T18:30:00Z", "2026-11-27", "2026-11-27", "after_close", "2026-11-30"),    # 13:30 ET: after the early close
+])
+def test_results_day_and_session_are_the_new_york_day_and_part_of_day_of_the_filing(cal, accepted, report_date, day, session, reaction):
+    pred = pred_frame(dict(prediction_id="a_b0", report_date=report_date, expected_reaction_day=reaction,
+                           created_at_utc="2026-11-08T18:00:00Z"))                              # locked before every filing below
+    [r] = live.build_reports(pred, cal, StubCloses({}), filings(("AAA", accepted)), {}, None, ["B0"])
+    assert (r["results_day"], r["results_session"]) == (day, session)
+    assert r["reaction_day_filed"] == reaction and r["filing_accepted_utc"] == accepted
+
+
+def test_results_day_and_session_are_null_without_a_filing_on_file(cal):
+    for f in (filings(), filings(("AAA", "2026-11-10T17:00:00Z")), filings(("OTHR", "2026-11-12T21:00:00Z"))):  # none; before the lock; other company
+        r = one_report(cal, None, None, f=f)
+        assert r["reaction_day_filed"] is None
+        assert r["results_day"] is None and r["results_session"] is None
+
+
+FUTURE_NOW = datetime(2026, 11, 14, 15, 0, tzinfo=timezone.utc)
+
+
+def test_load_filings_drops_rows_accepted_after_the_build_time_and_counts_them(tmp_path):
+    path = tmp_path / "f.csv"
+    path.write_text(HEADER + filing_row("PAST", "2026-11-12T21:06:24Z", acc="p1")
+                    + filing_row("EDGE", "2026-11-14T15:00:00Z", acc="e1")           # exactly the build time: not after it
+                    + filing_row("LATE", "2026-11-14T15:00:01Z", acc="l1")
+                    + filing_row("FAR", "2099-01-01T00:00:00Z", acc="f1"))
+    f = live.load_filings(path, now_utc=FUTURE_NOW)
+    assert sorted(t for s in f["tickers"] for t in s) == ["EDGE", "PAST"]
+    assert f.attrs["future"] == 2 and f.attrs["skipped"] == 0
+    assert f.attrs["rows"] == 4 and f.attrs["accessions"] == {"p1", "e1", "l1", "f1"}        # the guard still sees the whole file
+    naive = live.load_filings(path, now_utc=FUTURE_NOW.replace(tzinfo=None))                  # a naive time is UTC
+    assert naive.attrs["future"] == 2
+
+
+def test_load_filings_without_a_build_time_uses_the_clock_so_no_caller_can_match_a_future_row(tmp_path):
+    path = tmp_path / "f.csv"
+    path.write_text(HEADER + filing_row("PAST", "2026-11-12T21:06:24Z", acc="p1") + filing_row("FAR", "2099-01-01T00:00:00Z", acc="f1"))
+    f = live.load_filings(path)
+    assert [set(s) for s in f["tickers"]] == [{"PAST"}] and f.attrs["future"] == 1
+
+
+def test_a_filing_dated_after_the_build_never_confirms_a_report(tmp_path, cal):
+    # Accepted Sun 2026-11-15 21:00 UTC: inside the 4-day window and after the lock, so only its date can exclude it.
+    path = tmp_path / "f.csv"
+    path.write_text(HEADER + filing_row("AAA", "2026-11-15T21:00:00Z", acc="x1"))
+    pred = pred_frame(dict(prediction_id="a_b0"))
+    build = lambda now: live.build_reports(pred, cal, StubCloses({}), live.load_filings(path, now_utc=now), {}, None, ["B0"],
+                                           filers={"AAA"})[0]
+    r = build(FUTURE_NOW)
+    assert r["reaction_day_filed"] is None and r["confirmed"] is False and r["realized_basis"] == "calendar"
+    assert r["results_day"] is None and r["basis_note"] == live.NOT_ON_FILE
+    later = build(datetime(2026, 11, 16, 12, 0, tzinfo=timezone.utc))                          # the same file once that time has passed
+    assert later["reaction_day_filed"] == "2026-11-16" and later["results_day"] == "2026-11-15"
+    assert later["results_session"] == "pre_market"                                            # a Sunday release
 
 
 # ======================================================================== 2. scoring arithmetic
@@ -824,9 +1074,9 @@ GRID = tiny_grid()
 
 def test_the_grid_is_cached_on_disk_by_its_inputs_and_survives_a_bad_cache(tmp_path, monkeypatch):
     builds = []
-    monkeypatch.setattr(surface, "build_grid", lambda: builds.append(1) or GRID)
+    monkeypatch.setattr(surface, "build_grid", lambda now_utc=None: builds.append(1) or GRID)
     state = {"fp": ("a",)}
-    monkeypatch.setattr(surface, "fingerprint", lambda: state["fp"])
+    monkeypatch.setattr(surface, "fingerprint", lambda now_utc=None: state["fp"])
     assert surface.cached_grid(tmp_path) == GRID and len(builds) == 1
     assert surface.cached_grid(tmp_path) == GRID and len(builds) == 1          # same inputs: read from disk
     state["fp"] = ("b",)
@@ -848,8 +1098,8 @@ def test_the_grid_is_cached_on_disk_by_its_inputs_and_survives_a_bad_cache(tmp_p
 def test_a_cache_file_of_the_wrong_shape_is_a_miss_that_is_rebuilt_and_overwritten(tmp_path, monkeypatch, stored):
     import hashlib
     builds = []
-    monkeypatch.setattr(surface, "build_grid", lambda: builds.append(1) or tiny_grid())
-    monkeypatch.setattr(surface, "fingerprint", lambda: ("a",))
+    monkeypatch.setattr(surface, "build_grid", lambda now_utc=None: builds.append(1) or tiny_grid())
+    monkeypatch.setattr(surface, "fingerprint", lambda now_utc=None: ("a",))
     key = hashlib.sha256(json.dumps(("a",), default=str).encode()).hexdigest()
     (tmp_path / "surface-grid.json").write_text(stored.replace("KEY", key).replace("GRID", json.dumps(tiny_grid())))
     assert surface.cached_grid(tmp_path) == tiny_grid() and len(builds) == 1
@@ -900,6 +1150,47 @@ def test_a_hand_edited_or_partial_cache_grid_is_not_well_formed(edit):
     assert surface.well_formed({"key": "k", "grid": g}, "k")
     edit(g)
     assert not surface.well_formed({"key": "k", "grid": g}, "k")
+
+
+def test_the_surface_matches_filings_against_the_build_time_it_is_given(tmp_path, monkeypatch, cal):
+    # Cisco's 8-K was accepted 2026-11-12 21:06:24Z. Built before that moment it is a future row and is not
+    # matched; built after, it moves the report to 11-12, after the close. The same file, only the build time differs.
+    path = tmp_path / "item202_filings.csv"
+    path.write_text(HEADER + filing_row("CSCO", "2026-11-12T21:06:24Z", acc="c1"))
+    monkeypatch.setattr(live, "SEC_FILINGS", path)
+    pred = pred_frame(dict(prediction_id="c_b0", ticker="CSCO", report_date="2026-11-11", expected_reaction_day="2026-11-12",
+                           created_at_utc="2026-11-10T18:00:00Z"))[
+        ["created_at_utc", "ticker", "report_date", "expected_session", "expected_reaction_day", "implied_move_at_prediction"]]
+    uni = sources.universe()
+    before = surface.reports(cal, uni, pred, now_utc=datetime(2026, 11, 12, 20, 0, tzinfo=timezone.utc))["CSCO"]
+    after = surface.reports(cal, uni, pred, now_utc=datetime(2026, 11, 12, 22, 0, tzinfo=timezone.utc))["CSCO"]
+    assert (before["report_date"], before["session"]) == ("2026-11-11", "after_close") and "SEC 8-K time" not in before["source"]
+    assert (after["report_date"], after["session"]) == ("2026-11-12", "after_close") and "SEC 8-K time" in after["source"]
+
+
+def test_the_build_time_reaches_the_grid_builder_and_the_cache_key(tmp_path, monkeypatch):
+    t = datetime(2026, 11, 12, 20, 0, tzinfo=timezone.utc)
+    seen = {}
+    monkeypatch.setattr(surface, "fingerprint", lambda now_utc=None: seen.setdefault("fingerprint", now_utc) and ("a",))
+    monkeypatch.setattr(surface, "build_grid", lambda now_utc=None: seen.setdefault("build", now_utc) and tiny_grid())
+    surface.cached_grid(tmp_path, now_utc=t)
+    assert seen == {"fingerprint": t, "build": t}
+    seen.clear()
+    monkeypatch.setattr(surface, "cached_grid", lambda cache_folder=None, refresh=False, now_utc=None: seen.setdefault("cached", now_utc) and tiny_grid())
+    monkeypatch.setattr(surface, "surface_payload", lambda grid, now_utc, source: grid)
+    surface.build_surface(t, cache_folder=tmp_path)
+    assert seen == {"cached": t}
+
+
+def test_the_surface_fingerprint_counts_the_filing_rows_after_the_build_time(tmp_path, monkeypatch):
+    path = tmp_path / "item202_filings.csv"
+    path.write_text(HEADER + filing_row("AAA", "2026-11-12T21:06:24Z", acc="a1") + filing_row("BBB", "2026-11-13T21:06:24Z", acc="b1")
+                    + filing_row("CCC", "", acc="c1"))                                       # an unreadable time is not "after"
+    monkeypatch.setattr(live, "SEC_FILINGS", path)
+    at = lambda day: surface.fingerprint(datetime(2026, 11, day, 22, 0, tzinfo=timezone.utc))[2]
+    assert [at(11), at(12), at(13)] == [2, 1, 0]                                              # a grid built under one time is not served under another
+    assert live.filings_after(datetime(2026, 11, 12, 22, 0), path) == 1                       # a naive time is UTC
+    assert live.filings_after(datetime(2026, 11, 12, 22, 0, tzinfo=timezone.utc), tmp_path / "missing.csv") is None
 
 
 def test_the_surface_fingerprint_covers_the_snapshots_and_the_rule_code():
@@ -1696,6 +1987,107 @@ def test_the_cisco_case_in_the_real_payload(bodies, models):
 
 
 @web
+def test_the_cisco_report_carries_the_data_for_the_break(bodies, models):
+    lv = models.LivePayload.model_validate_json(bodies["live"])
+    csco = next(r for r in lv.reports if r.ticker == "CSCO")
+    assert csco.results_day == date(2026, 11, 12) and csco.results_session == "after_close"
+    assert csco.reaction_day == date(2026, 11, 13)
+    by_day = {x.day: x for x in csco.price_path}
+    assert by_day[-1].date == date(2026, 11, 12) and by_day[-1].close == 100.0     # the last close before the report
+    assert by_day[0].date == date(2026, 11, 13)
+    assert by_day[0].close == pytest.approx(93.76, abs=0.01)                         # 102.01 -> 95.64
+    assert by_day[0].close == pytest.approx(100 * 95.64 / 102.01, abs=0.01)
+    assert min(by_day) == -20 and csco.sigma20 == pytest.approx(0.0275, abs=0.0001)
+
+
+@web
+def test_every_live_reports_path_sigma_and_results_day_agree_with_their_sources(bodies, models, cal):
+    from zoneinfo import ZoneInfo
+    from src.live import sigma20_asof
+    lv = models.LivePayload.model_validate_json(bodies["live"])
+    last_bar = models.Meta.model_validate_json(bodies["meta"]).data_through
+    closes = data.Closes()
+    assert lv.reports
+    for r in lv.reports:
+        # results day and session: the New York day and part of day of the filing, and only with a filing
+        assert (r.results_day is None) == (r.results_session is None) == (r.reaction_day_filed is None), r.ticker
+        if r.filing_accepted_utc:
+            ts = pd.Timestamp(r.filing_accepted_utc).tz_convert(ZoneInfo("America/New_York"))
+            assert r.results_day == ts.date() and r.results_session == cal.session_of(ts.to_pydatetime())[0], r.ticker
+            assert r.reaction_day_filed == cal.reaction_day(ts.to_pydatetime()), r.ticker
+        # sigma20: the project's own function over the price files, as of the last close the prediction saw
+        if r.sigma20 is not None:
+            assert 0 < r.sigma20 < 0.2, r.ticker
+            assert r.sigma20 == pytest.approx(sigma20_asof(r.ticker, r.asof_close_date)[0], abs=1e-4), r.ticker
+        # sigma20 on the close before the report: the project's other function agrees when that bar is there
+        pre = cal.pre_close_day(r.reaction_day)
+        bars = closes.get(r.ticker)
+        want, used = sigma20_asof(r.ticker, pre)
+        if used == pre and want == want:
+            assert r.sigma20_preclose == pytest.approx(want, abs=1e-6), r.ticker
+        else:
+            assert r.sigma20_preclose is None, r.ticker
+        assert pd.Timestamp(pre) in bars.index or r.sigma20_preclose is None
+        # the price path: contiguous days from -20, real sessions, indexed to the day -1 close, nothing past the last bar
+        if r.price_path is None:
+            continue
+        p = r.price_path
+        assert [x.day for x in p] == list(range(-20, -20 + len(p))) and p[-1].day <= 3 and p[-1].day >= -1, r.ticker
+        assert [x.date for x in p] == [cal.offset(r.reaction_day, x.day) for x in p], r.ticker
+        assert p[-1].date <= max(last_bar, closes.get(r.ticker).index.max().date()), r.ticker
+        s = closes.get(r.ticker)
+        base = float(s[pd.Timestamp(cal.pre_close_day(r.reaction_day))])
+        assert next(x for x in p if x.day == -1).close == 100.0
+        for x in p:
+            bar = s.get(pd.Timestamp(x.date))
+            assert x.close == (None if bar is None or pd.isna(bar) else pytest.approx(100 * float(bar) / base, abs=1e-3)), (r.ticker, x.day)
+        if r.status == "scored":
+            day0 = next(x for x in p if x.day == 0).close
+            assert abs(day0 / 100 - 1) == pytest.approx(r.realized, abs=1e-3), r.ticker        # the gap the chart draws is the score
+
+
+@web
+def test_filings_accepted_after_the_build_time_add_only_their_own_warning(tmp_path, monkeypatch):
+    # The daily SEC job keeps appending ordinary 8-Ks. Whatever the real list holds after NOW, a copy with more
+    # rows appended for later days changes the future warning's count and nothing else in the payload.
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    real = pd.read_csv(REAL_FILINGS, dtype=str)
+    base = live.build_live(NOW)
+    later = [real[real["tickers"].eq(t)].iloc[-1].copy() for t in ("AAPL", "MSFT", "NVDA", "ZS")]
+    for i, (row, when) in enumerate(zip(later, ("2026-11-16T21:05:11Z", "2026-11-17T12:01:00Z", "2026-12-02T21:00:00Z", "2027-01-15T13:30:00Z"))):
+        row["accession"], row["acceptance_utc"] = f"9999999999-27-{i:06d}", when
+    grown = tmp_path / "grown.csv"
+    pd.concat([real, pd.DataFrame(later)], ignore_index=True).to_csv(grown, index=False)
+    monkeypatch.setattr(live, "SEC_FILINGS", grown)
+    more = live.build_live(NOW)
+    ahead = int((pd.to_datetime(real["acceptance_utc"], utc=True) > pd.Timestamp(NOW)).sum())
+    assert [w for w in more.warnings if "dated after the build time" in w] == [f"{ahead + 4} SEC filing rows are dated after the build time and were ignored."]
+    assert skipped_row_warnings(more) == skipped_row_warnings(base) == []
+    assert more.model_dump(exclude={"generated_at_utc", "warnings"}) == base.model_dump(exclude={"generated_at_utc", "warnings"})
+
+
+@web
+def test_a_future_dated_filing_row_is_ignored_with_a_warning_by_the_live_build(tmp_path, monkeypatch):
+    monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
+    real = pd.read_csv(REAL_FILINGS, dtype=str)
+    acc = real.loc[real["tickers"].str.split(r"[\s,;]+").apply(lambda t: "CSCO" in t)
+                   & real["acceptance_utc"].eq("2026-11-12T21:06:24Z"), "accession"]
+    assert len(acc) == 1
+    # Cisco's filing now says it was accepted on 2026-11-15, after NOW: inside the window and after the lock.
+    monkeypatch.setattr(live, "SEC_FILINGS", filings_with(tmp_path / "f.csv", future=acc, when="2026-11-15T21:00:00Z"))
+    lv = live.build_live(NOW)
+    csco = next(r for r in lv.reports if r.ticker == "CSCO")
+    assert csco.reaction_day_filed is None and csco.confirmed is False and csco.realized_basis == "calendar"
+    assert csco.results_day is None and csco.results_session is None
+    ahead = int((pd.to_datetime(pd.read_csv(live.SEC_FILINGS)["acceptance_utc"], utc=True) > pd.Timestamp(NOW)).sum())
+    assert ahead >= 1
+    assert any(w.startswith(f"{ahead} SEC filing rows are dated after the build time") for w in lv.warnings)
+    monkeypatch.setattr(live, "SEC_FILINGS", REAL_FILINGS)
+    normal = next(r for r in live.build_live(NOW).reports if r.ticker == "CSCO")                # the real list still confirms it
+    assert normal.reaction_day_filed == date(2026, 11, 13) and normal.results_day == date(2026, 11, 12)
+
+
+@web
 def test_calendar_basis_reports_are_flagged_and_say_why(bodies, models):
     lv = models.LivePayload.model_validate_json(bodies["live"])
     by = {r.ticker: r for r in lv.reports}
@@ -1858,8 +2250,8 @@ def test_a_cache_grid_that_passes_the_shape_check_but_not_the_model_is_rebuilt_n
     bad["tickers"][0]["expiry"] = ["not-a-date"]                   # right type for the shape check, wrong for the model
     bad["meta"]["sessions"] = ["2026-13-45"]                       # a string, but not a date
     bad["tickers"][0]["h_norm"] = [None]
-    monkeypatch.setattr(surface, "build_grid", lambda: good)
-    monkeypatch.setattr(surface, "fingerprint", lambda: ("a",))
+    monkeypatch.setattr(surface, "build_grid", lambda now_utc=None: good)
+    monkeypatch.setattr(surface, "fingerprint", lambda now_utc=None: ("a",))
     key = hashlib.sha256(json.dumps(("a",), default=str).encode()).hexdigest()
     (tmp_path / "surface-grid.json").write_text(json.dumps({"key": key, "grid": bad}))
     assert surface.well_formed({"key": key, "grid": bad}, key)
@@ -1983,6 +2375,16 @@ def test_openapi_describes_every_endpoint_the_errors_and_nullability_exactly():
     assert not any({"type": "null"} in report["properties"][k].get("anyOf", []) for k in
                    ("ticker", "report_date", "reaction_day", "realized_basis", "status", "confirmed"))
     assert "fraction" in report["properties"]["realized"]["description"]
+    for name in ("price_path", "sigma20", "sigma20_preclose", "results_day", "results_session"):             # always present, null when unknown
+        assert name in report["required"] and {"type": "null"} in report["properties"][name]["anyOf"], name
+    assert "models saw" in report["properties"]["sigma20"]["description"]                 # each says which one it is
+    assert "sigma20_preclose" in report["properties"]["sigma20"]["description"]
+    assert "last close before the report" in report["properties"]["sigma20_preclose"]["description"]
+    assert "sigma20" in report["properties"]["sigma20_preclose"]["description"]
+    point = schemas["LivePricePoint"]
+    assert set(point["required"]) == {"day", "date", "close"} and point["properties"]["day"]["type"] == "integer"
+    assert {"type": "null"} in point["properties"]["close"]["anyOf"]
+    assert not any({"type": "null"} in point["properties"][k].get("anyOf", []) for k in ("day", "date"))
     assert "provisional" in schemas["LivePayload"]["required"]
     for name in ("Meta", "LivePayload", "CompaniesPayload", "CompanyPayload", "EventsPayload", "ValidationPayload",
                  "SurfacePayload", "HealthPayload"):
@@ -2010,6 +2412,8 @@ def test_publish_writes_every_v1_payload_a_status_and_leaves_v0_as_it_was(publis
         assert m.source == "static", name
     c = models.CompanyPayload.model_validate_json((v1 / "companies" / "CSCO.json").read_text())
     assert c.source == "static" and c.ticker == "CSCO"
+    csco = next(r for r in models.LivePayload.model_validate_json((v1 / "live.json").read_text()).reports if r.ticker == "CSCO")
+    assert csco.results_day == date(2026, 11, 12) and csco.price_path[0].day == -20      # the static copy carries the new fields
     status = json.loads((v1 / "_status.json").read_text())
     assert status["ok"] is True and status["stale"] is False and status["error"] is None
     # V0 files: written as before

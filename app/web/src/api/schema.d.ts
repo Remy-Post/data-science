@@ -605,6 +605,25 @@ export interface components {
             /** Upcoming */
             upcoming: components["schemas"]["UpcomingReport"][];
         };
+        /** LivePricePoint */
+        LivePricePoint: {
+            /**
+             * Day
+             * @description Trading-day offset from `reaction_day`: 0 is the reaction day, -1 the last close before the report.
+             */
+            day: number;
+            /**
+             * Date
+             * Format: date
+             * @description The session's date (New York).
+             */
+            date: string;
+            /**
+             * Close
+             * @description Adjusted close indexed so the last close before the report (day -1) is 100; null when that day has no bar or no price.
+             */
+            close: number | null;
+        };
         /** LiveProgress */
         LiveProgress: {
             /**
@@ -734,6 +753,31 @@ export interface components {
              * @enum {string}
              */
             status: "scored" | "bar missing" | "pending";
+            /**
+             * Price Path
+             * @description Adjusted closes for trading days -20 to +3 around `reaction_day`, in day order, from the Tiingo price files, indexed so day -1 (the last close before the report) is 100. A day without a bar has `close` null. The list stops at the newest price bar on file (the ticker's or the market's), so a report not yet scored ends early and one whose day +3 has not happened ends at the last day that has. Null (the whole field) when the day -1 bar is missing, which includes a reaction day whose day -1 has not closed yet.
+             */
+            price_path: components["schemas"]["LivePricePoint"][] | null;
+            /**
+             * Sigma20
+             * @description What the models saw: the standard deviation (ddof 1) of the 20 daily returns up to `asof_close_date`, a fraction of price, as recorded with the locked prediction (`sigma20_asof` in predictions.csv, from the project's `src.live.sigma20_asof`). That close can be 1 to 3 sessions before the last close before the report, so for the typical day around that close use `sigma20_preclose`. Null when fewer than 20 returns existed.
+             */
+            sigma20: number | null;
+            /**
+             * Sigma20 Preclose
+             * @description The same 20-session standard deviation of daily returns, a fraction of price, but ending at the last close before the report (day -1 of `price_path`), computed from the price files with the project's own `src.labels.trailing_sd`. This is the typical day to draw around that close; `sigma20` is what the models saw. Null when any of the 21 closes it needs is missing, including when that close has not happened yet.
+             */
+            sigma20_preclose: number | null;
+            /**
+             * Results Day
+             * @description New York calendar day the results came out: the acceptance time of the Item 2.02 8-K behind `reaction_day_filed`. Null when `reaction_day_filed` is null. Can be a weekend or holiday.
+             */
+            results_day: string | null;
+            /**
+             * Results Session
+             * @description Part of that day the results came out (pre_market, intraday, after_close), by the project's calendar rules (`src.tradingcal.session_of`; a weekend or holiday release is pre_market). Null when `reaction_day_filed` is null.
+             */
+            results_session: ("pre_market" | "intraday" | "after_close") | null;
         };
         /** LiveWindow */
         LiveWindow: {
