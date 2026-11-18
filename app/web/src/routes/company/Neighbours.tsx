@@ -18,7 +18,7 @@ const Side = ({ label, company }: { label: string; company: Neighbour }) =>
 export function Neighbours({ previous, next }: { previous: Neighbour; next: Neighbour }) {
   return (
     <nav aria-label="Other companies">
-      <ul className="grid gap-x-8 gap-y-1 md:grid-cols-3">
+      <ul className="flex flex-col gap-x-8 gap-y-1 md:flex-row md:flex-wrap">
         <li className="text-15">
           <Link to="/live" className="inline-flex min-h-touch items-center">
             <span className="underline decoration-hair-strong underline-offset-4 hover:decoration-current">Back to the live test</span>

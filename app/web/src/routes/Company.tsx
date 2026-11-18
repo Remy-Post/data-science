@@ -77,10 +77,21 @@ function CompanyPage({ symbol }: { symbol: string }) {
   if (!data) {
     const waiting = !list.data && !list.isError;
     const failed = company.isError;
-    const skeleton = row && row.n_events === 0 ? <p role="status" className="sr-only">Loading the company</p> : figureState([company], <GapPathsSkeleton />, `${rawName ? possessive(plain) : "this company’s"} earnings days`);
+    const skeleton = row?.n_events === 0 ? <p role="status" className="sr-only">Loading the company</p> : figureState([company], <GapPathsSkeleton />, `${rawName ? possessive(plain) : "this company’s"} earnings days`);
     return (
       <Page title={title} documentTitle={documentTitle} lead={waiting || failed ? undefined : <TextSkeleton label="Loading the company" like={SKELETON_LEDE} />}>
-        <div className={failed ? undefined : "min-h-dvh"}>{waiting ? <p role="status" className="sr-only">Loading the company</p> : <div className="mt-8">{skeleton}</div>}</div>
+        {/* A different key for each step: a box that stays mounted while the header above it grows would count as moving. */}
+        {waiting ? (
+          <div key="waiting" className="min-h-dvh">
+            <p role="status" className="sr-only">
+              Loading the company
+            </p>
+          </div>
+        ) : (
+          <div key="loading" className={failed ? "mt-8" : "mt-8 min-h-dvh"}>
+            {skeleton}
+          </div>
+        )}
       </Page>
     );
   }
@@ -90,7 +101,7 @@ function CompanyPage({ symbol }: { symbol: string }) {
   const around = list.data ? neighbours(list.data.data.companies, symbol) : null;
   return (
     <Page title={title} documentTitle={documentTitle} lead={asOfPrefix(data.source, data.generatedAt) + companyLede(plain, payload.events)}>
-      <div className="mt-8 grid gap-18">
+      <div key="loaded" className="mt-8 grid gap-18">
         {view ? <LiveTest view={view} sessions={meta.data?.data.live_window.session_dates ?? []} sessionsPending={meta.isPending} /> : null}
         {payload.events.length > 0 ? (
           <GapPaths company={payload.company} days={payload.price_paths.days} paths={payload.price_paths.paths} asOf={payload.data_as_of} />
