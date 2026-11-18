@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FIXTURES } from "./fixtures";
-import { gapDayAt, gapDomain, gapSeries, gapSeriesList, layoutGapPlot, type PricePath } from "./gap";
+import { gapDayAt, gapDomain, gapHalfWidth, gapSeries, gapSeriesList, gapSymmetricDomain, layoutGapPlot, type GapSeries, type PricePath } from "./gap";
+import { layoutPanels } from "./GapPath";
 import { niceRange } from "./geometry";
 
 /** A hand-made path: days -2..+1, the last close before the report is 100, the reaction day 94. */
@@ -121,5 +122,65 @@ describe("layoutGapPlot, one plot to the pixel", () => {
     expect(gapDayAt(plot, 135, 70)).toBe(1);
     expect(gapDayAt(plot, 190, 70)).toBeNull();
     expect(gapDayAt(plot, 135, 200)).toBeNull();
+  });
+});
+
+describe("the small multiples' shared window (docs/v1/CHARTS.md, chart 4)", () => {
+  const series = (move: number, wander: number[]): GapSeries =>
+    gapSeries(DAYS, { report_date: "2026-01-01", reaction_day: "2026-01-02", session: "after_close", sigma20: 0.02, closes: DAYS.map((d) => (d === -1 ? 100 : d === 0 ? 100 + move : 100 + (wander[Math.abs(d) % wander.length] ?? 0))) });
+  const DAYS = [-3, -2, -1, 0, 1];
+
+  it("is 1.5 times the largest move when the paths stay near 100", () => {
+    const list = [series(4, [1]), series(-6, [1]), series(2, [1])];
+    expect(gapHalfWidth(list)).toBeCloseTo(9, 9);
+  });
+
+  it("is the 90th percentile of the paths' excursions when that is larger, up to 2.5 times the largest move", () => {
+    // Largest move 4: 1.5 x 4 = 6 and the cap 10. Ten paths wander 8 away: the percentile (8) is between them.
+    const list = Array.from({ length: 10 }, (_, i) => series(i === 0 ? 4 : 1, [8]));
+    expect(gapHalfWidth(list)).toBeCloseTo(8, 9);
+    // One path wandering 40 away moves the 90th percentile of ten paths only to its own rank: the cap holds.
+    const wanderers = Array.from({ length: 10 }, (_, i) => series(i === 0 ? 4 : 1, [i >= 8 ? 40 : 2]));
+    expect(gapHalfWidth(wanderers)).toBeCloseTo(10, 9);
+  });
+
+  it("gives the window symmetric about 100 with at most two gridlines each side", () => {
+    const domain = gapSymmetricDomain([series(4, [1]), series(-6, [1])]);
+    expect(domain.lo).toBeCloseTo(100 - 9, 9);
+    expect(domain.hi).toBeCloseTo(100 + 9, 9);
+    expect(domain.ticks).toEqual([95, 100, 105]);
+    expect(domain.ticks.filter((t) => t < 100).length).toBeLessThanOrEqual(2);
+  });
+
+  it("on the PANW fixture: a window of 23.25 points (2.5 x the largest move 9.3), not the 60 to 140 that one wandering path asked for", () => {
+    const panw = FIXTURES.companies.PANW;
+    const list = gapSeriesList(panw.price_paths.days, panw.price_paths.paths);
+    const largest = Math.max(...list.map((s) => Math.abs(s.move ?? 0)));
+    expect(largest).toBeCloseTo(9.28, 1);
+    const excursion = list.map((s) => Math.max(...s.days.map((d) => (d.close === null ? 0 : Math.abs(d.close - 100))))).sort((a, b) => a - b);
+    expect(excursion[excursion.length - 1]).toBeGreaterThan(30);
+    const half = gapHalfWidth(list);
+    expect(half).toBeLessThanOrEqual(2.5 * largest + 1e-9);
+    expect(half).toBeGreaterThanOrEqual(1.5 * largest - 1e-9);
+    const domain = gapSymmetricDomain(list);
+    expect(domain.hi - 100).toBeCloseTo(100 - domain.lo, 9);
+    expect(domain.hi - 100).toBeCloseTo(half, 9);
+    expect(domain.hi - 100).toBeLessThan(25);
+  });
+
+  it("keeps the break visible: day -1 and day 0 are at least 6px apart in every panel, at every width, and the bracket stands between them", () => {
+    const aapl = FIXTURES.companies.AAPL;
+    const list = gapSeriesList(aapl.price_paths.days, aapl.price_paths.paths);
+    for (const width of [280, 330, 350, 800]) {
+      for (const cols of [2, 4]) {
+        for (const p of layoutPanels(list, width, cols).panels) {
+          expect(p.plot.xAfter - p.plot.xBefore, `${width}px, ${cols} columns`).toBeGreaterThanOrEqual(6);
+          if (p.plot.bracket) {
+            expect(p.plot.bracket.x - p.plot.bracket.tick).toBeGreaterThan(p.plot.xBefore);
+            expect(p.plot.bracket.x + p.plot.bracket.tick).toBeLessThan(p.plot.xAfter);
+          }
+        }
+      }
+    }
   });
 });
