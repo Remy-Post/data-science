@@ -254,6 +254,29 @@ describe("addresses", () => {
     expect(document.querySelector(".min-h-dvh")).not.toBeNull();
   });
 
+  it("is also the not-found page when the list cannot be loaded and the company's own lookup ends in a 404, API and copy both asked", async () => {
+    const { calls } = stubFetch({ "/api/v1/meta": meta, "/api/v1/companies/NOPE": { status: 404 }, "/data/v1/companies/NOPE.json": { status: 404 } });
+    renderApp("/company/NOPE");
+    expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "live test" })).toHaveAttribute("href", "/live");
+    expect(calls.some((c) => c.url === "/data/v1/companies/NOPE.json")).toBe(true);
+    expect(document.querySelector(".min-h-dvh")).not.toBeNull();
+    expect(screen.queryByText(/Could not load/)).not.toBeInTheDocument();
+  });
+
+  it("is a failed load, not a missing page, when the list cannot be loaded and the lookup fails some other way (a 500, or no network)", async () => {
+    stubFetch({ "/api/v1/meta": meta, "/api/v1/companies/CSCO": { status: 500 }, "/data/v1/companies/CSCO.json": { status: 500 } });
+    const server = renderApp("/company/CSCO");
+    expect(await screen.findByText("Could not load this company’s earnings days.")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Page not found" })).not.toBeInTheDocument();
+    server.unmount();
+    // The API answers 404 but the copy cannot be reached at all: not a terminal 404, so still a failed load.
+    stubFetch({ "/api/v1/meta": meta, "/api/v1/companies/CSCO": { status: 404 } });
+    renderApp("/company/CSCO");
+    expect(await screen.findByText("Could not load this company’s earnings days.")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Page not found" })).not.toBeInTheDocument();
+  });
+
   it("shows the not-found page, without asking for anything, for something that cannot be a ticker", async () => {
     const { calls } = stubFetch(api(CSCO));
     renderApp("/company/123456");

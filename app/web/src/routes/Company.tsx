@@ -62,8 +62,9 @@ function CompanyPage({ symbol }: { symbol: string }) {
   const now = new Date(useMinuteClock());
   const year = useCurrentYear();
 
-  // Not a company: the list says so. The one-screen block is the loading state's, so nothing moves.
-  const notFound = list.data ? row === undefined : false;
+  // Not a company: the list says so, or (when the list could not be loaded) the company's own lookup ended in a 404 after both the API and the
+  // copy were asked. Any other failure is a failed load, not a missing page. The one-screen block is the loading state's, so nothing moves.
+  const notFound = list.data ? row === undefined : company.error?.status === 404;
   if (notFound) {
     return (
       <NotFound>
