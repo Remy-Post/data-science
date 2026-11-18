@@ -5,7 +5,7 @@ import { EmptyState, Figure, Mark, RowHead, Seal, Table, TickerLink, type Column
 import { ClaimMark, OutcomeBar } from "./marks";
 import { LEDGER, layoutLedger, ledgerHit, ledgerRows, resultsLate, type LedgerRow, type LedgerRowLayout } from "./ledger";
 import { ledgerFinding } from "./findings";
-import { TickLabel, VGrid, sessionText, sourceNote, useChartLabel } from "./parts";
+import { Legend, TickLabel, VGrid, sessionText, sourceNote, useChartLabel } from "./parts";
 import { Readout } from "./Readout";
 import { shortDay } from "./running";
 import { useMinWidth } from "./useMinWidth";
@@ -88,7 +88,7 @@ export function ReadoutRow({ row, sessions, company = true }: { row: LedgerRow; 
   );
 }
 
-function Rows({ rows, picked, width }: { rows: readonly LedgerRowLayout[]; picked: number | null; width: number }) {
+function Rows({ rows, picked, width, capsule = true }: { rows: readonly LedgerRowLayout[]; picked: number | null; width: number; capsule?: boolean }) {
   return (
     <>
       {rows.map((r) => (
@@ -106,7 +106,7 @@ function Rows({ rows, picked, width }: { rows: readonly LedgerRowLayout[]; picke
             {r.row.report.ticker}
           </text>
           {r.range ? <line x1={r.range.x1} x2={r.range.x2} y1={r.range.y} y2={r.range.y} className="stroke-hair-strong" strokeWidth={1} /> : null}
-          {picked === r.index && r.range ? (
+          {capsule && picked === r.index && r.range ? (
             <rect x={r.range.x1 - 12} y={r.cy - 16} width={r.range.x2 - r.range.x1 + 24} height={32} rx={16} fill="none" className="stroke-ink" strokeWidth={1.5} />
           ) : null}
           {r.claims.map((c) => (
@@ -127,9 +127,10 @@ function Rows({ rows, picked, width }: { rows: readonly LedgerRowLayout[]; picke
  * first; the three claims in their own lanes and the outcome as a bar over them. Pending rows show claims only.
  */
 /**
- * The ledger as one part of a page that already says what it is (the company page): no figure title and no generic subtitle, the
- * readout of the picked row always on show (it opens on the newest report and keeps its pick), without the company's name (the page
- * is about it). `label` names the figure for assistive technology; `note` is the small note under it, after the unit.
+ * The ledger as one part of a page that already says what it holds (the company page): the row is the picture. No figure title, no generic
+ * subtitle, no readout band (the page's sentences carry the numbers, and a one-row strip has nothing to select), the key under the chart, and
+ * no capsule round a selected row: with several rows the selection is the surface band alone, so nothing frames a mark, an outlined bar
+ * included. `label` names the figure for assistive technology; `note` is the small note under it, after the unit.
  */
 export type Compact = { label: string; note?: ReactNode };
 
@@ -156,8 +157,8 @@ export function LedgerStrip({ live, sessions = [], headingLevel = 2, compact }: 
       source={compact?.note ? <>{sourceNote("Absolute move in percentage points; the outcome is measured on the reaction day.")} {compact.note}</> : sourceNote("Absolute move in percentage points; the outcome is measured on the reaction day.")}
       table={<Table caption="Predictions and outcomes, one row per report, in percentage points" columns={ledgerColumns(sessions, withLock, !compact)} rows={rows} rowKey={(r) => r.report.ticker + r.report.report_date} fit />}
     >
-      <Readout noun="a row" plural="rows" items={readouts} index={index} />
-      <div ref={ref} className="mt-4">
+      {compact ? null : <Readout noun="a row" plural="rows" items={readouts} index={index} />}
+      <div ref={ref} className={compact ? undefined : "mt-4"}>
         {label.description}
         <svg width={width || "100%"} height={layout.height} role="group" {...label.svg} className="block select-none" {...bind}>
           {width > 0 ? (
@@ -184,7 +185,7 @@ export function LedgerStrip({ live, sessions = [], headingLevel = 2, compact }: 
                   </TickLabel>
                 </g>
               ))}
-              <Rows rows={layout.rows} picked={index} width={layout.width} />
+              <Rows rows={layout.rows} picked={compact && rows.length <= 1 ? null : index} width={layout.width} capsule={!compact} />
               {layout.bottomAxis ? (
                 <>
                   <line x1={plot.left} x2={plot.right} y1={plot.bottom} y2={plot.bottom} className="stroke-hair-strong" strokeWidth={1} />
@@ -198,6 +199,12 @@ export function LedgerStrip({ live, sessions = [], headingLevel = 2, compact }: 
             </>
           ) : null}
         </svg>
+        {/* Without a readout band the key sits under the chart. */}
+        {compact ? (
+          <div className="mt-3">
+            <Legend realized={rows.some((r) => r.scored)} />
+          </div>
+        ) : null}
         {anyUnconfirmed ? (
           <p className="mt-3 flex items-center gap-2 text-13 text-ink-2">
             <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden className="shrink-0">

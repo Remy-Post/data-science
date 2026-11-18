@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FIXTURES } from "../charts/fixtures";
-import { companyLede, liveTestView, neighbours, newestFirst, OPEN_ROWS, pastReportsLead, pastRows, scoredSentence, type LockedReport, type PastEvent, type UpcomingReport } from "./companyView";
+import { companyLede, liveTestView, neighbours, newestFirst, OPEN_ROWS, pastReportsLead, pastRows, scoredSentence, shiftNote, usualSession, type LockedReport, type PastEvent, type UpcomingReport } from "./companyView";
 import { plainCompanyName } from "./companyName";
 
 const NB = " ";
@@ -51,12 +51,22 @@ describe("companyLede", () => {
     expect(companyLede("Arm Holdings", [])).toBe("Arm Holdings has no past reports in the event data.");
   });
 
+  it("gives the reason when the payload says why a foreign filer has no history, and leaves the sentence alone when it does not", () => {
+    const note = (basis_note: string | null) => [{ basis_note }];
+    expect(companyLede("Arm Holdings", [], ARM.live)).toBe("Arm Holdings has no past reports in the event data: it files as a foreign company, without the US earnings filing the history is built from.");
+    expect(companyLede("Arm Holdings", [], note("Not on file yet."))).toBe("Arm Holdings has no past reports in the event data.");
+    expect(companyLede("Arm Holdings", [], note(null))).toBe("Arm Holdings has no past reports in the event data.");
+    expect(companyLede("Arm Holdings", [])).toBe("Arm Holdings has no past reports in the event data.");
+    // A company with history is never given the reason.
+    expect(companyLede("Arm Holdings", history([0.131]), ARM.live)).toMatch(/^Arm Holdings has one earnings report on file/);
+  });
+
   it("gives the sentences of the four real companies", () => {
     const lede = (c: typeof CSCO) => companyLede(plainCompanyName(c.company), c.events);
     expect(lede(CSCO)).toBe(`Cisco Systems has 88${NB}earnings${NB}reports on file since 2004. The largest moved the stock −16.2% on Thu,${NB}Nov${NB}11,${NB}2010.`);
     expect(lede(AAPL)).toBe(`Apple has 89${NB}earnings${NB}reports on file since 2004. The largest moved the stock +13.2% on Thu,${NB}Oct${NB}14,${NB}2004.`);
     expect(lede(PANW)).toBe(`Palo Alto Networks has 57${NB}earnings${NB}reports on file since 2012. The largest moved the stock −28.4% on Wed,${NB}Feb${NB}21,${NB}2024.`);
-    expect(lede(ARM)).toBe("Arm Holdings has no past reports in the event data.");
+    expect(companyLede(plainCompanyName(ARM.company), ARM.events)).toBe("Arm Holdings has no past reports in the event data.");
   });
 
   it("agrees with a recomputation from the payload: the largest by size, its signed move and its reaction day", () => {
@@ -99,8 +109,8 @@ describe("pastRows and pastReportsLead", () => {
   });
 
   it("says how many reports and over which days, the year bound to the date", () => {
-    expect(pastReportsLead([past("2004-08-23", 0.01), past("2026-08-12", 0.02)])).toBe(`2${NB}reports on file, Mon,${NB}Aug${NB}23,${NB}2004 to Wed,${NB}Aug${NB}12,${NB}2026.`);
-    expect(pastReportsLead([past("2026-08-12", 0.01)])).toBe(`One report on file, Wed,${NB}Aug${NB}12,${NB}2026.`);
+    expect(pastReportsLead([past("2004-08-23", 0.01), past("2026-08-12", 0.02)])).toBe(`2${NB}reports on file, Mon,${NB}Aug${NB}23,${NB}2004 to Wed,${NB}Aug${NB}12,${NB}2026; after the close unless marked.`);
+    expect(pastReportsLead([past("2026-08-12", 0.01)])).toBe(`One report on file, Wed,${NB}Aug${NB}12,${NB}2026, after the close.`);
     expect(pastReportsLead([])).toBe("");
     expect(pastReportsLead(CSCO.events)).toMatch(/^88\u00A0reports on file, /);
   });
@@ -127,9 +137,19 @@ describe("neighbours", () => {
 describe("scoredSentence", () => {
   const scored = (over: Partial<LockedReport> = {}): LockedReport => ({ ...CSCO.live[0]!, ...over });
   const say = (over: Partial<LockedReport> = {}) => scoredSentence("Cisco Systems", scored(over), 2026);
+  const path = (close: number | null) => [{ day: -1, date: "2026-11-12", close: 100 }, { day: 0, date: "2026-11-13", close }];
 
-  it("states the move, what each source said and who was closest (CSCO)", () => {
-    expect(say()).toBe(`Cisco Systems moved 6.2% on Fri,${NB}Nov${NB}13. Its own history (B0) said 6.2%, the model (v0) 7.2% and options 8.9%; its own history was closest.`);
+  it("states the signed move, what each source said and who was closest (CSCO fell)", () => {
+    expect(say()).toBe(`Cisco Systems fell 6.2% on Fri,${NB}Nov${NB}13. Its own history (B0) said 6.2%, the model (v0) 7.2% and options 8.9%; its own history was closest.`);
+  });
+
+  it("says fell for a fall and rose for a rise, by the sign of the move in the price path; moved when the path does not have it", () => {
+    expect(say({ price_path: path(94.1) })).toMatch(/^Cisco Systems fell 6\.2% on /);
+    expect(say({ price_path: path(106.2) })).toMatch(/^Cisco Systems rose 6\.2% on /);
+    expect(say({ price_path: path(null) })).toMatch(/^Cisco Systems moved 6\.2% on /);
+    expect(say({ price_path: null })).toMatch(/^Cisco Systems moved 6\.2% on /);
+    // A move that is nothing to one decimal has no sign to give.
+    expect(say({ price_path: path(100.02), realized: 0.0002 })).toMatch(/^Cisco Systems moved 0\.0% on /);
   });
 
   it("names the model, or options, when they are closest; options take a plural verb", () => {
@@ -147,23 +167,70 @@ describe("scoredSentence", () => {
 
   it("leaves a source with no prediction out of the sentence and names it after it", () => {
     expect(say({ predictions: { B0: 0.064386, v0: null }, implied: 0.098715, realized: 0.1307612 })).toBe(
-      `Cisco Systems moved 13.1% on Fri,${NB}Nov${NB}13. Its own history (B0) said 6.4% and options 9.9%; options were closest. The model made no prediction.`,
+      `Cisco Systems fell 13.1% on Fri,${NB}Nov${NB}13. Its own history (B0) said 6.4% and options 9.9%; options were closest. The model made no prediction.`,
     );
-    expect(say({ implied: null })).toBe(`Cisco Systems moved 6.2% on Fri,${NB}Nov${NB}13. Its own history (B0) said 6.2% and the model (v0) 7.2%; its own history was closest. There was no options estimate.`);
+    expect(say({ implied: null })).toBe(`Cisco Systems fell 6.2% on Fri,${NB}Nov${NB}13. Its own history (B0) said 6.2% and the model (v0) 7.2%; its own history was closest. There was no options estimate.`);
     expect(say({ predictions: { B0: null, v0: 0.07 } })).toContain("The model (v0) said 7.0% and options 8.9%; the model was closest. Its own history made no prediction.");
   });
 
   it("names nobody closest when one source alone predicted, and says so when none did", () => {
-    expect(say({ predictions: { B0: 0.06, v0: null }, implied: null })).toBe(`Cisco Systems moved 6.2% on Fri,${NB}Nov${NB}13. Its own history (B0) said 6.0%. The model made no prediction. There was no options estimate.`);
-    expect(say({ predictions: { B0: null, v0: null }, implied: null })).toBe(`Cisco Systems moved 6.2% on Fri,${NB}Nov${NB}13. No source made a prediction.`);
+    expect(say({ predictions: { B0: 0.06, v0: null }, implied: null })).toBe(`Cisco Systems fell 6.2% on Fri,${NB}Nov${NB}13. Its own history (B0) said 6.0%. The model made no prediction. There was no options estimate.`);
+    expect(say({ predictions: { B0: null, v0: null }, implied: null })).toBe(`Cisco Systems fell 6.2% on Fri,${NB}Nov${NB}13. No source made a prediction.`);
   });
 
-  it("says a day the filing did not confirm is the calendar's day", () => {
-    expect(say({ confirmed: false })).toContain(`on Fri,${NB}Nov${NB}13, the day the calendar gives.`);
+  it("does not say the day is the calendar's here: shiftNote says it once", () => {
+    expect(say({ confirmed: false })).not.toMatch(/calendar/);
   });
 
   it("gives a day in another year its year", () => {
     expect(scoredSentence("Cisco Systems", scored(), 2027)).toContain(`on Fri,${NB}Nov${NB}13,${NB}2026.`);
+  });
+});
+
+describe("shiftNote", () => {
+  const SESSIONS = FIXTURES.meta.live_window.session_dates;
+  const r = (over: Partial<LockedReport> = {}): LockedReport => ({ ...CSCO.live[0]!, ...over });
+
+  it("says the results came a day later, and when (CSCO: due Wed, Nov 11; filed after close on Thu, Nov 12)", () => {
+    expect(shiftNote(r(), SESSIONS, 2026)).toBe(`It was due Wed,${NB}Nov${NB}11; the results came a day later, after the close on Thu,${NB}Nov${NB}12.`);
+  });
+
+  it("counts trading days across a weekend, and says later than scheduled when it cannot count", () => {
+    const friday = r({ report_date: "2026-11-06", reaction_day_expected: "2026-11-09", reaction_day_filed: "2026-11-10", filing_accepted_utc: "2026-11-09T22:00:00Z", reaction_day: "2026-11-10" });
+    expect(shiftNote(friday, SESSIONS, 2026)).toContain("the results came a trading day later, after the close on Mon,");
+    expect(shiftNote(r(), [], 2026)).toContain("the results came later than scheduled, after the close on");
+  });
+
+  it("says the results came the same day in another part of it", () => {
+    const same = r({ report_date: "2026-11-11", reaction_day_expected: "2026-11-12", reaction_day_filed: "2026-11-11", filing_accepted_utc: "2026-11-11T12:00:00Z", reaction_day: "2026-11-11" });
+    expect(shiftNote(same, SESSIONS, 2026)).toBe(`It was due Wed,${NB}Nov${NB}11; the results came before the open the same day.`);
+  });
+
+  it("says no official filing was found for a scored report the calendar alone dates (ARM)", () => {
+    expect(shiftNote(ARM.live[0]!, SESSIONS, 2026)).toBe("No official filing was found, so the day is the earnings calendar’s.");
+  });
+
+  it("has nothing to say when the results came as scheduled, or when nothing is scored yet", () => {
+    const asScheduled = r({ reaction_day_expected: "2026-11-13", reaction_day_filed: "2026-11-13" });
+    expect(shiftNote(asScheduled, SESSIONS, 2026)).toBeNull();
+    expect(shiftNote(r({ status: "pending", realized: null, confirmed: false, reaction_day_filed: null, filing_accepted_utc: null }), SESSIONS, 2026)).toBeNull();
+  });
+
+  it("gives a day in another year its year", () => {
+    expect(shiftNote(r(), SESSIONS, 2027)).toContain(`Wed,${NB}Nov${NB}11,${NB}2026`);
+  });
+});
+
+describe("usualSession", () => {
+  it("is the part of the day most reports came out in, a tie going to the newer, and after the close for none", () => {
+    const e = (day: string, session: PastEvent["session"]) => past(day, 0.01, 0.02, session);
+    expect(usualSession([e("2020-01-01", "pre_market"), e("2020-02-01", "after_close"), e("2020-03-01", "after_close")])).toBe("after_close");
+    expect(usualSession([e("2020-01-01", "pre_market"), e("2021-02-01", "intraday")])).toBe("intraday");
+    expect(usualSession([])).toBe("after_close");
+  });
+  it("marks only the rows that differ", () => {
+    const rows = pastRows([past("2020-01-01", 0.01, 0.02, "pre_market"), past("2020-02-01", 0.01, 0.02, "after_close"), past("2020-03-01", 0.01, 0.02, "after_close")]);
+    expect(rows.map((r) => r.unusual)).toEqual([null, null, "pre_market"]);
   });
 });
 
@@ -179,53 +246,60 @@ describe("liveTestView", () => {
     expect(liveTestView(AAPL, "Apple", WED, true, 2026)).toBeNull();
   });
 
-  it("leads with how a scored report compared (CSCO), and marks the block as scored", () => {
+  it("leads with how a scored report compared (CSCO), and carries the seal line", () => {
     const v = liveTestView(CSCO, "Cisco Systems", WED, true, 2026)!;
     expect(v.reports).toHaveLength(1);
     expect(v.scored).toBe(true);
-    expect(v.lead).toBe(`Cisco Systems moved 6.2% on Fri,${NB}Nov${NB}13. Its own history (B0) said 6.2%, the model (v0) 7.2% and options 8.9%; its own history was closest.`);
+    expect(v.lead).toBe(`Cisco Systems fell 6.2% on Fri,${NB}Nov${NB}13. Its own history (B0) said 6.2%, the model (v0) 7.2% and options 8.9%; its own history was closest.`);
+    expect(v.lock).toEqual({ lockedAt: "2026-11-10T05:06:15Z", text: `before its report on Wed,${NB}Nov${NB}11, after close.` });
   });
 
-  it("gives the foreign filer's sentence with its source left out and the calendar's day (ARM)", () => {
+  it("gives the foreign filer's sentence with its source left out (ARM); the calendar's day is the note's to say", () => {
     const v = liveTestView(ARM, "Arm Holdings", WED, true, 2026)!;
-    expect(v.lead).toBe(`Arm Holdings moved 13.1% on Thu,${NB}Nov${NB}5, the day the calendar gives. Its own history (B0) said 6.4% and options 9.9%; options were closest. The model made no prediction.`);
+    expect(v.lead).toBe(`Arm Holdings fell 13.1% on Thu,${NB}Nov${NB}5. Its own history (B0) said 6.4% and options 9.9%; options were closest. The model made no prediction.`);
+    expect(v.lock?.text).toBe(`before its report on Wed,${NB}Nov${NB}4, after close.`);
   });
 
-  it("says a report is locked and has not come out, not scored", () => {
+  it("says a report is locked and has not come out, not scored; the day is in the seal line", () => {
     const v = view([pending()], [upcoming({ registered: true, report_date: "2026-11-18" })]);
-    expect(v?.lead).toBe(`A prediction is locked for Cisco Systems’ report on Wed,${NB}Nov${NB}18, after close.`);
+    expect(v?.lead).toBe("A prediction is locked for Cisco Systems’ report.");
+    expect(v?.lock?.text).toBe(`before its report on Wed,${NB}Nov${NB}18, after close.`);
     expect(v?.scored).toBe(false);
     expect(v?.reports).toHaveLength(1);
   });
 
   it("adds that it is out and not scored once its release has passed, and what day it is measured on", () => {
     const out = upcoming({ registered: true, report_date: "2026-11-18", expected_release_passed: true });
-    expect(view([pending()], [out])?.lead).toBe(`A prediction is locked for Cisco Systems’ report on Wed,${NB}Nov${NB}18, after close. It is out but not scored yet: the move is measured on Thu,${NB}Nov${NB}19.`);
+    expect(view([pending({ reaction_day_filed: "2026-11-19" })], [out])?.lead).toBe(`A prediction is locked for Cisco Systems’ report. It is out but not scored yet: the move is measured on Thu,${NB}Nov${NB}19.`);
+    // With no filing, from the calendar alone, it was due.
+    expect(view([pending({ reaction_day_filed: null, filing_accepted_utc: null })], [out])?.lead).toBe(`A prediction is locked for Cisco Systems’ report. It was due and is not scored yet: the move is measured on Thu,${NB}Nov${NB}19.`);
   });
 
   it("says when the day has closed but its price is not in the data yet", () => {
-    const missing = pending({ status: "bar missing", report_date: "2026-11-12", reaction_day: "2026-11-13" });
-    expect(view([missing], [])?.lead).toBe(`A prediction is locked for Cisco Systems’ report on Thu,${NB}Nov${NB}12, after close. It is out but not scored yet: Fri,${NB}Nov${NB}13 has closed but its price is not in the data yet.`);
+    const missing = pending({ status: "bar missing", report_date: "2026-11-12", reaction_day: "2026-11-13", reaction_day_filed: "2026-11-13" });
+    expect(view([missing], [])?.lead).toBe(`A prediction is locked for Cisco Systems’ report. It is out but not scored yet: Fri,${NB}Nov${NB}13 has closed but its price is not in the data yet.`);
   });
 
-  it("with several locked reports, the sentence is for the newest and the strip has them all", () => {
+  it("with several locked reports, the sentence and the seal line are for the newest and the strip has them all", () => {
     const older = locked({ report_date: "2026-11-05", reaction_day: "2026-11-06", realized: 0.03 });
     const v = view([older, locked()], []);
     expect(v?.reports.map((r) => r.reaction_day)).toEqual(["2026-11-13", "2026-11-06"]);
-    expect(v?.lead).toMatch(/^Cisco Systems moved 6\.2% on Fri/);
+    expect(v?.lead).toMatch(/^Cisco Systems fell 6\.2% on Fri/);
     expect(v?.lead).not.toMatch(/3\.0%/);
+    expect(v?.lock?.text).toContain("Wed,\u00A0Nov\u00A011");
   });
 
   it("says an older locked report that is out and not scored yet, after the newest", () => {
-    const older = pending({ report_date: "2026-11-12", reaction_day: "2026-11-13" });
+    const older = pending({ report_date: "2026-11-12", reaction_day: "2026-11-13", reaction_day_filed: "2026-11-13" });
     const v = view([locked({ report_date: "2026-11-17", reaction_day: "2026-11-18" }), older], [], new Date("2026-11-20T15:00:00Z"));
     expect(v?.lead).toContain(`Reported Thu,${NB}Nov${NB}12, after close. Not scored yet: the move is measured on Fri,${NB}Nov${NB}13.`);
   });
 
-  it("says a report later in the window is not locked yet (PANW), as the whole block: no strip", () => {
+  it("says a report later in the window is not locked yet (PANW), as the whole block: no strip, no seal line", () => {
     const v = liveTestView(PANW, "Palo Alto Networks", WED, true, 2026)!;
     expect(v.reports).toEqual([]);
     expect(v.scored).toBe(false);
+    expect(v.lock).toBeNull();
     expect(v.lead).toBe(`Reports Wed,${NB}Nov${NB}18, after close. Not locked yet.`);
   });
 
@@ -235,12 +309,9 @@ describe("liveTestView", () => {
   });
 
   it("decides a copy's reports by the clock, not by the flag it was built with", () => {
-    // Built before the release (flag false); read the next day from an offline copy: the release has passed.
     const stale = upcoming({ expected_release_passed: false });
     expect(view([], [stale], new Date("2026-11-19T15:00:00Z"), false)?.lead).toMatch(/^Was due Wed/);
-    // Live data is trusted as it is, whatever the clock says.
     expect(view([], [stale], new Date("2026-11-19T15:00:00Z"), true)?.lead).toMatch(/^Reports Wed/);
-    // Before 16:00 New York on the day, a copy still says it reports.
     expect(view([], [stale], new Date("2026-11-18T20:59:00Z"), false)?.lead).toMatch(/^Reports Wed/);
   });
 
