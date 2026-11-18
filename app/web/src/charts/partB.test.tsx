@@ -733,3 +733,31 @@ describe("the review's findings", () => {
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/last four reports: the three that have a close for their reaction day moved it by/);
   });
 });
+
+describe("a ticker in a chart's readout or table view is a link to its company page", () => {
+  it("links the company in the break's readout, and its name between the steps", () => {
+    render(<TheBreak live={breakLive} sessions={sessions} />);
+    const band = screen.getByRole("status");
+    expect(within(band).getByRole("link", { name: "AMAT" })).toHaveAttribute("href", "/company/AMAT");
+    const stepper = screen.getByText(/Report 19 of 19/).closest("p")!;
+    expect(within(stepper).getByRole("link", { name: "Applied Materials" })).toHaveAttribute("href", "/company/AMAT");
+  });
+  it("links the ticker in the heatmap's readout and in its table view", async () => {
+    const user = userEvent.setup();
+    render(<ImpliedHeatmap surface={surface} />);
+    expect(within(screen.getByRole("status")).getByRole("link", { name: "CSCO" })).toHaveAttribute("href", "/company/CSCO");
+    await user.click(screen.getByRole("button", { name: "View as table" }));
+    const table = screen.getByRole("table");
+    const links = within(table).getAllByRole("link");
+    expect(links).toHaveLength(19);
+    expect(within(table).getByRole("link", { name: "CSCO" })).toHaveAttribute("href", "/company/CSCO");
+  });
+  it("links the ticker in the event field's readout of a report", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<EventField events={events} />);
+    svgOf(container).focus();
+    await user.keyboard("{Home}{Enter}");
+    const first = eventRows(events).filter((r) => r.year === 2004).sort((a, b) => b.move - a.move)[0]!;
+    expect(within(screen.getByRole("status")).getByRole("link", { name: first.ticker })).toHaveAttribute("href", `/company/${first.ticker}`);
+  });
+});

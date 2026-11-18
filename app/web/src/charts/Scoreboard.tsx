@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { formatCount, formatDay, formatFixed } from "../lib/format";
-import { EmptyState, Figure, Mark, RowHead, Table, type Column } from "../ui";
+import { EmptyState, Figure, Mark, RowHead, Table, TickerLink, type Column } from "../ui";
 import { ClaimMark } from "./marks";
 import { scoreboardFinding } from "./findings";
 import { VGrid, TickLabel, sourceNote, useChartLabel } from "./parts";
@@ -49,7 +49,7 @@ function ScoreNote({ live, className = "mt-4", definitions }: { live: LivePayloa
 function ScoreTable({ live, items, definitions }: { live: LivePayload; items: ScoreItem[]; definitions?: string }) {
   const excluded = live.scoreboard.common.excluded;
   const missing: Column<ExcludedRow>[] = [
-    { id: "ticker", header: "Ticker", kind: "id", cell: (r) => r.ticker },
+    { id: "ticker", header: "Ticker", kind: "id", cell: (r) => <TickerLink ticker={r.ticker} /> },
     { id: "date", header: "Report", kind: "text", nowrap: true, cell: (r) => formatDay(r.report_date) },
     { id: "missing", header: "No prediction from", kind: "text", nowrap: true, cell: (r) => r.missing.map((k) => (k in MODELS ? MODELS[k as keyof typeof MODELS].name : k)).join(", ") },
   ];

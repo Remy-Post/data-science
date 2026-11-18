@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { formatCount, formatDayYear, formatFixed } from "../lib/format";
-import { EmptyState, Figure, RowHead, Table, type Column } from "../ui";
+import { EmptyState, Figure, RowHead, Table, TickerLink, type Column } from "../ui";
 import { FIELD, MarkGrid, eventRows, inLens, layoutField, moveStats, yearStats, type EventRow, type EventsPayload, type Lens, type YearStat } from "./events";
 import { eventFinding } from "./findings";
 import { HGrid, HaloText, Segmented, TickLabel, sessionText, sourceNote, useChartLabel } from "./parts";
@@ -57,7 +57,7 @@ function ReportLines({ row, also, more, rank }: { row: EventRow; also: EventRow[
   return (
     <div className="grid">
       <p className="text-13">
-        <span className="font-mono font-medium">{row.ticker}</span>
+        <TickerLink ticker={row.ticker} />
         <span className="font-semibold"> moved {points(row.move)}%</span>
         {rank ? <span className="text-ink-2">, {rank.place === 1 ? "the largest" : `${ordinal(rank.place)} largest`} of {row.year}</span> : null}
       </p>
