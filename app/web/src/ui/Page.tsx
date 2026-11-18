@@ -17,7 +17,8 @@ export const SITE_NAME = "Earnings";
 
 /**
  * The page frame: `<main>` on the one page grid (a plate of at most 72rem, on the same left edge as the nav and
- * footer), the h1, one plain lead sentence and a rule that spans the plate.
+ * footer), the h1 and one plain lead sentence. No rule under the title (DESIGN.md 1a): space separates the title block
+ * from the content (1rem here, then the 2rem top margin of the first plate: 3rem in all).
  */
 export function Page({ title, documentTitle, lead, size = "page", children }: PageProps) {
   const text = documentTitle ?? (typeof title === "string" ? title : undefined);
@@ -28,7 +29,7 @@ export function Page({ title, documentTitle, lead, size = "page", children }: Pa
   return (
     <main id="main" tabIndex={-1} className="gutters flex-1 outline-none">
       <div className="frame page-body">
-        <header className="border-b border-hair pb-8">
+        <header className="pb-4">
           <h1 className={cx("font-serif font-normal text-balance", size === "display" ? "text-32 md:text-44 lg:text-64 xl:text-76" : "text-44")}>
             {title}
           </h1>
