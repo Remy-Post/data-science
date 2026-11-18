@@ -207,7 +207,7 @@ def build_meta(live, now_utc: datetime | None = None, source: str = "live"):
     today = now_utc.astimezone(data.ET).date()
     names = sources.names()
     registered = {(r.ticker, r.report_date.isoformat()) for r in live.reports}
-    upcoming = live_mod.upcoming_reports(cal, today, registered, names, limit=None)
+    upcoming = live_mod.upcoming_rows(cal, today, registered, names)
     scored = sum(r.status == "scored" for r in live.reports)
     head = data.git("log", "-1", "--format=%h%x09%cI%x09%s").split("\t")
     market = data.market_last()

@@ -155,6 +155,7 @@ class UpcomingReport(Base):
     session_source: str
     reaction_day_expected: date
     registered: bool = Field(description="True when a prediction is already locked.")
+    expected_release_passed: bool = Field(description="True when, at `generated_at_utc`, the report's expected release time had passed, so its results may already be out (the report may then simply be waiting for its filing or its price bar). The project's own rule (`src.live.release_deadline`, the one that stops a late prediction): an after-close report from 16:00 New York on the report date (13:00 on an early-close day), a pre-market report from 06:00 New York on the report date, an intraday report from 09:30; a report date that is not a trading day uses the same clock times. A fact of the build time: a client showing an older payload must not read it as current.")
 
 
 class LivePayload(Base):
@@ -166,7 +167,7 @@ class LivePayload(Base):
     reports: list[LiveReport] = Field(description="One record per locked report, newest report date first.")
     scoreboard: Scoreboard
     running_error: list[RunningPoint] = Field(description="One point per reaction day that scored a common-set report, in date order.")
-    upcoming: list[UpcomingReport]
+    upcoming: list[UpcomingReport] = Field(description="Every remaining calendar report from today (New York) to the end of the live window, nothing cut off, in date then ticker order; the length is the count to show.")
 
 
 # ------------------------------------------------------------------------------------ companies
