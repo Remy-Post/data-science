@@ -221,9 +221,12 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
   cell's top edge.
 - Phone: the first two groups only, with "show all 110" below; row height 20px, ticker labels 12px.
 - Finding, in plain words, saying exactly what was measured: "For {k} of the {n} companies that have
-  reported, options priced their biggest daily move on the last session before the report." A
-  second sentence in the subtitle gives the size: "Typically {r} times the level after it." Never
-  "stood highest" or "level" without saying of what.
+  reported, options priced a bigger daily move at the last close before the report than on the first
+  session after it, typically {r} times as big." ({r} is the median ratio over the same {k}
+  companies.) Never "stood highest" or "level" without saying of what, and never a comparison
+  against the whole row: the grid begins on Nov 4, so "highest of the window" is not meaningful.
+- A cell with no value says why in plain words in the readout ("No usable option quote in either
+  snapshot that day."), never the pipeline's raw reason codes.
 - The table view lists the same companies the chart shows, or says above the table which subset it
   lists and why ("19 of 110: the companies that have reported").
 
