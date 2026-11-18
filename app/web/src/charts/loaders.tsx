@@ -56,7 +56,7 @@ type Level = { headingLevel?: 2 | 3 };
 
 export function StoryEventField({ headingLevel }: Level) {
   const events = useApiResource("events");
-  const early = figureState([events], <EventFieldSkeleton />, "the event field");
+  const early = figureState([events], <EventFieldSkeleton />, "the event field", true);
   if (early) return early;
   return events.data ? <EventField events={events.data.data} {...(headingLevel ? { headingLevel } : {})} /> : null;
 }
@@ -70,7 +70,7 @@ export function StoryTechSplit({ headingLevel }: Level) {
 
 export function StoryImpliedHeatmap({ headingLevel }: Level) {
   const surface = useApiResource("surface");
-  const early = figureState([surface], <HeatmapSkeleton />, "the implied-move heatmap");
+  const early = figureState([surface], <HeatmapSkeleton />, "the implied-move heatmap", true);
   if (early) return early;
   return surface.data ? <ImpliedHeatmap surface={surface.data.data} {...(headingLevel ? { headingLevel } : {})} /> : null;
 }
@@ -79,7 +79,7 @@ export function StoryImpliedHeatmap({ headingLevel }: Level) {
 export function StoryBreak({ headingLevel }: Level) {
   const live = useApiResource("live");
   const meta = useApiResource("meta");
-  const early = figureState([live], <BreakSkeleton />, "the break");
+  const early = figureState([live], <BreakSkeleton />, "the break", true);
   if (early) return early;
   if (meta.isPending) return <Figure wide loading><BreakSkeleton /></Figure>;
   return live.data ? <TheBreak live={live.data.data} sessions={meta.data?.data.live_window.session_dates ?? []} {...(headingLevel ? { headingLevel } : {})} /> : null;

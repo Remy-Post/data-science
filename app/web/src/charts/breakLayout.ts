@@ -1,57 +1,70 @@
 import { FONT, textWidth } from "../lib/textWidth";
 import { closeOn, type BreakReport } from "./breakData";
-import { dodge, divergingTicks, linear, niceBound, polylineNear, textBox, toPoints, type Box, type LinearScale, type Point } from "./geometry";
+import { linear, polylineNear, symmetricAxis, textBox, toPoints, type Box, type LinearScale, type Point } from "./geometry";
 import { signedPercent } from "./text";
-import { MODELS, MODEL_KEYS, type ModelKey } from "./types";
+import { MODEL_KEYS, MODELS, type ModelKey } from "./types";
 
-// Chart 10, the break: where every line, bracket, band and label goes. The x axis is trading days, evenly spaced before the
-// report and after it, with a gap between day -1 and day 0 that stands for the report itself (the axis is broken there and
-// says so). The three brackets of what each source expected stand in that gap, centred on 100; the realized move is the ink
-// bar where the line resumes.
+// Chart 10, the break (docs/v1/CHARTS.md): where every mark of the picture goes. Trading days are evenly spaced on each side of
+// a gap that stands for the report, and the axis is broken there. In the gap: three fixed slots (B0, v0, options, left to right)
+// with the claims' brackets, then the landing column, where the ink stroke falls from 100 to the first close after the report.
+// Only the outcome is ink and it is the heaviest mark; the claims are quieter and never move.
 
 export const BREAK = {
   left: 40,
-  /** The right edge kept clear when nothing sits beyond it. */
-  edge: 4,
-  /** Gap between the plot's right edge and the labels, and the labels' own padding. */
-  labelGap: 14,
+  leftPhone: 32,
+  edge: 8,
+  edgePhone: 4,
   top: 28,
   plot: 360,
   plotPhone: 280,
   below: 56,
   titleY: 12,
-  /** The break lives in a gap of this many px between day -1 and day 0: a lane per source and room beside them. */
-  laneSpace: 44,
-  laneSpacePhone: 22,
-  /** Wide screens spend at most this on the gap. */
-  gapMax: 300,
-  /** Days shown before the report. */
+  /** Width of a bracket's slot, and of the room before the first and after the last. */
+  slot: 76,
+  slotPhone: 36,
+  slotPad: 16,
+  slotPadPhone: 8,
+  /** Days shown before the report, and after it. */
   daysBefore: 20,
-  daysBeforePhone: 10,
+  daysBeforePhone: 5,
   daysAfter: 3,
   phoneBelow: 640,
-  /** Label line spacing: a one-line label (wide) and a two-line label (phone). */
-  gapOneLine: 16,
-  gapTwoLines: 38,
+  /** A label above a bracket's top mark: its distance from the mark's centre, and its line height. */
+  labelLift: 13,
+  labelLine: 14,
+  /** The dashed empty slot of a source that made no prediction reaches this far either side of 100, as a share of the axis. */
+  emptyReach: 0.3,
+  /** Wide: the signed move is 2rem; a phone has less room: 1.5rem, and 1.25rem under 340px. */
+  valuePx: 32,
+  valuePxPhone: 24,
+  valuePxNarrow: 20,
+  narrowBelow: 340,
+  /** The ink stroke is 3px; the dots at its ends 5px (before) and 6px (the landing) across. */
+  strokeWidth: 3,
+  dotBefore: 2.5,
+  dotLanding: 3,
 } as const;
 
 const font = (px: number, weight = 600) => FONT.sans(weight, px);
-/** The realized move is the one large figure of the chart: Source Serif 4, 24px wide and 20px on a phone. */
-const SERIF = (px: number) => `400 ${px}px "Source Serif 4", Georgia, serif`;
-export const VALUE_PX = { wide: 24, phone: 20 } as const;
+/** The signed move is the one large figure: Source Serif 4. */
+const serif = (px: number) => `400 ${px}px "Source Serif 4", Georgia, serif`;
+const NO_PREDICTION = "no prediction";
 
-export type Lane = {
+export type Slot = {
   key: ModelKey;
   /** The predicted size of the move in percentage points; null when this source made no prediction. */
   value: number | null;
-  /** x of its bracket. */
+  /** x of its bracket (the centre of its slot). */
   x: number;
-  /** The bracket's two ends in y (top end first); null with no prediction. */
+  /** The bracket's two ends (top first), or null for an empty slot. */
   y1: number | null;
   y2: number | null;
-  /** The label in the right margin, one string a line; and a hairline from the bracket's top end to it. */
-  label: { lines: string[]; x: number; y: number; missing: boolean };
-  leader: { x1: number; y1: number; x2: number; y2: number } | null;
+  /** The dashed empty slot of a missing prediction. */
+  empty: { y1: number; y2: number } | null;
+  /** The label above the top mark: name and number only, or the name over "no prediction". One string a line, first line top. */
+  label: { lines: string[]; x: number; y: number };
+  /** Faint hairlines from each bracket end across to the landing column. */
+  ticks: { x1: number; x2: number; y: number }[];
 };
 
 export type BreakLayout = {
@@ -59,7 +72,7 @@ export type BreakLayout = {
   height: number;
   phone: boolean;
   plot: Box;
-  x: (offset: number) => number;
+  x: (day: number) => number;
   y: LinearScale;
   xBefore: number;
   xAfter: number;
@@ -67,19 +80,22 @@ export type BreakLayout = {
   yTicks: { value: number; y: number }[];
   beforePath: string;
   afterPath: string;
-  before: Point | null;
-  after: Point | null;
+  /** The 5px ink dot at 100 where the line ends, and the 6px dot at the landing. */
+  before: Point;
+  landing: Point;
+  /** The typical day either side of 100, before the report; null when it is not known. */
   band: Box | null;
-  bandLabel: { text: string; x: number; y: number } | null;
-  lanes: Lane[];
-  realized: { x: number; yBase: number; yEnd: number; move: number; up: boolean; label: { lines: string[]; x: number; y: number; anchor: "start" | "middle" | "end"; inMargin: boolean }; leader: { x1: number; y1: number; x2: number; y2: number } | null };
-  xTicks: { offset: number; x: number; text: string }[];
-  breakLabel: { text: string; x: number; y: number };
-  /** The days drawn: from this offset to +3. */
+  slots: Slot[];
+  /** The ink stroke from 100 to the landing, at the landing column. */
+  stroke: { x: number; yBase: number; yEnd: number; up: boolean };
+  /** The signed move beside the stroke, in the serif. */
+  move: { value: number; text: string; x: number; y: number; anchor: "start" | "end"; px: number };
+  xTicks: { day: number; x: number; text: string; anchor: "start" | "middle" | "end" }[];
+  /** The first day drawn. */
   firstDay: number;
 };
 
-const dayText = (offset: number): string => (offset > 0 ? `+${offset}` : offset < 0 ? `−${Math.abs(offset)}` : "0");
+const dayText = (day: number): string => (day > 0 ? `+${day}` : day < 0 ? `−${Math.abs(day)}` : "0");
 
 function pathOf(points: readonly (Point | null)[]): string {
   let pen = false;
@@ -97,137 +113,136 @@ function pathOf(points: readonly (Point | null)[]): string {
 }
 
 /** Which day labels the axis shows: in this order of priority, each kept only if it clears the ones already kept by 6px. */
-export function pickDayLabels(order: readonly number[], x: (offset: number) => number, measure: (t: string) => number = (t) => textWidth(t, font(12, 400))): number[] {
-  const kept: { offset: number; x: number; w: number }[] = [];
-  for (const offset of order) {
-    const w = measure(dayText(offset));
-    const px = x(offset);
-    if (kept.every((k) => Math.abs(k.x - px) >= (k.w + w) / 2 + 6)) kept.push({ offset, x: px, w });
+export function pickDayLabels(order: readonly number[], x: (day: number) => number, measure: (t: string) => number = (t) => textWidth(t, font(12, 400))): number[] {
+  const kept: { day: number; x: number; w: number }[] = [];
+  for (const day of order) {
+    const w = measure(dayText(day));
+    const px = x(day);
+    if (kept.every((k) => Math.abs(k.x - px) >= (k.w + w) / 2 + 6)) kept.push({ day, x: px, w });
   }
-  return kept.sort((a, b) => a.x - b.x).map((k) => k.offset);
+  return kept.sort((a, b) => a.x - b.x).map((k) => k.day);
 }
 
-const nameOf = (key: ModelKey): string => MODELS[key].name;
-const missingText = (key: ModelKey): string => (key === "implied" ? "no estimate" : "no prediction");
+/** The label of a bracket: "Options 7.4" wide, "Opt 7.4" on a phone; the name over "no prediction" for an empty slot (a phone: "none"). */
+export function slotLabel(key: ModelKey, value: number | null, phone: boolean): string[] {
+  const name = key === "implied" && phone ? "Opt" : MODELS[key].name;
+  if (value === null) return [MODELS[key].name, phone ? "none" : NO_PREDICTION];
+  return [`${name} ${value.toFixed(1)}`];
+}
 
-/** The text of a source's label: wide "Options, 8.9% either way"; phone two lines, "Options" and "8.9% either way". */
-export function laneLabel(key: ModelKey, value: number | null, phone: boolean): string[] {
-  const what = value === null ? missingText(key) : `${value.toFixed(1)}% either way`;
-  return phone ? [nameOf(key), what] : [`${nameOf(key)}, ${what}`];
+/**
+ * Raises labels that would touch an earlier one (their widths overlapping, within `line` px vertically) by one line at a time,
+ * from the left, so a crowded set of labels stays readable. `boxes` are labels' extents; returns the lift of each, in lines.
+ */
+export function liftOverlaps(boxes: readonly Box[], line: number): number[] {
+  const placed: Box[] = [];
+  return boxes.map((box) => {
+    let lift = 0;
+    const clash = (b: Box, dy: number) => b.x1 < box.x2 + 4 && box.x1 < b.x2 + 4 && Math.abs(b.y1 - (box.y1 - dy)) < line;
+    while (placed.some((b) => clash(b, lift * line)) && lift < 6) lift += 1;
+    placed.push({ x1: box.x1, x2: box.x2, y1: box.y1 - lift * line, y2: box.y2 - lift * line });
+    return lift;
+  });
 }
 
 export function layoutBreak(report: BreakReport, width: number, phone: boolean): BreakLayout {
+  const path = report.price_path;
   const first = phone ? -BREAK.daysBeforePhone : -BREAK.daysBefore;
   const last = BREAK.daysAfter;
-  const days = report.price_path.filter((p) => p.offset >= first && p.offset <= last);
+  const days = path.filter((p) => p.day >= first && p.day <= last);
 
-  // What each source said, in percentage points (predictions are sizes of move).
-  const asked = MODEL_KEYS.map((key) => {
+  // What each source said, in percentage points (predictions are sizes of move), in the fixed order B0, v0, options.
+  const claims = MODEL_KEYS.map((key) => {
     const raw = key === "implied" ? report.implied : (report.predictions[key] ?? null);
     return { key, value: raw === null ? null : toPoints(raw) };
   });
-  // The tallest bracket stands leftmost and a source with no prediction last: every hairline from a bracket's top to its
-  // label then runs over shorter brackets only, so no leader crosses a bracket.
-  const claims = [...asked].sort((a, b) => (a.value === null ? 1 : 0) - (b.value === null ? 1 : 0) || (b.value ?? 0) - (a.value ?? 0));
-  const sigma = report.sigma20 === null ? null : toPoints(report.sigma20);
-  const base = closeOn(report, -1) ?? 100;
-  const closeZero = closeOn(report, 0) ?? base;
+  const sigma = report.sigma20_preclose === null ? null : toPoints(report.sigma20_preclose);
+  const base = closeOn(path, -1) ?? 100;
+  const closeZero = closeOn(path, 0) ?? base;
   const deviations = [...days.flatMap((d) => (d.close === null ? [] : [Math.abs(d.close - 100)])), ...claims.flatMap((c) => (c.value === null ? [] : [c.value])), ...(sigma === null ? [] : [sigma])];
-  // A symmetric window around 100, so the brackets (centred on 100) read as centred; room for the labels beyond the data.
-  const bound = niceBound(Math.max(1, ...deviations) * 1.08, 3);
+  const axis = symmetricAxis(Math.max(...deviations, 0));
 
-  const labelLines = claims.map((c) => laneLabel(c.key, c.value, phone));
-  const labelWidth = Math.max(...labelLines.flatMap((lines) => lines.map((l) => textWidth(l, font(12, 600)))), phone ? textWidth("−00.0%", SERIF(VALUE_PX.phone)) : 0);
-  const right = Math.max(BREAK.left + 60, width - BREAK.labelGap - labelWidth - BREAK.edge);
+  const px = phone ? (width >= BREAK.narrowBelow ? BREAK.valuePxPhone : BREAK.valuePxNarrow) : BREAK.valuePx;
+  const labelRoom = textWidth("−00.0%", serif(px)) + 16;
+  const left = phone ? BREAK.leftPhone : BREAK.left;
+  const right = Math.max(left + 120, width - (phone ? BREAK.edgePhone : BREAK.edge));
   const top = BREAK.top;
   const bottom = top + (phone ? BREAK.plotPhone : BREAK.plot);
-  const plot: Box = { x1: BREAK.left, x2: right, y1: top, y2: bottom };
-  const y = linear([100 - bound, 100 + bound], [bottom, top]);
+  const plot: Box = { x1: left, x2: right, y1: top, y2: bottom };
+  const y = linear([100 - axis.bound, 100 + axis.bound], [bottom, top]);
 
-  const space = phone ? BREAK.laneSpacePhone : BREAK.laneSpace;
+  // A slot is as wide as the widest label it could ever carry, whatever this report predicted, so the slots never move between reports.
+  const labelWidth = Math.max(textWidth("Options 00.0", font(12, 600)), textWidth(NO_PREDICTION, font(12, 400)));
+  const slot = phone ? BREAK.slotPhone : Math.max(BREAK.slot, labelWidth + 8);
+  const pad = phone ? BREAK.slotPadPhone : BREAK.slotPad;
+  const gap = 2 * pad + 3 * slot;
   const preSteps = -1 - first;
-  const steps = preSteps + last;
-  // The gap holds three lanes and a lane's width on each side; on a wide screen it also takes a share of the plot.
-  const gapMin = 3 * space + (phone ? 12 : 24);
-  const gap = phone ? gapMin : Math.min(BREAK.gapMax, Math.max(gapMin, (right - BREAK.left) * 0.3));
-  const d = Math.max(2, (right - BREAK.left - gap) / steps);
-  const xBefore = BREAK.left + preSteps * d;
+  const dPre = Math.max(2, (right - left - gap - labelRoom) / preSteps);
+  const dPost = labelRoom / last;
+  const xBefore = left + preSteps * dPre;
   const xAfter = xBefore + gap;
-  const x = (offset: number): number => (offset < 0 ? BREAK.left + (offset - first) * d : xAfter + offset * d);
+  const x = (day: number): number => (day < 0 ? left + (day - first) * dPre : xAfter + day * dPost);
 
-  const pt = (p: (typeof days)[number]): Point | null => (p.close === null ? null : { x: x(p.offset), y: y(p.close) });
-  const beforePoints = days.filter((p) => p.offset < 0).map(pt);
-  const afterPoints = days.filter((p) => p.offset >= 0).map(pt);
+  const pt = (p: (typeof days)[number]): Point | null => (p.close === null ? null : { x: x(p.day), y: y(p.close) });
+  const beforeLine = days.filter((p) => p.day < 0).map(pt);
+  const afterLine = days.filter((p) => p.day >= 0).map(pt);
   const y100 = y(100);
+  const band: Box | null = sigma === null ? null : { x1: left, x2: xBefore, y1: y(100 + sigma), y2: y(100 - sigma) };
 
-  const band: Box | null = sigma === null ? null : { x1: BREAK.left, x2: xBefore, y1: y(100 + sigma), y2: y(100 - sigma) };
-  let bandLabel: BreakLayout["bandLabel"] = null;
-  if (band && sigma !== null) {
-    const text = `One typical day, ${sigma.toFixed(1)}% either way`;
-    const w = textWidth(text, font(12, 400));
-    if (band.x2 - band.x1 >= w + 16) {
-      const line = beforePoints.flatMap((p) => (p ? [p] : []));
-      const candidates = [band.y1 - 9, band.y2 + 11].map((cy) => ({ x: BREAK.left + 6, y: cy }));
-      const free = candidates.find((c) => c.y > top + 6 && c.y < bottom - 6 && !polylineNear(line, textBox(c.x, c.y, w, 12, "start"), 3));
-      bandLabel = free ? { text, ...free } : null;
-    }
-  }
-
-  // The brackets: three lanes in the gap, in the order of the legend.
-  const lanesRaw = claims.map((c, k) => {
-    const lx = xBefore + (gap * (k + 1)) / 4;
+  // The slots: B0, v0, options from left to right, always.
+  const reach = axis.bound * BREAK.emptyReach;
+  const draft = claims.map((c, k) => {
+    const sx = xBefore + pad + slot * (k + 0.5);
     const y1 = c.value === null ? null : y(100 + c.value);
     const y2 = c.value === null ? null : y(100 - c.value);
-    return { c, lx, y1, y2 };
+    const empty = c.value === null ? { y1: y(100 + reach), y2: y(100 - reach) } : null;
+    const lines = slotLabel(c.key, c.value, phone);
+    const topY = y1 ?? empty?.y1 ?? y100;
+    // The label's last line sits above the top mark; an empty slot's name sits above its "no prediction".
+    const baseline = topY - BREAK.labelLift;
+    const w = Math.max(...lines.map((l) => textWidth(l, font(12, 600))));
+    return { c, sx, y1, y2, empty, lines, baseline, w };
   });
-  const labelX = right + BREAK.labelGap;
-  const spacing = phone ? BREAK.gapTwoLines : BREAK.gapOneLine;
-  const lineH = 15;
+  const boxes = draft.map((d) => textBox(d.sx, d.baseline - ((d.lines.length - 1) * BREAK.labelLine) / 2, d.w, d.lines.length * BREAK.labelLine, "middle"));
+  const lifts = liftOverlaps(boxes, BREAK.labelLine);
+  const slots: Slot[] = draft.map((d, k) => {
+    const lift = (lifts[k] ?? 0) * BREAK.labelLine;
+    const firstY = d.baseline - lift - (d.lines.length - 1) * BREAK.labelLine;
+    const tickTo = xAfter - BREAK.dotLanding - 2;
+    return {
+      key: d.c.key,
+      value: d.c.value,
+      x: d.sx,
+      y1: d.y1,
+      y2: d.y2,
+      empty: d.empty,
+      label: { lines: d.lines, x: d.sx, y: firstY },
+      ticks: d.y1 === null || d.y2 === null ? [] : [d.y1, d.y2].map((ty) => ({ x1: d.sx + 8, x2: tickTo, y: ty })),
+    };
+  });
+
+  // The outcome: the ink stroke from 100 to the landing, and the signed move beside it in the serif, to its right where that
+  // is clear of the line, else beyond the stroke's end, else to its left.
   const yEnd = y(closeZero);
   const up = closeZero > base;
   const move = (closeZero / base - 1) * 100;
   const text = signedPercent(move);
-  // On a phone the realized value is named in the margin with the sources (there is no room beside the bar); wide, it sits beside the bar.
-  const natural = [...lanesRaw.map((l) => l.y1 ?? y100), ...(phone ? [yEnd] : [])];
-  const centres = dodge(natural, spacing, top + (phone ? 14 : 7), bottom - (phone ? 14 : 7));
-  const lanes: Lane[] = lanesRaw.map((l, k) => {
-    const lines = labelLines[k] ?? [];
-    const cy = centres[k] ?? y100;
-    return {
-      key: l.c.key,
-      value: l.c.value,
-      x: l.lx,
-      y1: l.y1,
-      y2: l.y2,
-      label: { lines, x: labelX, y: cy - ((lines.length - 1) * lineH) / 2, missing: l.c.value === null },
-      leader: l.y1 === null ? null : { x1: l.lx + 6, y1: l.y1, x2: labelX - 5, y2: cy },
-    };
-  });
-  const realizedCentre = phone ? (centres[lanesRaw.length] ?? yEnd) : yEnd;
-
-  // The realized move: an ink bar from 100 to the first close after, where the line resumes. Its value sits beside the bar
-  // where no line or bracket is: right of it at mid-height, else beyond its end.
-  const valuePx = phone ? VALUE_PX.phone : VALUE_PX.wide;
-  const valueW = textWidth(text, SERIF(valuePx));
-  const afterLine = afterPoints.flatMap((p) => (p ? [p] : []));
-  const beforeLine = beforePoints.flatMap((p) => (p ? [p] : []));
-  const bracketLines = lanes.flatMap((l) => (l.y1 === null || l.y2 === null ? [] : [[{ x: l.x, y: l.y1 }, { x: l.x, y: l.y2 }]]));
+  const valueW = textWidth(text, serif(px));
   const mid = (y100 + yEnd) / 2;
-  const sideLines = [text];
-  const candidates: { x: number; y: number; anchor: "start" | "end" | "middle" }[] = [
+  const lineAfter = afterLine.flatMap((p) => (p ? [p] : []));
+  const candidates: { x: number; y: number; anchor: "start" | "end" }[] = [
     { x: xAfter + 12, y: mid, anchor: "start" },
-    { x: xAfter + 12, y: up ? yEnd - valuePx / 2 - 4 : yEnd + valuePx / 2 + 4, anchor: "start" },
+    { x: xAfter + 12, y: up ? yEnd - px / 2 - 4 : yEnd + px / 2 + 4, anchor: "start" },
     { x: xAfter - 12, y: mid, anchor: "end" },
   ];
   const clear = (c: (typeof candidates)[number]) => {
-    const box = textBox(c.x, c.y, valueW, valuePx + 4, c.anchor);
-    const inside = box.x1 >= BREAK.left && box.x2 <= right + 2 && box.y1 >= top - 2 && box.y2 <= bottom + 2;
-    return inside && !polylineNear(afterLine, box, 3) && !polylineNear(beforeLine, box, 3) && !bracketLines.some((seg) => polylineNear(seg, box, 3));
+    const area = textBox(c.x, c.y, valueW, px + 4, c.anchor);
+    return area.x1 >= left && area.x2 <= width - 2 && area.y1 >= top - 2 && area.y2 <= bottom + 2 && !polylineNear(lineAfter, area, 3);
   };
   const place = candidates.find(clear) ?? { x: xAfter + 12, y: mid, anchor: "start" as const };
 
-  const order = [-1, 0, 3, -10, -5, -20, -15, 1, 2];
-  const shown = pickDayLabels(order.filter((o) => o >= first && o <= last), x);
+  const order = [-1, 0, 3, -5, -10, -20, -15, 1, 2];
+  const shown = pickDayLabels(order.filter((d) => d >= first && d <= last), x);
   return {
     width,
     height: bottom + BREAK.below,
@@ -237,26 +252,21 @@ export function layoutBreak(report: BreakReport, width: number, phone: boolean):
     y,
     xBefore,
     xAfter,
-    bound,
-    yTicks: divergingTicks(bound, 3).map((t) => ({ value: 100 + t, y: y(100 + t) })),
-    beforePath: pathOf(beforePoints),
-    afterPath: pathOf(afterPoints),
-    before: days.some((p) => p.offset === -1) && closeOn(report, -1) !== null ? { x: xBefore, y: y(base) } : null,
-    after: closeOn(report, 0) !== null ? { x: xAfter, y: yEnd } : null,
+    bound: axis.bound,
+    yTicks: axis.ticks.map((t) => ({ value: 100 + t, y: y(100 + t) })),
+    beforePath: pathOf(beforeLine),
+    afterPath: pathOf(afterLine),
+    before: { x: xBefore, y: y100 },
+    landing: { x: xAfter, y: yEnd },
     band,
-    bandLabel,
-    lanes,
-    realized: {
-      x: xAfter,
-      yBase: y(base),
-      yEnd,
-      move,
-      up,
-      label: phone ? { lines: ["Realized", text], x: labelX, y: realizedCentre - lineH / 2, anchor: "start", inMargin: true } : { lines: sideLines, x: place.x, y: place.y, anchor: place.anchor, inMargin: false },
-      leader: phone ? { x1: xAfter + 8, y1: yEnd, x2: labelX - 5, y2: realizedCentre } : null,
-    },
-    xTicks: shown.map((offset) => ({ offset, x: x(offset), text: dayText(offset) })),
-    breakLabel: { text: "Report", x: (xBefore + xAfter) / 2, y: bottom + 18 },
+    slots,
+    stroke: { x: xAfter, yBase: y100, yEnd, up },
+    move: { value: move, text, x: place.x, y: place.y, anchor: place.anchor, px },
+    xTicks: shown.map((day) => {
+      const half = textWidth(dayText(day), font(12, 400)) / 2;
+      const at = x(day);
+      return { day, x: at, text: dayText(day), anchor: at + half > width - 1 ? ("end" as const) : at - half < 1 ? ("start" as const) : ("middle" as const) };
+    }),
     firstDay: first,
   };
 }

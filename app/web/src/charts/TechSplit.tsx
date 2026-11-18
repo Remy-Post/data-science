@@ -44,7 +44,8 @@ export function TechSplit({ events, headingLevel = 2 }: { events: EventsPayload;
   const layout = useMemo(() => layoutTech(rows, width), [rows, width]);
   const stats = useMemo(() => techStats(rows), [rows]);
   const title = techFinding(stats.tech, stats.non);
-  const { index, bind } = usePick({ count: layout.upper * 2, locate: (x, y) => techHit(layout, x, y) });
+  // Opens on the technology bin that holds the median, so the band is never an empty slot.
+  const { index, bind } = usePick({ count: layout.upper * 2, locate: (x, y) => techHit(layout, x, y), initial: Math.min(layout.upper - 1, Math.floor(stats.tech.median ?? 0)), keep: true });
   const label = useChartLabel(title, "Two histograms of the size of the earnings-day move, technology above, the rest below, on one axis. Each bar is the share of its group's reports in a 1-point bin. The arrow keys move between bins.");
   const readouts = useMemo(
     () =>
@@ -109,7 +110,7 @@ export function TechSplit({ events, headingLevel = 2 }: { events: EventsPayload;
                     {r.group.name}, {formatCount(r.group.n)} reports
                   </text>
                   <HGrid ys={layout.shareTicks.map((t) => r.barsBottom - (t / layout.shareMax) * (r.barsBottom - r.barsTop))} left={plot.left} right={plot.right} />
-                  {layout.shareTicks.map((t) => (
+                  {[0, ...layout.shareTicks].map((t) => (
                     <TickLabel key={t} x={plot.left - 6} y={r.barsBottom - (t / layout.shareMax) * (r.barsBottom - r.barsTop) + 4} anchor="end">
                       {t}
                     </TickLabel>
@@ -121,8 +122,8 @@ export function TechSplit({ events, headingLevel = 2 }: { events: EventsPayload;
                   {pickedRow === ri && pickedBin !== null ? <rect x={layout.x(pickedBin)} y={r.barsTop - 2} width={layout.x(pickedBin + 1) - layout.x(pickedBin)} height={r.barsBottom - r.barsTop + 4} fill="none" className="stroke-ink" strokeWidth={1.5} /> : null}
                   {r.p90 ? (
                     <g>
-                      <line x1={r.p90.x} x2={r.p90.x} y1={r.barsBottom} y2={r.p90.y + 6} className="stroke-bg" strokeWidth={4} />
-                      <line x1={r.p90.x} x2={r.p90.x} y1={r.barsBottom} y2={r.p90.y + 6} className="stroke-ink-3" strokeWidth={1.5} />
+                      <line x1={r.p90.x} x2={r.p90.x} y1={r.p90.y + 6} y2={r.p90.stemEnd} className="stroke-ink-3" strokeWidth={1.5} />
+                      <circle cx={r.p90.x} cy={r.p90.stemEnd} r={3} className="fill-ink-3" />
                       <HaloText x={r.p90.labelX} y={r.p90.y} anchor={r.p90.anchor} className="fill-ink-2 font-sans text-12 font-semibold tnum">
                         {r.p90.text}
                       </HaloText>
@@ -130,8 +131,8 @@ export function TechSplit({ events, headingLevel = 2 }: { events: EventsPayload;
                   ) : null}
                   {r.median ? (
                     <g>
-                      <line x1={r.median.x} x2={r.median.x} y1={r.barsBottom} y2={r.median.y + 6} className="stroke-bg" strokeWidth={5} />
-                      <line x1={r.median.x} x2={r.median.x} y1={r.barsBottom} y2={r.median.y + 6} className="stroke-ink" strokeWidth={2} />
+                      <line x1={r.median.x} x2={r.median.x} y1={r.median.y + 6} y2={r.median.stemEnd} className="stroke-ink" strokeWidth={2} />
+                      <circle cx={r.median.x} cy={r.median.stemEnd} r={3.5} className="fill-ink" />
                       <HaloText x={r.median.labelX} y={r.median.y} anchor={r.median.anchor} className="fill-ink font-sans text-12 font-semibold tnum">
                         {r.median.text}
                       </HaloText>

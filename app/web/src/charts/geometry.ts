@@ -179,3 +179,15 @@ export function textBox(x: number, y: number, width: number, height: number, anc
   const x1 = anchor === "start" ? x : anchor === "end" ? x - width : x - width / 2;
   return { x1, x2: x1 + width, y1: y - height / 2, y2: y + height / 2 };
 }
+
+/**
+ * A y axis centred on a base value (100) that is tight to the data: it reaches `headroom` times the largest distance from the
+ * centre (1.2 gives a fifth of room beyond the largest mark), with gridlines every whole step of 1, 2, 5, 10 ... that give at most
+ * `maxPerSide` of them each side. `ticks` are distances from the centre (negative, zero, positive).
+ */
+export function symmetricAxis(maxDeviation: number, headroom = 1.2, maxPerSide = 3): { bound: number; step: number; ticks: number[] } {
+  const bound = Math.max(1, Number.isFinite(maxDeviation) ? maxDeviation : 1) * headroom;
+  const step = ([1, 2, 5, 10, 20, 50, 100, 200] as const).find((s) => Math.floor(bound / s) <= maxPerSide) ?? 200;
+  const n = Math.floor(bound / step);
+  return { bound, step, ticks: Array.from({ length: 2 * n + 1 }, (_, i) => (i - n) * step) };
+}

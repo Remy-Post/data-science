@@ -4,7 +4,7 @@ import { plainCompanyName } from "../lib/companyName";
 import { formatDay, formatFixed } from "../lib/format";
 import { EmptyState, Figure, RowHead, Table, type Column } from "../ui";
 import { HIT, tickDecimalsOf, tickText, type Box } from "./geometry";
-import { BASE, gapDayAt, gapDomain, gapSeries, gapSeriesList, layoutGapPlot, type GapPlot, type GapSeries, type PricePath } from "./gap";
+import { BASE, gapDayAt, gapDomain, gapSeries, gapSymmetricDomain, gapSeriesList, layoutGapPlot, type GapPlot, type GapSeries, type PricePath } from "./gap";
 import { gapFinding, gapsFinding } from "./findings";
 import { InkDot } from "./marks";
 import { HaloText, TickLabel, sessionText, sourceNote, useChartLabel } from "./parts";
@@ -111,7 +111,8 @@ export function GapPath({ company, days, path, asOf = null, headingLevel = 2 }: 
     const box: Box = { x1: GAP_SINGLE.left, x2: Math.max(GAP_SINGLE.left + 1, width - GAP_SINGLE.right), y1: GAP_SINGLE.top, y2: GAP_SINGLE.top + geometry.plot };
     return layoutGapPlot(series, domain, box, geometry.gap, [-20, -15, -10, -5, 0, 5]);
   }, [series, domain, width, geometry.plot, geometry.gap]);
-  const { index, bind } = usePick({ count: plot.points.length, locate: (x, y) => gapDayAt(plot, x, y) });
+  // Opens on the reaction day (day 0), the break itself, so the band is never an empty slot.
+  const { index, bind } = usePick({ count: plot.points.length, locate: (x, y) => gapDayAt(plot, x, y), initial: Math.max(0, series.days.findIndex((d) => d.offset === 0)), keep: true });
   const label = useChartLabel(title, "A line of closing prices, indexed so the last close before the report is 100, with a break at the report and a bracket for the size of the move. The arrow keys move between days.");
   const readouts = useMemo(() => plot.points.map((p) => <div key={p.offset}>{singleReadout(p)}</div>), [plot.points]);
 
@@ -124,7 +125,7 @@ export function GapPath({ company, days, path, asOf = null, headingLevel = 2 }: 
       title={title}
       headingLevel={headingLevel}
       subtitle="Closing prices around one earnings day, indexed so the last close before the report is 100. The line breaks where the report came out. The shaded band is the size of one typical day."
-      source={sourceNote("Adjusted closing prices, in index points (100 is the last close before the report). A typical day is the standard deviation of the daily moves over the 20 sessions before the report.", asOf, false)}
+      source={sourceNote("Adjusted closing prices, in index points (100 is the last close before the report). A typical day is the standard deviation of the daily moves over the 20 sessions before the report. The vertical scale fits this chart\u2019s own range.", asOf, false)}
       table={<Table caption="Closing prices around the earnings day, indexed to the last close before the report" columns={singleColumns()} rows={series.days} rowKey={(d) => String(d.offset)} fit numCol="l" />}
     >
       <Readout noun="a day" plural="days" items={readouts} index={index} />
@@ -159,7 +160,7 @@ export type PanelLayout = { cols: number; panelWidth: number; panelHeight: numbe
 export function layoutPanels(list: readonly GapSeries[], width: number, cols: number): PanelLayout {
   const panelWidth = Math.max(60, (width - (cols - 1) * GAP_PANEL.colGap) / cols);
   const panelHeight = GAP_PANEL.header + GAP_PANEL.plot + GAP_PANEL.below;
-  const domain = gapDomain(list);
+  const domain = gapSymmetricDomain(list);
   const panels = list.map((series, i) => {
     const x = (i % cols) * (panelWidth + GAP_PANEL.colGap);
     const y = Math.floor(i / cols) * (panelHeight + GAP_PANEL.rowGap);
@@ -205,7 +206,8 @@ export function GapPaths({ company, days, paths, asOf = null, headingLevel = 2 }
   const wide = useMinWidth(640);
   const cols = wide ? 4 : 2;
   const layout = useMemo(() => layoutPanels(list, width, cols), [list, width, cols]);
-  const { index, bind } = usePick({ count: list.length, locate: (x, y) => panelAt(layout, x, y) });
+  // Opens on the newest report.
+  const { index, bind } = usePick({ count: list.length, locate: (x, y) => panelAt(layout, x, y), initial: 0, keep: true });
   const name = plainCompanyName(company) || "This company";
   const sizes = list.flatMap((s) => (s.move === null ? [] : [Math.abs(s.move)]));
   const title = gapsFinding(name, sizes);

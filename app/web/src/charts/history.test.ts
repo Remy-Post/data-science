@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FIXTURES } from "./fixtures";
 import { HISTORY, historyHit, historyPoints, impliedStat, layoutHistory, releaseOf, reportOf, type History } from "./history";
 
-const { CSCO, NVDA, AAPL } = FIXTURES.companies;
+const { CSCO, PANW, AAPL } = FIXTURES.companies;
 const edge = FIXTURES.companyEdge;
 const history = (c: { implied_history: History | null }): History => {
   if (!c.implied_history) throw new Error("no history");
@@ -33,7 +33,7 @@ describe("reportOf and releaseOf", () => {
   const sessions = history(CSCO).sessions;
   it("takes the newest locked report, else the next on the calendar, else none", () => {
     expect(reportOf(CSCO)).toEqual({ reactionDay: "2026-11-13", session: "after_close" });
-    expect(reportOf(NVDA)).toEqual({ reactionDay: "2026-11-18", session: "after_close" });
+    expect(reportOf(PANW)).toEqual({ reactionDay: "2026-11-19", session: "after_close" });
     expect(reportOf(AAPL)).toBeNull();
   });
   it("puts an after-close release in the session before its reaction day", () => {
@@ -61,9 +61,9 @@ describe("impliedStat", () => {
     expect(stat.peak).toBeCloseTo(Math.max(...h.h_norm.slice(0, 7).map((v) => (v ?? 0) * 100)), 9);
     expect(stat.after).toBeCloseTo((h.h_norm[7] ?? 0) * 100, 9);
   });
-  it("before a report: where it is now and where it began (NVIDIA)", () => {
-    const h = history(NVDA);
-    const stat = impliedStat(historyPoints(h), releaseOf(reportOf(NVDA), h.sessions));
+  it("before a report: where it is now and where it began (Palo Alto Networks)", () => {
+    const h = history(PANW);
+    const stat = impliedStat(historyPoints(h), releaseOf(reportOf(PANW), h.sessions));
     expect(stat).toMatchObject({ kind: "before", thenDay: h.sessions[0] });
     if (stat.kind !== "before") return;
     expect(stat.now).toBeCloseTo((h.h_norm[7] ?? 0) * 100, 9);

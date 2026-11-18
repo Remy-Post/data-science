@@ -58,7 +58,8 @@ export function ImpliedHistory({ company, headingLevel = 2 }: { company: Company
   const [ref, width] = useChartWidth<HTMLDivElement>();
   const phone = !useMinWidth(480);
   const layout = useMemo(() => layoutHistory(points, sessions, release, width, phone), [points, sessions, release, width, phone]);
-  const { index, bind } = usePick({ count: points.length, locate: (x, y) => historyHit(layout, x, y) });
+  // Opens on the latest session, so the band is never an empty slot.
+  const { index, bind } = usePick({ count: points.length, locate: (x, y) => historyHit(layout, x, y), initial: points.length - 1, keep: true });
   const label = useChartLabel(title, "A line of the implied move per trading day, session by session, from zero, with the company's report marked. The arrow keys move between sessions.");
   const readouts = useMemo(() => points.map((p) => <div key={p.session}>{pointReadout(p, release)}</div>), [points, release]);
 

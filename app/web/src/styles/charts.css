@@ -1,6 +1,6 @@
 /*
  * The one motion on the site (docs/v1/CHARTS.md, chart 10): when a report is shown in the break, its line draws to the
- * release, the ink bar breaks to the outcome, and the line resumes: about 600 ms in all, once. The lines carry
+ * release, the ink bar breaks to the outcome, and the line resumes: about 600 ms in all, once. The line carries
  * pathLength="1", so one dash pattern fits any length. Under reduced motion the chart appears whole with a cross-fade of
  * at most 150 ms.
  */
@@ -31,15 +31,11 @@
 
 .break-pre {
   stroke-dasharray: 1;
-  animation: break-draw 300ms var(--ease-out) both;
-}
-.break-post {
-  stroke-dasharray: 1;
-  animation: break-draw 120ms var(--ease-out) 480ms both;
+  animation: break-draw 350ms var(--ease-out) both;
 }
 .break-bar {
   transform-box: fill-box;
-  animation: break-drop 180ms var(--ease-out) 300ms both;
+  animation: break-drop 150ms var(--ease-out) 350ms both;
 }
 .break-bar-down {
   transform-origin: top;
@@ -48,15 +44,19 @@
   transform-origin: bottom;
 }
 .break-late {
-  animation: break-show 120ms var(--ease-out) 480ms both;
+  animation: break-show 100ms var(--ease-out) 500ms both;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .break-pre,
-  .break-post,
   .break-bar,
   .break-late {
     stroke-dasharray: none;
     animation: break-show 150ms var(--ease-out) both;
   }
+}
+
+/* The focus frame of a chart (its focusable svg) stands 8px clear of the chart, so no label or axis text touches it. */
+svg[role="group"][tabindex]:focus-visible {
+  outline-offset: 8px;
 }

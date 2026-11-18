@@ -1,5 +1,5 @@
 {
- "generated_at_utc": "2026-11-17T16:48:23Z",
+ "generated_at_utc": "2026-11-18T13:23:51Z",
  "source": "static",
  "data_as_of": "2026-11-13",
  "provisional": true,
@@ -135,24 +135,6 @@
   }
  ],
  "upcoming": [
-  {
-   "ticker": "NVDA",
-   "company": "NVIDIA CORP",
-   "report_date": "2026-11-17",
-   "session": "after_close",
-   "session_source": "av_calendar",
-   "reaction_day_expected": "2026-11-18",
-   "registered": false
-  },
-  {
-   "ticker": "PDD",
-   "company": "PDD Holdings Inc.",
-   "report_date": "2026-11-17",
-   "session": "pre_market",
-   "session_source": "history",
-   "reaction_day_expected": "2026-11-17",
-   "registered": false
-  },
   {
    "ticker": "PANW",
    "company": "Palo Alto Networks Inc",

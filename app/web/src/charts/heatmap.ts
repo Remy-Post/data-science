@@ -88,8 +88,8 @@ export const HEAT = {
   headingHeight: 32,
   /** The column header row: session labels. */
   top: 28,
-  /** Cells never get wider than this (a grid of eight sessions is not stretched across the plate). */
-  cellMax: 64,
+  /** Cells never get wider than this (a grid of eight sessions fills most of the plate, but 120px strips are the most that read as cells). */
+  cellMax: 120,
   tickerGap: 8,
   /** The top-edge tick of the report session. */
   tick: 2,
@@ -162,4 +162,15 @@ export function heatHit(layout: HeatLayout, px: number, py: number): number | nu
   const centre = layout.gridLeft + (clamped + 0.5) * layout.cellWidth;
   if (Math.abs(px - centre) > Math.max(HIT, layout.cellWidth / 2)) return null;
   return rowAt.index * layout.cols + clamped;
+}
+
+/** The cell the chart opens on: the newest company to have reported (the last of its group), at its last session before the report; the first cell when none has. */
+export function defaultCell(rows: readonly HeatRow[], surface: SurfacePayload): number {
+  const cols = surface.meta.sessions.length;
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    const row = rows[i];
+    const t = surface.tickers.find((x) => x.ticker === row?.ticker);
+    if (row?.group === "reported" && t?.last_pre_session_index != null) return i * cols + t.last_pre_session_index;
+  }
+  return 0;
 }

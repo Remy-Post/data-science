@@ -1,6 +1,6 @@
 import type { components } from "../api/schema";
 import { FONT, textWidth } from "../lib/textWidth";
-import { HIT, linear, niceRange, polylineNear, textBox, type Box, type LinearScale, type Point } from "./geometry";
+import { HIT, linear, niceRange, polylineNear, symmetricAxis, textBox, type Box, type LinearScale, type Point } from "./geometry";
 import { signedPercent } from "./text";
 
 // Chart 4, the gap path (docs/v1/CHARTS.md): closes for the trading days around one earnings day, indexed so that the last
@@ -64,6 +64,16 @@ export function gapDomain(series: readonly GapSeries[]): ReturnType<typeof niceR
   // Room for the labels beyond the data: 6% of the span.
   const pad = (hi - lo) * 0.06;
   return niceRange(lo - pad, hi + pad);
+}
+
+/**
+ * The shared window of the small multiples: symmetric around 100 and tight to the data (1.2 times the largest move of any close
+ * shown), with at most two gridlines either side, so every break is visible and the panels compare.
+ */
+export function gapSymmetricDomain(series: readonly GapSeries[]): ReturnType<typeof niceRange> {
+  const deviations = series.flatMap((s) => (s.usable ? s.days.flatMap((d) => (d.close === null ? [] : [Math.abs(d.close - BASE)])) : []));
+  const axis = symmetricAxis(Math.max(...deviations, 0), 1.2, 2);
+  return { lo: BASE - axis.bound, hi: BASE + axis.bound, step: axis.step, ticks: axis.ticks.map((t) => BASE + t) };
 }
 
 /** Where the bracket and the line go inside one plot. */

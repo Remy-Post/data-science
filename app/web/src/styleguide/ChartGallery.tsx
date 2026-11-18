@@ -35,7 +35,7 @@ function Group({ title, lede, children }: { title: string; lede: string; childre
 
 /** Every chart on the real payload and on each hand-made edge case (docs/v1/CHARTS.md). Development and screenshot builds only. */
 export function ChartGallery() {
-  const { live, meta, validation, liveEdge, validationEdge, events, eventsEdge, surface, surfaceEdge, companies, companyEdge, breakLive, breakEdge } = FIXTURES;
+  const { live, meta, validation, liveEdge, validationEdge, events, eventsEdge, surface, surfaceEdge, companies, companyEdge, breakEdge } = FIXTURES;
   const sessions = meta.live_window.session_dates;
   return (
     <Page title="Charts" lead="The chart kit on the real payloads and on the edge cases, each inside its figure frame.">
@@ -80,8 +80,8 @@ export function ChartGallery() {
         ))}
       </Group>
       <Group title="The break" lede="What happened on this company's earnings day, against what each source expected? The opening of the story.">
-        <Demo id="break" title="The real reports, with provisional price paths" note="The prices and the typical-day size are derived from the project's own price files; the API does not send them yet.">
-          <TheBreak live={breakLive} sessions={sessions} headingLevel={3} />
+        <Demo id="break" title="The real reports" note="The newest scored report opens; the stepper walks the others.">
+          <TheBreak live={live} sessions={sessions} headingLevel={3} />
         </Demo>
         {Object.entries(breakEdge).map(([name, payload]) => (
           <Demo key={name} id={`break-edge-${name}`} title={name}>
@@ -99,8 +99,8 @@ export function ChartGallery() {
         <Demo id="gaps" title="Small multiples: Apple's last eight reports">
           <GapPaths company={companies.AAPL.company} days={companies.AAPL.price_paths.days} paths={companies.AAPL.price_paths.paths} asOf={companies.AAPL.data_as_of} headingLevel={3} />
         </Demo>
-        <Demo id="gaps-nvidia" title="Small multiples: NVIDIA">
-          <GapPaths company={companies.NVDA.company} days={companies.NVDA.price_paths.days} paths={companies.NVDA.price_paths.paths} asOf={companies.NVDA.data_as_of} headingLevel={3} />
+        <Demo id="gaps-panw" title="Small multiples: Palo Alto Networks">
+          <GapPaths company={companies.PANW.company} days={companies.PANW.price_paths.days} paths={companies.PANW.price_paths.paths} asOf={companies.PANW.data_as_of} headingLevel={3} />
         </Demo>
         <Demo id="gaps-arm" title="No earlier reports (Arm listed in 2023)">
           <GapPaths company={companies.ARM.company} days={companies.ARM.price_paths.days} paths={companies.ARM.price_paths.paths} asOf={companies.ARM.data_as_of} headingLevel={3} />
@@ -146,8 +146,8 @@ export function ChartGallery() {
         <Demo id="history" title="Cisco, which has reported" note="The real payload.">
           <ImpliedHistory company={companies.CSCO} headingLevel={3} />
         </Demo>
-        <Demo id="history-nvidia" title="NVIDIA, which reports after the last session shown">
-          <ImpliedHistory company={companies.NVDA} headingLevel={3} />
+        <Demo id="history-panw" title="Palo Alto Networks, which reports after the last session shown">
+          <ImpliedHistory company={companies.PANW} headingLevel={3} />
         </Demo>
         <Demo id="history-apple" title="Apple, with no report in the window">
           <ImpliedHistory company={companies.AAPL} headingLevel={3} />

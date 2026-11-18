@@ -1,161 +1,301 @@
 {
- "generated_at_utc": "2026-11-17T16:48:23Z",
+ "generated_at_utc": "2026-11-18T13:23:51Z",
  "source": "static",
  "data_as_of": "2026-11-13",
  "provisional": true,
  "warnings": [],
  "reports": [
   {
-   "ticker": "CSCO",
-   "company": "CISCO SYSTEMS, INC.",
-   "report_date": "2026-11-11",
+   "ticker": "AMAT",
+   "company": "APPLIED MATERIALS INC /DE",
+   "report_date": "2026-11-12",
    "session": "after_close",
-   "session_source": "history",
-   "locked_at_utc": "2026-11-10T05:06:15Z",
-   "asof_close_date": "2026-11-09",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-12T01:42:43Z",
+   "asof_close_date": "2026-11-10",
    "predictions": {
-    "B0": 0.061738,
-    "v0": 0.07174
+    "B0": 0.065049,
+    "v0": 0.080415
    },
    "big_move": {
-    "B0": 1,
-    "v0": 1
+    "B0": 0,
+    "v0": 0
    },
-   "implied": 0.089254,
+   "implied": 0.074205,
    "notes": "",
-   "reaction_day_expected": "2026-11-12",
+   "reaction_day_expected": "2026-11-13",
    "reaction_day_filed": "2026-11-13",
-   "filing_accepted_utc": "2026-11-12T21:06:24Z",
+   "filing_accepted_utc": "2026-11-12T21:02:46Z",
    "reaction_day": "2026-11-13",
-   "realized": 0.06244485834722091,
+   "realized": 0.027431421446383997,
    "realized_basis": "filing",
    "confirmed": true,
    "basis_note": null,
    "status": "scored",
    "price_path": [
     {
-     "offset": -20,
+     "day": -20,
      "date": "2026-10-16",
-     "close": 105.274
+     "close": 107.4393
     },
     {
-     "offset": -19,
+     "day": -19,
      "date": "2026-10-19",
-     "close": 104.4015
+     "close": 108.4421
     },
     {
-     "offset": -18,
+     "day": -18,
      "date": "2026-10-20",
-     "close": 104.6074
+     "close": 106.3079
     },
     {
-     "offset": -17,
+     "day": -17,
      "date": "2026-10-21",
-     "close": 105.1466
+     "close": 107.3474
     },
     {
-     "offset": -16,
+     "day": -16,
      "date": "2026-10-22",
-     "close": 102.8233
+     "close": 98.5904
     },
     {
-     "offset": -15,
+     "day": -15,
      "date": "2026-10-23",
-     "close": 104.4015
+     "close": 99.0261
     },
     {
-     "offset": -14,
+     "day": -14,
      "date": "2026-10-26",
-     "close": 108.0678
+     "close": 101.743
     },
     {
-     "offset": -13,
+     "day": -13,
      "date": "2026-10-27",
-     "close": 109.1854
+     "close": 103.9323
     },
     {
-     "offset": -12,
+     "day": -12,
      "date": "2026-10-28",
-     "close": 108.1169
+     "close": 109.2007
     },
     {
-     "offset": -11,
+     "day": -11,
      "date": "2026-10-29",
-     "close": 106.4503
+     "close": 110.6864
     },
     {
-     "offset": -10,
+     "day": -10,
      "date": "2026-10-30",
-     "close": 102.4507
+     "close": 102.3993
     },
     {
-     "offset": -9,
+     "day": -9,
      "date": "2026-11-02",
-     "close": 99.6079
+     "close": 98.3147
     },
     {
-     "offset": -8,
+     "day": -8,
      "date": "2026-11-03",
-     "close": 100.9411
+     "close": 100.2546
     },
     {
-     "offset": -7,
+     "day": -7,
      "date": "2026-11-04",
-     "close": 101.5685
+     "close": 96.9681
     },
     {
-     "offset": -6,
+     "day": -6,
      "date": "2026-11-05",
-     "close": 93.8339
+     "close": 83.8036
     },
     {
-     "offset": -5,
+     "day": -5,
      "date": "2026-11-06",
-     "close": 92.0008
+     "close": 87.3382
     },
     {
-     "offset": -4,
+     "day": -4,
      "date": "2026-11-09",
-     "close": 96.7062
+     "close": 97.27
     },
     {
-     "offset": -3,
+     "day": -3,
      "date": "2026-11-10",
-     "close": 96.2161
+     "close": 97.7897
     },
     {
-     "offset": -2,
+     "day": -2,
      "date": "2026-11-11",
-     "close": 98.7746
+     "close": 103.7091
     },
     {
-     "offset": -1,
+     "day": -1,
      "date": "2026-11-12",
      "close": 100.0
     },
     {
-     "offset": 0,
+     "day": 0,
      "date": "2026-11-13",
-     "close": 93.7555
+     "close": 97.2569
+    }
+   ],
+   "sigma20": 0.054475,
+   "sigma20_preclose": 0.05615,
+   "results_day": "2026-11-12",
+   "results_session": "after_close"
+  },
+  {
+   "ticker": "QCOM",
+   "company": "QUALCOMM INC/DE",
+   "report_date": "2026-11-04",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": "2026-11-03",
+   "predictions": {
+    "B0": 0.062804,
+    "v0": null
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": null
+   },
+   "implied": null,
+   "notes": "",
+   "reaction_day_expected": "2026-11-05",
+   "reaction_day_filed": "2026-11-05",
+   "filing_accepted_utc": "2026-11-04T21:03:36Z",
+   "reaction_day": "2026-11-05",
+   "realized": 0.09492464922917021,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored",
+   "price_path": [
+    {
+     "day": -20,
+     "date": "2026-10-08",
+     "close": 101.6283
     },
     {
-     "offset": 1,
-     "date": "2026-11-16",
+     "day": -19,
+     "date": "2026-10-09",
+     "close": 101.3338
+    },
+    {
+     "day": -18,
+     "date": "2026-10-12",
+     "close": 100.716
+    },
+    {
+     "day": -17,
+     "date": "2026-10-13",
+     "close": 102.1191
+    },
+    {
+     "day": -16,
+     "date": "2026-10-14",
+     "close": 99.6709
+    },
+    {
+     "day": -15,
+     "date": "2026-10-15",
+     "close": 103.0083
+    },
+    {
+     "day": -14,
+     "date": "2026-10-16",
+     "close": 99.3764
+    },
+    {
+     "day": -13,
+     "date": "2026-10-19",
+     "close": 100.1963
+    },
+    {
+     "day": -12,
+     "date": "2026-10-20",
      "close": null
     },
     {
-     "offset": 2,
-     "date": "2026-11-17",
+     "day": -11,
+     "date": "2026-10-21",
      "close": null
     },
     {
-     "offset": 3,
-     "date": "2026-11-18",
+     "day": -10,
+     "date": "2026-10-22",
+     "close": 99.7921
+    },
+    {
+     "day": -9,
+     "date": "2026-10-23",
+     "close": 101.5705
+    },
+    {
+     "day": -8,
+     "date": "2026-10-26",
+     "close": 103.7011
+    },
+    {
+     "day": -7,
+     "date": "2026-10-27",
+     "close": 106.3399
+    },
+    {
+     "day": -6,
+     "date": "2026-10-28",
+     "close": 105.647
+    },
+    {
+     "day": -5,
+     "date": "2026-10-29",
+     "close": 107.0558
+    },
+    {
+     "day": -4,
+     "date": "2026-10-30",
+     "close": 95.1498
+    },
+    {
+     "day": -3,
+     "date": "2026-11-02",
+     "close": 93.5851
+    },
+    {
+     "day": -2,
+     "date": "2026-11-03",
+     "close": 94.942
+    },
+    {
+     "day": -1,
+     "date": "2026-11-04",
+     "close": 100.0
+    },
+    {
+     "day": 0,
+     "date": "2026-11-05",
+     "close": 90.5075
+    },
+    {
+     "day": 1,
+     "date": "2026-11-06",
+     "close": null
+    },
+    {
+     "day": 2,
+     "date": "2026-11-09",
+     "close": null
+    },
+    {
+     "day": 3,
+     "date": "2026-11-10",
      "close": null
     }
    ],
-   "sigma20": 0.027966,
-   "results_day": "2026-11-12",
+   "sigma20": 0.031631,
+   "sigma20_preclose": 0.03383,
+   "results_day": "2026-11-04",
    "results_session": "after_close"
   }
  ],
@@ -289,24 +429,6 @@
   }
  ],
  "upcoming": [
-  {
-   "ticker": "NVDA",
-   "company": "NVIDIA CORP",
-   "report_date": "2026-11-17",
-   "session": "after_close",
-   "session_source": "av_calendar",
-   "reaction_day_expected": "2026-11-18",
-   "registered": false
-  },
-  {
-   "ticker": "PDD",
-   "company": "PDD Holdings Inc.",
-   "report_date": "2026-11-17",
-   "session": "pre_market",
-   "session_source": "history",
-   "reaction_day_expected": "2026-11-17",
-   "registered": false
-  },
   {
    "ticker": "PANW",
    "company": "Palo Alto Networks Inc",

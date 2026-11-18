@@ -100,6 +100,10 @@ export const FIELD = {
   /** Dot radius and opacity: ink at low opacity, so density shows as darkness. */
   radius: 1.6,
   alpha: 0.3,
+  /** Below 480px the dots are smaller and fainter: seven thousand of them in a narrow column are otherwise a black bar. */
+  radiusSmall: 1.1,
+  alphaSmall: 0.2,
+  smallBelow: 480,
   /** The marks outside the chosen group keep their place at this fraction of their own opacity. */
   fade: 0.15,
   /** The title row, the labelled spans of the splits (per row), the top rail and the gap under it. */
@@ -135,6 +139,9 @@ export function placeSpanLabels(spans: readonly { split: Split; x1: number; x2: 
 }
 
 export type FieldLayout = {
+  /** The dots' radius and opacity at this size. */
+  radius: number;
+  alpha: number;
   width: number;
   height: number;
   plot: { left: number; right: number; top: number; bottom: number };
@@ -172,7 +179,8 @@ export function yearTicks(first: number, last: number, slot: number, measure: (t
 }
 
 /** Where everything of the event field goes at a given width. `rows` are in date order. */
-export function layoutField(rows: readonly EventRow[], width: number, narrow: boolean): FieldLayout {
+export function layoutField(rows: readonly EventRow[], width: number, narrow: boolean, small = false): FieldLayout {
+  const radius = small ? FIELD.radiusSmall : FIELD.radius;
   const { first, last } = yearSpan(rows);
   const left = FIELD.left;
   const right = Math.max(left + 1, width - (narrow ? FIELD.rightPhone : FIELD.right));
@@ -195,7 +203,7 @@ export function layoutField(rows: readonly EventRow[], width: number, narrow: bo
 
   const marks = rows.map((r) => {
     const jx = hash01(r.i, 1);
-    const px = x(r.year) + FIELD.radius + jx * (slot - 2 * FIELD.radius);
+    const px = x(r.year) + radius + jx * (slot - 2 * radius);
     if (r.move > upper) {
       const jy = hash01(r.i, 2);
       return { x: px, y: railTop + 4 + jy * (FIELD.rail - 8), rail: true };
@@ -219,6 +227,8 @@ export function layoutField(rows: readonly EventRow[], width: number, narrow: bo
   }
 
   return {
+    radius,
+    alpha: small ? FIELD.alphaSmall : FIELD.alpha,
     width,
     height: bottom + FIELD.below,
     plot: { left, right, top, bottom },

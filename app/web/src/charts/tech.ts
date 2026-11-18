@@ -49,12 +49,15 @@ export const TECH = {
   /** A row: its name, the band the median and the 90th percentile are written in, and the bars. */
   name: 22,
   band: 40,
-  bars: 88,
+  bars: 104,
   gap: 24,
   top: 20,
   axis: 52,
 } as const;
 export const TECH_ROW = TECH.name + TECH.band + TECH.bars;
+
+/** A median or 90th-percentile tick: its x, its label, and where its stem ends (the top of the bar it stands over, so the stem never cuts a bar). */
+type Tick = { x: number; text: string; labelX: number; anchor: "start" | "end"; y: number; stemEnd: number };
 
 export type TechLayout = {
   width: number;
@@ -72,8 +75,8 @@ export type TechLayout = {
     barsTop: number;
     barsBottom: number;
     bars: { bin: number; x: number; width: number; y: number; height: number }[];
-    median: { x: number; text: string; labelX: number; anchor: "start" | "end"; y: number } | null;
-    p90: { x: number; text: string; labelX: number; anchor: "start" | "end"; y: number } | null;
+    median: Tick | null;
+    p90: Tick | null;
   }[];
   axisY: number;
   plot: { left: number; right: number };
@@ -103,8 +106,9 @@ export function layoutTech(rows: readonly EventRow[], width: number, measure: (t
     const barsBottom = barsTop + TECH.bars;
     const y = linear([0, shareMax], [barsBottom, barsTop]);
     const bars = group.shares.map((share, bin) => ({ bin, x: x(bin) + Math.min(0.75, binPx / 4), width: Math.max(1, binPx - Math.min(1.5, binPx / 2)), y: y(share), height: barsBottom - y(share) }));
-    const med = group.median === null ? null : { x: x(Math.min(group.median, upper)), ...place(x(Math.min(group.median, upper)), [`Median ${percent(group.median)}`], width, measure), y: top + TECH.name + 9 };
-    const p = group.p90 === null ? null : { x: x(Math.min(group.p90, upper)), ...place(x(Math.min(group.p90, upper)), [`90th percentile ${percent(group.p90)}`, `90th ${percent(group.p90)}`], width, measure), y: top + TECH.name + 27 };
+    const stemEnd = (value: number): number => bars[Math.min(upper - 1, Math.floor(value))]?.y ?? barsBottom;
+    const med = group.median === null ? null : { x: x(Math.min(group.median, upper)), ...place(x(Math.min(group.median, upper)), [`Median ${percent(group.median)}`], width, measure), y: top + TECH.name + 9, stemEnd: stemEnd(group.median) };
+    const p = group.p90 === null ? null : { x: x(Math.min(group.p90, upper)), ...place(x(Math.min(group.p90, upper)), [`90th percentile ${percent(group.p90)}`, `90th ${percent(group.p90)}`], width, measure), y: top + TECH.name + 27, stemEnd: stemEnd(group.p90) };
     return { group, top, barsTop, barsBottom, bars, median: med, p90: p };
   });
   const axisY = TECH.top + 2 * TECH_ROW + TECH.gap;

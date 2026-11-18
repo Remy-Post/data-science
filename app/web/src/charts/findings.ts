@@ -185,15 +185,22 @@ export function techFinding(tech: { n: number; median: number | null }, non: { n
 /** What the heatmap's title counts: the companies that reported and have a cell on each side of the release, how many of them stood highest just before it, and the median of before over after. */
 export type HeatStat = { n: number; highest: number; ratio: number | null };
 
-/** Chart 8. */
+/**
+ * Chart 8, in plain words and saying exactly what was measured: the options market's biggest daily move on the last session
+ * before the report, for how many of the companies that have reported (and have a value on each side of the release).
+ */
 export function heatmapFinding(s: HeatStat): string {
-  if (s.n === 0 || s.ratio === null) return "No company in the grid has reported yet.";
-  const times = `at a median of ${formatFixed(s.ratio, 1)} times their level afterwards`;
-  const who = s.n === 1 ? "the one company that reported" : `the ${s.n} companies that reported`;
-  if (s.highest === s.n) return s.n === 1 ? `The one company that reported stood highest at its last close before the report, at ${formatFixed(s.ratio, 1)} times its level afterwards.` : `All ${s.n} companies that reported stood highest at their last close before the report, ${times}.`;
-  if (s.highest === 0 && s.n === 1) return `The one company that reported did not stand highest at its last close before the report; its level before was ${formatFixed(s.ratio, 1)} times its level afterwards.`;
-  if (s.highest === 0) return `None of ${who} stood highest at its last close before the report; their level before was ${formatFixed(s.ratio, 1)} times their level afterwards at the median.`;
-  return `${s.highest} of ${who} stood highest at their last close before the report, ${times}.`;
+  const biggest = "options priced their biggest daily move on the last session before the report";
+  if (s.n === 0) return "No company in the grid has reported yet.";
+  if (s.n === 1) return s.highest === 1 ? `For the one company that has reported, ${biggest}.` : `For the one company that has reported, options did not price their biggest daily move on the last session before the report.`;
+  if (s.highest === s.n) return `For all ${s.n} companies that have reported, ${biggest}.`;
+  if (s.highest === 0) return `For none of the ${s.n} companies that have reported did options price their biggest daily move on the last session before the report.`;
+  return `For ${s.highest} of the ${s.n} companies that have reported, ${biggest}.`;
+}
+
+/** The second sentence of the heatmap's subtitle: how big that move was against the level after the report, typically. Empty when there is no ratio. */
+export function heatmapSize(ratio: number | null): string {
+  return ratio === null ? "" : `Typically ${formatFixed(ratio, 1)} times the level after it.`;
 }
 
 /** What the implied history's title states. */

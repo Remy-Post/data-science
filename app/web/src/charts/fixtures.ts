@@ -16,7 +16,7 @@ import surfaceJson from "./__fixtures__/surface.json";
 import aapl from "./__fixtures__/companies/AAPL.json";
 import arm from "./__fixtures__/companies/ARM.json";
 import csco from "./__fixtures__/companies/CSCO.json";
-import nvda from "./__fixtures__/companies/NVDA.json";
+import panw from "./__fixtures__/companies/PANW.json";
 import eventsEmpty from "./__fixtures__/edge/events-empty.json";
 import eventsFew from "./__fixtures__/edge/events-few.json";
 import eventsOneGroup from "./__fixtures__/edge/events-one-group.json";
@@ -29,12 +29,11 @@ import companyGaps from "./__fixtures__/edge/company-implied-gaps.json";
 import companyEarly from "./__fixtures__/edge/company-implied-report-first-day.json";
 import companyMissing from "./__fixtures__/edge/company-missing-days.json";
 import companyOne from "./__fixtures__/edge/company-one-path.json";
-import breakJson from "./__fixtures__/provisional/live-break.json";
-import breakGaps from "./__fixtures__/provisional/live-break-gaps.json";
-import breakNone from "./__fixtures__/provisional/live-break-none.json";
-import breakOne from "./__fixtures__/provisional/live-break-one.json";
-import breakPending from "./__fixtures__/provisional/live-break-pending.json";
-import type { BreakPayload } from "./breakData";
+import breakNoBand from "./__fixtures__/edge/live-break-no-band.json";
+import breakNoOptions from "./__fixtures__/edge/live-break-no-options.json";
+import breakNone from "./__fixtures__/edge/live-break-none.json";
+import breakOne from "./__fixtures__/edge/live-break-one.json";
+import breakPending from "./__fixtures__/edge/live-break-pending.json";
 
 /** A fixture, checked by the same guard the API client uses, so a fixture that drifts from the contract fails loudly. */
 export function fixture<N extends ResourceName>(name: N, json: unknown): PayloadOf<N> {
@@ -79,7 +78,7 @@ export const FIXTURES = {
   companies: {
     AAPL: fixture("companies/AAPL", aapl),
     CSCO: fixture("companies/CSCO", csco),
-    NVDA: fixture("companies/NVDA", nvda),
+    PANW: fixture("companies/PANW", panw),
     ARM: fixture("companies/ARM", arm),
   },
   companyEdge: {
@@ -88,12 +87,12 @@ export const FIXTURES = {
     "A gap and theoretical cells in the implied history": fixture("companies/GAP", companyGaps),
     "A report on the first day of the history": fixture("companies/EARLY", companyEarly),
   },
-  /** PROVISIONAL: the live payload with the price-path fields the API is gaining (see __fixtures__/README.md). */
-  breakLive: breakJson as unknown as BreakPayload,
+  /** The break draws the real live payload; its edge cases are cut from it (see __fixtures__/README.md). */
   breakEdge: {
-    "One scored report": breakOne as unknown as BreakPayload,
-    "No options estimate, no model, missing closes": breakGaps as unknown as BreakPayload,
-    "A pending report is never stepped to": breakPending as unknown as BreakPayload,
-    "Nothing scored": breakNone as unknown as BreakPayload,
+    "One scored report": fixture("live", breakOne),
+    "No options estimate, two closes missing": fixture("live", breakNoOptions),
+    "The typical day is not known": fixture("live", breakNoBand),
+    "A pending report and one with no path are never stepped to": fixture("live", breakPending),
+    "Nothing scored": fixture("live", breakNone),
   },
 } as const;

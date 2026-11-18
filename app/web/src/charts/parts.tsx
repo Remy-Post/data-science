@@ -81,6 +81,7 @@ export function Legend({ realized = true }: { realized?: boolean }) {
 export function sessionText(session: string): string {
   if (session === "pre_market") return "before open";
   if (session === "after_close") return "after close";
+  if (session === "intraday") return "during trading hours";
   return session.replaceAll("_", " ");
 }
 
@@ -99,10 +100,11 @@ export function sourceNote(what: ReactNode, asOf: string | null, provisional: bo
  * While a chart's data is loading or failed, the figure for that state; null once every query has data. A first load
  * shows the chart's own skeleton, a failure an error that replaces the title and offers to try again.
  */
-export function figureState(queries: readonly UseQueryResult[], skeleton: ReactNode, what: string): ReactNode {
+export function figureState(queries: readonly UseQueryResult[], skeleton: ReactNode, what: string, wide = false): ReactNode {
   if (queries.some((q) => q.isError && !q.data)) {
     return (
       <Figure
+        wide={wide}
         state={
           <ErrorState
             title={`Could not load ${what}.`}
@@ -116,7 +118,7 @@ export function figureState(queries: readonly UseQueryResult[], skeleton: ReactN
       />
     );
   }
-  if (queries.some((q) => q.isPending)) return <Figure loading>{skeleton}</Figure>;
+  if (queries.some((q) => q.isPending)) return <Figure loading wide={wide}>{skeleton}</Figure>;
   return null;
 }
 

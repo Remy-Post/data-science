@@ -61,7 +61,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const { events, eventsEdge, surface, surfaceEdge, companies, companyEdge, breakLive, breakEdge, meta } = FIXTURES;
+const { events, eventsEdge, surface, surfaceEdge, companies, companyEdge, breakEdge, meta, live: breakLive } = FIXTURES;
 const svgOf = (container: HTMLElement) => {
   const svg = container.querySelector("svg[role=group]");
   if (!svg) throw new Error("no chart svg");
@@ -122,18 +122,25 @@ describe("EventField", () => {
     expect(screen.getByRole("button", { name: "Tech" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "false");
   });
-  it("reads a report from the keyboard in the readout, in date order, and moves nothing", async () => {
+  it("opens on the newest report, and reads the others from the keyboard in date order", async () => {
     const user = userEvent.setup();
     const { container } = render(<EventField events={events} />);
-    expect(screen.getByRole("status")).toHaveTextContent(/Select a dot/);
+    const last = rows[rows.length - 1];
+    expect(screen.getByRole("status")).toHaveTextContent(`${last?.ticker} moved ${last?.move.toFixed(1)}%`);
+    expect(screen.getByRole("status")).not.toHaveTextContent(/Select a dot/);
     svgOf(container).focus();
-    await user.keyboard("{ArrowRight}");
+    await user.keyboard("{Home}");
     const first = rows[0];
     expect(screen.getByRole("status")).toHaveTextContent(`${first?.ticker} moved ${first?.move.toFixed(1)}%`);
     expect(screen.getByRole("status")).toHaveTextContent("2004");
-    await user.keyboard("{End}");
-    const last = rows[rows.length - 1];
-    expect(screen.getByRole("status")).toHaveTextContent(`${last?.ticker} moved`);
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByRole("status")).toHaveTextContent(`${rows[1]?.ticker} moved`);
+  });
+  it("keeps the pick when a press lands on empty room", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<EventField events={events} />);
+    await user.pointer({ target: svgOf(container), keys: "[MouseLeft]" });
+    expect(screen.getByRole("status")).toHaveTextContent(/moved/);
   });
   it("keeps the same readout height for every pick: the band is sized by a worst case, not by the pick", () => {
     render(<EventField events={events} />);
@@ -172,14 +179,17 @@ describe("TechSplit", () => {
   it("draws a bar per bin and per group", () => {
     const { container } = render(<TechSplit events={events} />);
     const bars = svgOf(container).querySelectorAll("rect.fill-ink-2");
-    expect(bars).toHaveLength(2 * techUpper(rows));
+    // One bar is picked (the technology bin of the median, opened on) and drawn in ink.
+    expect(bars).toHaveLength(2 * techUpper(rows) - 1);
   });
-  it("reads a bin from the keyboard", async () => {
+  it("opens on the technology bin that holds the median, and reads another from the keyboard", async () => {
     const user = userEvent.setup();
     const { container } = render(<TechSplit events={events} />);
-    svgOf(container).focus();
-    await user.keyboard("{ArrowRight}");
     const [tech] = techGroups(rows, techUpper(rows));
+    const bin = Math.floor(tech?.median ?? 0);
+    expect(screen.getByRole("status")).toHaveTextContent(`Moves of ${bin} to ${bin + 1} points`);
+    svgOf(container).focus();
+    await user.keyboard("{Home}");
     expect(screen.getByRole("status")).toHaveTextContent("Technology");
     expect(screen.getByRole("status")).toHaveTextContent(`${tech?.counts[0]} of ${tech?.n.toLocaleString("en-US")} reports`);
   });
@@ -204,10 +214,24 @@ describe("TechSplit", () => {
 describe("ImpliedHeatmap", () => {
   const rows = heatRows(surface);
   const cells = rows.flatMap((r) => r.cells);
-  it("states what it counted: all but four of the companies that reported stood highest before the report", () => {
+  it("states what it measured in plain words, and the size in the subtitle", () => {
     render(<ImpliedHeatmap surface={surface} />);
     const stat = heatStat(surface);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(`${stat.highest} of the ${stat.n} companies that reported stood highest`);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(`For ${stat.highest} of the ${stat.n} companies that have reported, options priced their biggest daily move on the last session before the report.`);
+    expect(screen.getByText(/Typically 1\.8 times the level after it\./)).toBeInTheDocument();
+  });
+  it("opens on the newest company to have reported, at its last session before the report", () => {
+    render(<ImpliedHeatmap surface={surface} />);
+    expect(screen.getByRole("status")).toHaveTextContent("CSCO");
+    expect(screen.getByRole("status")).toHaveTextContent("Thu, Nov 12");
+    expect(screen.getByRole("status")).toHaveTextContent("8.6% a day");
+  });
+  it("keeps its legend outside the readout band, so it is always on show", () => {
+    render(<ImpliedHeatmap surface={surface} />);
+    const legend = document.querySelector("[data-legend]");
+    expect(legend).not.toBeNull();
+    expect(legend?.closest("[data-readout]")).toBeNull();
+    expect(legend).toHaveTextContent("9 or more");
   });
   it("draws a cell per company and session, a hatch where there is no value, a notch where the value is theoretical and a tick on each report day", () => {
     const { container } = render(<ImpliedHeatmap surface={surface} />);
@@ -243,7 +267,7 @@ describe("ImpliedHeatmap", () => {
     const user = userEvent.setup();
     const { container } = render(<ImpliedHeatmap surface={surface} />);
     svgOf(container).focus();
-    await user.keyboard("{ArrowRight}");
+    await user.keyboard("{Home}");
     expect(screen.getByRole("status")).toHaveTextContent(rows[0]?.ticker ?? "");
     await user.keyboard("{ArrowDown}");
     expect(screen.getByRole("status")).toHaveTextContent(rows[1]?.ticker ?? "");
@@ -254,7 +278,7 @@ describe("ImpliedHeatmap", () => {
     const { container } = render(<ImpliedHeatmap surface={surfaceEdge["A small grid"]} />);
     svgOf(container).focus();
     // DDD (row 3), the fourth session has no value.
-    await user.keyboard("{ArrowRight}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}{ArrowRight}{ArrowRight}");
+    await user.keyboard("{Home}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}{ArrowRight}{ArrowRight}");
     expect(screen.getByRole("status")).toHaveTextContent("No value: no quotes.");
   });
   it("has a table of the companies that reported, with the value before and after", async () => {
@@ -288,10 +312,10 @@ describe("ImpliedHistory", () => {
     expect(svg.querySelector("path.stroke-implied[fill=none]")?.getAttribute("d")?.match(/M/g)).toHaveLength(2);
   });
   it("says where it is now when the report is still to come, and draws no report line", () => {
-    const { container } = render(<ImpliedHistory company={companies.NVDA} />);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/^Options are pricing 3\.6% a day, up from 2\.4% on/);
+    const { container } = render(<ImpliedHistory company={companies.PANW} />);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/^Options are pricing 5\.0% a day, up from 3\.3% on Wed, Nov.4\./);
     expect(svgOf(container).textContent).not.toContain("Report,");
-    expect(screen.getByText(/The company reports on Tue, Nov 17/)).toBeInTheDocument();
+    expect(screen.getByText(/The company reports on Wed, Nov 18/)).toBeInTheDocument();
   });
   it("gives the range with no report in the window", () => {
     render(<ImpliedHistory company={companies.AAPL} />);
@@ -304,10 +328,13 @@ describe("ImpliedHistory", () => {
   it("reads a session from the keyboard", async () => {
     const user = userEvent.setup();
     const { container } = render(<ImpliedHistory company={companies.CSCO} />);
-    svgOf(container).focus();
-    await user.keyboard("{End}");
+    // It opens on the latest session.
     expect(screen.getByRole("status")).toHaveTextContent("Fri, Nov 13");
     expect(screen.getByRole("status")).toHaveTextContent("1.8% a day");
+    svgOf(container).focus();
+    await user.keyboard("{Home}");
+    expect(screen.getByRole("status")).toHaveTextContent("Wed, Nov 4");
+    expect(screen.getByRole("status")).toHaveTextContent("2.0% a day");
   });
   it("has a table view with one row per session", async () => {
     const user = userEvent.setup();
@@ -336,6 +363,8 @@ describe("GapPath", () => {
   it("reads a day from the keyboard", async () => {
     const user = userEvent.setup();
     const { container } = render(<GapPath company={cisco.company} days={cisco.price_paths.days} path={path} />);
+    // It opens on the reaction day.
+    expect(screen.getByRole("status")).toHaveTextContent("Day 0, the reaction day");
     svgOf(container).focus();
     await user.keyboard("{Home}");
     expect(screen.getByRole("status")).toHaveTextContent("Day −20");
@@ -364,14 +393,18 @@ describe("GapPaths", () => {
     render(<GapPaths company={aapl.company} days={aapl.price_paths.days} paths={aapl.price_paths.paths} />);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Apple’s last eight reports moved it by 2.2% at the median, from 0.4% to 7.4%.");
   });
-  it("draws a panel per report on one shared scale: the same tick labels in every panel", () => {
+  it("draws a panel per report on one shared scale, symmetric around 100: the same tick labels in every panel", () => {
     const { container } = render(<GapPaths company={aapl.company} days={aapl.price_paths.days} paths={aapl.price_paths.paths} />);
     const svg = svgOf(container);
     expect(svg.querySelectorAll("text.font-semibold.text-12.fill-ink-2")).toHaveLength(8);
-    const ticks = [...svg.querySelectorAll("text.fill-ink-3.text-12")].map((t) => t.textContent);
-    // 60, 80, 100, 120 in each of eight panels.
+    const ticks = [...svg.querySelectorAll("text.fill-ink-3.text-12")].map((t) => t.textContent).filter((t) => /^\d{2,}$/.test(t));
     expect(ticks.filter((t) => t === "100")).toHaveLength(8);
-    expect(ticks.filter((t) => t === "60")).toHaveLength(8);
+    const distinct = [...new Set(ticks)].sort();
+    // Every panel carries every distinct label: the axis is shared.
+    for (const t of distinct) expect(ticks.filter((x) => x === t)).toHaveLength(8);
+    const above = distinct.map(Number).filter((t) => t > 100);
+    const below = distinct.map(Number).filter((t) => t < 100);
+    expect(above.map((t) => t - 100)).toEqual(below.map((t) => 100 - t).reverse());
   });
   it("uses two columns on a phone and four on a wide screen", () => {
     const wide = render(<GapPaths company={aapl.company} days={aapl.price_paths.days} paths={aapl.price_paths.paths} />);
@@ -385,8 +418,10 @@ describe("GapPaths", () => {
   it("reads a report from the keyboard", async () => {
     const user = userEvent.setup();
     const { container } = render(<GapPaths company={aapl.company} days={aapl.price_paths.days} paths={aapl.price_paths.paths} />);
+    // It opens on the newest report.
+    expect(screen.getByRole("status")).toHaveTextContent("Tue, Nov 3");
     svgOf(container).focus();
-    await user.keyboard("{ArrowRight}{ArrowRight}");
+    await user.keyboard("{ArrowRight}");
     expect(screen.getByRole("status")).toHaveTextContent("Fri, Jul 31");
     expect(screen.getByRole("status")).toHaveTextContent("Moved −7.4%");
   });
@@ -420,13 +455,45 @@ describe("TheBreak", () => {
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(title(newest));
     expect(screen.getByText(/Report 19 of 19/)).toBeInTheDocument();
   });
-  it("draws the three brackets, the bar and the line, each in its colour", () => {
+  it("draws the three brackets in fixed slots, the ink stroke, the line and the signed move", () => {
     const { container } = render(<TheBreak live={breakLive} sessions={sessions} />);
     const svg = svgOf(container);
-    expect(svg.querySelectorAll("line.stroke-b0, line.stroke-v0, line.stroke-implied")).toHaveLength(9);
+    expect(svg.querySelectorAll("line.stroke-b0, line.stroke-v0, line.stroke-implied")).toHaveLength(3);
     expect(svg.querySelectorAll("circle.fill-b0, rect.fill-v0, path.fill-implied")).toHaveLength(6);
-    expect(svg.querySelectorAll("rect.fill-real")).toHaveLength(1);
-    expect(svg.querySelectorAll("path.break-pre, path.break-post")).toHaveLength(2);
+    expect(svg.querySelectorAll("rect.fill-ink")).toHaveLength(1);
+    expect(svg.querySelectorAll("path.break-pre")).toHaveLength(1);
+    expect(svg.querySelectorAll("text.font-serif")).toHaveLength(1);
+    expect(svg.querySelector("text.font-serif")?.textContent).toBe("−2.7%");
+    const labels = [...svg.querySelectorAll("text.font-semibold")].map((t) => t.textContent);
+    expect(labels).toEqual(expect.arrayContaining(["B0 6.5", "v0 8.0", "Options 7.4"]));
+  });
+  it("has no leader lines, no label margin, no 'either way' in a label and no caption inside the plot", () => {
+    const { container } = render(<TheBreak live={breakLive} sessions={sessions} />);
+    const text = svgOf(container).textContent;
+    expect(text).not.toMatch(/either way|Report$|typical day/);
+    expect(text).not.toContain("One typical day");
+  });
+  it("draws only the outcome in ink: the line, the dots and the stroke, never a bracket", () => {
+    const { container } = render(<TheBreak live={breakLive} sessions={sessions} />);
+    const svg = svgOf(container);
+    expect(svg.querySelectorAll("path.stroke-ink")).toHaveLength(2);
+    expect(svg.querySelectorAll("line.stroke-ink")).toHaveLength(0);
+  });
+  it("shows the readout of the report: the company, when the results came, the lock seal; not the three numbers", () => {
+    render(<TheBreak live={breakLive} sessions={sessions} />);
+    const band = screen.getByRole("status");
+    expect(band).toHaveTextContent("AMAT");
+    expect(band).toHaveTextContent("Results came Thu, Nov 12, after close.");
+    expect(band).toHaveTextContent("Locked Nov 12, 01:42 UTC");
+    expect(band).not.toHaveTextContent("7.4");
+    expect(band).not.toHaveTextContent("6.5");
+  });
+  it("says in words when the results came on another day, and when no filing was found", async () => {
+    const user = userEvent.setup();
+    render(<TheBreak live={breakLive} sessions={sessions} />);
+    await user.click(screen.getByRole("button", { name: "Previous report" }));
+    expect(screen.getByRole("status")).toHaveTextContent(/CSCO/);
+    expect(screen.getByRole("status")).toHaveTextContent("The results came a day later, after close on Thu, Nov 12");
   });
   it("steps back to the previous report with the button, and the title, readout and chart change together", async () => {
     const user = userEvent.setup();
@@ -438,7 +505,7 @@ describe("TheBreak", () => {
     await user.click(screen.getByRole("button", { name: "Next report" }));
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(title(newest));
   });
-  it("has no next report at the newest and no previous at the oldest (the buttons are disabled)", async () => {
+  it("has no next report at the newest and no previous at the oldest (the buttons are disabled), and the keys step", async () => {
     const user = userEvent.setup();
     const { container } = render(<TheBreak live={breakLive} sessions={sessions} />);
     expect(screen.getByRole("button", { name: "Next report" })).toBeDisabled();
@@ -454,12 +521,12 @@ describe("TheBreak", () => {
   });
   it("keeps the title's room the same for every report: all titles are laid out and only one is visible", () => {
     const { container } = render(<TheBreak live={breakLive} sessions={sessions} />);
-    const sizers = container.querySelectorAll("h2 [aria-hidden]");
-    expect(sizers).toHaveLength(18);
+    expect(container.querySelectorAll("h2 [aria-hidden]")).toHaveLength(18);
   });
-  it("never steps to a pending report and counts only the ones it can draw", () => {
-    render(<TheBreak live={breakEdge["A pending report is never stepped to"]} sessions={sessions} />);
+  it("never steps to a pending report or one with no path, and counts only the ones it can draw", () => {
+    render(<TheBreak live={breakEdge["A pending report and one with no path are never stepped to"]} sessions={sessions} />);
     expect(screen.getByText(/Report 2 of 2/)).toBeInTheDocument();
+    expect(screen.getByText(/1 scored report is not shown: GONE \(no price path in the data\)\./)).toBeInTheDocument();
   });
   it("has no previous or next to step to with one report", () => {
     render(<TheBreak live={breakEdge["One scored report"]} sessions={sessions} />);
@@ -470,25 +537,28 @@ describe("TheBreak", () => {
     render(<TheBreak live={breakEdge["Nothing scored"]} sessions={sessions} />);
     expect(screen.getByRole("figure", { name: "No scored report has a price path to show yet." })).toBeInTheDocument();
   });
-  it("says how many scored reports it left out, and why", () => {
-    const payload = structuredClone(breakLive);
-    const first = payload.reports[0];
-    if (first) delete first.price_path;
-    render(<TheBreak live={payload} sessions={sessions} />);
-    expect(screen.getByText(/1 scored report is not shown: .* \(no price path in the data\)\./)).toBeInTheDocument();
-  });
   it("says a report with no price path anywhere is not drawable", () => {
     const payload = structuredClone(breakLive);
-    for (const r of payload.reports) delete r.price_path;
+    for (const r of payload.reports) Reflect.deleteProperty(r, "price_path");
     render(<TheBreak live={payload} sessions={sessions} />);
     expect(screen.getByRole("figure", { name: "No scored report has a price path to show yet." })).toHaveTextContent("19 scored reports have no usable price path in the data.");
   });
-  it("says a report not confirmed by a filing was measured on the calendar's day", () => {
+  it("says a missing prediction is missing: a dashed slot, labelled, and a line under the chart that says what it is", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<TheBreak live={breakLive} sessions={sessions} />);
+    expect(screen.queryByText(/A dashed slot is a source that made no prediction/)).not.toBeInTheDocument();
+    svgOf(container).focus();
+    await user.keyboard("{Home}{ArrowRight}");
+    expect(svgOf(container).querySelectorAll("line[stroke-dasharray]")).toHaveLength(1);
+    expect(svgOf(container).textContent).toContain("no prediction");
+    expect(screen.getByText(/A dashed slot is a source that made no prediction/)).toBeInTheDocument();
+  });
+  it("says a report not confirmed by a filing is measured on the calendar's day, in the title", () => {
     const unconfirmed = shown.find((r) => !r.confirmed);
     expect(unconfirmed).toBeDefined();
     expect(title(unconfirmed!)).toMatch(/what the calendar says was its earnings day/);
   });
-  it("has a table view of the report and of every close", async () => {
+  it("has a table view of the report and of every close, minus signs true", async () => {
     const user = userEvent.setup();
     render(<TheBreak live={breakLive} sessions={sessions} />);
     await user.click(screen.getByRole("button", { name: "View as table" }));
@@ -497,14 +567,32 @@ describe("TheBreak", () => {
     expect(within(tables[0]!).getAllByRole("row")).toHaveLength(2);
     expect(within(tables[1]!).getAllByRole("row")).toHaveLength(1 + newest.price_path.length);
     expect(tables[1]).toHaveTextContent("last close before the report");
+    expect(tables[1]?.textContent).toContain("−20");
+    expect(tables[1]?.textContent).not.toMatch(/(^|[^\d])-\d/);
   });
-  it("uses the phone's drawing below 640px: ten days before the report", () => {
+  it("uses the phone's drawing below 640px: five days before the report, the realized value in a smaller serif", () => {
     viewport(390);
     chartWidth.value = 350;
     const { container } = render(<TheBreak live={breakLive} sessions={sessions} />);
-    expect(svgOf(container).textContent).toContain("−10");
+    expect(svgOf(container).textContent).toContain("−5");
     expect(svgOf(container).textContent).not.toContain("−20");
-    expect(svgOf(container).textContent).toContain("Realized");
+    expect(svgOf(container).textContent).toContain("Opt 7.4");
+    expect(svgOf(container).querySelector("text.font-serif")).toHaveClass("text-24");
+  });
+  it("draws a report with no typical day, no band", () => {
+    const { container } = render(<TheBreak live={breakEdge["The typical day is not known"]} sessions={sessions} />);
+    expect(svgOf(container).querySelectorAll("rect.fill-surface")).toHaveLength(0);
+  });
+  it("outlines the stroke of a report not confirmed by a filing, and says so under the chart", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<TheBreak live={breakLive} sessions={sessions} />);
+    svgOf(container).focus();
+    // NBIS is the oldest unconfirmed one that is drawn: step to it.
+    const nbis = shown.findIndex((r) => r.ticker === "NBIS");
+    await user.keyboard("{Home}");
+    for (let i = 0; i < nbis; i += 1) await user.keyboard("{ArrowRight}");
+    expect(svgOf(container).querySelectorAll("rect.stroke-real")).toHaveLength(1);
+    expect(screen.getByText(/An outlined stroke is a report day not confirmed by a filing/)).toBeInTheDocument();
   });
 });
 
@@ -523,7 +611,7 @@ describe("the part B charts wired to the API", () => {
     vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(json(url.includes("surface") ? surface : events))));
     render(wrap(<><StoryTechSplit headingLevel={3} /><StoryImpliedHeatmap headingLevel={3} /></>));
     expect(await screen.findByText(/Technology names move 4\.4% at the median/)).toBeInTheDocument();
-    expect(await screen.findByText(/15 of the 19 companies that reported/)).toBeInTheDocument();
+    expect(await screen.findByText(/For 15 of the 19 companies that have reported/)).toBeInTheDocument();
   });
   it("the company charts read the company's own payload", async () => {
     const calls: string[] = [];
@@ -540,7 +628,9 @@ describe("the part B charts wired to the API", () => {
     expect(calls.every((u) => u === "/api/v1/companies/CSCO")).toBe(true);
   });
   it("the break shows an empty state, not a throw, while the live payload has no price paths", async () => {
-    vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(json(url.includes("meta") ? meta : FIXTURES.live))));
+    const noPaths = structuredClone(FIXTURES.live);
+    for (const r of noPaths.reports) Reflect.deleteProperty(r, "price_path");
+    vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(json(url.includes("meta") ? meta : noPaths))));
     render(wrap(<StoryBreak headingLevel={3} />));
     expect(await screen.findByText("No scored report has a price path to show yet.")).toBeInTheDocument();
     expect(screen.getByText(/19 scored reports have no usable price path in the data/)).toBeInTheDocument();

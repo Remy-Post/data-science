@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { breakFinding, eventFinding, gapFinding, gapsFinding, heatmapFinding, impliedFinding, techFinding } from "./findings";
+import { breakFinding, eventFinding, gapFinding, gapsFinding, heatmapFinding, heatmapSize, impliedFinding, techFinding } from "./findings";
 
 const NB = " ";
 
@@ -35,21 +35,30 @@ describe("techFinding (chart 6)", () => {
 });
 
 describe("heatmapFinding (chart 8)", () => {
-  it("says all of them when all stood highest", () => {
-    expect(heatmapFinding({ n: 19, highest: 19, ratio: 1.84 })).toBe("All 19 companies that reported stood highest at their last close before the report, at a median of 1.8 times their level afterwards.");
+  const tail = "options priced their biggest daily move on the last session before the report.";
+  it("says for all of them when all did, and for k of the n otherwise: what was measured, in plain words", () => {
+    expect(heatmapFinding({ n: 19, highest: 19, ratio: 1.84 })).toBe(`For all 19 companies that have reported, ${tail}`);
+    expect(heatmapFinding({ n: 19, highest: 15, ratio: 1.8 })).toBe(`For 15 of the 19 companies that have reported, ${tail}`);
   });
-  it("counts how many when not all did", () => {
-    expect(heatmapFinding({ n: 19, highest: 15, ratio: 1.8 })).toBe("15 of the 19 companies that reported stood highest at their last close before the report, at a median of 1.8 times their level afterwards.");
-  });
-  it("says none when none did", () => {
-    expect(heatmapFinding({ n: 4, highest: 0, ratio: 0.9 })).toMatch(/^None of the 4 companies that reported stood highest/);
+  it("says for none of them when none did", () => {
+    expect(heatmapFinding({ n: 4, highest: 0, ratio: 0.9 })).toBe("For none of the 4 companies that have reported did options price their biggest daily move on the last session before the report.");
   });
   it("has a singular for one company", () => {
-    expect(heatmapFinding({ n: 1, highest: 1, ratio: 2 })).toBe("The one company that reported stood highest at its last close before the report, at 2.0 times its level afterwards.");
-    expect(heatmapFinding({ n: 1, highest: 0, ratio: 2 })).toBe("The one company that reported did not stand highest at its last close before the report; its level before was 2.0 times its level afterwards.");
+    expect(heatmapFinding({ n: 1, highest: 1, ratio: 2 })).toBe(`For the one company that has reported, ${tail}`);
+    expect(heatmapFinding({ n: 1, highest: 0, ratio: 2 })).toBe("For the one company that has reported, options did not price their biggest daily move on the last session before the report.");
   });
   it("says no company has reported when none can be compared", () => {
     expect(heatmapFinding({ n: 0, highest: 0, ratio: null })).toBe("No company in the grid has reported yet.");
+  });
+  it("never says 'stood highest' or 'level' without saying of what", () => {
+    for (const s of [{ n: 19, highest: 19, ratio: 1.8 }, { n: 19, highest: 15, ratio: 1.8 }, { n: 4, highest: 0, ratio: 1 }, { n: 1, highest: 1, ratio: 1 }]) expect(heatmapFinding(s)).not.toMatch(/stood highest|level/);
+  });
+});
+
+describe("heatmapSize", () => {
+  it("gives the size of that move against the level after the report, in the subtitle", () => {
+    expect(heatmapSize(1.84)).toBe("Typically 1.8 times the level after it.");
+    expect(heatmapSize(null)).toBe("");
   });
 });
 

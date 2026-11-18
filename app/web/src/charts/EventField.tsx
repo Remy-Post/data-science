@@ -70,7 +70,8 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
   const narrow = !useMinWidth(FIELD.wideFrom);
   const stats = useMemo(() => moveStats(rows), [rows]);
   const title = eventFinding(stats);
-  const layout = useMemo(() => layoutField(rows, width, narrow), [rows, width, narrow]);
+  const small = !useMinWidth(FIELD.smallBelow);
+  const layout = useMemo(() => layoutField(rows, width, narrow, small), [rows, width, narrow, small]);
   const visible = useMemo(() => rows.filter((r) => inLens(r, lens)).map((r) => r.i), [rows, lens]);
   const grid = useMemo(() => new MarkGrid(layout.marks, visible, Math.max(width, 1)), [layout.marks, visible, width]);
   const positionOf = useMemo(() => {
@@ -80,6 +81,9 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
   }, [visible]);
   const { index, setIndex, bind } = usePick({
     count: visible.length,
+    // Opens on the newest report, so the band is never an empty slot.
+    initial: rows.length - 1,
+    keep: true,
     locate: (x, y) => {
       const nearest = grid.near(x, y)[0];
       return nearest === undefined ? null : (positionOf.get(nearest) ?? null);
@@ -105,13 +109,13 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
     ctx.clearRect(0, 0, width, layout.height);
     ctx.fillStyle = ink;
     for (const faded of lens === "all" ? [false] : [true, false]) {
-      ctx.globalAlpha = faded ? FIELD.alpha * FIELD.fade : FIELD.alpha;
+      ctx.globalAlpha = faded ? layout.alpha * FIELD.fade : layout.alpha;
       for (const r of rows) {
         if (inLens(r, lens) === faded) continue;
         const m = layout.marks[r.i];
         if (!m) continue;
         ctx.beginPath();
-        ctx.arc(m.x, m.y, FIELD.radius, 0, Math.PI * 2);
+        ctx.arc(m.x, m.y, layout.radius, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -142,7 +146,7 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
       wide
       title={title}
       headingLevel={headingLevel}
-      subtitle="Each dot is one earnings report: the year it came out across, the size of the day's move up. The lines are the median and the 90th percentile of each year. Pick a group to fade the others."
+      subtitle="Each dot is one earnings report with a measured move: the year it came out across, the size of the day's move up. The lines are the median and the 90th percentile of each year. Pick a group to fade the others."
       source={sourceNote(
         <>
           Absolute adjusted close-to-close move on the reaction day, in percentage points: {formatCount(rows.length)} reports by {formatCount(new Set(rows.map((r) => r.ticker)).size)} companies, {layout.first} to {layout.last}.{" "}
@@ -161,7 +165,8 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
         value={lens}
         onChange={(next) => {
           setLens(next);
-          setIndex(null);
+          // The newest report of the group chosen.
+          setIndex(rows.filter((r) => inLens(r, next)).length - 1);
         }}
       />
       <div className="mt-4">
@@ -218,7 +223,10 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
                     </g>
                   );
                 })}
+                {/* A 2px casing in the ground colour keeps each line readable over the mass of dots, in both themes. */}
+                <polyline points={layout.p90Line.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" className="stroke-bg" strokeWidth={5.5} strokeLinejoin="round" />
                 <polyline points={layout.p90Line.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" className="stroke-ink-2" strokeWidth={1.5} strokeDasharray="4 3" strokeLinejoin="round" />
+                <polyline points={layout.medianLine.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" className="stroke-bg" strokeWidth={6} strokeLinejoin="round" />
                 <polyline points={layout.medianLine.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" className="stroke-ink" strokeWidth={2} strokeLinejoin="round" />
                 {layout.lineLabels.map((l) => (
                   <HaloText key={l.text} x={l.x} y={l.y} className={`font-sans text-12 font-semibold ${l.text === "Median" ? "fill-ink" : "fill-ink-2"}`}>

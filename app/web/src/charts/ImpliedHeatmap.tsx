@@ -2,8 +2,8 @@ import { useId, useMemo, useState, type KeyboardEvent } from "react";
 import { companyName } from "../lib/companyName";
 import { formatDay, formatFixed } from "../lib/format";
 import { Button, EmptyState, Figure, RowHead, Table, type Column } from "../ui";
-import { heatmapFinding } from "./findings";
-import { HEAT, STEP_LABELS, heatHit, heatRows, heatStat, layoutHeat, visibleRows, type HeatRow, type Step, type SurfacePayload } from "./heatmap";
+import { heatmapFinding, heatmapSize } from "./findings";
+import { HEAT, STEP_LABELS, defaultCell, heatHit, heatRows, heatStat, layoutHeat, visibleRows, type HeatRow, type Step, type SurfacePayload } from "./heatmap";
 import { TickLabel, sessionText, sourceNote, useChartLabel } from "./parts";
 import { Readout } from "./Readout";
 import { useChartWidth } from "./useChartWidth";
@@ -115,7 +115,8 @@ export function ImpliedHeatmap({ surface, headingLevel = 2 }: { surface: Surface
   const title = heatmapFinding(stat);
   const hatch = useId().replace(/[^A-Za-z0-9]/g, "");
   const cols = sessions.length;
-  const { index, setIndex, bind } = usePick({ count: rows.length * cols, locate: (x, y) => heatHit(layout, x, y) });
+  // Opens on the newest company to have reported, at its last session before the report.
+  const { index, setIndex, bind } = usePick({ count: rows.length * cols, locate: (x, y) => heatHit(layout, x, y), initial: defaultCell(all, surface), keep: true });
   const label = useChartLabel(title, "A grid of companies by session, coloured by the implied move per trading day. The arrow keys move between cells.");
   const tableRows = useMemo<TableRow[]>(
     () =>
@@ -161,7 +162,7 @@ export function ImpliedHeatmap({ surface, headingLevel = 2 }: { surface: Surface
       wide
       title={title}
       headingLevel={headingLevel}
-      subtitle="Each row is a company, each column a session. The darker the cell, the more the market expected the stock to move that day. Companies that have reported come first."
+      subtitle={`Each row is a company, each column a session. The darker the cell, the bigger the daily move options priced. ${heatmapSize(stat.ratio)}`}
       source={sourceNote(
         <>
           Implied move per trading day: the at-the-money straddle price over the forward price, to the nearest expiry, divided by the square root of the sessions to it (Cboe options snapshots after each close).{stat.skipped > 0 ? ` ${stat.skipped} of the reported companies lack a value on one side of the release and are left out of the count in the title.` : ""}
@@ -169,9 +170,19 @@ export function ImpliedHeatmap({ surface, headingLevel = 2 }: { surface: Surface
         surface.data_as_of,
         false,
       )}
-      table={<Table caption="Implied move per trading day before and after each company's report, in percent" columns={columns()} rows={tableRows} rowKey={(r) => r.row.ticker} fit numCol="m" empty={<EmptyState title="No company has reported yet." />} />}
+      table={
+        <div>
+          <p className="mb-3 max-w-measure-13 text-13 text-pretty text-ink-2">
+            {tableRows.length} of {all.length} companies: the ones that have reported, with the implied move per trading day (percent) on the last session before the report and the first after it.
+          </p>
+          <Table caption="Implied move per trading day before and after each company's report, in percent" columns={columns()} rows={tableRows} rowKey={(r) => r.row.ticker} fit numCol="m" empty={<EmptyState title="No company has reported yet." />} />
+        </div>
+      }
     >
-      <Readout noun="a cell" plural="cells" rest={<HeatLegend hasTheo={hasTheo} hasNull={hasNull} hasReport={hasReport} />} current={current} sizers={readouts} />
+      <HeatLegend hasTheo={hasTheo} hasNull={hasNull} hasReport={hasReport} />
+      <div className="mt-4">
+        <Readout noun="a cell" plural="cells" current={current} sizers={readouts} />
+      </div>
       <div ref={ref} className="mt-4">
         {label.description}
         <svg width={width || "100%"} height={layout.height} role="group" {...label.svg} className="block select-none" {...bind} onKeyDown={onKeyDown}>
@@ -180,7 +191,7 @@ export function ImpliedHeatmap({ surface, headingLevel = 2 }: { surface: Surface
               <defs>
                 <pattern id={hatch} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                   <rect width="6" height="6" className="fill-bg" />
-                  <line x1="0" y1="0" x2="0" y2="6" className="stroke-hair-strong" strokeWidth="1.5" />
+                  <line x1="0" y1="0" x2="0" y2="6" className="stroke-ink-3" strokeWidth="1.25" />
                 </pattern>
               </defs>
               {layout.xLabels.map((l) => (
@@ -223,7 +234,7 @@ export function ImpliedHeatmap({ surface, headingLevel = 2 }: { surface: Surface
             <Button
               onClick={() => {
                 setShowAll(!showAll);
-                setIndex(null);
+                setIndex(defaultCell(all, surface));
               }}
             >
               {showAll ? "Show fewer companies" : `Show all ${all.length} companies`}
