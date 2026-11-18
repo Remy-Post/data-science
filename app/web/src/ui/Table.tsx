@@ -40,6 +40,8 @@ type TableProps<T> = {
   fit?: boolean;
   /** The fixed width of the numeric columns of a `fit` table: "s" 3rem (default), "m" 3.5rem, "l" 4.5rem, for longer heads. */
   numCol?: "s" | "m" | "l";
+  /** A `fit` table only: rows are grouped by this label (a year), and a label row stands above the first row of each group. */
+  groupBy?: (row: T) => string;
   /** Narrow number columns and a narrow first column (a ticker), so the numbers fit beside the frozen columns on a phone. */
   dense?: boolean;
 };
@@ -238,7 +240,7 @@ export function Table<T>(props: TableProps<T>) {
   return props.fit ? <FitTable {...props} /> : <ScrollTable {...props} />;
 }
 
-function FitTable<T>({ caption, columns, rows, rowKey, empty, numCol = "s" }: TableProps<T>) {
+function FitTable<T>({ caption, columns, rows, rowKey, empty, numCol = "s", groupBy }: TableProps<T>) {
   if (rows.length === 0) return <>{empty ?? <EmptyState title="Nothing to show." />}</>;
   const kind = (c: Column<T>) => c.kind ?? "text";
   const [first, ...rest] = columns;
@@ -256,20 +258,33 @@ function FitTable<T>({ caption, columns, rows, rowKey, empty, numCol = "s" }: Ta
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
-            <tr key={rowKey(row)}>
-              {first ? (
-                <th scope="row" data-kind={kind(first)} data-strong={first.strong ? "" : undefined}>
-                  {first.cell(row)}
-                </th>
-              ) : null}
-              {rest.map((c) => (
-                <td key={c.id} data-kind={kind(c)} data-strong={c.strong ? "" : undefined} data-nowrap={c.nowrap ? "" : undefined} data-wide={c.wide ? "" : undefined}>
-                  {c.cell(row)}
-                </td>
-              ))}
-            </tr>
-          ))}
+          {rows.flatMap((row, i) => {
+            const group = groupBy?.(row);
+            const label = group !== undefined && (i === 0 || groupBy?.(rows[i - 1] as T) !== group) ? group : null;
+            return [
+              ...(label === null
+                ? []
+                : [
+                    <tr key={`group-${label}`} data-group="">
+                      <th scope="colgroup" colSpan={columns.length}>
+                        {label}
+                      </th>
+                    </tr>,
+                  ]),
+              <tr key={rowKey(row)}>
+                {first ? (
+                  <th scope="row" data-kind={kind(first)} data-strong={first.strong ? "" : undefined}>
+                    {first.cell(row)}
+                  </th>
+                ) : null}
+                {rest.map((c) => (
+                  <td key={c.id} data-kind={kind(c)} data-strong={c.strong ? "" : undefined} data-nowrap={c.nowrap ? "" : undefined} data-wide={c.wide ? "" : undefined}>
+                    {c.cell(row)}
+                  </td>
+                ))}
+              </tr>,
+            ];
+          })}
         </tbody>
       </table>
     </div>

@@ -62,6 +62,25 @@ function setScrollMetrics(el: HTMLElement, m: { scrollWidth: number; clientWidth
   });
 }
 
+describe("Table groups (fit)", () => {
+  const rows = [
+    { t: "A", y: "2026" },
+    { t: "B", y: "2026" },
+    { t: "C", y: "2025" },
+  ];
+  const cols: Column<(typeof rows)[number]>[] = [{ id: "t", header: "Ticker", kind: "id", cell: (r) => r.t }];
+  it("puts a label row above the first row of each group, and none between rows of the same group", () => {
+    const { container } = render(<Table caption="Grouped" columns={cols} rows={rows} rowKey={(r) => r.t} groupBy={(r) => r.y} fit />);
+    const body = [...container.querySelectorAll("tbody tr")].map((tr) => (tr.hasAttribute("data-group") ? `[${tr.textContent}]` : tr.textContent));
+    expect(body).toEqual(["[2026]", "A", "B", "[2025]", "C"]);
+    expect(container.querySelector("tr[data-group] th")).toHaveAttribute("scope", "colgroup");
+  });
+  it("has no label rows without groupBy", () => {
+    const { container } = render(<Table caption="Plain" columns={cols} rows={rows} rowKey={(r) => r.t} fit />);
+    expect(container.querySelectorAll("tr[data-group]")).toHaveLength(0);
+  });
+});
+
 describe("Table", () => {
   it("is named once, by its caption, and its first column is the row header", () => {
     render(<Table caption="Realized moves" columns={columns} rows={rows} rowKey={(r) => r.t} />);

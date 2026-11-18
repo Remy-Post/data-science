@@ -311,6 +311,26 @@
     white-space: nowrap;
   }
 
+  /* A group label row (a year): small, bold, a strong hairline above it, and the group's first row sits directly under it. */
+  .data-table.data-table-fit tr[data-group] > th {
+    height: auto;
+    padding: var(--spacing-6) 0 var(--spacing-1);
+    border-top: 1px solid var(--hair-strong);
+    font-size: var(--text-12);
+    line-height: var(--text-12--line-height);
+    font-weight: 600;
+    color: var(--ink-2);
+  }
+
+  .data-table.data-table-fit tbody tr[data-group]:first-child > th {
+    border-top: 0;
+    padding-top: var(--spacing-3);
+  }
+
+  .data-table.data-table-fit tr[data-group] + tr > * {
+    border-top: 0;
+  }
+
   /* A table that is a part of a page (the data page), not a chart's table view: it fills the figure measure, so every table
      on the page has the same edges, and its label column takes the room the numbers do not need. */
   .table-fill > .table-fit > .data-table-fit {
