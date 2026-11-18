@@ -4,7 +4,8 @@ events      the full event field in columnar form. Moves are descriptive and sho
             there is no model prediction or error here, for any split.
 validation  the tables V0 serves (validation split only, `app.api.data.results_section`). src.evaluate
             writes summary tables only, not per-report validation predictions, so none are shown.
-health      the V0 health section (`app.api.data.health_section`).
+health      the V0 health section (`app.api.data.health_section`), with its `jobs` replaced by each job's
+            recent runs and schedule and `processed.table_present` added (`pipeline`).
 meta        generated time, commit, live-window progress and the plain names of the predictors.
 
 Needs only pandas; the pydantic models are imported inside the builders.
@@ -26,7 +27,7 @@ from src.tradingcal import TradingCalendar
 
 from .. import data
 from . import live as live_mod
-from . import sources
+from . import pipeline, sources
 
 
 # ------------------------------------------------------------------------------------ events
@@ -184,8 +185,11 @@ def build_health(now_utc: datetime | None = None, source: str = "live"):
     as_of = h["prices"].get("market_last")                 # the last trading session with a price bar
     events = {"filings": None, "events": None, "companies": None, "timing_agree_rate": None,
               "session_counts": None, **(h["events"] or {})}
-    return HealthPayload.model_validate({"generated_at_utc": sources.now_utc_str(now_utc), "source": source,
-                                         "data_as_of": as_of, **{**h, "events": events}})
+    now = now_utc or datetime.now(data.timezone.utc)
+    return HealthPayload.model_validate({
+        "generated_at_utc": sources.now_utc_str(now_utc), "source": source, "data_as_of": as_of,
+        **{**h, "events": events, "jobs": pipeline.jobs(now),                 # V0's newest-commit-only jobs are replaced
+           "processed": {**h["processed"], "table_present": pipeline.table_present()}}})
 
 
 # ------------------------------------------------------------------------------------ meta

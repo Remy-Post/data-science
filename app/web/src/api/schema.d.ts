@@ -154,15 +154,6 @@ export interface components {
             /** Newest Calendar */
             newest_calendar: string | null;
         };
-        /** BotRun */
-        BotRun: {
-            /** Sha */
-            sha: string;
-            /** Committed */
-            committed: string;
-            /** Subject */
-            subject: string;
-        };
         /** ClassBalanceRow */
         ClassBalanceRow: {
             /** Split */
@@ -497,10 +488,10 @@ export interface components {
             snapshots: components["schemas"]["SnapshotRun"][];
             /**
              * Jobs
-             * @description Newest commit of each scheduled job, keyed by job name.
+             * @description The three jobs behind the data, keyed by job name ('options-snapshot', 'daily-data', 'sec-collect'); every job is always present. Each has its newest commit, its commits of the last 10 days and its schedule from .github/workflows.
              */
             jobs: {
-                [key: string]: components["schemas"]["BotRun"];
+                [key: string]: components["schemas"]["Job"];
             };
             processed: components["schemas"]["Processed"];
             /** Provenance */
@@ -565,6 +556,62 @@ export interface components {
             quality: (("quotes" | "theo") | null)[];
             /** Null Reason */
             null_reason: (string | null)[];
+        };
+        /** Job */
+        Job: {
+            /**
+             * Sha
+             * @description Short git hash of the job's newest commit in the last 10 days; null when there is none (or history is not available).
+             */
+            sha: string | null;
+            /**
+             * Committed
+             * @description That commit's time, ISO 8601 with offset; null when there is none.
+             */
+            committed: string | null;
+            /**
+             * Subject
+             * @description That commit's first line; null when there is none.
+             */
+            subject: string | null;
+            /**
+             * Recent
+             * @description The job's commits of the last 10 days, newest first (the first is the commit above). Empty when there are none or `history_available` is false.
+             */
+            recent: components["schemas"]["JobCommit"][];
+            /**
+             * Scheduled
+             * @description True when the job's workflow file in .github/workflows has at least one cron schedule; false when it has none (it runs only on demand or on a push); null when the workflow file could not be read.
+             */
+            scheduled: boolean | null;
+            /**
+             * Cron
+             * @description The job's cron lines exactly as written in its workflow file, in UTC (GitHub's schedule clock); empty when not scheduled or unknown.
+             */
+            cron: string[];
+            /**
+             * History Available
+             * @description False when git history could not be read here (no git, no repository, or a shallow clone that cuts the history short): `recent` is then empty without meaning that the job did not run. The same value on every job.
+             */
+            history_available: boolean;
+        };
+        /** JobCommit */
+        JobCommit: {
+            /**
+             * Sha
+             * @description Short git hash of the job's commit.
+             */
+            sha: string;
+            /**
+             * Committed
+             * @description Commit time, ISO 8601 with offset. A job commits when it finishes, so this is when the run ended, not when it started.
+             */
+            committed: string;
+            /**
+             * Trigger
+             * @description What started the run, read from the commit subject: 'schedule', 'push' or 'workflow_dispatch'; null when the subject does not say (the daily-data and sec-collect jobs do not write it).
+             */
+            trigger: ("schedule" | "push" | "workflow_dispatch") | null;
         };
         /** LivePayload */
         LivePayload: {
@@ -1014,10 +1061,18 @@ export interface components {
         };
         /** Processed */
         Processed: {
-            /** Rebuild Needed */
+            /**
+             * Rebuild Needed
+             * @description True when at least one ticker's Alpha Vantage history arrived after the processed tables were built. False also when there is nothing to check: read `table_present`.
+             */
             rebuild_needed: boolean;
             /** Stale Tickers */
             stale_tickers: string[];
+            /**
+             * Table Present
+             * @description False when data/processed/model_table.csv is missing, empty (no rows) or unreadable. Then `rebuild_needed` is false because there is nothing to check, not because the tables are current.
+             */
+            table_present: boolean;
         };
         /** Provenance */
         Provenance: {
