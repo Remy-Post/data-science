@@ -69,7 +69,13 @@ function ReportLines({ row, also, more, rank }: { row: EventRow; also: EventRow[
       </p>
       {also.length > 0 ? (
         <p className="text-12 text-ink-3">
-          Also here: {also.map((a) => `${a.ticker} ${points(a.move)}%`).join(", ")}
+          Also here:{" "}
+          {also.map((a, i) => (
+            <span key={a.ticker + a.date}>
+              {i > 0 ? ", " : ""}
+              <TickerLink ticker={a.ticker} /> {points(a.move)}%
+            </span>
+          ))}
           {more > 0 ? `, and ${more} more` : ""}.
         </p>
       ) : null}

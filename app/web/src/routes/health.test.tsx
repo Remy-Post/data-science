@@ -151,6 +151,30 @@ describe("/health on the real payload", () => {
     expect(within(table).getByText("calendar_2026-11-04.csv")).toBeInTheDocument();
   });
 
+  it("links the tickers of its lists to their company pages when the company list has them, and leaves the others as plain text", async () => {
+    // GOOG (missing history) and the waiting tickers are companies; "ZZZ" is not.
+    const withStranger = { ...health, alpha_vantage: { ...health.alpha_vantage, missing: ["GOOG", "ZZZ"] } };
+    stubFetch({ "/api/v1/health": withStranger, "/api/v1/companies": FIXTURES.companyList });
+    renderApp("/health");
+    const s = await section("Earnings histories and calendar");
+    const table = within(s).getByRole("table");
+    await waitFor(() => {
+      expect(within(table).getByRole("link", { name: "GOOG" })).toHaveAttribute("href", "/company/GOOG");
+    });
+    expect(within(table).queryByRole("link", { name: "ZZZ" })).not.toBeInTheDocument();
+    expect(within(table).getByText("ZZZ")).toBeInTheDocument();
+    const waiting = within(await section("Processed data")).getByRole("table");
+    expect(within(waiting).getByRole("link", { name: "AAPL" })).toHaveAttribute("href", "/company/AAPL");
+  });
+
+  it("leaves the tickers as plain text when the company list cannot be loaded", async () => {
+    stubFetch({ "/api/v1/health": health });
+    renderApp("/health");
+    const s = await section("Earnings histories and calendar");
+    expect(within(within(s).getByRole("table")).queryAllByRole("link")).toHaveLength(0);
+    expect(within(s).getByText("GOOG")).toBeInTheDocument();
+  });
+
   it("says plainly that the validation tables predate the waiting histories, and counts the tickers", async () => {
     stubFetch({ "/api/v1/health": health });
     renderApp("/health");
