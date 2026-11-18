@@ -16,7 +16,7 @@ from src.tradingcal import TradingCalendar
 
 from .. import data
 from . import live as live_mod
-from . import sources
+from . import pricepath, sources
 
 PATH_DAYS = list(range(-20, 6))      # trading days around the reaction day; -1 = the pre-report close
 PATH_EVENTS = 8
@@ -87,23 +87,8 @@ def price_path(closes: pd.Series | None, cal: TradingCalendar, reaction_day: dat
 
     Null for a day without a bar (or outside the calendar); all null when the pre-report close is missing.
     """
-    def close(k: int) -> float | None:
-        if closes is None:
-            return None
-        try:
-            v = closes.get(pd.Timestamp(cal.offset(reaction_day, k)))
-        except ValueError:
-            return None
-        return None if v is None or pd.isna(v) else float(v)
-
-    base = close(-1)
-    if not base:
-        return [None] * len(PATH_DAYS)
-    out = []
-    for k in PATH_DAYS:
-        v = close(k)
-        out.append(None if v is None else round(100.0 * v / base, 4))
-    return out
+    rows = pricepath.indexed_closes(closes, cal, reaction_day, PATH_DAYS)
+    return [None] * len(PATH_DAYS) if rows is None else [v for _, _, v in rows]
 
 
 def build_company(ticker: str, live, surface, events: pd.DataFrame, now_utc: datetime | None = None,

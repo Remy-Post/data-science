@@ -109,8 +109,9 @@ def theo_move(chain: pd.DataFrame, target: date, spot: float, ticker: str) -> di
 
 # ------------------------------------------------------------------------------------ report dates
 def reports(cal: TradingCalendar, uni: pd.DataFrame, pred: pd.DataFrame | None = None,
-            filings: pd.DataFrame | None = None) -> dict[str, dict]:
-    """One live-window report per ticker: registered predictions first, then the AV calendar."""
+            filings: pd.DataFrame | None = None, now_utc: datetime | None = None) -> dict[str, dict]:
+    """One live-window report per ticker: registered predictions first, then the AV calendar.
+    `now_utc` is the build time: filings accepted after it are not matched (`live.load_filings`)."""
     out: dict[str, dict] = {}
     locks: dict[str, pd.Timestamp] = {}
     if pred is None:
@@ -141,7 +142,7 @@ def reports(cal: TradingCalendar, uni: pd.DataFrame, pred: pd.DataFrame | None =
     # The SEC acceptance time of the Item 2.02 8-K is the authoritative release time (the project's
     # own rule): where a qualifying filing is on file it replaces the calendar's date and session.
     # Example: the calendar had CSCO on Nov 11, the 8-K came on Nov 12 at 21:06 UTC.
-    filings = live_mod.load_filings() if filings is None else filings
+    filings = live_mod.load_filings(now_utc=now_utc) if filings is None else filings
     for t, r in out.items():
         f = live_mod.filed_release(filings, t, date.fromisoformat(r["report_date"]), locks.get(t), cal)
         if f is None:
@@ -235,7 +236,7 @@ def build_grid(cal: TradingCalendar | None = None, uni: pd.DataFrame | None = No
             cells[t].append(cell)
         used.append({"session": day.isoformat(), "snapshots": counts})
 
-    rep = reports(cal, uni)
+    rep = reports(cal, uni, now_utc=now_utc)
     in_grid = {d.isoformat() for d in sessions}
 
     def mean_norm(t: str) -> float:
@@ -283,11 +284,11 @@ def build_surface(now_utc: datetime | None = None, source: str = "live", cache_f
     """The `/surface` payload (a `models.SurfacePayload`). `generated_at_utc` is when this was assembled
     or its inputs last checked; the grid itself comes from `cached_grid`. A cached grid that passes
     `well_formed` but still does not fit the payload model is rebuilt once and the cache overwritten."""
-    grid = cached_grid(cache_folder=cache_folder)
+    grid = cached_grid(cache_folder=cache_folder, now_utc=now_utc)
     try:
         return surface_payload(grid, now_utc, source)
     except (ValueError, KeyError, TypeError):      # includes pydantic's ValidationError
-        return surface_payload(cached_grid(cache_folder=cache_folder, refresh=True), now_utc, source)
+        return surface_payload(cached_grid(cache_folder=cache_folder, refresh=True, now_utc=now_utc), now_utc, source)
 
 
 def surface_payload(grid: dict, now_utc: datetime | None, source: str):
@@ -309,10 +310,12 @@ def surface_payload(grid: dict, now_utc: datetime | None, source: str):
 
 
 # ------------------------------------------------------------------------------------ caching
-def fingerprint() -> tuple:
+def fingerprint(now_utc: datetime | None = None) -> tuple:
     """A cheap summary of every input of the grid: (name, folder, size, mtime) of each snapshot file
-    and of the prediction, SEC, calendar, event, universe and market-price files, plus a hash of the
-    code that decides the numbers. Unchanged fingerprint = unchanged grid."""
+    and of the prediction, SEC, calendar, event, universe and market-price files, a hash of the
+    code that decides the numbers, and how many filing rows lie after the build time (those rows are not
+    matched, so the same files give a different grid under another build time). Unchanged fingerprint =
+    unchanged grid."""
     from src.config import AV_DIR, PRICES_DIR, SEC_FILINGS, ROOT
     files = []
     for s in list_snapshots():
@@ -332,7 +335,7 @@ def fingerprint() -> tuple:
     for p in (ROOT / "src" / "live.py", ROOT / "src" / "events.py", ROOT / "src" / "tradingcal.py",
               here / "surface.py", here / "live.py", here / "sources.py"):
         code.update(p.read_bytes())
-    return (tuple(out), code.hexdigest())
+    return (tuple(out), code.hexdigest(), live_mod.filings_after(now_utc))
 
 
 GRID_META_KEYS = ("sessions", "height", "unit", "live_window", "order", "snapshots_used", "cells")
@@ -398,12 +401,12 @@ def well_formed(stored, key: str) -> bool:
     return True
 
 
-def cached_grid(cache_folder: Path | None = None, refresh: bool = False) -> dict:
+def cached_grid(cache_folder: Path | None = None, refresh: bool = False, now_utc: datetime | None = None) -> dict:
     """`build_grid()`, kept on disk keyed by `fingerprint()`: a run whose inputs did not change reads
     the file instead of rebuilding (4 s -> milliseconds). Only the newest grid is kept. A missing,
     unreadable or unwritable cache just means a rebuild; it never changes the result."""
     folder = cache_folder or cache_dir()
-    key = hashlib.sha256(json.dumps(fingerprint(), default=str).encode()).hexdigest()
+    key = hashlib.sha256(json.dumps(fingerprint(now_utc), default=str).encode()).hexdigest()
     path = folder / "surface-grid.json"
     try:
         stored = json.loads(path.read_text())
@@ -411,7 +414,7 @@ def cached_grid(cache_folder: Path | None = None, refresh: bool = False) -> dict
             return stored["grid"]
     except (OSError, ValueError):
         pass                                    # unreadable or not JSON: a miss
-    grid = build_grid()
+    grid = build_grid(now_utc=now_utc)
     try:
         folder.mkdir(parents=True, exist_ok=True)
         if cache_folder is None:

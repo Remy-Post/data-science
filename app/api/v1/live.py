@@ -18,10 +18,24 @@ Filed reaction day (the rule, in full)
   (`realized_basis = "filing"`); without such a filing it is measured on the expected day
   (`realized_basis = "calendar"`).
 
+A filing row dated after the build time cannot be real (nothing is accepted in the future), so
+`load_filings` drops it before any matching: it can neither confirm a report nor fix a reaction day.
+
 A report without such a filing is `confirmed: false`, with a note saying which case it is: the company
 has no 8-K history in the project's data (it appears in neither data/processed/events.csv nor the
 Item 2.02 list, so no 8-K will ever confirm its day) or its 8-K is simply not on file yet. Both stay
 in the scores.
+
+Fields for the story's opening chart (`price_path`, `sigma20`, `results_day`, `results_session`)
+  `price_path`: adjusted closes for trading days -20..+3 around the reaction day actually used, indexed so
+  the last close before the report = 100 (`pricepath.indexed_closes`), cut at the newest bar on file.
+  `sigma20`: read from predictions.csv (`sigma20_asof`, written by `src.live.sigma20_asof` as of the
+  `asof_close_date` the locked prediction saw), not recomputed here: it is what the models saw.
+  `sigma20_preclose`: the same 20-session figure on the last close before the report (day -1 of the
+  price path), by `src.labels.trailing_sd` from the price files: the typical day the chart draws around
+  that close. It is 1 to 3 sessions newer than `sigma20` when the prediction was locked earlier.
+  `results_day`, `results_session`: the New York day and part of day of the filing's acceptance time, by
+  `TradingCalendar.session_of`; null without a qualifying filing.
 
 This module and everything it calls need only pandas (no FastAPI, no pydantic): the pydantic
 models are imported inside `build_live`, so the logic is tested in CI.
@@ -30,7 +44,7 @@ from __future__ import annotations
 
 import math
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import NamedTuple
 
 import pandas as pd
@@ -40,11 +54,12 @@ from src.live import LIVE_END, LIVE_MODELS, LIVE_START, PREDICTIONS
 from src.tradingcal import TradingCalendar, to_et
 
 from .. import data
-from . import sources
+from . import pricepath, sources
 
 FILING_WINDOW_DAYS = 4          # |acceptance date (ET) - expected report date| must not exceed this
 IMPLIED = "implied"
 UPCOMING_LIMIT = 40             # V0 shows the next 40 calendar reports
+PRICE_PATH_DAYS = list(range(-20, 4))     # trading days around the reaction day drawn by the story's opening chart
 
 
 # ------------------------------------------------------------------------------------ filings
@@ -53,8 +68,13 @@ RECENT_FILINGS_DAYS = 60       # filings this recent (before the newest one) mus
 SKIPPED_LIMIT = 0.05            # more malformed filing rows than this share of the file = the file is unusable
 
 
-def load_filings(path=None) -> pd.DataFrame:
+def load_filings(path=None, now_utc: datetime | None = None) -> pd.DataFrame:
     """Item 2.02 8-Ks: columns tickers (frozenset), accession, acceptance_utc (str), accepted (UTC timestamp).
+
+    Rows accepted after `now_utc` (the build time; None = the current time) are dropped and counted in
+    `df.attrs["future"]`: a filing cannot be accepted in the future, so such a row is bad data and must
+    never be matched to a report. They still count in `rows` and `accessions` (the row guard sees the
+    file as it is) but are not among the filings returned.
 
     The file as a whole must be usable or this raises (`sources.read_strict`: missing, empty, header
     only, cut off, wrong columns), so a bad file never turns into an empty list that silently moves
@@ -81,13 +101,30 @@ def load_filings(path=None) -> pd.DataFrame:
     skipped_tickers = sorted({t for v in named for t in re.split(r"[\s,;]+", v)})
     unattributed = skipped - len(named)                  # malformed rows whose company cannot be read
     f = f[~bad]
+    now = pd.Timestamp(now_utc or datetime.now(timezone.utc))
+    now = now.tz_localize("UTC") if now.tzinfo is None else now.tz_convert("UTC")
+    future = f["accepted"] > now
+    f = f[~future]
     has_202 = f["items"].str.split(",").apply(lambda xs: "2.02" in [x.strip() for x in xs])
     f = f[f["form"].eq("8-K") & has_202].copy()
     f["tickers"] = f["tickers"].apply(lambda t: frozenset(re.split(r"[\s,;]+", t.strip())))
     out = f[["tickers", "accession", "acceptance_utc", "accepted"]].reset_index(drop=True)
     out.attrs.update(rows=total, accessions=accessions, skipped=skipped, skipped_tickers=skipped_tickers,
-                     unattributed=unattributed)
+                     unattributed=unattributed, future=int(future.sum()))
     return out
+
+
+def filings_after(now_utc: datetime | None = None, path=None) -> int | None:
+    """How many rows of the filing list were accepted after `now_utc` (None = the current time): the rows
+    `load_filings` drops for the same time. A cheap read of one column, for cache keys; None when the file
+    cannot be read (the build itself reports why)."""
+    try:
+        col = pd.read_csv(path or SEC_FILINGS, usecols=["acceptance_utc"], dtype=str)["acceptance_utc"]
+    except (OSError, ValueError):
+        return None
+    now = pd.Timestamp(now_utc or datetime.now(timezone.utc))
+    now = now.tz_localize("UTC") if now.tzinfo is None else now.tz_convert("UTC")
+    return int((pd.to_datetime(col, utc=True, errors="coerce", format="ISO8601") > now).sum())
 
 
 def in_window(filings: pd.DataFrame, ticker: str, report_date: date):
@@ -168,6 +205,24 @@ def finite_move(ticker: str, day: str, cal: TradingCalendar, closes: data.Closes
     return v if v is not None and math.isfinite(v) else None
 
 
+def report_price_path(series: pd.Series | None, cal: TradingCalendar, reaction_day: date,
+                      market: date | None) -> list[dict] | None:
+    """Closes for PRICE_PATH_DAYS around `reaction_day`, indexed to the last close before the report = 100.
+
+    One dict per day (day offset, session date, indexed close; None where the bar is missing). The path
+    stops at the newest bar on file, the ticker's or the market's (`market`, the newest QQQ bar), whichever
+    is later: days after it have not happened yet, so they are left out, while a past day with no bar of the
+    ticker's own stays as a null. None as a whole when the day -1 bar is missing (`pricepath.indexed_closes`).
+    """
+    rows = pricepath.indexed_closes(series, cal, reaction_day, PRICE_PATH_DAYS)
+    if rows is None:
+        return None
+    last = [d for d in (market, series.index.max().date() if series is not None and len(series) else None) if d]
+    newest = max(last) if last else None
+    return [{"day": k, "date": d.isoformat(), "close": v} for k, d, v in rows
+            if d is not None and newest is not None and d <= newest]
+
+
 def model_keys(pred: pd.DataFrame) -> list[str]:
     """Models in display order: the frozen set first, then any other model found in the file."""
     known = [m for m, _ in LIVE_MODELS]
@@ -200,6 +255,11 @@ def build_reports(pred: pd.DataFrame, cal: TradingCalendar, closes: data.Closes,
             status = "bar missing"
         else:
             status = "pending"
+        series = closes.get(ticker)
+        reaction = date.fromisoformat(used[:10])
+        path = report_price_path(series, cal, reaction, market)
+        sigma_pre = pricepath.sigma20_on(series, cal, pricepath.session_at(cal, reaction, -1))
+        sigma_pre = None if sigma_pre is None else round(sigma_pre, 6)           # as predictions.csv rounds sigma20_asof
         preds = {m: data.clean(v) for m, v in g.groupby("model")["predicted_abs_move"].first().items()}
         big = {m: data.clean(v) for m, v in g.groupby("model")["predicted_big_move"].first().items()}
         out.append({
@@ -217,6 +277,11 @@ def build_reports(pred: pd.DataFrame, cal: TradingCalendar, closes: data.Closes,
             "realized_basis": "filing" if filed else "calendar", "confirmed": filed is not None,
             "basis_note": None if filed else basis_note(ticker, filings, date.fromisoformat(str(report_date)), locked, filers),
             "status": status,
+            "price_path": path,
+            "sigma20": data.clean(first.get("sigma20_asof")),
+            "sigma20_preclose": sigma_pre,
+            "results_day": filed["report_date"].isoformat() if filed else None,
+            "results_session": filed["session"] if filed else None,
         })
     return sorted(out, key=lambda r: (r["report_date"], r["ticker"]), reverse=True)
 
@@ -363,11 +428,11 @@ def build_live_pending(now_utc: datetime | None = None, source: str = "live"):
     raw = sources.read_strict(
         PREDICTIONS, ["prediction_id", "created_at_utc", "model", "ticker", "report_date", "expected_session",
                       "session_source", "expected_reaction_day", "asof_close_date", "predicted_abs_move",
-                      "predicted_big_move", "implied_move_at_prediction", "notes"],
+                      "predicted_big_move", "sigma20_asof", "implied_move_at_prediction", "notes"],
         not_null=["prediction_id", "created_at_utc", "model", "ticker", "report_date", "expected_session",
                   "expected_reaction_day"])
     pred = data.dedupe_predictions(raw)
-    filings = load_filings()
+    filings = load_filings(now_utc=now_utc)
     pred_ids = sorted(set(raw["prediction_id"].astype(str)))
     all_acc = filings.attrs["accessions"]
     record = sources.load_record()                                   # loaded (and, if unusable, logged) once per build
@@ -394,6 +459,8 @@ def build_live_pending(now_utc: datetime | None = None, source: str = "live"):
         who = (f" Companies named in them: {', '.join(named)}." if named else "") + (
             f" {filings.attrs['unattributed']} had no readable company." if filings.attrs["unattributed"] else "")
         warnings.append(f"{skipped} of {filings.attrs['rows']} SEC filing rows were malformed and were skipped.{who}")
+    if filings.attrs["future"]:
+        warnings.append(f"{filings.attrs['future']} SEC filing rows are dated after the build time and were ignored.")
     payload = LivePayload.model_validate({
         "generated_at_utc": sources.now_utc_str(now_utc), "source": source, "data_as_of": as_of,
         "provisional": True, "warnings": warnings, "reports": reports, "scoreboard": scoreboard(reports, keys),
