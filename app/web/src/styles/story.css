@@ -33,6 +33,13 @@
     }
   }
 
+  /* The story's title block starts 3rem under the top bar from 768px (the other pages start 4.5rem), so the picture reaches the first screen. */
+  @media (min-width: 48rem) {
+    .page-body-story {
+      padding-block-start: var(--spacing-12);
+    }
+  }
+
   .chapter {
     margin-top: var(--spacing-18);
   }
@@ -67,35 +74,6 @@
   /* A figure keeps one place on the page from before its code arrives to after: its box has the height of the finished figure. */
   .story-fig {
     width: 100%;
-  }
-}
-
-/*
- * The story opens on the break, and the break has to be on the first screen (1440 x 900 included), so this page's title block is the
- * quietest the page's type allows: from 1024px the title is 2.75rem like every other page's (the display sizes are for a phone,
- * where the question has to fit in a few lines), the lede is 1.25rem and the block starts 3rem from the top bar. Unlayered, so it
- * wins over the utilities on the shared page frame.
- */
-@media (min-width: 48rem) {
-  .page-body:has(> .story) {
-    padding-block-start: var(--spacing-12);
-  }
-
-  .page-body:has(> .story) > header > p {
-    margin-top: var(--spacing-4);
-  }
-
-  .page-body:has(> .story) > header > p {
-    font-size: var(--text-20);
-    line-height: var(--text-20--line-height);
-  }
-}
-
-@media (min-width: 64rem) {
-  .page-body:has(> .story) > header > h1 {
-    font-size: var(--text-44);
-    line-height: var(--text-44--line-height);
-    letter-spacing: var(--text-44--letter-spacing);
   }
 }
 

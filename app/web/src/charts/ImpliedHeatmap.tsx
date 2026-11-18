@@ -102,11 +102,15 @@ const columns = (): Column<TableRow>[] => [
  * the colour is the implied move per trading day on a five-step ramp. A notch marks a value from Cboe's theoretical values, a
  * hatch a missing value, a tick on a cell's top edge the day of the company's report.
  */
-export function ImpliedHeatmap({ surface, headingLevel = 2 }: { surface: SurfacePayload; headingLevel?: 2 | 3 }) {
+export function ImpliedHeatmap({ surface, headingLevel = 2, collapseRest = false }: { surface: SurfacePayload; headingLevel?: 2 | 3; collapseRest?: boolean }) {
   const all = useMemo(() => heatRows(surface), [surface]);
   const phone = !useMinWidth(HEAT.phoneBelow);
   const [showAll, setShowAll] = useState(false);
-  const rows = useMemo(() => visibleRows(all, phone, showAll), [all, phone, showAll]);
+  // On a phone the grid shows the first two groups until "show all". With `collapseRest` (the story) it does at every width, and the
+  // button says how many companies the rest are: the companies with no report in the window, which the page's finding is not about.
+  const collapsed = phone || collapseRest;
+  const rows = useMemo(() => visibleRows(all, collapsed, showAll), [all, collapsed, showAll]);
+  const rest = all.filter((r) => r.group === "rest").length;
   const sessions = surface.meta.sessions;
   const [ref, width] = useChartWidth();
   const layout = useMemo(() => layoutHeat(rows, sessions, width), [rows, sessions, width]);
@@ -236,15 +240,16 @@ export function ImpliedHeatmap({ surface, headingLevel = 2 }: { surface: Surface
             </>
           ) : null}
         </svg>
-        {phone && (hidden > 0 || showAll) ? (
+        {collapsed && (hidden > 0 || showAll) ? (
           <div className="mt-4">
             <Button
+              aria-expanded={showAll}
               onClick={() => {
                 setShowAll(!showAll);
                 setIndex(defaultCell(all, surface));
               }}
             >
-              {showAll ? "Show fewer companies" : `Show all ${all.length} companies`}
+              {showAll ? "Show fewer companies" : collapseRest ? `Show the other ${rest} companies` : `Show all ${all.length} companies`}
             </Button>
           </div>
         ) : null}

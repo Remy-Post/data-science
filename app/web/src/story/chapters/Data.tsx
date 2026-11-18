@@ -11,7 +11,7 @@ import { LIKE } from "../like";
 
 const columns = (): Column<SourceRow>[] => [
   { id: "dataset", header: "Dataset", kind: "text", cell: (r) => <RowHead main={r.label} sub={r.source ? [r.source] : []} /> },
-  { id: "rows", header: "Rows", kind: "num", cell: (r) => (r.rows === null ? "–" : formatCount(r.rows)) },
+  { id: "rows", header: "Rows on file", kind: "num", cell: (r) => (r.rows === null ? "–" : formatCount(r.rows)) },
 ];
 
 /** The main sources in brief: what each is, where it comes from, how many rows. The data page has every one. */
@@ -30,7 +30,7 @@ export default function Body() {
   const health = useApiResource("health");
   const lede = events.data ? dataLede(events.data.data) : events.isError ? null : undefined;
   const sources = useMemo(() => mainSources(health.data?.data.provenance), [health.data]);
-  const filings = filingsSentence(health.data?.data ?? null);
+  const filings = filingsSentence(health.data?.data ?? null, events.data?.data ?? null);
   const crossCheck = crossCheckSentence(health.data?.data ?? null);
   return (
     <>

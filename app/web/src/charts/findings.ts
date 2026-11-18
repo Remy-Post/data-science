@@ -1,4 +1,5 @@
-import { formatDay, formatFixed, nbsp } from "../lib/format";
+import { dayIn } from "../lib/dayYear";
+import { formatDay, formatFixed, nbDay, nbsp } from "../lib/format";
 import { beatsBaseline, type BaselineRow } from "./baseline";
 import { toPoints } from "./geometry";
 import { MODELS, MODEL_KEYS, RANKING_MINIMUM, type CommonScore, type LiveReport, type ModelKey, type RunningPoint } from "./types";
@@ -97,14 +98,14 @@ export function runningFinding(points: readonly RunningPoint[]): string {
     return `${after} the ${values.length === 3 ? "three" : values.length} averages are within ${formatFixed(Math.max(...values) - Math.min(...values), 2)} points of each other.`;
   }
   const before = lead[lead.length - 2] ?? [];
-  const day = formatDay(last.reaction_day);
+  const day = nbDay(formatDay(last.reaction_day));
   if (now.length > 1) return `${capitalize(join(now.map(plain)))} are level on ${day}.`;
   const [who] = now;
   const same = (a: readonly string[]) => a.length === 1 && a[0] === who;
   if (days.length > 1 && !same(before)) return `${capitalize(plain(who ?? ""))} moved ahead on ${day}.`;
   let from = lead.length - 1;
   while (from > 0 && same(lead[from - 1] ?? [])) from -= 1;
-  return `${capitalize(plain(who ?? ""))} has had the smallest average miss since ${formatDay(days[from]?.reaction_day)}.`;
+  return `${capitalize(plain(who ?? ""))} has had the smallest average miss since ${nbDay(formatDay(days[from]?.reaction_day))}.`;
 }
 
 /**
@@ -221,8 +222,8 @@ export function impliedFinding(s: ImpliedStat): string {
     const now = percent(s.now);
     if (s.then === null || s.thenDay === null) return `Options are pricing ${now} a day.`;
     const then = percent(s.then);
-    if (now === then) return nbsp(`Options are pricing ${now} a day, the same as on ${formatDay(s.thenDay)}.`);
-    return nbsp(`Options are pricing ${now} a day, ${s.now > s.then ? "up" : "down"} from ${then} on ${formatDay(s.thenDay)}.`);
+    if (now === then) return nbsp(`Options are pricing ${now} a day, the same as on ${nbDay(formatDay(s.thenDay))}.`);
+    return nbsp(`Options are pricing ${now} a day, ${s.now > s.then ? "up" : "down"} from ${then} on ${nbDay(formatDay(s.thenDay))}.`);
   }
   const [lo, hi] = [percent(s.min), percent(s.max)];
   if (s.n === 1) return `Options priced ${lo} a day on the one session so far.`;
@@ -230,10 +231,10 @@ export function impliedFinding(s: ImpliedStat): string {
 }
 
 /** Chart 4, one report: how far the stock moved on its earnings day, in typical days. `times` is null when the typical day is not known. */
-export function gapFinding(company: string, day: string, move: number | null, times: number | null): string {
+export function gapFinding(company: string, day: string, move: number | null, times: number | null, year: number | null = null): string {
   if (move === null) return `${company} has not closed on its reaction day yet.`;
   const verb = Math.abs(move) < 0.05 ? "was unchanged" : move > 0 ? `rose ${percent(move)}` : `fell ${percent(Math.abs(move))}`;
-  const head = `${company} ${verb} on ${formatDay(day)}`;
+  const head = `${company} ${verb} on ${dayIn(day, year)}`;
   if (times === null) return nbsp(`${head}.`);
   if (times < 0.05) return nbsp(`${head}, far less than a typical day.`);
   if (times >= 0.95 && times < 1.05) return nbsp(`${head}, about a typical day.`);

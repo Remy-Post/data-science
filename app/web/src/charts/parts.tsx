@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { formatDay } from "../lib/format";
+import { formatDay, nbDay } from "../lib/format";
 import { ApiError } from "../api";
 import { Button, ErrorState, Figure, Mark } from "../ui";
 import { MODELS, MODEL_KEYS } from "./types";
@@ -94,7 +94,7 @@ export function sourceNote(what: ReactNode, asOf: string | null = null, provisio
   return (
     <>
       {what}
-      {asOf ? <> Data to {formatDay(asOf)}.</> : null}
+      {asOf ? <> Data to {nbDay(formatDay(asOf))}.</> : null}
       {provisional ? " Provisional: the official scoring is not final." : null}
     </>
   );

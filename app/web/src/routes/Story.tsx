@@ -12,7 +12,7 @@ import { Opening, Verdict } from "../story/chapters/Opening";
 export function Story() {
   return (
     <Page
-      size="display"
+      size="story"
       title={
         <>
           Can free data predict how far a stock moves on <Nb>earnings day</Nb>?

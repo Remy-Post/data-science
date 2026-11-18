@@ -2,6 +2,7 @@ import { useApiResource } from "../../api";
 import { Prose } from "../../ui";
 import { Detail, Finding } from "../Chapter";
 import { StoryFigure } from "../StoryFigure";
+import { yearOfData } from "../../lib/dayYear";
 import { day, marketLede } from "../sentences";
 import { LIKE } from "../like";
 
@@ -24,7 +25,7 @@ export default function Body() {
           at the same strike, divide by the share price, and the result is the implied move: the size of move, up or down, that options are pricing in.
         </p>
         <p>
-          Past implied moves are sold by data vendors, so this project records its own: the option prices of every stock in the study, twice a trading day{since ? ` since ${day(since)}` : ""}, from Cboe’s delayed quotes.
+          Past implied moves are sold by data vendors, so this project records its own: the option prices of every stock in the study, twice a trading day{since ? ` since ${day(since, yearOfData(surface.data?.data.data_as_of))}` : ""}, from Cboe’s delayed quotes.
         </p>
       </Prose>
       <Detail to="/health">The option snapshots, run by run</Detail>

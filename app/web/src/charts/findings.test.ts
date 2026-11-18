@@ -126,7 +126,7 @@ describe("runningFinding", () => {
   });
   it("from twenty reports on, names the leader and the day it has led since", () => {
     const points = [enough("2026-11-05", 0.02, 0.03, 0.04, 20), enough("2026-11-06", 0.025, 0.03, 0.037, 21), enough("2026-11-09", 0.028, 0.032, 0.036, 22)];
-    expect(runningFinding(points)).toBe("Each stock’s own history (B0) has had the smallest average miss since Thu, Nov 5.");
+    expect(runningFinding(points)).toBe("Each stock’s own history (B0) has had the smallest average miss since Thu, Nov 5.");
   });
   it("dates the lead from when it began, not from the start", () => {
     const points = [
@@ -135,18 +135,18 @@ describe("runningFinding", () => {
       enough("2026-11-09", 0.028, 0.032, 0.036),
       enough("2026-11-10", 0.027, 0.032, 0.036),
     ];
-    expect(runningFinding(points)).toBe("Each stock’s own history (B0) has had the smallest average miss since Fri, Nov 6.");
+    expect(runningFinding(points)).toBe("Each stock’s own history (B0) has had the smallest average miss since Fri, Nov 6.");
   });
   it("says moved ahead when the lead changed on the last day", () => {
     const points = [enough("2026-11-05", 0.02, 0.03, 0.04), enough("2026-11-06", 0.03, 0.028, 0.037)];
-    expect(runningFinding(points)).toBe("The linear model (v0) moved ahead on Fri, Nov 6.");
+    expect(runningFinding(points)).toBe("The linear model (v0) moved ahead on Fri, Nov 6.");
   });
   it("says level when the last day is a tie", () => {
     const points = [enough("2026-11-05", 0.02, 0.03, 0.04), enough("2026-11-06", 0.03, 0.03, 0.037)];
-    expect(runningFinding(points)).toBe("Each stock’s own history (B0) and the linear model (v0) are level on Fri, Nov 6.");
+    expect(runningFinding(points)).toBe("Each stock’s own history (B0) and the linear model (v0) are level on Fri, Nov 6.");
   });
   it("from twenty on with a single day, the leader has led since that day", () => {
-    expect(runningFinding([enough("2026-11-05", 0.02, 0.03, 0.04)])).toBe("Each stock’s own history (B0) has had the smallest average miss since Thu, Nov 5.");
+    expect(runningFinding([enough("2026-11-05", 0.02, 0.03, 0.04)])).toBe("Each stock’s own history (B0) has had the smallest average miss since Thu, Nov 5.");
   });
   it("on the real payload, ranks nothing: after 15 reports the averages are 0.47 points apart", () => {
     expect(runningFinding(FIXTURES.live.running_error)).toBe("After 15 reports the three averages are within 0.47 points of each other.");

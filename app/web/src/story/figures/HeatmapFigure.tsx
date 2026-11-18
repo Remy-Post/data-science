@@ -7,5 +7,5 @@ export default function HeatmapFigure() {
   const surface = useApiResource("surface");
   const early = figureState([surface], <HeatmapSkeleton />, "the implied-move heatmap", true);
   if (early) return early;
-  return surface.data ? <ImpliedHeatmap surface={surface.data.data} headingLevel={3} /> : null;
+  return surface.data ? <ImpliedHeatmap surface={surface.data.data} headingLevel={3} collapseRest /> : null;
 }

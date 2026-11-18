@@ -115,6 +115,17 @@ function audit({ scalePx, families }) {
     const inScroller = el.closest(".table-scroll");
     if (!inScroller && rect.right > vw + 1) problems.push(`text sticks out of the viewport: "${node.textContent.trim().slice(0, 40)}" (right edge ${Math.round(rect.right)} > ${vw})`);
     if (rect.left < -1) problems.push(`text starts left of the viewport: "${node.textContent.trim().slice(0, 40)}"`);
+    // A day ("Thu, Aug 27", with its year when it has one) never breaks across lines: weekday, month, date and year are one unit.
+    if (!el.closest("svg")) {
+      const days = /\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s\d{1,2}(?:,\s\d{4})?/g;
+      for (const m of node.textContent.matchAll(days)) {
+        const range = document.createRange();
+        range.setStart(node, m.index);
+        range.setEnd(node, m.index + m[0].length);
+        const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top / 4)));
+        if (lines.size > 1) problems.push(`a date breaks across lines: "${m[0].replaceAll("\u00A0", " ")}" in "${node.textContent.trim().slice(0, 50)}"`);
+      }
+    }
   }
   // Touch targets: every nav link and every enabled button is at least 44 x 44.
   for (const el of document.querySelectorAll("#root > header a, #root > header button, main button:not([disabled])")) {

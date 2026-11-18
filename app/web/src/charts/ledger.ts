@@ -1,4 +1,4 @@
-import { formatDay, formatFixed, parseCalendarDate } from "../lib/format";
+import { formatDay, formatFixed, nbDay, parseCalendarDate } from "../lib/format";
 import { FONT, textWidth } from "../lib/textWidth";
 import { HIT, axisTicks, distanceToBar, linear, niceUpper, toPoints, type LinearScale } from "./geometry";
 import { MODEL_KEYS, type LiveReport, type ModelKey } from "./types";
@@ -88,10 +88,11 @@ export function resultsLate(
   const came = resultsMoment(report.filing_accepted_utc);
   if (!came || report.reaction_day_filed === null || report.reaction_day_filed === report.reaction_day_expected) return null;
   const shift = daysLater(report.report_date, came.day, sessions);
-  const scheduled = `Scheduled to report ${sessionPart(report.session)} on ${formatDay(report.report_date)}.`;
-  const measured = `so the move is measured on ${formatDay(report.reaction_day)}.`;
+  const day = (d: string): string => nbDay(formatDay(d));
+  const scheduled = `Scheduled to report ${sessionPart(report.session)} on ${day(report.report_date)}.`;
+  const measured = `so the move is measured on ${day(report.reaction_day)}.`;
   return shift
-    ? { flag: `results ${shift}`, note: `${scheduled} The results came ${shift}, ${came.part} on ${formatDay(came.day)}, ${measured}`, when: `${formatDay(came.day)}, ${came.part}` }
+    ? { flag: `results ${shift}`, note: `${scheduled} The results came ${shift}, ${came.part} on ${day(came.day)}, ${measured}`, when: `${formatDay(came.day)}, ${came.part}` }
     : { flag: `results ${came.part}`, note: `${scheduled} The results came ${came.part} the same day, ${measured}`, when: `${formatDay(report.report_date)}, ${came.part}` };
 }
 

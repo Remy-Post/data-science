@@ -253,6 +253,27 @@ describe("TechSplit", () => {
 describe("ImpliedHeatmap", () => {
   const rows = heatRows(surface);
   const cells = rows.flatMap((r) => r.cells);
+  it("with collapseRest (the story) shows the reported and the reporting-soon companies on a wide screen and puts the rest behind a button that says how many", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<ImpliedHeatmap surface={surface} collapseRest />);
+    const rest = rows.filter((r) => r.group === "rest").length;
+    expect(rest).toBe(74);
+    const drawn = () => container.querySelectorAll("svg[role=group] text.font-mono").length;
+    expect(drawn()).toBe(rows.length - rest);
+    const button = screen.getByRole("button", { name: `Show the other ${rest} companies` });
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    await user.click(button);
+    expect(drawn()).toBe(rows.length);
+    expect(screen.getByRole("button", { name: "Show fewer companies" })).toHaveAttribute("aria-expanded", "true");
+    // The table view lists the same companies either way: the ones that have reported.
+    await user.click(screen.getByRole("button", { name: "View as table" }));
+    expect(screen.getAllByRole("row").length - 1).toBe(rows.filter((r) => r.group === "reported").length);
+  });
+  it("without collapseRest shows every company at once on a wide screen, as before", () => {
+    const { container } = render(<ImpliedHeatmap surface={surface} />);
+    expect(container.querySelectorAll("svg[role=group] text.font-mono")).toHaveLength(rows.length);
+    expect(screen.queryByRole("button", { name: /Show the other|Show all/ })).not.toBeInTheDocument();
+  });
   it("states what it compared in plain words, with the typical ratio", () => {
     render(<ImpliedHeatmap surface={surface} />);
     const stat = heatStat(surface);
@@ -481,6 +502,28 @@ describe("GapPaths", () => {
   it("says there are no earlier reports for a company with none", () => {
     render(<GapPaths company={companies.ARM.company} days={companies.ARM.price_paths.days} paths={[]} />);
     expect(screen.getByRole("figure", { name: /has no earlier reports with prices/ })).toBeInTheDocument();
+  });
+});
+
+describe("TheBreak with tightReadout (the story's opening)", () => {
+  it("under 768px sets the readout as plain lines under the title: no hairlines, the company with its seal, the day the results came", () => {
+    viewport(390);
+    const { container } = render(<TheBreak live={breakEdge["One scored report"]} sessions={sessions} tightReadout />);
+    const band = container.querySelector("[data-readout]");
+    expect(band).not.toBeNull();
+    expect(band?.className).not.toMatch(/border-y|py-1/);
+    expect(band).toHaveTextContent("CSCO");
+    expect(band).toHaveTextContent(/Locked Nov 10/);
+    expect(band).toHaveTextContent(/Results came Thu,\sNov\s12, after close\./);
+  });
+  it("from 768px keeps the band between hairlines, and without the prop it is the band at every width", () => {
+    viewport(1440);
+    const { container, unmount } = render(<TheBreak live={breakEdge["One scored report"]} sessions={sessions} tightReadout />);
+    expect(container.querySelector("[data-readout]")?.className).toMatch(/border-y/);
+    unmount();
+    viewport(390);
+    const again = render(<TheBreak live={breakEdge["One scored report"]} sessions={sessions} />);
+    expect(again.container.querySelector("[data-readout]")?.className).toMatch(/border-y/);
   });
 });
 

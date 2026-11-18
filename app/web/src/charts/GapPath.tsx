@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import type { PayloadOf } from "../api";
 import { plainCompanyName } from "../lib/companyName";
+import { yearOfData } from "../lib/dayYear";
 import { formatDay, formatFixed } from "../lib/format";
 import { EmptyState, Figure, RowHead, Table, type Column } from "../ui";
 import { HIT, tickDecimalsOf, tickText, type Box } from "./geometry";
@@ -104,7 +105,7 @@ export function GapPath({ company, days, path, asOf = null, headingLevel = 2 }: 
   const [ref, width] = useChartWidth();
   const phone = !useMinWidth(480);
   const name = plainCompanyName(company) || "This company";
-  const title = series.usable ? gapFinding(name, series.reactionDay, series.move, series.times) : `${name} has no price path for this report.`;
+  const title = series.usable ? gapFinding(name, series.reactionDay, series.move, series.times, yearOfData(asOf)) : `${name} has no price path for this report.`;
   const domain = useMemo(() => gapDomain([series]), [series]);
   const geometry = phone ? { gap: GAP_SINGLE.gapPhone, plot: GAP_SINGLE.plotPhone } : { gap: GAP_SINGLE.gap, plot: GAP_SINGLE.plot };
   const plot = useMemo(() => {

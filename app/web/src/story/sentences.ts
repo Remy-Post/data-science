@@ -6,7 +6,8 @@ import { gapSeriesList, type GapSeries, type PricePath } from "../charts/gap";
 import { toPoints } from "../charts/geometry";
 import { timeParts, yearsText } from "../charts/splitParts";
 import type { LivePayload, MetaPayload, ValidationPayload } from "../charts/types";
-import { NBSP, formatCount, formatDay, formatFixed, nbDay } from "../lib/format";
+import { dayIn, yearOfData } from "../lib/dayYear";
+import { NBSP, formatCount, formatFixed, parseCalendarDate } from "../lib/format";
 
 // What the story page says, in sentences computed from the payloads (docs/v1/PAGES.md, `/`). Pure functions, so every branch is
 // tested (sentences.test.ts): nothing scored, no model prediction, an old copy, a payload that is missing. A sentence that cannot
@@ -15,8 +16,8 @@ import { NBSP, formatCount, formatDay, formatFixed, nbDay } from "../lib/format"
 type Health = PayloadOf<"health">;
 type Surface = PayloadOf<"surface">;
 
-/** A day as "Wed, Nov 4", kept whole so a date never breaks across lines. */
-export const day = (d: string | null | undefined): string => nbDay(formatDay(d));
+/** A day as "Wed, Nov 4", kept whole so a date never breaks across lines; in any year but `year` (the current one) it carries its year. */
+export const day = (d: string | null | undefined, year: number | null = null): string => dayIn(d, year);
 const percent = (value: number, decimals = 1): string => `${formatFixed(value, decimals)}%`;
 const count = (n: number, one: string, many = `${one}s`): string => `${formatCount(n)}${NBSP}${n === 1 ? one : many}`;
 
@@ -88,13 +89,17 @@ export function dataLede(events: Pick<EventsPayload, "n" | "date" | "ticker_inde
 }
 
 /**
- * Where the reports come from: the SEC's earnings filings as the tables were last built, and how many distinct reports they gave. (The
- * reports left out for want of a clean price move are said once, in the event field's own note above.)
+ * Where the reports come from: the company's own earnings filing with the SEC, how many distinct reports there were as the tables were
+ * last built, and how many of those were left out for lack of a clean price move. The last clause is said only when the two payloads
+ * agree (reports measured plus left out equals the reports on file): otherwise they were built at different times and the sums would not
+ * add up. The filings' own count is not said here: the data page and the sources table carry the rows on file, and the two are not the same
+ * number (the tables are behind the raw files).
  */
-export function filingsSentence(health: Pick<Health, "events"> | null): string | null {
+export function filingsSentence(health: Pick<Health, "events"> | null, events: Pick<EventsPayload, "n" | "unmeasured"> | null): string | null {
   const e = health?.events;
-  if (!e || typeof e.filings !== "number" || typeof e.events !== "number") return null;
-  return `Each report’s date and time comes from the company’s own earnings filing with the SEC. As the tables were last built, ${count(e.filings, "filing")} gave ${count(e.events, "distinct report")}.`;
+  if (!e || typeof e.events !== "number") return null;
+  const left = events && events.unmeasured > 0 && events.n + events.unmeasured === e.events ? `, ${formatCount(events.unmeasured)}${NBSP}of them left out for lack of a clean price move` : "";
+  return `Each report’s date and time comes from the company’s own earnings filing with the SEC: ${count(e.events, "distinct report")} as the tables were last built${left}.`;
 }
 
 /** The cross-check: how often Alpha Vantage's calendar and the SEC filing name the same trading day. Null without the rate. */
@@ -157,23 +162,55 @@ export function modelsLede(meta: Pick<MetaPayload, "models" | "live_window"> | n
   if (!meta) return null;
   const frozen = meta.models.filter((m) => m.kind !== "market" && m.frozen_on !== null);
   if (frozen.length === 0) return null;
-  const start = day(meta.live_window.start);
+  const thisYear = yearOfData(meta.live_window.today);
+  const start = day(meta.live_window.start, thisYear);
   const name = (key: string, label: string): string => PREDICTOR_NAME[key] ?? label.toLowerCase();
   if (new Set(frozen.map((m) => m.frozen_on)).size === 1) {
     const on = frozen[0]?.frozen_on ?? "";
     const subject = frozen.length > 1 ? "Both predictors were" : `${capitalize(name(frozen[0]?.key ?? "", frozen[0]?.label ?? "The predictor"))} was`;
     const then = on === meta.live_window.start ? ", the day the live test began" : `; the live test began on ${start}`;
-    return `${subject} frozen on ${day(on)}${then}.`;
+    return `${subject} frozen on ${day(on, thisYear)}${then}.`;
   }
-  const clauses = frozen.map((m) => `${name(m.key, m.label)} was frozen on ${day(m.frozen_on)}`);
+  const clauses = frozen.map((m) => `${name(m.key, m.label)} was frozen on ${day(m.frozen_on, thisYear)}`);
   return `${capitalize(list(clauses))}; the live test began on ${start}.`;
 }
 
-/** The sentence that says the test years stay sealed, with their years from the events. */
-export function sealedSentence(events: EventsPayload): string {
-  const test = timeParts(eventRows(events)).find((p) => p.split === "test");
-  if (!test) return "No reports are held back for a final test.";
-  return `The ${yearsText(test)} reports stay sealed: no comparison on this site uses them, and they are scored once, after the final model is frozen.`;
+/** "2004 to 2021", "2022 and 2023" (two years are "and", a longer stretch "to"), "2025". */
+function yearSpanText(first: number, last: number): string {
+  return first === last ? String(first) : last === first + 1 ? `${first} and ${last}` : `${first} to ${last}`;
+}
+
+/** The calendar day before a day, as a date string; null when it is not a date. */
+export function dayBefore(input: string | null | undefined): string | null {
+  const d = parseCalendarDate(input);
+  if (!d) return null;
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * What each model learns from, what is held back, and what the live test's v0 learned from: two separate things, said apart. For the
+ * comparison between models, each learns from the training years and is compared on the validation years, and the test years stay sealed
+ * (scored once, with a model fitted only on the earlier years). The live v0 is separate: it was refitted on every report up to the day
+ * before its freeze, so every live prediction is for a report it had not seen. Years come from the events, the freeze day from `meta`;
+ * a part whose payload is missing is left out, and nothing here is a number typed by hand.
+ */
+export function fitSentences(events: EventsPayload | null, meta: Pick<MetaPayload, "models" | "live_window"> | null): string | null {
+  const parts = events ? timeParts(eventRows(events)) : [];
+  const train = parts.find((p) => p.split === "train");
+  const val = parts.find((p) => p.split === "val");
+  const test = parts.find((p) => p.split === "test");
+  const out: string[] = [];
+  if (train && val) out.push(`For the comparison between models, each one learns from ${yearSpanText(train.firstYear, train.lastYear)} and is compared on ${yearSpanText(val.firstYear, val.lastYear)}.`);
+  if (train && val && test) out.push(`The ${yearsText(test)} reports stay sealed for that comparison: they are scored once, with a model fitted only on the earlier years.`);
+  if (meta) {
+    const v0 = meta.models.find((m) => m.kind === "model" && m.frozen_on !== null);
+    const year = yearOfData(meta.live_window.today);
+    const upTo = v0 ? dayBefore(v0.frozen_on) : null;
+    if (v0 && upTo) out.push(`The live test is separate: v0 was refitted on every report up to ${dayIn(upTo, year)} and frozen on ${dayIn(v0.frozen_on, year)}, so every live prediction is for a report it had not seen.`);
+    else if (meta.models.some((m) => m.kind === "model")) out.push("The live test is separate: v0 was refitted on the reports up to its freeze, so every live prediction is for a report it had not seen.");
+  }
+  return out.length > 0 ? out.join(" ") : null;
 }
 
 // ---- 6. What held up
@@ -209,7 +246,7 @@ export function liveProgress(live: Pick<LivePayload, "reports">, meta: Pick<Meta
   const locked = live.reports.length;
   const scored = live.reports.filter(isScored).length;
   const w = meta?.live_window ?? null;
-  if (w && w.today < w.start) return `The live test starts on ${day(w.start)}; no prediction is locked yet.`;
+  if (w && w.today < w.start) return `The live test starts on ${day(w.start, yearOfData(w.today))}; no prediction is locked yet.`;
   if (w && w.today > w.end) return `The live test is over: ${count(scored, "report")} scored.`;
   const days = w ? `${w.sessions_done}${NBSP}of${NBSP}${w.sessions} trading${NBSP}days` : null;
   if (locked === 0) return `No prediction is locked yet${days ? `; the test is ${days} in` : ""}.`;
@@ -240,7 +277,7 @@ export function limits(input: { live: LivePayload | null; meta: MetaPayload | nu
     const end = meta?.live_window.end;
     out.push({
       id: "sample",
-      text: `Few reports. ${scored.length === 0 ? "None is" : `${formatCount(scored.length)} ${scored.length === 1 ? "is" : "are"}`} scored so far${end ? ` and the live test ends on ${day(end)}` : ""}, so the comparison with the options market rests on a small sample.`,
+      text: `Few reports. ${scored.length === 0 ? "None is" : `${formatCount(scored.length)} ${scored.length === 1 ? "is" : "are"}`} scored so far${end ? ` and the live test ends on ${day(end, yearOfData(meta?.live_window.today))}` : ""}, so the comparison with the options market rests on a small sample.`,
     });
     const unconfirmed = scored.filter((r) => !r.confirmed).length;
     if (unconfirmed > 0) {

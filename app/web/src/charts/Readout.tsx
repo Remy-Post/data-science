@@ -36,6 +36,7 @@ export function Readout({
   index = null,
   current,
   sizers,
+  plain = false,
 }: {
   noun: string;
   plural: string;
@@ -46,6 +47,8 @@ export function Readout({
   /** For a chart with too many marks to build a readout for each: the picked one's content, and the few worst-case contents that size the band. */
   current?: ReactNode;
   sizers?: readonly ReactNode[];
+  /** No hairlines and no padding: the readout reads as lines of text under the title (a phone's break). It keeps its one fixed height. */
+  plain?: boolean;
 }) {
   const coarse = useCoarsePointer();
   const resting = (
@@ -58,7 +61,7 @@ export function Readout({
   // Where a chart has no legend the hint sits at the bottom of the band, next to the chart.
   const hintAtBottom = shown === null && rest === undefined;
   return (
-    <div className="readout-band grid border-y border-hair py-1" data-readout>
+    <div className={plain ? "readout-band grid" : "readout-band grid border-y border-hair py-1"} data-readout>
       {[resting, ...(sizers ?? items)].map((content, i) => (
         <div key={i} aria-hidden inert className="invisible col-start-1 row-start-1" data-readout-sizer>
           {content}

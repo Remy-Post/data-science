@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { companyName, plainCompanyName } from "../lib/companyName";
-import { MINUS, formatDay, formatFixed } from "../lib/format";
+import { MINUS, formatDay, formatFixed, nbDay } from "../lib/format";
 import { Button, EmptyState, Figure, RowHead, Seal, Table, type Column } from "../ui";
 import { breakReports, closeOn, type BreakReport } from "./breakData";
 import { BREAK, layoutBreak, type BreakLayout } from "./breakLayout";
@@ -45,7 +45,7 @@ const closesColumns = (): Column<BreakReport["price_path"][number]>[] => [
 export function BreakReadout({ report, sessions }: { report: BreakReport; sessions: readonly string[] }) {
   const row = ledgerRows([report])[0];
   const note = row ? dayNote(row, sessions) : null;
-  const came = report.results_day ? `Results came ${formatDay(report.results_day)}, ${sessionText(report.results_session ?? report.session)}.` : `Scheduled for ${formatDay(report.report_date)}, ${sessionText(report.session)}.`;
+  const came = report.results_day ? `Results came ${nbDay(formatDay(report.results_day))}, ${sessionText(report.results_session ?? report.session)}.` : `Scheduled for ${nbDay(formatDay(report.report_date))}, ${sessionText(report.session)}.`;
   return (
     <div className="grid">
       <p className="text-13">
@@ -54,6 +54,30 @@ export function BreakReadout({ report, sessions }: { report: BreakReport; sessio
       </p>
       <p className="text-13 text-ink-2">{came}</p>
       <Seal lockedAt={report.locked_at_utc} />
+      {note ? <p className="max-w-measure-13 text-12 text-pretty text-ink-2">{note}</p> : null}
+    </div>
+  );
+}
+
+/**
+ * The readout of a report as a line pair, for a phone with the picture to reach: the company with the lock seal beside it (they wrap onto
+ * their own lines when the name is long), then the day the results came, then the plain-word note only when there is one. Where the
+ * wider band would hold the same three things above the picture, this sits directly under the title.
+ */
+export function BreakReadoutLines({ report, sessions }: { report: BreakReport; sessions: readonly string[] }) {
+  const row = ledgerRows([report])[0];
+  const note = row ? dayNote(row, sessions) : null;
+  const came = report.results_day ? `Results came ${nbDay(formatDay(report.results_day))}, ${sessionText(report.results_session ?? report.session)}.` : `Scheduled for ${nbDay(formatDay(report.report_date))}, ${sessionText(report.session)}.`;
+  return (
+    <div className="grid">
+      <div className="flex flex-wrap items-center justify-between gap-x-4">
+        <p className="text-13">
+          <span className="font-mono font-medium">{report.ticker}</span>
+          {report.company ? <span className="text-ink-2"> {companyName(report.company)}</span> : null}
+        </p>
+        <Seal lockedAt={report.locked_at_utc} />
+      </div>
+      <p className="text-13 text-ink-2">{came}</p>
       {note ? <p className="max-w-measure-13 text-12 text-pretty text-ink-2">{note}</p> : null}
     </div>
   );
@@ -146,11 +170,13 @@ function Drawing({ layout, report }: { layout: BreakLayout; report: BreakReport 
  * quiet bracket per source (B0, v0, options, always in that order) shows how far it expected the price to move, either way. A
  * stepper walks the scored reports; it opens on the newest.
  */
-export function TheBreak({ live, sessions = [], headingLevel = 2 }: { live: LivePayload; sessions?: readonly string[]; headingLevel?: 2 | 3 }) {
+export function TheBreak({ live, sessions = [], headingLevel = 2, tightReadout = false }: { live: LivePayload; sessions?: readonly string[]; headingLevel?: 2 | 3; tightReadout?: boolean }) {
   const { shown, skipped } = useMemo(() => breakReports(live), [live]);
   const [chosen, setChosen] = useState<number | null>(null);
   const [ref, width] = useChartWidth();
   const wide = useMinWidth(BREAK.phoneBelow);
+  // With `tightReadout`, under 768px the readout is a line pair under the title instead of a band: the picture starts as high as it can.
+  const tight = tightReadout && !useMinWidth(768);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   // The newest scored report unless the reader has stepped; a step past the data (it shrank) is the newest.
   const at = chosen !== null && chosen < shown.length ? chosen : shown.length - 1;
@@ -160,7 +186,7 @@ export function TheBreak({ live, sessions = [], headingLevel = 2 }: { live: Live
   const rows = useMemo(() => shown.flatMap((r) => ledgerRows([r])), [shown]);
   const layout = useMemo(() => (report ? layoutBreak(report, width, !wide) : null), [report, width, wide]);
   const label = useChartLabel(titles[at] ?? "", "Closing prices indexed to the last close before the report, with a break at the report. Three brackets show how far each source expected the price to move either way; the ink stroke is what happened. The arrow keys step between reports.");
-  const readouts = useMemo(() => shown.map((r) => <BreakReadout key={r.ticker + r.report_date} report={r} sessions={sessions} />), [shown, sessions]);
+  const readouts = useMemo(() => shown.map((r) => (tight ? <BreakReadoutLines key={r.ticker + r.report_date} report={r} sessions={sessions} /> : <BreakReadout key={r.ticker + r.report_date} report={r} sessions={sessions} />)), [shown, sessions, tight]);
 
   if (!report || !layout) {
     return (
@@ -225,8 +251,8 @@ export function TheBreak({ live, sessions = [], headingLevel = 2 }: { live: Live
         </div>
       }
     >
-      <Readout noun="a report" plural="reports" items={readouts} index={at} />
-      <div ref={ref} className="mt-4">
+      <Readout noun="a report" plural="reports" items={readouts} index={at} plain={tight} />
+      <div ref={ref} className={tight ? "mt-2" : "mt-4"}>
         {label.description}
         <svg
           width={width || "100%"}

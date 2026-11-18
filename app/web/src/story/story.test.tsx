@@ -72,7 +72,7 @@ describe("the story at /, with every payload live", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Can free data predict how far a stock moves on earnings day?");
     expect(document.title).toBe("Can free data predict earnings-day moves? – Earnings");
     expect(await real(/Too early to call/)).toBeInTheDocument();
-    expect(read((await real(/Too early to call/)).textContent)).toBe("Too early to call: after 15 reports that all three predicted, each stock’s own history (B0) is closest, missing by 3.44 points on average, against 3.78 for the model (v0) and 3.91 for the options market.");
+    expect(read((await real(/Too early to call/)).textContent)).toBe("Too early to call. After 15 reports all three predicted, each stock’s own history (B0) is closest: 3.44 points off on average, against 3.78 for the model (v0) and 3.91 for options.");
     // The break is the first figure and loads at once; nothing else has been near.
     expect(await screen.findByText("The break figure")).toBeInTheDocument();
     expect(screen.queryByText("The gap figure")).not.toBeInTheDocument();
@@ -148,7 +148,7 @@ describe("the story at /, with every payload live", () => {
       "Company financialsSEC EDGAR XBRL companyfacts API159,220",
       "Market volatilityCboe VIX_History.csv (cdn.cboe.com)9,316",
     ]);
-    expect(read(chapter("data").textContent)).toContain("As the tables were last built, 7,625 filings gave 7,064 distinct reports.");
+    expect(read(chapter("data").textContent)).toContain("7,064 distinct reports as the tables were last built, 46 of them left out for lack of a clean price move.");
     expect(read(chapter("data").textContent)).toContain("it named the same trading day for the price reaction as the filing did for 92.6% of reports.");
     expect(data.getByRole("link", { name: "Every source and how fresh it is" })).toHaveAttribute("href", "/health");
   });
@@ -171,9 +171,11 @@ describe("the story at /, with every payload live", () => {
     expect(read(chapter("live-test").textContent)).toContain("The first prediction of the test, VRSK’s:");
   });
 
-  it("says plainly that the test years stay sealed", async () => {
+  it("says what each model learns from, that the test years stay sealed for the comparison, and that the live v0 is separate", async () => {
     await openAll();
-    expect(await within(chapter("models")).findByText("The 2024 to 2026 reports stay sealed: no comparison on this site uses them, and they are scored once, after the final model is frozen.")).toBeInTheDocument();
+    expect(read((await within(chapter("models")).findByText(/^For the comparison between models/)).textContent)).toBe(
+      "For the comparison between models, each one learns from 2004 to 2021 and is compared on 2022 and 2023. The 2024 to 2026 reports stay sealed for that comparison: they are scored once, with a model fitted only on the earlier years. The live test is separate: v0 was refitted on every report up to Tue, Nov 3 and frozen on Wed, Nov 4, so every live prediction is for a report it had not seen.",
+    );
   });
 
   it("lists the limits with their sizes", async () => {
@@ -199,7 +201,7 @@ describe("the story when the figures are not live", () => {
   it("dates the verdict with the offline copy's day", async () => {
     mockFetch({ live: false, stamp: { live: "2026-11-14T22:00:00Z" } });
     await renderStory();
-    expect(read((await real(/Too early to call/)).textContent)).toMatch(/^As of Sat, Nov 14: Too early to call: after 15 reports/);
+    expect(read((await real(/Too early to call/)).textContent)).toMatch(/^As of Sat, Nov 14: Too early to call\. After 15 reports/);
   });
 
   it("dates it with the day of an old copy", async () => {

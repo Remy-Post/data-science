@@ -2,7 +2,7 @@ import { useApiResource } from "../../api";
 import { Prose, Skeleton } from "../../ui";
 import { Finding } from "../Chapter";
 import { StoryFigure } from "../StoryFigure";
-import { modelsLede, sealedSentence } from "../sentences";
+import { fitSentences, modelsLede } from "../sentences";
 import { LIKE } from "../like";
 
 
@@ -11,6 +11,7 @@ export default function Body() {
   const meta = useApiResource("meta");
   const events = useApiResource("events");
   const lede = meta.data ? modelsLede(meta.data.data) : meta.isError ? null : undefined;
+  const fit = events.data ? fitSentences(events.data.data, meta.data?.data ?? null) : null;
   return (
     <>
       <Finding text={lede} like={LIKE.models} label="Loading the finding" />
@@ -32,13 +33,15 @@ export default function Body() {
           </dd>
         </div>
       </dl>
-      {events.data ? (
-        <Prose className="chapter-prose">
-          <p>{sealedSentence(events.data.data)}</p>
-        </Prose>
+      {events.data && !meta.isPending ? (
+        fit ? (
+          <Prose className="chapter-prose">
+            <p>{fit}</p>
+          </Prose>
+        ) : null
       ) : events.isError ? null : (
         <div className="chapter-prose">
-          <Skeleton lines={2} label="Loading the years held back" className="max-w-measure" />
+          <Skeleton lines={8} label="Loading what each model learns from" className="max-w-measure" />
         </div>
       )}
     </>

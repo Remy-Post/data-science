@@ -20,7 +20,8 @@ import {
   marketLede,
   modelsLede,
   questionLede,
-  sealedSentence,
+  fitSentences,
+  dayBefore,
   verdict,
 } from "./sentences";
 import { STORY } from "./fixtures";
@@ -32,17 +33,17 @@ const read = (text: string | null): string => (text ?? "").replaceAll(NBSP, " ")
 describe("verdict (the opening's lede)", () => {
   it("on the real payload: 15 reports all three called, B0 closest, too early to call", () => {
     expect(read(verdict(live))).toBe(
-      "Too early to call: after 15 reports that all three predicted, each stock’s own history (B0) is closest, missing by 3.44 points on average, against 3.78 for the model (v0) and 3.91 for the options market.",
+      "Too early to call. After 15 reports all three predicted, each stock’s own history (B0) is closest: 3.44 points off on average, against 3.78 for the model (v0) and 3.91 for options.",
     );
   });
 
   it("agrees with the scoreboard's own numbers, to the hundredth of a point", () => {
     const mae = live.scoreboard.common.mae;
     const text = read(verdict(live));
-    expect(text).toContain(`missing by ${((mae["B0"] ?? 0) * 100).toFixed(2)} points`);
+    expect(text).toContain(`closest: ${((mae["B0"] ?? 0) * 100).toFixed(2)} points off`);
     expect(text).toContain(`${((mae["v0"] ?? 0) * 100).toFixed(2)} for the model`);
-    expect(text).toContain(`${((mae["implied"] ?? 0) * 100).toFixed(2)} for the options market`);
-    expect(text).toContain(`after ${live.scoreboard.common.n} reports`);
+    expect(text).toContain(`${((mae["implied"] ?? 0) * 100).toFixed(2)} for options`);
+    expect(text).toContain(`After ${live.scoreboard.common.n} reports`);
   });
 
   it("drops 'too early' from twenty common reports on, and then ranks", () => {
@@ -50,7 +51,7 @@ describe("verdict (the opening's lede)", () => {
     const text = read(verdict(ranked));
     expect(text.startsWith("After ")).toBe(true);
     expect(text).not.toContain("Too early");
-    expect(text).toMatch(/ is closest, missing by \d\.\d\d points on average, against /);
+    expect(text).toMatch(/ is closest: \d\.\d\d points off on average, against /);
   });
 
   it("says there is no verdict with nothing scored, and with nothing locked", () => {
@@ -67,14 +68,14 @@ describe("verdict (the opening's lede)", () => {
   it("names two sources that tie as level, and has nothing to say 'against' when all three tie", () => {
     const ties = liveEdge.Ties;
     const two = { reports: ties.reports, scoreboard: { ...ties.scoreboard, common: { ...ties.scoreboard.common, n: 4, mae: { B0: 0.02, v0: 0.02, implied: 0.05 } } } };
-    expect(read(verdict(two))).toBe("Too early to call: after 4 reports that all three predicted, each stock’s own history (B0) and the model (v0) are level and closest, missing by 2.00 points on average, against 5.00 for the options market.");
+    expect(read(verdict(two))).toBe("Too early to call. After 4 reports all three predicted, each stock’s own history (B0) and the model (v0) are level and closest: 2.00 points off on average, against 5.00 for options.");
     const three = { reports: ties.reports, scoreboard: { ...ties.scoreboard, common: { ...ties.scoreboard.common, n: 4, mae: { B0: 0.03, v0: 0.03, implied: 0.03 } } } };
-    expect(read(verdict(three))).toBe("Too early to call: after 4 reports that all three predicted, each stock’s own history (B0), the model (v0) and the options market are level and closest, missing by 3.00 points on average.");
+    expect(read(verdict(three))).toBe("Too early to call. After 4 reports all three predicted, each stock’s own history (B0), the model (v0) and the options market are level and closest: 3.00 points off on average.");
   });
 
   it("is singular for one report", () => {
     const one = liveEdge["One report"];
-    expect(read(verdict(one))).toMatch(/^Too early to call: after 1 report that all three predicted, /);
+    expect(read(verdict(one))).toMatch(/^Too early to call\. After 1 report all three predicted, /);
   });
 
   it("carries the copy's day when the figures are not live (an offline copy and an old copy), and nothing when they are", () => {
@@ -144,14 +145,18 @@ describe("the data chapter", () => {
     expect(read(dataLede({ n: 1, date: ["2020-01-02"], ticker_index: [0] }))).toBe("The history holds 1 earnings report from 1 company, 2020 to 2020.");
   });
 
-  it("says where the reports come from: 7,625 filings gave 7,064 distinct reports, and the events payload accounts for every one", () => {
+  it("says where the reports come from and how many were left out, without the filings' count: 7,064 reports, 46 left out", () => {
     expect(health.events.events).toBe(events.n + events.unmeasured);
-    expect(read(filingsSentence(health))).toBe("Each report’s date and time comes from the company’s own earnings filing with the SEC. As the tables were last built, 7,625 filings gave 7,064 distinct reports.");
+    expect(read(filingsSentence(health, events))).toBe("Each report’s date and time comes from the company’s own earnings filing with the SEC: 7,064 distinct reports as the tables were last built, 46 of them left out for lack of a clean price move.");
+    expect(read(filingsSentence(health, events))).not.toMatch(/7,625|7,635|filings gave/);
   });
-  it("says nothing without the counts", () => {
-    expect(filingsSentence(null)).toBeNull();
-    expect(filingsSentence({ events: { ...health.events, filings: null } })).toBeNull();
-    expect(filingsSentence({ events: { ...health.events, events: null } })).toBeNull();
+  it("leaves out the left-out clause when the two payloads were built at different times, or the events are not in", () => {
+    expect(read(filingsSentence(health, { n: events.n - 100, unmeasured: events.unmeasured }))).toBe("Each report’s date and time comes from the company’s own earnings filing with the SEC: 7,064 distinct reports as the tables were last built.");
+    expect(read(filingsSentence(health, null))).toMatch(/7,064 distinct reports as the tables were last built\.$/);
+  });
+  it("says nothing without the count", () => {
+    expect(filingsSentence(null, events)).toBeNull();
+    expect(filingsSentence({ events: { ...health.events, events: null } }, events)).toBeNull();
   });
 
   it("states the cross-check from the payload's rate: 92.6%", () => {
@@ -211,10 +216,34 @@ describe("the models chapter", () => {
     expect(modelsLede({ models: meta.models.map((m) => ({ ...m, frozen_on: null })), live_window: meta.live_window })).toBeNull();
     expect(modelsLede(null)).toBeNull();
   });
-  it("says the test years stay sealed, with their years from the events", () => {
-    expect(sealedSentence(events)).toBe("The 2024 to 2026 reports stay sealed: no comparison on this site uses them, and they are scored once, after the final model is frozen.");
-    const withoutTest = { ...eventsEdge["One kind of company only"] };
-    expect(sealedSentence({ ...withoutTest, split: withoutTest.split.map(() => "train" as const) })).toBe("No reports are held back for a final test.");
+  it("says what each model learns from, what stays sealed, and what the live v0 learned from, each as the payloads give it", () => {
+    expect(read(fitSentences(events, meta))).toBe(
+      "For the comparison between models, each one learns from 2004 to 2021 and is compared on 2022 and 2023. The 2024 to 2026 reports stay sealed for that comparison: they are scored once, with a model fitted only on the earlier years. The live test is separate: v0 was refitted on every report up to Tue, Nov 3 and frozen on Wed, Nov 4, so every live prediction is for a report it had not seen.",
+    );
+  });
+  it("never says the live v0 has not seen the sealed years: it says the opposite plainly (it was refitted on every report up to its freeze)", () => {
+    const text = read(fitSentences(events, meta));
+    expect(text).toContain("refitted on every report up to");
+    expect(text).not.toMatch(/never (saw|seen)|has not seen the (test|sealed)/);
+    expect(read(fitSentences(events, meta)).match(/sealed for that comparison/g)).toHaveLength(1);
+  });
+  it("carries the year on a day outside the current year, and takes the freeze day from the payload", () => {
+    const later = { models: meta.models.map((m) => (m.key === "v0" ? { ...m, frozen_on: "2026-01-02" } : m)), live_window: { ...meta.live_window, today: "2027-01-05" } };
+    expect(read(fitSentences(events, later))).toContain("refitted on every report up to Thu, Jan 1, 2026 and frozen on Fri, Jan 2, 2026,");
+    const same = { models: meta.models.map((m) => (m.key === "v0" ? { ...m, frozen_on: "2026-01-01" } : m)), live_window: meta.live_window };
+    expect(read(fitSentences(events, same))).toContain("up to Wed, Dec 31, 2025 and frozen on Thu, Jan 1,");
+  });
+  it("leaves out the part whose payload is missing, and the day when there is no freeze date", () => {
+    expect(read(fitSentences(events, null))).toBe("For the comparison between models, each one learns from 2004 to 2021 and is compared on 2022 and 2023. The 2024 to 2026 reports stay sealed for that comparison: they are scored once, with a model fitted only on the earlier years.");
+    expect(read(fitSentences(null, meta))).toBe("The live test is separate: v0 was refitted on every report up to Tue, Nov 3 and frozen on Wed, Nov 4, so every live prediction is for a report it had not seen.");
+    const noDate = { models: meta.models.map((m) => ({ ...m, frozen_on: null })), live_window: meta.live_window };
+    expect(read(fitSentences(null, noDate))).toBe("The live test is separate: v0 was refitted on the reports up to its freeze, so every live prediction is for a report it had not seen.");
+    expect(fitSentences(null, null)).toBeNull();
+    expect(fitSentences(eventsEdge["No reports"], null)).toBeNull();
+  });
+  it("finds the day before a day, across a month", () => {
+    expect(dayBefore("2026-12-01")).toBe("2026-11-30");
+    expect(dayBefore("nope")).toBeNull();
   });
 });
 

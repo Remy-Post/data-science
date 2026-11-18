@@ -62,9 +62,9 @@ describe("impliedFinding (chart 9)", () => {
     expect(impliedFinding({ kind: "after", peak: 3.2, after: 1.8, sessionsBefore: 1 })).toBe("Options priced 3.2% a day before the report and 1.8% a day after it.");
   });
   it("says up from, down from, or the same before a report", () => {
-    expect(impliedFinding({ kind: "before", now: 3.6, then: 2.4, thenDay: "2026-11-04" })).toBe(`Options are pricing 3.6% a day, up from 2.4% on Wed, Nov${NB}4.`);
-    expect(impliedFinding({ kind: "before", now: 1.6, then: 2.4, thenDay: "2026-11-04" })).toBe(`Options are pricing 1.6% a day, down from 2.4% on Wed, Nov${NB}4.`);
-    expect(impliedFinding({ kind: "before", now: 2.4, then: 2.43, thenDay: "2026-11-04" })).toBe(`Options are pricing 2.4% a day, the same as on Wed, Nov${NB}4.`);
+    expect(impliedFinding({ kind: "before", now: 3.6, then: 2.4, thenDay: "2026-11-04" })).toBe(`Options are pricing 3.6% a day, up from 2.4% on Wed,${NB}Nov${NB}4.`);
+    expect(impliedFinding({ kind: "before", now: 1.6, then: 2.4, thenDay: "2026-11-04" })).toBe(`Options are pricing 1.6% a day, down from 2.4% on Wed,${NB}Nov${NB}4.`);
+    expect(impliedFinding({ kind: "before", now: 2.4, then: 2.43, thenDay: "2026-11-04" })).toBe(`Options are pricing 2.4% a day, the same as on Wed,${NB}Nov${NB}4.`);
   });
   it("says only where it is now when there is no earlier value", () => {
     expect(impliedFinding({ kind: "before", now: 3.6, then: null, thenDay: null })).toBe("Options are pricing 3.6% a day.");
@@ -80,21 +80,25 @@ describe("impliedFinding (chart 9)", () => {
 });
 
 describe("gapFinding (chart 4, one report)", () => {
+  it("carries the year of a day outside the current year, and keeps the day whole", () => {
+    expect(gapFinding("NVIDIA", "2025-02-27", -8.5, 2.9, 2026)).toBe(`NVIDIA fell 8.5% on Thu,${NB}Feb${NB}27,${NB}2025, 2.9 times its typical day.`);
+    expect(gapFinding("NVIDIA", "2026-08-27", 8.74, 4.2, 2026)).toBe(`NVIDIA rose 8.7% on Thu,${NB}Aug${NB}27, 4.2 times its typical day.`);
+  });
   it("says fell or rose, the day and how many typical days", () => {
-    expect(gapFinding("Apple", "2026-11-03", -1.8976, 1.8648)).toBe(`Apple fell 1.9% on Tue, Nov${NB}3, 1.9 times its typical day.`);
-    expect(gapFinding("Apple", "2026-11-03", 3.24, 2.5)).toBe(`Apple rose 3.2% on Tue, Nov${NB}3, 2.5 times its typical day.`);
+    expect(gapFinding("Apple", "2026-11-03", -1.8976, 1.8648)).toBe(`Apple fell 1.9% on Tue,${NB}Nov${NB}3, 1.9 times its typical day.`);
+    expect(gapFinding("Apple", "2026-11-03", 3.24, 2.5)).toBe(`Apple rose 3.2% on Tue,${NB}Nov${NB}3, 2.5 times its typical day.`);
   });
   it("says about a typical day when the ratio rounds to one", () => {
-    expect(gapFinding("Apple", "2026-11-03", 1.0, 0.98)).toBe(`Apple rose 1.0% on Tue, Nov${NB}3, about a typical day.`);
+    expect(gapFinding("Apple", "2026-11-03", 1.0, 0.98)).toBe(`Apple rose 1.0% on Tue,${NB}Nov${NB}3, about a typical day.`);
   });
   it("leaves the ratio out when the typical day is not known", () => {
-    expect(gapFinding("Apple", "2026-11-03", -2, null)).toBe(`Apple fell 2.0% on Tue, Nov${NB}3.`);
+    expect(gapFinding("Apple", "2026-11-03", -2, null)).toBe(`Apple fell 2.0% on Tue,${NB}Nov${NB}3.`);
   });
   it("says far less than a typical day rather than 0.0 times", () => {
-    expect(gapFinding("Apple", "2026-11-03", 0.3, 0.03)).toBe(`Apple rose 0.3% on Tue, Nov${NB}3, far less than a typical day.`);
+    expect(gapFinding("Apple", "2026-11-03", 0.3, 0.03)).toBe(`Apple rose 0.3% on Tue,${NB}Nov${NB}3, far less than a typical day.`);
   });
   it("says unchanged for a move that rounds to nothing", () => {
-    expect(gapFinding("Apple", "2026-11-03", 0.01, null)).toBe(`Apple was unchanged on Tue, Nov${NB}3.`);
+    expect(gapFinding("Apple", "2026-11-03", 0.01, null)).toBe(`Apple was unchanged on Tue,${NB}Nov${NB}3.`);
   });
   it("says the close is not in yet when there is no move", () => {
     expect(gapFinding("Apple", "2026-11-03", null, null)).toBe("Apple has not closed on its reaction day yet.");

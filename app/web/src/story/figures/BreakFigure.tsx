@@ -16,5 +16,5 @@ export default function BreakFigure() {
         <BreakSkeleton />
       </Figure>
     );
-  return live.data ? <TheBreak live={live.data.data} sessions={meta.data?.data.live_window.session_dates ?? []} headingLevel={2} /> : null;
+  return live.data ? <TheBreak live={live.data.data} sessions={meta.data?.data.live_window.session_dates ?? []} headingLevel={2} tightReadout /> : null;
 }
