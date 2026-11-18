@@ -966,7 +966,20 @@
                 "type": "null"
               }
             ],
-            "title": "Timing Agree Rate"
+            "title": "Timing Agree Rate",
+            "description": "Share of the events with a report time from both the SEC and Alpha Vantage whose two sources name the same reaction day."
+          },
+          "timing_checked": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timing Checked",
+            "description": "How many events that share is out of: the events with a report time from both sources."
           },
           "session_counts": {
             "anyOf": [
@@ -990,6 +1003,7 @@
           "events",
           "companies",
           "timing_agree_rate",
+          "timing_checked",
           "session_counts"
         ],
         "title": "EventsSummary"
@@ -2435,7 +2449,8 @@
           },
           "retrieved_at_utc": {
             "type": "string",
-            "title": "Retrieved At Utc"
+            "title": "Retrieved At Utc",
+            "description": "When the newest pull of the dataset was made."
           },
           "source": {
             "anyOf": [
@@ -2448,6 +2463,11 @@
             ],
             "title": "Source"
           },
+          "files": {
+            "type": "integer",
+            "title": "Files",
+            "description": "Distinct files the dataset is pulled into (one for a dataset in a single file)."
+          },
           "rows": {
             "anyOf": [
               {
@@ -2457,7 +2477,8 @@
                 "type": "null"
               }
             ],
-            "title": "Rows"
+            "title": "Rows",
+            "description": "Rows in the dataset: the sum, over its files, of the newest pull of each file; null when the ledger gives no count."
           }
         },
         "additionalProperties": false,
@@ -2466,6 +2487,7 @@
           "dataset",
           "retrieved_at_utc",
           "source",
+          "files",
           "rows"
         ],
         "title": "Provenance"

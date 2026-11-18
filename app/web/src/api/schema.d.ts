@@ -428,8 +428,16 @@ export interface components {
             events: number | null;
             /** Companies */
             companies: number | null;
-            /** Timing Agree Rate */
+            /**
+             * Timing Agree Rate
+             * @description Share of the events with a report time from both the SEC and Alpha Vantage whose two sources name the same reaction day.
+             */
             timing_agree_rate: number | null;
+            /**
+             * Timing Checked
+             * @description How many events that share is out of: the events with a report time from both sources.
+             */
+            timing_checked: number | null;
             /** Session Counts */
             session_counts: {
                 [key: string]: number;
@@ -1078,11 +1086,22 @@ export interface components {
         Provenance: {
             /** Dataset */
             dataset: string;
-            /** Retrieved At Utc */
+            /**
+             * Retrieved At Utc
+             * @description When the newest pull of the dataset was made.
+             */
             retrieved_at_utc: string;
             /** Source */
             source: string | null;
-            /** Rows */
+            /**
+             * Files
+             * @description Distinct files the dataset is pulled into (one for a dataset in a single file).
+             */
+            files: number;
+            /**
+             * Rows
+             * @description Rows in the dataset: the sum, over its files, of the newest pull of each file; null when the ledger gives no count.
+             */
             rows: number | null;
         };
         /** RegressionRow */

@@ -277,3 +277,39 @@ def newest(*values) -> date | None:
     """The latest of several dates/timestamps (None entries ignored)."""
     ds = [d for d in (as_date(v) for v in values) if d is not None]
     return max(ds) if ds else None
+
+
+# ------------------------------------------------------------------------------------ provenance
+def provenance(path: Path | None = None) -> list[dict]:
+    """The data ledger (`data/_provenance.csv`) summed up per dataset, newest first.
+
+    The ledger has one row per pull, and a dataset pulled file by file (daily prices, earnings histories) has one
+    row per file: the latest row alone is one file's length, not the dataset's. Per dataset: `files` is the number
+    of distinct paths, `rows` the sum of the newest row of each path (a path's later pull replaces its earlier one;
+    null when no row says), `retrieved_at_utc` and `source` those of the newest row. A dataset with no path column
+    is one file.
+    """
+    ledger = data.read_csv(path or data.PROVENANCE)
+    if ledger is None or not {"dataset", "retrieved_at_utc"} <= set(ledger.columns):
+        return []
+    ledger = ledger.sort_values("retrieved_at_utc", kind="stable")
+    out = []
+    for dataset, rows in ledger.groupby("dataset", sort=False):
+        paths = rows["path"] if "path" in rows else pd.Series([None] * len(rows), index=rows.index)
+        keyed = rows.assign(_path=paths.fillna("").astype(str))
+        newest_per_file = keyed.drop_duplicates("_path", keep="last")
+        counts = pd.to_numeric(newest_per_file["rows"], errors="coerce") if "rows" in newest_per_file else pd.Series(dtype=float)
+        newest = keyed.iloc[-1]
+        out.append({"dataset": str(dataset), "retrieved_at_utc": str(newest["retrieved_at_utc"]),
+                    "source": data.clean(newest.get("source")), "files": int(len(newest_per_file)),
+                    "rows": None if counts.notna().sum() == 0 else int(counts.sum())})
+    return sorted(out, key=lambda r: r["retrieved_at_utc"], reverse=True)
+
+
+def events_timing_checked(processed: Path | None = None) -> int | None:
+    """How many events had a report time from both the SEC and Alpha Vantage (`events_summary.json`, as built)."""
+    try:
+        value = json.loads(((processed or PROCESSED) / "events_summary.json").read_text()).get("timing_checked")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
