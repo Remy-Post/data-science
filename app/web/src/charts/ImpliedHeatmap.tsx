@@ -83,7 +83,7 @@ function CellReadout({ row, session, col, cell }: { row: HeatRow; session: strin
         ) : (
           <>
             <span className="font-semibold tnum">{percentDay(cell.value)} a day</span>
-            {cell.raw !== null && cell.dte !== null ? <span className="text-ink-2">{cell.dte === 1 ? "; the nearest expiry is one session away" : `, ${percentDay(cell.raw)} over the ${cell.dte} sessions to expiry`}</span> : null}
+            {cell.raw !== null && cell.dte !== null ? <span className="text-ink-2">{cell.dte === 1 ? "; the nearest expiry is one trading day away" : `, ${percentDay(cell.raw)} over the ${cell.dte} trading days to expiry`}</span> : null}
           </>
         )}
       </p>
@@ -125,7 +125,7 @@ export function ImpliedHeatmap({ surface, headingLevel = 2, collapseRest = false
   const cols = sessions.length;
   // Opens on the newest company to have reported, at its last session before the report.
   const { index, setIndex, bind } = usePick({ count: rows.length * cols, locate: (x, y) => heatHit(layout, x, y), initial: defaultCell(all, surface), keep: true });
-  const label = useChartLabel(title, "A grid of companies by session, coloured by the implied move per trading day. The arrow keys move between cells.");
+  const label = useChartLabel(title, "A grid of companies by trading day, coloured by the implied move per trading day. The arrow keys move between cells.");
   const tableRows = useMemo<TableRow[]>(
     () =>
       all
@@ -178,10 +178,10 @@ export function ImpliedHeatmap({ surface, headingLevel = 2, collapseRest = false
       wide
       title={title}
       headingLevel={headingLevel}
-      subtitle="Each row is a company, each column a session. The darker the cell, the bigger the daily move options priced. A company that has reported is marked on its report day."
+      subtitle="Each row is a company, each column a trading day. The darker the cell, the bigger the daily move options priced. A company that has reported is marked on its report day."
       source={sourceNote(
         <>
-          Implied move per trading day: the at-the-money straddle price over the forward price, to the nearest expiry, divided by the square root of the sessions to it (Cboe options snapshots after each close).{stat.skipped > 0 ? ` ${stat.skipped} of the reported companies lack a value on one side of the release and are left out of the count in the title.` : ""}
+          Implied move per trading day: the at-the-money straddle price over the forward price, to the nearest expiry, divided by the square root of the trading days to it (Cboe options snapshots after each close).{stat.skipped > 0 ? ` ${stat.skipped} of the reported companies lack a value on one side of the release and are left out of the count in the title.` : ""}
         </>,
         surface.data_as_of,
         false,
@@ -189,7 +189,7 @@ export function ImpliedHeatmap({ surface, headingLevel = 2, collapseRest = false
       table={
         <div>
           <p className="mb-3 max-w-measure-13 text-13 text-pretty text-ink-2">
-            This lists {tableRows.length} of the {all.length} companies: the ones that have reported, with the implied move per trading day (percent) at their last close before the report and on the first session after it. It is a summary, not the whole grid; each company's own sessions are on its company page.
+            This lists {tableRows.length} of the {all.length} companies: the ones that have reported, with the implied move per trading day (percent) at their last close before the report and on the first trading day after it. It is a summary, not the whole grid; each company's own trading days are on its company page.
           </p>
           <Table caption="Implied move per trading day before and after each company's report, in percent" columns={columns()} rows={tableRows} rowKey={(r) => r.row.ticker} fit numCol="m" empty={<EmptyState title="No company has reported yet." />} />
         </div>

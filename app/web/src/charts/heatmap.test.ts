@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FIXTURES } from "./fixtures";
-import { HEAT, STEP_LABELS, THRESHOLDS, defaultCell, heatHit, heatRows, heatStat, layoutHeat, plainReason, stepOf, visibleRows } from "./heatmap";
+import { HEAT, STEP_LABELS, THRESHOLDS, defaultCell, heatHit, heatRows, heatScope, heatStat, layoutHeat, plainReason, stepOf, visibleRows } from "./heatmap";
 
 const { surface, surfaceEdge } = FIXTURES;
 const small = surfaceEdge["A small grid"];
@@ -69,7 +69,7 @@ describe("heatStat", () => {
     for (const t of none.tickers) if (t.group === "reported" && t.last_pre_session_index !== null) t.h_norm = t.h_norm.map((_, i) => (i === t.last_pre_session_index ? 0.01 : 0.05));
     expect(heatStat(none)).toMatchObject({ n: 4, higher: 0, ratio: null });
   });
-  it("recomputes on the real payload: every one of the 19 was higher at the last close before the report than on the first session after it", () => {
+  it("recomputes on the real payload: every one of the 19 was higher at the last close before the report than on the first trading day after it", () => {
     let n = 0;
     const ratios: number[] = [];
     for (const t of surface.tickers.filter((x) => x.group === "reported")) {
@@ -164,5 +164,26 @@ describe("visibleRows", () => {
     expect(visibleRows(rows, true, false)).toHaveLength(36);
     expect(visibleRows(rows, true, true)).toHaveLength(110);
     expect(visibleRows(rows, true, false).some((r) => r.group === "rest")).toBe(false);
+  });
+});
+
+describe("heatScope, the caption of what the grid covers", () => {
+  const withGroups = (reported: number, soon: number, sessions = surface.meta.sessions) => {
+    const tickers = surface.tickers.map((t, i) => ({ ...t, group: (i < reported ? "reported" : i < reported + soon ? "soon" : "rest") as typeof t.group }));
+    return { ...surface, tickers, meta: { ...surface.meta, sessions } };
+  };
+  const n = surface.tickers.length;
+  it("says how many companies over how many trading days, between which days, and who has reported", () => {
+    const days = surface.meta.sessions.length;
+    const text = heatScope(withGroups(19, 17)).replaceAll(" ", " ");
+    expect(text).toMatch(new RegExp(`^${n} companies over ${days} trading days, \\w{3}, \\w{3} \\d+ to \\w{3}, \\w{3} \\d+: 19 have reported and 17 report soon\\.$`));
+  });
+  it("stays true and readable as the sessions grow: the span names the first and last day, the counts keep their grammar", () => {
+    const more = [...surface.meta.sessions, "2026-11-30", "2026-12-01", "2026-12-02"];
+    expect(heatScope(withGroups(19, 17, more)).replaceAll(" ", " ")).toContain(`${more.length} trading days`);
+    expect(heatScope(withGroups(19, 17, more)).replaceAll(" ", " ")).toContain("to Wed, Dec 2");
+    expect(heatScope(withGroups(1, 1))).toMatch(/: 1 has reported and 1 reports soon\.$/);
+    expect(heatScope(withGroups(0, 0))).toMatch(/: none have reported and none report soon\.$/);
+    expect(heatScope(withGroups(n, 0))).toMatch(new RegExp(`: ${n} have reported and none report soon\\.$`));
   });
 });

@@ -122,7 +122,7 @@ describe("/health on the real payload", () => {
     renderApp("/health");
     const prices = await section("Prices");
     expect(prices.querySelector("h2 + p")).toHaveTextContent(
-      "7 of 112 price files end on the last market day, Fri, Nov 13. 91 end more than five sessions earlier, by design: prices are kept current only for companies about to report. 2 have had no new price for weeks and are marked below.",
+      "7 of 112 price files end on the last market day, Fri, Nov 13. 91 end more than five trading days earlier, by design: prices are kept current only for companies about to report. 2 have had no new price for weeks and are marked below.",
     );
     const table = within(prices).getByRole("table");
     const nov3 = rowsOf(table).find((r) => r.textContent.includes("Tue,\u00A0Nov\u00A03"))!;
@@ -374,10 +374,10 @@ describe("/health in its other states", () => {
     expect(s.querySelector("h2 + p")).toBeNull();
   });
 
-  it("says none ends more than five sessions earlier when every price file is within five sessions", async () => {
+  it("says none ends more than five trading days earlier when every price file is within five trading days", async () => {
     stubFetch({ "/api/v1/health": { ...health, prices: { ...health.prices, old: [] } } });
     renderApp("/health");
-    expect(await screen.findByText(/None ends more than five sessions earlier\./)).toBeInTheDocument();
+    expect(await screen.findByText(/None ends more than five trading days earlier\./)).toBeInTheDocument();
   });
 
   it("says the processed table is missing when the API says it is, in the lede, the sentence and the table", async () => {

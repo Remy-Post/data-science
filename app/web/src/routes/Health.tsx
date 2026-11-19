@@ -106,7 +106,7 @@ function Prices({ prices }: { prices: NonNullable<ReturnType<typeof sectionOf<"p
   return (
     <>
       <PageTable caption="Price files by the last day each one has" columns={columns} rows={days} rowKey={(d) => d.day} />
-      <TableNote>The tickers under a day are the files that end there and are more than five sessions behind.</TableNote>
+      <TableNote>The tickers under a day are the files that end there and are more than five trading days behind.</TableNote>
     </>
   );
 }

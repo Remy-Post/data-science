@@ -77,7 +77,7 @@ export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePaylo
     <Figure
       title={title}
       headingLevel={headingLevel}
-      subtitle={`The average miss so far, in percentage points, after each day that added a report.${narrow ? ` ${done}\u00A0of\u00A0${total} trading sessions have passed.` : ""}`}
+      subtitle={`The average miss so far, in percentage points, after each day that added a report.${narrow ? ` ${done}\u00A0of\u00A0${total} trading days have passed.` : ""}`}
       source={sourceNote(`Cumulative mean absolute error on the reports all three predicted, by reaction day.${layout.days.some((d) => d.n < RANKING_MINIMUM) ? ` Too few reports to rank until there are ${RANKING_MINIMUM}.` : ""}`)}
       table={<Table caption="Cumulative average miss by reaction day, in percentage points" columns={runningColumns()} rows={layout.days} rowKey={(d) => d.day} fit />}
     >
@@ -112,7 +112,7 @@ export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePaylo
                 </TickLabel>
               ))}
               <TickLabel x={(plot.left + plot.right) / 2} y={plot.bottom + 40}>
-                Trading sessions
+                Trading days
               </TickLabel>
               {/* The pick is the rings on the lines and a tick on the axis, not a line through the plot. */}
               {picked ? <line x1={picked.x} x2={picked.x} y1={plot.bottom} y2={plot.bottom + 10} className="stroke-ink" strokeWidth={2} /> : null}

@@ -15,7 +15,7 @@ const prices = (over: Partial<Health["prices"]> = {}): Health["prices"] => ({
 });
 
 describe("priceDays", () => {
-  it("lists the last-bar days newest first, with the tickers more than five sessions behind under their day", () => {
+  it("lists the last-bar days newest first, with the tickers more than five trading days behind under their day", () => {
     expect(priceDays(prices())).toEqual([
       { day: "2026-11-13", files: 7, behind: [], newest: true, stopped: false },
       { day: "2026-11-06", files: 6, behind: [], newest: false, stopped: false },
@@ -41,19 +41,19 @@ describe("priceDays", () => {
 describe("pricesLead", () => {
   it("counts the files on the last market day, and says by design why the rest end earlier, where the number is", () => {
     expect(pricesLead(prices())).toBe(
-      `7 of 112${NB}price files end on the last market day, Fri,${NB}Nov${NB}13. 3 end more than five sessions earlier, by design: prices are kept current only for companies about to report.`,
+      `7 of 112${NB}price files end on the last market day, Fri,${NB}Nov${NB}13. 3 end more than five trading days earlier, by design: prices are kept current only for companies about to report.`,
     );
   });
   it("does not call a file that stopped updating by design, and says how many have", () => {
     const lead = pricesLead(prices({ old: [{ ticker: "AAPL", last: "2026-11-03" }, { ticker: "WBD", last: "2026-10-07" }, { ticker: "EA", last: "2026-08-04" }] }));
-    expect(lead).toContain("1 end more than five sessions earlier, by design");
+    expect(lead).toContain("1 end more than five trading days earlier, by design");
     expect(lead).toMatch(/ 2 have had no new price for weeks and are marked below\.$/);
     expect(pricesLead(prices({ old: [{ ticker: "EA", last: "2026-08-04" }] }))).toBe(
-      `7 of 112${NB}price files end on the last market day, Fri,${NB}Nov${NB}13. None ends more than five sessions earlier. 1 has had no new price for weeks and is marked below.`,
+      `7 of 112${NB}price files end on the last market day, Fri,${NB}Nov${NB}13. None ends more than five trading days earlier. 1 has had no new price for weeks and is marked below.`,
     );
   });
   it("says none ends earlier when none is behind", () => {
-    expect(pricesLead(prices({ old: [] }))).toMatch(/None ends more than five sessions earlier\.$/);
+    expect(pricesLead(prices({ old: [] }))).toMatch(/None ends more than five trading days earlier\.$/);
   });
   it("says there are no files, and when the last market day is not known", () => {
     expect(pricesLead(prices({ files: 0, by_last_date: {}, old: [] }))).toBe("No price files are on record.");
