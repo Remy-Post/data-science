@@ -19,7 +19,9 @@ Height definition (one value per ticker per trading session, as of that session'
            approaches and falls back once it is out.
 Snapshot choice per (ticker, session): the session's newest snapshot whose chain passes
 src.live._snapshot_problems (status ok, not stale, not a chain Cboe regenerated before the open);
-older snapshots of the same session are fallbacks (the "last good snapshot per session").
+older snapshots of the same session are fallbacks (the "last good snapshot per session"). A snapshot whose log
+or chains file cannot be read (missing, cut off, corrupt: `read_snapshot`) is unusable for every ticker that day:
+it is logged once, skipped, and named in the reasons of the cells it leaves null ("<file stamp>: unreadable").
 
 Two quality tiers, recorded per cell in `quality`:
   "quotes"  the project's rule: the ATM strike has two-sided quotes with a spread <= 50% of mid on
@@ -40,8 +42,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import os
+import zlib
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -58,8 +62,14 @@ from . import live as live_mod
 from . import sources
 from .paths import cache_dir, touch
 
+log = logging.getLogger(__name__)
 FAR_FUTURE = datetime(2100, 1, 1, tzinfo=timezone.utc)   # "no release yet" for the contamination test
 MAX_STRIKE_GAP = 0.015            # "quotes" tier: strike used must be within 1.5% of the forward
+# What a snapshot file that is missing, cut off or damaged raises: OSError (FileNotFoundError, gzip.BadGzipFile),
+# EOFError and zlib.error (a truncated or corrupt .gz), ValueError (pandas' ParserError and EmptyDataError, a
+# column `usecols` does not find, bad UTF-8) and KeyError (a log without its `ticker` column, from drop_duplicates).
+# Only the two reads below sit inside the try, so a mistake in this module's own code is never swallowed.
+UNREADABLE = (OSError, EOFError, zlib.error, ValueError, KeyError)
 GROUP_NAMES = {"reported": "reported", "upcoming": "soon", "none": "rest"}      # grid.json names -> payload names
 SESSION_ORDER = {"pre_market": 0, "intraday": 1, "after_close": 2}
 TICKER_KEYS = ("report_date", "session", "reaction_day", "last_pre_session", "source", "implied_at_prediction",
@@ -161,6 +171,22 @@ def reports(cal: TradingCalendar, uni: pd.DataFrame, pred: pd.DataFrame | None =
 
 
 # ------------------------------------------------------------------------------------ the grid
+def read_snapshot(snap) -> tuple[pd.DataFrame, dict] | None:
+    """One snapshot's log (one row per ticker) and its chain rows grouped by ticker, or None when either file
+    cannot be read (`UNREADABLE`): the snapshot then counts as unusable for every ticker, so the grid falls
+    back to an older readable snapshot of the same day instead of failing as a whole. The failure is logged
+    here, once per call; `build_grid` calls this once per snapshot."""
+    path = snap.log
+    try:
+        table = pd.read_csv(path).drop_duplicates("ticker", keep="last").set_index("ticker")
+        path = snap.chains
+        chains = pd.read_csv(path, usecols=["ticker", "root", "expiry", "cp", "strike", "bid", "ask", "theo"])
+        return table, dict(tuple(chains.groupby("ticker")))
+    except UNREADABLE as e:
+        log.warning("snapshot file %s cannot be read, so the snapshot is skipped (%s: %s)", path, type(e).__name__, e)
+        return None
+
+
 def build_grid(cal: TradingCalendar | None = None, uni: pd.DataFrame | None = None,
                now_utc: datetime | None = None) -> dict:
     """The grid as a plain dict: {"meta": ..., "tickers": [...]} (the shape of design/3d/surface/grid.json)."""
@@ -186,10 +212,8 @@ def build_grid(cal: TradingCalendar | None = None, uni: pd.DataFrame | None = No
         loaded: dict = {}
 
         def load(snap, loaded=loaded):
-            if snap not in loaded:
-                log = pd.read_csv(snap.log).drop_duplicates("ticker", keep="last").set_index("ticker")
-                chains = pd.read_csv(snap.chains, usecols=["ticker", "root", "expiry", "cp", "strike", "bid", "ask", "theo"])
-                loaded[snap] = (log, dict(tuple(chains.groupby("ticker"))))
+            if snap not in loaded:          # a failure is remembered too (None): its files are not read again per ticker
+                loaded[snap] = read_snapshot(snap)
             return loaded[snap]
 
         counts: dict[str, int] = {}
@@ -201,8 +225,13 @@ def build_grid(cal: TradingCalendar | None = None, uni: pd.DataFrame | None = No
             # are the second tier, again newest snapshot first.
             for tier in ("quotes", "theo"):
                 for snap in cands:
-                    log, chains = load(snap)
-                    row = log.loc[t] if t in log.index else None
+                    got = load(snap)
+                    if got is None:                    # unreadable files: unusable for every ticker that day
+                        if tier == "quotes":
+                            reasons.append(f"{snap.chains.name[:7]}: unreadable")
+                        continue
+                    table, chains = got
+                    row = table.loc[t] if t in table.index else None
                     problems = _snapshot_problems(snap, row, cal, FAR_FUTURE)
                     chain = chains.get(t)
                     if problems or chain is None:
