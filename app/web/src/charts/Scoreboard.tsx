@@ -106,7 +106,7 @@ export function Scoreboard({ live, headingLevel = 2, definitions }: { live: Live
               {layout.rows.map((r) => (
                 <g key={r.item.key}>
                   <g transform={`translate(0 ${r.nameY - 12})`}>
-                    <Mark kind={MODELS[r.item.key].mark} />
+                    <Mark kind={MODELS[r.item.key].mark} inSvg />
                   </g>
                   <text x={20} y={r.nameY} className="fill-ink font-sans text-15 font-medium">
                     {SCORE_NAMES[r.item.key]}

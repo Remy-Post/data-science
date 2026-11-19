@@ -12,7 +12,7 @@ function Probe() {
 function renderAt(measured: number): { width: number; frame: ChartFrame } {
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: measured, height: 0, x: 0, y: 0, top: 0, left: 0, right: measured, bottom: 0, toJSON: () => ({}) });
   const el = render(<Probe />).getByTestId("probe");
-  return { width: Number(el.dataset.width), frame: JSON.parse(el.dataset.frame ?? "null") as ChartFrame };
+  return { width: Number(el.dataset["width"]), frame: JSON.parse(el.dataset["frame"] ?? "null") as ChartFrame };
 }
 
 describe("the chart frame at the page scale", () => {

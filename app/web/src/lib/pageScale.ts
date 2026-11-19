@@ -10,8 +10,7 @@ export function readPageScale(): number {
   if (typeof window === "undefined" || typeof document === "undefined") return 1;
   const px = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
   if (!Number.isFinite(px) || px <= 0) return 1;
-  // Two decimals: enough for the drawing, and steady across resize events that do not change the root.
-  return Math.round((px / 16) * 100) / 100;
+  return px / 16;
 }
 
 function subscribe(onChange: () => void): () => void {
@@ -25,4 +24,34 @@ function subscribe(onChange: () => void): () => void {
 /** The page scale, kept current as the window changes size. */
 export function usePageScale(): number {
   return useSyncExternalStore(subscribe, readPageScale, () => 1);
+}
+
+/**
+ * The screen's density (devicePixelRatio), kept current: it changes with browser zoom and when the window moves to another
+ * screen, and a canvas must then be backed again. A resolution media query for the current density fires when it changes.
+ */
+export function useDevicePixelRatio(): number {
+  return useSyncExternalStore(subscribeDensity, readDensity, () => 1);
+}
+
+function readDensity(): number {
+  return typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
+}
+
+function subscribeDensity(onChange: () => void): () => void {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => undefined;
+  let mq: MediaQueryList | null = null;
+  const listen = () => {
+    mq?.removeEventListener("change", fire);
+    mq = window.matchMedia(`(resolution: ${readDensity()}dppx)`);
+    mq.addEventListener("change", fire);
+  };
+  const fire = () => {
+    listen();
+    onChange();
+  };
+  listen();
+  return () => {
+    mq?.removeEventListener("change", fire);
+  };
 }

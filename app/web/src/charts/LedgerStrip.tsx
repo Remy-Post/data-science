@@ -204,7 +204,7 @@ export function LedgerStrip({ live, sessions = [], headingLevel = 2, compact }: 
         ) : null}
         {anyUnconfirmed ? (
           <p className="mt-3 flex items-center gap-2 text-13 text-ink-2">
-            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden className="shrink-0">
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden className="size-3 shrink-0">
               <rect x="3.5" y="0.5" width="5" height="11" className="fill-bg stroke-real" strokeWidth="1" />
             </svg>
             An outlined bar is a report day not confirmed by a filing.

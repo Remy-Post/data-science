@@ -291,6 +291,8 @@ try {
   }
   await checkReservedHeights(browser, origin, 390, 800, failures);
   await checkReservedHeights(browser, origin, 1440, 900, failures);
+  // Past 1440 x 900 the page scale grows (base.css): the reservations and the figures must grow together.
+  await checkReservedHeights(browser, origin, 2560, 1440, failures);
   await checkKeyboardOrder(browser, origin, 390, 800, failures);
   await checkKeyboardOrder(browser, origin, 1440, 900, failures);
   await checkFailedFigure(browser, origin, 390, 800, failures);

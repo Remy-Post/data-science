@@ -79,4 +79,13 @@ describe("source files stay inside the design system", () => {
     const offenders = sources.filter((s) => arbitrary.test(s.text)).map((s) => s.file);
     expect(offenders).toEqual([]);
   });
+
+  it("pins chart text to the type scale in base px (charts.css), every step and no other", () => {
+    const charts = readFileSync(join(root, "src/styles/charts.css"), "utf8");
+    const pins = [...charts.matchAll(/--text-(\d+):\s*(\d+)px;/g)].map((m) => [Number(m[1]), Number(m[2])] as const);
+    const steps = [...theme.matchAll(/--text-(\d+):\s*([0-9.]+)rem;/g)].map((m) => [Number(m[1]), Number(m[2]) * 16] as const);
+    // Each pin is its own step's size, and each step up to 44 (the largest a chart draws) is pinned.
+    for (const [name, px] of pins) expect(steps).toContainEqual([name, px]);
+    expect(pins.map(([n]) => n).sort((a, b) => a - b)).toEqual(steps.map(([n]) => n).filter((n) => n <= 44).sort((a, b) => a - b));
+  });
 });

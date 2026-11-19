@@ -17,10 +17,11 @@ const COLOR: Record<MarkKind, string> = { b0: "text-b0", v0: "text-v0", implied:
  * The shape that repeats each entity's colour, so nothing depends on hue alone: circle, square, diamond, bar. The same
  * geometry the charts draw (lib/markShape.ts), centred in a 12px box.
  */
-export function Mark({ kind, className }: { kind: MarkKind; className?: string }) {
+/** `inSvg`: the mark is drawn inside a chart's svg, in its units, so it takes no CSS size (that would size it in page rem). */
+export function Mark({ kind, className, inSvg = false }: { kind: MarkKind; className?: string; inSvg?: boolean }) {
   const claim = kind === "real" ? null : claimGeometry(kind, 6, 6);
   return (
-    <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden className={cx("shrink-0 size-3", COLOR[kind], className)}>
+    <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden className={cx("shrink-0", !inSvg && "size-3", COLOR[kind], className)}>
       {claim?.shape === "circle" && <circle cx={claim.cx} cy={claim.cy} r={claim.r} fill="currentColor" />}
       {claim?.shape === "rect" && <rect x={claim.x} y={claim.y} width={claim.width} height={claim.height} fill="currentColor" />}
       {claim?.shape === "path" && <path d={claim.d} fill="currentColor" />}

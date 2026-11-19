@@ -20,7 +20,7 @@ export type ChartFrame = {
  */
 export function useChartWidth() {
   const [ref, measured] = useElementWidth<HTMLDivElement>();
-  const scale = usePageScale();
+  const scale = chartScale(usePageScale(), measured);
   const width = measured > 0 ? Math.round(measured / scale) : 0;
   const frame = useCallback(
     (height: number): ChartFrame =>
@@ -29,5 +29,18 @@ export function useChartWidth() {
         : { width: "100%", height: Math.round(height * scale * 100) / 100, "data-chart": "" },
     [width, measured, scale],
   );
-  return [ref, width, frame] as const;
+  return [ref, width, frame, scale] as const;
+}
+
+/** The narrowest layout a chart is drawn at: the plate at the 320px floor (320 less two 20px gutters). */
+export const MIN_LAYOUT = 280;
+
+/**
+ * The scale a chart is drawn at: the page scale, but never so large that the chart lays out narrower than it does at the
+ * 320px floor. A reader with a larger default font on a phone gets charts as large as the room allows, with every label
+ * still placed; below 280px of room (a folded phone) the chart is not scaled at all.
+ */
+export function chartScale(pageScale: number, measured: number): number {
+  if (pageScale <= 1 || measured <= 0) return pageScale;
+  return Math.max(1, Math.min(pageScale, measured / MIN_LAYOUT));
 }

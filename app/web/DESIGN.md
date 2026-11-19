@@ -133,7 +133,8 @@ file identifiers only; dates and times are set in the grotesk with tabular figur
   a 1440 x 900 window, then growing 1px for every 300px of width and 150px of height, whichever is less, to at most
   1.5 times (24px at 3840 x 2160). A large screen shows the same layout as a laptop, larger and sharper. The cap is
   physical: at 1.5 body text is about 4.4mm tall on a 32-inch 4K screen, already large for reading, so past it a wider
-  screen adds margin, not size, and the column keeps its 66-character measure. Nothing is sized in px except hairlines, outlines and focus rings; icons are rem.
+  screen adds margin, not size, and the column keeps its 66-character measure. Nothing is sized in px except hairlines, outlines and focus rings, and the text inside a chart's svg (base px that
+  its viewBox scales, section 6); icons are rem.
   Breakpoints stay on the reader's default rem, so the layout changes where it always did.
 - Hairlines separate; cards are not used for layout. Radius 2px on controls, 0 on plates.
 - Touch targets at least 44px. Nothing depends on hover. Safe-area insets respected.
@@ -169,7 +170,8 @@ Legibility
   scale a fixed viewBox down on phones. On a large screen a chart lays out in base px (its container's width over the
   page scale) and its viewBox scales it up by the page scale (`useChartWidth`), so it grows with the text around it and
   every label it measured still fits; its svg pins chart text to base px (`[data-chart]`). A canvas is backed at the
-  screen's density (up to 3x) times the page scale.
+  screen's density (up to 3x, redrawn when it changes) times the chart's scale. A chart never lays out narrower than
+  at the 320px floor (280px), so with a reader's large default font its scale is held to the room it has.
 - Claim marks have equal area (circle 8.5px, square 7.5px, diamond 10.6px corner to corner) with a 1px
   outline in the ground colour so overlapping marks stay readable; the outcome is drawn last, without
   an outline, so it never covers a claim that ties it.

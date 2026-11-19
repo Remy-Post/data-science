@@ -6,7 +6,7 @@ import { eventFinding } from "./findings";
 import { HGrid, HaloText, Segmented, TickLabel, sessionText, sourceNote, useChartLabel } from "./parts";
 import { Readout } from "./Readout";
 import { useChartWidth } from "./useChartWidth";
-import { usePageScale } from "../lib/pageScale";
+import { useDevicePixelRatio } from "../lib/pageScale";
 import { useCssVar } from "./useCssVar";
 import { useMinWidth } from "./useMinWidth";
 import { usePick } from "./usePick";
@@ -92,7 +92,7 @@ function ReportLines({ row, also, more, rank }: { row: EventRow; also: EventRow[
 export function EventField({ events, headingLevel = 2 }: { events: EventsPayload; headingLevel?: 2 | 3 }) {
   const rows = useMemo(() => eventRows(events), [events]);
   const [lens, setLens] = useState<Lens>("all");
-  const [ref, width, frame] = useChartWidth();
+  const [ref, width, frame, scale] = useChartWidth();
   const narrow = !useMinWidth(FIELD.wideFrom);
   const stats = useMemo(() => moveStats(rows), [rows]);
   const title = eventFinding(stats);
@@ -119,7 +119,7 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
     },
   });
   const ink = useCssVar("--ink");
-  const scale = usePageScale();
+  const density = useDevicePixelRatio();
   // A callback ref counts the canvas elements mounted, so the dots are drawn again on a canvas that has been mounted anew (after the table view).
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const [mounts, setMounts] = useState(0);
@@ -142,7 +142,7 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
     const ctx = el.getContext("2d");
     if (!ctx) return;
     // Backing pixels for the screen's density (up to 3x, the densest phones) times the page scale, so the dots are as sharp as the vector marks over them.
-    const dpr = Math.min(3, window.devicePixelRatio || 1) * scale;
+    const dpr = Math.min(3, density) * scale;
     el.width = Math.round(width * dpr);
     el.height = Math.round(layout.height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -160,7 +160,7 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
       }
     }
     ctx.globalAlpha = 1;
-  }, [mounts, layout, lens, rows, width, ink, scale]);
+  }, [mounts, layout, lens, rows, width, ink, scale, density]);
 
   // The visible reports of each year, largest move first: what Enter and the arrow keys walk through within a year.
   const yearTop = useMemo(() => {

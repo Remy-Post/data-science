@@ -26,8 +26,10 @@ vi.mock("./useChartWidth", () => ({ useChartWidth: () => [{ current: null }, cha
 
 const viewport = (px: number) =>
   vi.stubGlobal("matchMedia", (query: string) => {
-    const min = /min-width:\s*(\d+)px/.exec(query)?.[1];
-    return { matches: min !== undefined && Number(min) <= px, media: query, addEventListener: () => undefined, removeEventListener: () => undefined };
+    // A breakpoint in px or rem (useMinWidth writes rem: px / 16).
+    const m = /min-width:\s*([\d.]+)(px|rem)/.exec(query);
+    const min = m?.[1] === undefined ? undefined : Number(m[1]) * (m[2] === "rem" ? 16 : 1);
+    return { matches: min !== undefined && min <= px, media: query, addEventListener: () => undefined, removeEventListener: () => undefined };
   });
 
 const canvas = vi.hoisted(() => ({ arcs: 0, fills: [] as { alpha: number }[], sized: [] as [number, number][] }));
