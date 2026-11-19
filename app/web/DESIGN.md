@@ -74,6 +74,9 @@ Rules
   2px offset).
 - A disabled control differs from its default by more than text tone (no border fill, reduced contrast
   on the whole control, `not-allowed` cursor).
+- `--alert` always comes with a word, with one exception: the nav's mark on "Data" when a job is late (section 5). Its word is in the
+  link's accessible name, and the first sentence on /health says which jobs are late. The triangle is the only shape that means
+  "late", and it is not one of the four series shapes.
 - Colour follows the entity everywhere: blue = B0, vermillion = v0, green = options, ink = realized.
   Shape repeats colour (circle, square, diamond, bar) so nothing depends on hue alone.
 - The three claim colours have equal visual weight. The outcome is always the strongest mark.
@@ -124,7 +127,7 @@ file identifiers only; dates and times are set in the grotesk with tabular figur
   plate: from 75rem, where it fits beside the plate with a 2rem gap, it stands in the right margin of
   the viewport, and below that it is hidden. There is no rule under a title (1a): the title block and
   the content are separated by space (3rem; 2rem on the story).
-- Nav: when a scheduled job is late or skipped a run (the Data page's own judgement, `jobsAlert` in `lib/pipeline.ts`), "Data" carries a small filled `--alert` triangle, absolutely placed in the link's padding so nothing moves, and the link's name gains the words ("Data, option snapshots late"); never for a job run by hand, one not known, a processed-data rebuild, or while the payload loads or has failed.
+- Nav: when a scheduled job is late (its latest start has no run; the Data page's own judgement, `jobsAlert` in `lib/pipeline.ts`), "Data" carries a small filled `--alert` triangle in the headroom of its last letter, absolutely placed inside the link so nothing moves, and the link's name gains the words ("Data, option snapshots late"); never for a skipped run that has since recovered (the Data page reports it), a job run by hand, one not known, a processed-data rebuild, or while the payload loads or has failed.
 - Every page ends with the same quiet footer, identical on every route: what the project is in one
   line, the data's source and age (the `SourceBadge`), the build commit. It is pushed to the bottom
   of the viewport on short pages.
