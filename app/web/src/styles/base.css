@@ -1,5 +1,11 @@
 @layer base {
+  /* The page scale. Every size on the site is in rem, so the root font size scales the whole page: type, spacing, the plate and,
+     through their viewBox, the charts (useChartWidth). Up to a 1440 x 900 window it is the reader's own default (16px unless
+     they chose larger); past that it grows with the screen, 1px for every 300px of width and every 150px of height, whichever
+     is less, so a wide but short window does not blow the type up past its height. It stops at 1.5 times (24px, a 3840 x 2160
+     screen at 1x). It starts from 100%, so a reader's larger default and browser zoom still apply on top. */
   html {
+    font-size: clamp(100%, min(100% + (100vw - 1440px) / 300, 100% + (100vh - 900px) / 150), 150%);
     -webkit-text-size-adjust: 100%;
     background: var(--bg);
     color: var(--ink);
@@ -103,6 +109,17 @@
     font: inherit;
     color: inherit;
   }
+}
+
+/* The 20px icons (the theme toggle, the break mark's height), in rem so they grow with the page scale beside their text:
+   1.25rem, built from two steps of the spacing scale. */
+@utility size-icon {
+  width: calc(var(--spacing-4) + var(--spacing-1));
+  height: calc(var(--spacing-4) + var(--spacing-1));
+}
+
+@utility h-icon {
+  height: calc(var(--spacing-4) + var(--spacing-1));
 }
 
 /* Figures that line up in a column are tabular (DESIGN.md section 4); a figure that stands alone is

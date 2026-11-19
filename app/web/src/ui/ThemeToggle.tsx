@@ -6,7 +6,7 @@ const LABEL: Record<ThemePreference, string> = { system: "System", light: "Light
 /** One icon per state, each a different shape: a monitor (system), a sun (light), a moon (dark). */
 export function ThemeIcon({ preference }: { preference: ThemePreference }) {
   return (
-    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden className="size-icon" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
       {preference === "system" && (
         <>
           <rect x="3" y="4" width="18" height="12" rx="1" />

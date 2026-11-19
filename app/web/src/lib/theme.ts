@@ -29,6 +29,20 @@ export function readPreference(): ThemePreference {
 export function applyPreference(preference: ThemePreference, root: HTMLElement = document.documentElement): void {
   if (preference === "system") delete root.dataset["theme"];
   else root.dataset["theme"] = preference;
+  syncThemeColor(preference, root);
+}
+
+/**
+ * The browser's toolbar colour (the theme-color metas in index.html) follows the page: under "system" each meta keeps its own
+ * colour for its prefers-color-scheme; a forced theme sets both to that theme's ground, read from the live --bg token.
+ */
+function syncThemeColor(preference: ThemePreference, root: HTMLElement): void {
+  const metas = root.ownerDocument.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
+  const forced = preference === "system" ? "" : getComputedStyle(root).getPropertyValue("--bg").trim();
+  metas.forEach((meta) => {
+    meta.dataset["system"] ??= meta.content;
+    meta.content = forced || (meta.dataset["system"] ?? meta.content);
+  });
 }
 
 export function setPreference(preference: ThemePreference): void {

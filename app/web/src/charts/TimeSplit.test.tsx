@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { TimeSplit } from "./TimeSplit";
 import { FIXTURES } from "./fixtures";
 
-vi.mock("./useChartWidth", () => ({ useChartWidth: () => [{ current: null }, 300] }));
+vi.mock("./useChartWidth", () => ({ useChartWidth: () => [{ current: null }, 300, (h: number) => ({ width: 300, height: h, viewBox: `0 0 300 ${h}`, "data-chart": "" })] }));
 
 const read = (text: string | null): string => (text ?? "").replaceAll(" ", " ");
 

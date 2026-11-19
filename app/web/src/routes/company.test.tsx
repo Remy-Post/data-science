@@ -6,7 +6,7 @@ import { companyLede, neighbours, OPEN_ROWS } from "../lib/companyView";
 import { renderApp, stubFetch, stubViewport } from "./testing";
 
 // The charts draw at their container's width, which jsdom cannot measure: fix it (the charts' own tests do the pixel work).
-vi.mock("../charts/useChartWidth", () => ({ useChartWidth: () => [{ current: null }, 300] }));
+vi.mock("../charts/useChartWidth", () => ({ useChartWidth: () => [{ current: null }, 300, (h: number) => ({ width: 300, height: h, viewBox: `0 0 300 ${h}`, "data-chart": "" })] }));
 
 const { meta, companyList, companies } = FIXTURES;
 const { CSCO, AAPL, PANW, ARM } = companies;

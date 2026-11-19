@@ -6,6 +6,7 @@ import { eventFinding } from "./findings";
 import { HGrid, HaloText, Segmented, TickLabel, sessionText, sourceNote, useChartLabel } from "./parts";
 import { Readout } from "./Readout";
 import { useChartWidth } from "./useChartWidth";
+import { useDevicePixelRatio } from "../lib/pageScale";
 import { useCssVar } from "./useCssVar";
 import { useMinWidth } from "./useMinWidth";
 import { usePick } from "./usePick";
@@ -91,7 +92,7 @@ function ReportLines({ row, also, more, rank }: { row: EventRow; also: EventRow[
 export function EventField({ events, headingLevel = 2 }: { events: EventsPayload; headingLevel?: 2 | 3 }) {
   const rows = useMemo(() => eventRows(events), [events]);
   const [lens, setLens] = useState<Lens>("all");
-  const [ref, width] = useChartWidth();
+  const [ref, width, frame, scale] = useChartWidth();
   const narrow = !useMinWidth(FIELD.wideFrom);
   const stats = useMemo(() => moveStats(rows), [rows]);
   const title = eventFinding(stats);
@@ -118,6 +119,7 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
     },
   });
   const ink = useCssVar("--ink");
+  const density = useDevicePixelRatio();
   // A callback ref counts the canvas elements mounted, so the dots are drawn again on a canvas that has been mounted anew (after the table view).
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const [mounts, setMounts] = useState(0);
@@ -139,7 +141,8 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
     if (!el || width === 0) return;
     const ctx = el.getContext("2d");
     if (!ctx) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    // Backing pixels for the screen's density (up to 3x, the densest phones) times the page scale, so the dots are as sharp as the vector marks over them.
+    const dpr = Math.min(3, density) * scale;
     el.width = Math.round(width * dpr);
     el.height = Math.round(layout.height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -157,7 +160,7 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
       }
     }
     ctx.globalAlpha = 1;
-  }, [mounts, layout, lens, rows, width, ink]);
+  }, [mounts, layout, lens, rows, width, ink, scale, density]);
 
   // The visible reports of each year, largest move first: what Enter and the arrow keys walk through within a year.
   const yearTop = useMemo(() => {
@@ -257,7 +260,7 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
       <div ref={ref} className="mt-4">
         {label.description}
         <div className="relative">
-          <svg aria-hidden width={width || "100%"} height={layout.height} className="block">
+          <svg aria-hidden {...frame(layout.height)} className="block">
             {width > 0 ? (
               <>
                 <TickLabel x={0} y={12} anchor="start">
@@ -289,7 +292,7 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
             ) : null}
           </svg>
           <canvas ref={setCanvas} aria-hidden width={width} height={layout.height} className="pointer-events-none absolute inset-0 size-full" />
-          <svg width={width || "100%"} height={layout.height} role="group" {...label.svg} className="absolute left-0 top-0 block select-none" {...bind} onKeyDown={onKeyDown}>
+          <svg {...frame(layout.height)} role="group" {...label.svg} className="absolute left-0 top-0 block select-none" {...bind} onKeyDown={onKeyDown}>
             {width > 0 ? (
               <>
                 {/* The pick, year or report, is marked on the axis by a short tick; the band or the ring marks it in the plot. */}

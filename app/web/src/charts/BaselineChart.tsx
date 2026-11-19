@@ -78,7 +78,7 @@ const pNumberOrDash = (p: number | null): string => (p === null ? dash : pNumber
  */
 export function BaselineChart({ validation, headingLevel = 2 }: { validation: ValidationPayload; headingLevel?: 2 | 3 }) {
   const rows = useMemo(() => baselineRows(validation), [validation]);
-  const [ref, width] = useChartWidth();
+  const [ref, width, frame] = useChartWidth();
   const forest = useMinWidth(FOREST_FROM);
   const intervalColumn = useMinWidth(480);
   const shared = useMemo(() => tableShared(rows), [rows]);
@@ -131,7 +131,7 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
       <Readout noun="a model" plural="models" action="read its difference and interval" items={readouts} index={index} />
       <div ref={ref} className="mt-4">
         {label.description}
-        <svg width={width || "100%"} height={layout.height} role="group" {...label.svg} className="block select-none" {...bind}>
+        <svg {...frame(layout.height)} role="group" {...label.svg} className="block select-none" {...bind}>
           {width > 0 ? (
             <>
               <TickLabel x={plot.left} y={BASELINE.headerY} anchor="start">

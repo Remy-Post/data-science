@@ -24,7 +24,7 @@ const columns = (): Column<Part>[] => [
 export function TimeSplit({ events, headingLevel = 2, fitted = null }: { events: EventsPayload; headingLevel?: 2 | 3; fitted?: { train: number; val: number } | null }) {
   const rows = useMemo(() => eventRows(events), [events]);
   const parts = useMemo(() => timeParts(rows), [rows]);
-  const [ref, width] = useChartWidth();
+  const [ref, width, frame] = useChartWidth();
   const layout = useMemo(() => layoutTimeSplit(rows, width), [rows, width]);
   const title = timeSplitFinding(parts);
   const label = useChartLabel(title, "One bar from the first year of the history to the last. It is cut into the training years, the validation years and the sealed test years; the list under it gives each part's years and number of reports.");
@@ -50,7 +50,7 @@ export function TimeSplit({ events, headingLevel = 2, fitted = null }: { events:
     >
       <div ref={ref}>
         {label.description}
-        <svg width={width || "100%"} height={layout.height} role="img" {...label.svg} className="block">
+        <svg {...frame(layout.height)} role="img" {...label.svg} className="block">
           <defs>
             <pattern id={hatch} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
               <rect width="6" height="6" className="fill-bg" />
@@ -84,7 +84,7 @@ export function TimeSplit({ events, headingLevel = 2, fitted = null }: { events:
         <ul className="mt-4 grid gap-3">
           {parts.map((p) => (
             <li key={p.split} className="flex items-start gap-3">
-              <svg aria-hidden width="16" height="12" className="mt-1 shrink-0">
+              <svg aria-hidden width="16" height="12" viewBox="0 0 16 12" className="mt-1 h-3 w-4 shrink-0">
                 <rect width="16" height="12" className={FILL[p.split]} fill={p.split === "test" ? `url(#${hatch})` : undefined} />
                 {p.split === "test" ? <rect x="0.75" y="0.75" width="14.5" height="10.5" fill="none" className="stroke-ink-3" strokeWidth="1.5" /> : null}
               </svg>

@@ -33,7 +33,7 @@ function HeatLegend({ hasTheo, hasNull, hasReport }: { hasTheo: boolean; hasNull
       <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-13 text-ink-2">
         {hasReport ? (
           <li className="flex items-center gap-2 whitespace-nowrap">
-            <svg aria-hidden width="16" height="12" viewBox="0 0 16 12" className="shrink-0">
+            <svg aria-hidden width="16" height="12" viewBox="0 0 16 12" className="h-3 w-4 shrink-0">
               <rect x="0" y="0" width="16" height="12" className="fill-seq-1" />
               <rect x="0" y="0" width="16" height="2" className="fill-ink" />
             </svg>
@@ -42,7 +42,7 @@ function HeatLegend({ hasTheo, hasNull, hasReport }: { hasTheo: boolean; hasNull
         ) : null}
         {hasTheo ? (
           <li className="flex items-center gap-2 whitespace-nowrap">
-            <svg aria-hidden width="16" height="12" viewBox="0 0 16 12" className="shrink-0">
+            <svg aria-hidden width="16" height="12" viewBox="0 0 16 12" className="h-3 w-4 shrink-0">
               <rect x="0" y="0" width="16" height="12" className="fill-seq-1" />
               <path d="M10 0H16V6Z" className="fill-ink stroke-bg" strokeWidth="1" />
             </svg>
@@ -51,7 +51,7 @@ function HeatLegend({ hasTheo, hasNull, hasReport }: { hasTheo: boolean; hasNull
         ) : null}
         {hasNull ? (
           <li className="flex items-center gap-2 whitespace-nowrap">
-            <svg aria-hidden width="16" height="12" viewBox="0 0 16 12" className="shrink-0">
+            <svg aria-hidden width="16" height="12" viewBox="0 0 16 12" className="h-3 w-4 shrink-0">
               <rect x="0.5" y="0.5" width="15" height="11" className="fill-bg stroke-hair-strong" />
               <path d="M2 10L8 2M7 11L14 3" className="stroke-hair-strong" strokeWidth="1.25" />
             </svg>
@@ -115,7 +115,7 @@ export function ImpliedHeatmap({ surface, headingLevel = 2, collapseRest = false
   const rows = useMemo(() => visibleRows(all, collapsed, showAll), [all, collapsed, showAll]);
   const rest = all.filter((r) => r.group === "rest").length;
   const sessions = surface.meta.sessions;
-  const [ref, width] = useChartWidth();
+  const [ref, width, frame] = useChartWidth();
   const layout = useMemo(() => layoutHeat(rows, sessions, width), [rows, sessions, width]);
   const stat = useMemo(() => heatStat(surface), [surface]);
   // Where a chapter states the finding itself, the figure's title is a caption that says something else: what the grid covers.
@@ -201,7 +201,7 @@ export function ImpliedHeatmap({ surface, headingLevel = 2, collapseRest = false
       </div>
       <div ref={ref} className="mt-4">
         {label.description}
-        <svg width={width || "100%"} height={layout.height} role="group" {...label.svg} className="block select-none" {...bind} onKeyDown={onKeyDown}>
+        <svg {...frame(layout.height)} role="group" {...label.svg} className="block select-none" {...bind} onKeyDown={onKeyDown}>
           {width > 0 ? (
             <>
               <defs>

@@ -36,7 +36,7 @@ beforeEach(() => {
       }
     },
   );
-  vi.stubGlobal("matchMedia", (query: string) => ({ matches: /min-width:\s*(\d+)px/.test(query) && Number(/min-width:\s*(\d+)px/.exec(query)?.[1]) <= 1440, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: /min-width:\s*([\d.]+)(px|rem)/.test(query) && Number(/min-width:\s*([\d.]+)(px|rem)/.exec(query)?.[1]) * (query.includes("rem") ? 16 : 1) <= 1440, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
 });
 afterEach(() => {

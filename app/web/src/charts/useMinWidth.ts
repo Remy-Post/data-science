@@ -6,7 +6,9 @@ import { useSyncExternalStore } from "react";
  * matchMedia.
  */
 export function useMinWidth(px: number): boolean {
-  const query = `(min-width: ${px}px)`;
+  // In rem (px / 16), as the stylesheet's breakpoints are: a media query's rem is the reader's default font size, so with a
+  // larger default the charts change form where the page does.
+  const query = `(min-width: ${px / 16}rem)`;
   const subscribe = (notify: () => void) => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => undefined;
     const mq = window.matchMedia(query);

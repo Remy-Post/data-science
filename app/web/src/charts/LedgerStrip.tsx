@@ -134,7 +134,7 @@ export type Compact = { label: string; note?: ReactNode };
 /** `sessions` is the live window's trading sessions (`meta.live_window.session_dates`), for counting how many sessions late a filing was. */
 export function LedgerStrip({ live, sessions = [], headingLevel = 2, compact }: { live: Pick<LivePayload, "reports">; sessions?: readonly string[]; headingLevel?: 2 | 3; compact?: Compact }) {
   const rows = useMemo(() => ledgerRows(live.reports), [live.reports]);
-  const [ref, width] = useChartWidth();
+  const [ref, width, frame] = useChartWidth();
   const layout = useMemo(() => layoutLedger(rows, width, formatDay), [rows, width]);
   const { index, bind } = usePick({ count: rows.length, locate: (x, y) => ledgerHit(layout, x, y), initial: 0, keep: true });
   const title = ledgerFinding(live.reports);
@@ -157,7 +157,7 @@ export function LedgerStrip({ live, sessions = [], headingLevel = 2, compact }: 
       {compact ? null : <Readout noun="a row" plural="rows" items={readouts} index={index} />}
       <div ref={ref} className={compact ? undefined : "mt-4"}>
         {label.description}
-        <svg width={width || "100%"} height={layout.height} role="group" {...label.svg} className="block select-none" {...bind}>
+        <svg {...frame(layout.height)} role="group" {...label.svg} className="block select-none" {...bind}>
           {width > 0 ? (
             <>
               <TickLabel x={plot.left} y={LEDGER.titleY} anchor="start">
@@ -204,7 +204,7 @@ export function LedgerStrip({ live, sessions = [], headingLevel = 2, compact }: 
         ) : null}
         {anyUnconfirmed ? (
           <p className="mt-3 flex items-center gap-2 text-13 text-ink-2">
-            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden className="shrink-0">
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden className="size-3 shrink-0">
               <rect x="3.5" y="0.5" width="5" height="11" className="fill-bg stroke-real" strokeWidth="1" />
             </svg>
             An outlined bar is a report day not confirmed by a filing.

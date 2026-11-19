@@ -40,7 +40,7 @@ const binColumns = (): Column<BinRow>[] => [
  */
 export function TechSplit({ events, headingLevel = 2 }: { events: EventsPayload; headingLevel?: 2 | 3 }) {
   const rows = useMemo(() => eventRows(events), [events]);
-  const [ref, width] = useChartWidth();
+  const [ref, width, frame] = useChartWidth();
   const layout = useMemo(() => layoutTech(rows, width), [rows, width]);
   const stats = useMemo(() => techStats(rows), [rows]);
   const title = techFinding(stats.tech, stats.non);
@@ -114,7 +114,7 @@ export function TechSplit({ events, headingLevel = 2 }: { events: EventsPayload;
       />
       <div ref={ref} className="mt-4">
         {label.description}
-        <svg width={width || "100%"} height={layout.height} role="group" {...label.svg} className="block select-none" {...bind}>
+        <svg {...frame(layout.height)} role="group" {...label.svg} className="block select-none" {...bind}>
           {width > 0 ? (
             <>
               <TickLabel x={0} y={12} anchor="start">

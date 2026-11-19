@@ -173,7 +173,8 @@ async function checkReservedHeights(browser, origin, width, height, failures) {
   await settle(page);
   await scrollThroughStory(page, here);
   const rows = await page.evaluate(() => {
-    const px = (name) => parseFloat(getComputedStyle(document.querySelector(".story")).getPropertyValue(name));
+    // The reservations are base px times `--px` (they grow with the page scale): read them in px at the root's size.
+    const px = (name) => { const v = getComputedStyle(document.querySelector(".story")).getPropertyValue(name).trim(); return parseFloat(v.replace(/^calc\(/, "")) * (v.startsWith("calc(") ? parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 : 1); };
     const out = [];
     for (const box of document.querySelectorAll(".story-fig")) {
       const kind = box.dataset.figure;
@@ -225,7 +226,8 @@ async function checkFailedFigure(browser, origin, width, height, failures) {
   }
   const box = await page.evaluate(() => {
     const el = document.querySelector(".story-fig-events");
-    const reserved = parseFloat(getComputedStyle(document.querySelector(".story")).getPropertyValue("--fig-events"));
+    const v = getComputedStyle(document.querySelector(".story")).getPropertyValue("--fig-events").trim();
+    const reserved = parseFloat(v.replace(/^calc\(/, "")) * (v.startsWith("calc(") ? parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 : 1);
     return { height: el.getBoundingClientRect().height, reserved };
   });
   if (box.height < box.reserved - ALLOWED_PX) here(`the failed events figure is ${Math.round(box.height)}px tall and keeps only part of its ${Math.round(box.reserved)}px`);
@@ -289,6 +291,8 @@ try {
   }
   await checkReservedHeights(browser, origin, 390, 800, failures);
   await checkReservedHeights(browser, origin, 1440, 900, failures);
+  // Past 1440 x 900 the page scale grows (base.css): the reservations and the figures must grow together.
+  await checkReservedHeights(browser, origin, 2560, 1440, failures);
   await checkKeyboardOrder(browser, origin, 390, 800, failures);
   await checkKeyboardOrder(browser, origin, 1440, 900, failures);
   await checkFailedFigure(browser, origin, 390, 800, failures);
