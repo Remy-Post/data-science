@@ -310,6 +310,19 @@
     white-space: normal;
   }
 
+  /* One numeric column may be wider than the table's common width, for a longer head (set on its head and its cells). */
+  .data-table.data-table-fit [data-num-col="s"] {
+    --num-col: var(--spacing-12);
+  }
+
+  .data-table.data-table-fit [data-num-col="m"] {
+    --num-col: calc(var(--spacing-12) + var(--spacing-2));
+  }
+
+  .data-table.data-table-fit [data-num-col="l"] {
+    --num-col: var(--spacing-18);
+  }
+
   .data-table.data-table-fit [data-kind="num"] {
     width: var(--num-col);
     min-width: var(--num-col);

@@ -50,7 +50,8 @@ export function companyLede(name: string, events: readonly PastEvent[], live: re
   }
   if (n === 1) return `${name} has one earnings report on file: ${dayYear(largest.reaction_day)}, a move of ${signedPercent(largest.move * 100)}.`;
   const since = (all[n - 1]?.report_date ?? "").slice(0, 4);
-  return `${name} has ${formatCount(n)}${NBSP}earnings${NBSP}reports on file since ${since}. The largest moved the stock ${signedPercent(largest.move * 100)} on ${dayYear(largest.reaction_day)}.`;
+  // The count is bound to the word after it only: "80 earnings reports" bound whole cannot follow "NVIDIA has" at 320px and leaves that line short.
+  return `${name} has ${formatCount(n)}${NBSP}earnings reports on file since ${since}. The largest moved the stock ${signedPercent(largest.move * 100)} on ${dayYear(largest.reaction_day)}.`;
 }
 
 /** A report whose outcome is known: the same test the ledger and the live page use. */

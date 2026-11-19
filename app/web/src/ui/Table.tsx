@@ -13,6 +13,8 @@ export type Column<T> = {
   wide?: boolean;
   /** Bold: for the outcome column only. */
   strong?: boolean;
+  /** A `fit` table's numeric column whose head needs more room than the table's common numeric width (`numCol`): "Trading days to expiry" balances to two lines at "l". */
+  numCol?: "s" | "m" | "l";
   /** A typical value, used to size this column's placeholder while loading so the table does not jump when data arrives. */
   sample?: string;
 };
@@ -253,7 +255,7 @@ function FitTable<T>({ caption, columns, rows, rowKey, empty, numCol = "s", grou
         <thead>
           <tr>
             {columns.map((c) => (
-              <th key={c.id} scope="col" data-kind={kind(c)} data-wide={c.wide || c.nowrap ? "" : undefined}>
+              <th key={c.id} scope="col" data-kind={kind(c)} data-wide={c.wide || c.nowrap ? "" : undefined} data-num-col={c.numCol}>
                 {c.header}
               </th>
             ))}
@@ -280,7 +282,7 @@ function FitTable<T>({ caption, columns, rows, rowKey, empty, numCol = "s", grou
                   </th>
                 ) : null}
                 {rest.map((c) => (
-                  <td key={c.id} data-kind={kind(c)} data-strong={c.strong ? "" : undefined} data-nowrap={c.nowrap ? "" : undefined} data-wide={c.wide ? "" : undefined}>
+                  <td key={c.id} data-kind={kind(c)} data-strong={c.strong ? "" : undefined} data-nowrap={c.nowrap ? "" : undefined} data-wide={c.wide ? "" : undefined} data-num-col={c.numCol}>
                     {c.cell(row)}
                   </td>
                 ))}
