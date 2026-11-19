@@ -99,12 +99,16 @@ def implied_move(chain: pd.DataFrame, reaction_day: date, spot: float,
     c = c[c["expiry"] == expiry]
     calls = c[c["cp"] == "C"].drop_duplicates("strike", keep="last").set_index("strike")
     puts = c[c["cp"] == "P"].drop_duplicates("strike", keep="last").set_index("strike")
+    # Strikes that have both a call and a put, closest to the spot first; on an equal distance the
+    # lower strike comes first (the second sort key), so the ATM choice is deterministic.
     strikes = sorted(set(calls.index) & set(puts.index), key=lambda k: (abs(k - spot), k))
     for rank, k in enumerate(strikes):
         call_mid = two_sided_mid(float(calls.at[k, "bid"]), float(calls.at[k, "ask"]))
         put_mid = two_sided_mid(float(puts.at[k, "bid"]), float(puts.at[k, "ask"]))
         if call_mid is None or put_mid is None:
             continue
+        # Put-call parity forward F = K + C - P (undiscounted), from simultaneous quotes at the
+        # strike itself; a non-positive value means the quotes are inconsistent, so skip the strike.
         forward = k + call_mid - put_mid
         if forward <= 0:
             continue
@@ -175,6 +179,7 @@ def list_snapshots(options_dir: Path | None = None) -> list[Snapshot]:
             if start.astimezone(ET).date() == day:
                 out.append(Snapshot(start, log.with_name(log.name.replace("_log.csv", "_chains.csv.gz")), log))
                 break
+    # A NamedTuple sorts by its first field, start_utc, so this is oldest first.
     return sorted(out)
 
 
@@ -293,11 +298,14 @@ def evaluation_implied_move(ticker: str, report_date: date | str, session: str,
         today = [x for x in snaps if x.trading_day == day]
         after = [x for x in today if x.start_utc.astimezone(ET) >= close_dt]
         before = [x for x in today if x.start_utc.astimezone(ET) < close_dt]
+        # (snapshot, role, needs_closing_quotes), in order of preference. Only the post-close run
+        # has to prove it holds closing quotes; the pre-close run is the flagged fallback.
         candidates = ([(after[-1], "post_close", True)] if after else []) + \
                      ([(before[-1], "pre_close_fallback", False)] if before else [])
     else:
         day = cal.prev_session(report_date)
         release = release_ts_et or datetime.combine(report_date, OPEN, tzinfo=ET)
+        # Newest first: the previous session's last snapshot, then earlier ones as fallbacks.
         previous = [x for x in snaps if x.trading_day == day][::-1]
         candidates = [(x, "previous_session_latest" if i == 0 else "previous_session_earlier", False)
                       for i, x in enumerate(previous)]
@@ -359,7 +367,7 @@ def live_calendar(cal: TradingCalendar, events: pd.DataFrame, av_events: pd.Data
     files = sorted(AV_DIR.glob("calendar_*.csv"))
     if not files:
         raise FileNotFoundError(f"no Alpha Vantage calendar in {AV_DIR}: run collectors.av_earnings --calendar")
-    path = files[-1]
+    path = files[-1]          # calendar_YYYY-MM-DD.csv: the last name in sorted order is the newest
     uni = pd.read_csv(CONFIG / "universe.csv")
     c = pd.read_csv(path)
     c = c[c["symbol"].isin(uni["ticker"])].copy()
@@ -388,13 +396,25 @@ def live_calendar(cal: TradingCalendar, events: pd.DataFrame, av_events: pd.Data
 
 # -------------------------------------------------------------------- baseline
 def b0_prediction(ticker: str, before: date, history: pd.DataFrame) -> dict:
-    """B0 = mean |move| of the last 8 labelled events before `before` (fallback: last 4)."""
+    """B0 = mean |move| of the last 8 labelled events before `before`, else of the last 4.
+
+    The same rule as `src.models.b0_predict` (hist_mean8, falling back to hist_mean4; PLAN_DETAILS 5),
+    so the live baseline is the one scored in validation. NaN with fewer than 4 events.
+    `n_history_events` counts every event found up to 8, not only the 4 averaged in the fallback:
+    the frozen models' rows use the same column, and it should mean the same thing on both.
+
+    Until 2026-11-19 this averaged all 4-7 events when fewer than 8 existed. Only CRWV's
+    2026-11-10 report (6 events) was registered under that rule; the row stays as committed.
+    """
+    from .features import LONG_WINDOW, SHORT_WINDOW
     h = history[(history["ticker"] == ticker) & (history["label_status"] == "ok")]
+    # Strictly before the report date, so no event reacting on the report day itself is history.
     h = h[pd.to_datetime(h["reaction_day"]).dt.date < before].sort_values("reaction_day")
-    last = h["abs_move"].tail(8)
-    if len(last) < 4:
+    last = h["abs_move"].tail(LONG_WINDOW)
+    if len(last) < SHORT_WINDOW:
         return {"predicted_abs_move": np.nan, "n_history_events": len(last)}
-    return {"predicted_abs_move": float(last.mean()), "n_history_events": len(last),
+    window = last if len(last) == LONG_WINDOW else last.tail(SHORT_WINDOW)
+    return {"predicted_abs_move": float(window.mean()), "n_history_events": len(last),
             "history_source": h["event_source"].iloc[-1] if "event_source" in h else "sec"}
 
 
@@ -482,6 +502,8 @@ def live_features(upcoming: pd.DataFrame, history: pd.DataFrame, cal: TradingCal
     from .labels import BETA_WINDOW, ols_beta, trailing_sd
 
     cols = FEATURE_COLUMNS + ["asof_close_date", "short_history", "has_price_row"]
+    # object dtype so the one text column (asof_close_date) can sit next to the numbers; the numeric
+    # columns are converted back at the end.
     out = pd.DataFrame(np.nan, index=upcoming.index, columns=cols, dtype=object)
     if upcoming.empty:
         return out
@@ -502,6 +524,9 @@ def live_features(upcoming: pd.DataFrame, history: pd.DataFrame, cal: TradingCal
     rd = pd.to_datetime(upcoming["expected_reaction_day"])
     cik = upcoming["ticker"].map(uni["cik"])          # a ticker outside the universe has no history:
     cik = cik.where(cik.notna(), -1 - np.arange(len(cik)))     # a CIK no real company has
+    # One pending row per upcoming event, appended after the history: it is run through the same
+    # prior_event_features as the backtest (so it gets the same history features), but with no move
+    # and no filing yet it adds no move history for anyone.
     pseudo = pd.DataFrame({
         "cik": cik.to_numpy(),
         "event_id": [f"{t}_{d:%Y%m%d}_live" for t, d in zip(upcoming["ticker"], report)],
@@ -524,6 +549,7 @@ def live_features(upcoming: pd.DataFrame, history: pd.DataFrame, cal: TradingCal
     hist = hist[_HISTORY_INPUTS]
     both = pd.concat([hist, pseudo], ignore_index=True)
     both["cik"] = both["cik"].astype("int64")
+    # The pseudo rows come last in `both`, so skipping len(hist) rows keeps exactly the upcoming events.
     prior = prior_event_features(both).iloc[len(hist):].set_axis(upcoming.index)
     for c in prior.columns:
         if c in out.columns:
@@ -545,6 +571,8 @@ def live_features(upcoming: pd.DataFrame, history: pd.DataFrame, cal: TradingCal
     if has_price.any():
         grid = pd.DatetimeIndex(cal.sessions).astype("datetime64[ns]")
         grid = grid[grid <= pc.max()]
+        # No share count (a live release has no filing yet), so price_features leaves log_mcap NaN;
+        # that is why log_mcap is in LIVE_UNSUPPORTED.
         t = pd.DataFrame({"ticker": upcoming["ticker"], "pc": _ns(pc), "shares_outstanding": np.nan,
                           "shares_end": pd.NaT, "shares_filed": pd.NaT})[has_price]
         pf = price_features(t, prices, grid)
@@ -580,6 +608,7 @@ def live_features(upcoming: pd.DataFrame, history: pd.DataFrame, cal: TradingCal
     for c in LIVE_UNSUPPORTED:
         out[c] = np.nan
     out["asof_close_date"] = pc.dt.strftime("%Y-%m-%d").where(has_price, None)
+    # Back from object to numbers (everything except the date text); anything unparsable becomes NaN.
     numeric = [c for c in cols if c != "asof_close_date"]
     out[numeric] = out[numeric].apply(pd.to_numeric, errors="coerce")
     return out
@@ -664,6 +693,7 @@ def predict(model: str = "B0", version: str = "b0-2026-11-04", dry_run: bool = F
     events = pd.read_csv(PROCESSED / "events.csv")
     upcoming = live_calendar(cal, events, av_events)
     today = now_utc.astimezone(ET).date()
+    # `horizon_days` sessions after today (after the next session when today is a weekend or holiday).
     window_end = cal.offset(cal.session_on_or_after(today), horizon_days)
     upcoming = upcoming[(upcoming["report_date"] >= today) & (upcoming["report_date"] <= window_end)]
     done = set()
@@ -702,6 +732,8 @@ def predict(model: str = "B0", version: str = "b0-2026-11-04", dry_run: bool = F
         for (i, f), v, ok in zip(feats.iterrows(), values, usable):
             note = ("" if ok else "short history (fewer than 4 earlier events)" if f["short_history"] == 1
                     else "no price file")
+            # n_history_events is capped at 8, the size of B0's window, so the column means the same
+            # thing for B0 and the frozen models.
             preds[i] = {"pred": v, "sigma20": f["sigma20"], "asof": f["asof_close_date"],
                         "n": int(min(f["n_prior_events"], 8)) if np.isfinite(f["n_prior_events"]) else 0,
                         "note": note}
@@ -739,6 +771,7 @@ def predict(model: str = "B0", version: str = "b0-2026-11-04", dry_run: bool = F
             "expected_reaction_day": u["expected_reaction_day"].isoformat(),
             "asof_close_date": (used_date or asof).isoformat(),
             "predicted_abs_move": round(pred, 6) if np.isfinite(pred) else "",
+            # The label's rule (big_move = |move| > 2 * sigma20, PLAN_DETAILS 2) applied to the predicted size.
             "predicted_big_move": int(pred > 2 * s20) if np.isfinite(pred) and np.isfinite(s20) else "",
             "sigma20_asof": round(s20, 6) if np.isfinite(s20) else "",
             "n_history_events": n_hist,
@@ -754,6 +787,8 @@ def predict(model: str = "B0", version: str = "b0-2026-11-04", dry_run: bool = F
     if too_late:
         print(f"{model}: not predicted (release may have happened): " + "; ".join(too_late), file=sys.stderr)
     if not dry_run and len(out):
+        # Append only: earlier rows are never touched, and the git history of this file is the
+        # proof that each prediction predates its release (module docstring).
         out.to_csv(PREDICTIONS, mode="a", header=not PREDICTIONS.exists(), index=False)
     return out
 

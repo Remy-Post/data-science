@@ -100,6 +100,8 @@ def parse_vix(text: str) -> list[dict]:
         raise ValueError(f"VIX: unexpected header {reader.fieldnames}")
     rows = []
     for raw in reader:
+        # DictReader files surplus cells under the key None (hence `if k`) and gives None for the
+        # cells a short row lacks (hence `v or ""`).
         rec = {k.strip().upper(): (v or "").strip() for k, v in raw.items() if k}
         if not any(rec.values()):
             continue                                  # blank line
@@ -124,6 +126,7 @@ def parse_fred(text: str, series: str = FRED_SERIES) -> tuple[list[dict], int]:
         raise ValueError(f"FRED {series}: unexpected header {names}")
     rows, missing = [], 0
     for raw in reader:
+        # The same two DictReader quirks as in parse_vix.
         rec = {k.strip(): (v or "").strip() for k, v in raw.items() if k}
         if not rec.get(date_col):
             continue                                  # blank line
@@ -152,6 +155,8 @@ def _refuse_shorter(path: Path, rows: list[dict]) -> None:
     old = [r["date"] for r in read_csv(path)]
     if not old:
         return
+    # ISO dates compare correctly as text: refuse a later first date, an earlier last date or
+    # more than SHRINK_TOLERANCE fewer rows.
     if (rows[0]["date"] > min(old) or rows[-1]["date"] < max(old)
             or len(rows) < len(old) * (1 - SHRINK_TOLERANCE)):
         raise ValueError(
@@ -162,6 +167,8 @@ def _refuse_shorter(path: Path, rows: list[dict]) -> None:
 def collect_vix(out_dir: Path, limiter: RateLimiter) -> int:
     """Download VIX history, write vix.csv and log provenance. Returns the row count."""
     rows = parse_vix(http_get(VIX_URL, limiter=limiter).decode("utf-8"))
+    # An empty series is an error, not a valid download. Checked first because
+    # _refuse_shorter reads rows[0].
     if not rows:
         raise ValueError("VIX: the download parsed to zero rows")
     path = out_dir / "vix.csv"

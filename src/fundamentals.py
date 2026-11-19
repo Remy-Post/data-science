@@ -60,7 +60,8 @@ Known limits
     +24,000% for Moderna Q1 2021 or R&D of 67x revenue for Alnylam Q3 2018 are real, so the
     models winsorize these columns rather than the code clipping them.
   * Share counts are as reported on their date. Stock splits are handled where market cap is
-    built (src/features.py applies Tiingo's splitFactor from `shares_end` on).
+    built (src/features.py applies Tiingo's splitFactor from `shares_filed` on, or from
+    `shares_end` when the filing date is missing).
   * The median that identifies unit errors uses the whole history of a company, but only to
     decide which values are garbage; it never becomes a feature value.
 
@@ -161,9 +162,11 @@ def duration_versions(facts: pd.DataFrame) -> pd.DataFrame:
     date is a tagging error and is dropped.
     """
     f = facts[(facts["taxonomy"] == "us-gaap") & (facts["unit"] == "USD")]
+    # Inner join: a tag that is on none of the priority lists is not an item we use.
     f = f.merge(_TAG_RANK, on="tag").dropna(subset=["start", "end", "filed", "val"])
     f = f[f["end"] <= f["filed"]]
     days = (f["end"] - f["start"]).dt.days
+    # The three day ranges do not overlap, so np.select's first-match rule cannot misclassify.
     f["kind"] = np.select([days.between(*QUARTER_DAYS), days.between(*YEAR_DAYS),
                            days.between(*NINE_MONTH_DAYS)], ["Q", "FY", "YTD9"], default="")
     return f.loc[f["kind"] != "",
@@ -181,6 +184,8 @@ def _filing_total(values: pd.Series) -> float:
     protection for per-class rows.)
     """
     total = float(values.sum())
+    # Classes plus their total sum to twice the total, so 2 * max == sum identifies it. It needs
+    # three or more values: with two, the same equation also holds for two equal classes.
     if len(values) > 2 and np.isclose(2 * values.max(), total, rtol=1e-3):
         return float(values.max())
     return total
@@ -206,7 +211,11 @@ def share_versions(facts: pd.DataFrame) -> pd.DataFrame:
     f["start"] = f["start"].fillna(f["end"])          # instants: start = end
     days = (f["end"] - f["start"]).dt.days
     is_year = days.between(*YEAR_DAYS)
+    # Ranks 0 and 1 are point-in-time counts. The only rank-2 tag is the diluted weighted average,
+    # and a year-long one is split off as rank 3 (2 + True), so the two can be ordered separately.
     f["rank"] = f["rank"].where(f["rank"] < 2, 2 + is_year)
+    # Counts at an instant (ranks 0, 1) are always kept; averages only over a quarter or a year,
+    # which drops the 6- and 9-month averages.
     keep = (f["rank"] < 2) | (f["rank"] == 3) | days.between(*QUARTER_DAYS)
     f = f[keep & (f["val"] > 0) & (f["end"] <= f["filed"])]
     typical = f.groupby("cik")["val"].transform("median")
@@ -223,6 +232,7 @@ def visible_to(events: pd.DataFrame, versions: pd.DataFrame) -> pd.DataFrame:
     year-ago comparison). The cross join is small because it is done one company at a time.
     """
     x = events[["event_id", "release_date"]].merge(versions.drop(columns="cik"), how="cross")
+    # `<`, not `<=`: the point-in-time rule (D.21), a filing on the release day is not visible.
     return x[(x["filed"] < x["release_date"]) & (x["end"] >= x["release_date"] - LOOKBACK)]
 
 
@@ -250,10 +260,14 @@ def quarter_table(vis: pd.DataFrame) -> pd.DataFrame:
     """
     cols = ["event_id", "metric", "rank", "end", "filed", "val", "derived"]
     vis = (vis.sort_values(["filed", "accn"])
+              # one version per (tag, period): the latest filed, i.e. the restated value
               .drop_duplicates(["event_id", "metric", "rank", "kind", "start", "end"], keep="last")
               .sort_values("rank")
+              # one tag per period: the highest-priority (lowest rank) tag that has a value
               .drop_duplicates(["event_id", "metric", "kind", "start", "end"], keep="first"))
     direct = vis[vis["kind"] == "Q"].assign(derived=0)
+    # Every FY paired with every 9-month value of the same event and metric; the filters below
+    # keep the pairs that start the same fiscal year and end 80-125 days apart (Q3 end to FY end).
     pairs = vis[vis["kind"] == "FY"].merge(vis[vis["kind"] == "YTD9"], on=["event_id", "metric"],
                                            suffixes=("_fy", "_ytd"))
     gap = (pairs["end_fy"] - pairs["end_ytd"]).dt.days
@@ -261,6 +275,8 @@ def quarter_table(vis: pd.DataFrame) -> pd.DataFrame:
               & gap.between(*Q4_DAYS)]
     derived = pd.DataFrame({
         "event_id": d["event_id"], "metric": d["metric"],
+        # max rank number = the lower-priority of the two tags; the derived value is only as
+        # good as its weaker input. "part" is carried over if either input was a part-revenue tag.
         "rank": d[["rank_fy", "rank_ytd"]].max(axis=1), "part": d["part_fy"] | d["part_ytd"],
         "end": d["end_fy"], "filed": d[["filed_fy", "filed_ytd"]].max(axis=1),
         "val": d["val_fy"] - d["val_ytd"], "derived": 1})
@@ -270,6 +286,7 @@ def quarter_table(vis: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame(columns=cols)
     q = pd.concat(frames)
     q["preference"] = np.where(q["part"], 2, q["derived"])      # 0 reported, 1 derived, 2 part
+    # `filed` is the only descending key: when everything else ties, the latest filing wins.
     q = q.sort_values(["event_id", "metric", "end", "preference", "rank", "derived", "filed"],
                       ascending=[True, True, True, True, True, True, False])
     return q.drop_duplicates(["event_id", "metric", "end"], keep="first")[cols]
@@ -316,9 +333,14 @@ def quarter_features(events: pd.DataFrame, versions: pd.DataFrame) -> pd.DataFra
     res["revenue_yoy_growth"] = rev_ok / prior_ok - 1
     res["rnd_to_revenue"] = res["rnd"] / rev_ok
     res["gross_margin"] = gross / rev_ok
+    # A missing net income stays NA: `NaN < 0` is False, which would silently label the company
+    # "not a loss maker". Int8 is pandas' nullable integer, so the 0 / 1 flag can still hold NA.
     res["loss_maker"] = (res["net_income"] < 0).astype(float).where(
         res["net_income"].notna()).astype("Int8")
 
+    # fund_asof_filed audit date: a filing counts only if its fact fed an output that is not NaN.
+    # The gross-margin line takes the gross-profit filing when that value was used, else the
+    # cost-of-revenue filing.
     used = pd.concat([
         res["rev_filed"],
         res["prior_filed"].where(res["revenue_yoy_growth"].notna()),
@@ -360,6 +382,8 @@ def build_pit(events: pd.DataFrame, facts: pd.DataFrame) -> pd.DataFrame:
     """
     if events["event_id"].duplicated().any():
         raise ValueError("events has duplicate event_id values; fundamentals are keyed by event_id")
+    # Facts split per company up front, so each company's events are cross-joined (visible_to,
+    # share_features) with only that company's facts, not with the whole table.
     dur = {cik: g for cik, g in duration_versions(facts).groupby("cik")}
     shr = {cik: g for cik, g in share_versions(facts).groupby("cik")}
     parts = []
@@ -372,6 +396,8 @@ def build_pit(events: pd.DataFrame, facts: pd.DataFrame) -> pd.DataFrame:
         pieces = [p for p in pieces if len(p)]
         if pieces:
             parts.append(pd.concat(pieces, axis=1))
+    # Start from every event_id and left-merge, so an event with no facts keeps a row of NaN
+    # (never 0); reindex fixes the column order and adds any column no company produced.
     out = events[["event_id"]]
     if parts:
         out = out.merge(pd.concat(parts).reset_index(), on="event_id", how="left")
@@ -395,6 +421,7 @@ def check_point_in_time(out: pd.DataFrame, events: pd.DataFrame) -> None:
 def coverage(out: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame:
     """Share of events with a non-null value in each column, by release-year bucket."""
     year = out["event_id"].map(events.set_index("event_id")["release_date"]).dt.year
+    # pd.cut bins are right-inclusive: (2008, 2011] is the years 2009-2011, matching the labels.
     bucket = pd.cut(year, [0, 2008, 2011, 2015, 2019, 2023, 9999],
                     labels=["<=2008", "2009-11", "2012-15", "2016-19", "2020-23", "2024-26"])
     bucket.name = "release_year"

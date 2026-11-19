@@ -63,23 +63,35 @@ FIELDS = [
 
 
 def build() -> list[dict]:
+    """One row per company that was in the Nasdaq-100 at any time in 2026.
+
+    The tickers are the February list plus every ticker added or removed since (a union, so
+    companies that left the index stay in the sample). Name, CIK, SIC code and filer category
+    come from SEC EDGAR; the membership flags come from the lists above. A ticker missing from
+    SEC's current list takes its CIK from MANUAL_CIKS if it is there; one with no CIK at all is
+    kept, with a note.
+    """
     limiter = RateLimiter(0.15)  # SEC fair-access limit is 10 requests/second
     sec_map = get_json("https://www.sec.gov/files/company_tickers.json",
                        user_agent=SEC_USER_AGENT, limiter=limiter)
+    # company_tickers.json is keyed by a running index; only its values (ticker, CIK) matter.
     ticker_to_cik = {v["ticker"].upper(): int(v["cik_str"]) for v in sec_map.values()}
 
     added = {t: d for d, t, kind, _ in CHANGES_2026 if kind == "added"}
     removed = {t: d for d, t, kind, _ in CHANGES_2026 if kind == "removed"}
+    # The February list plus every later change: names that left the index are kept.
     tickers = sorted(set(NDX_2026_02_01) | set(added) | set(removed))
 
     rows = []
     for t in tickers:
         notes = []
+        # SEC's current list wins; MANUAL_CIKS only fills the gaps.
         cik = ticker_to_cik.get(t) or MANUAL_CIKS.get(t)
         if t in MANUAL_CIKS:
             notes.append("CIK set manually (ticker not in SEC's current list)")
         company = sic = sic_desc = category = ""
         if cik:
+            # The submissions API addresses a company by its CIK zero-padded to 10 digits.
             sub = get_json(f"https://data.sec.gov/submissions/CIK{cik:010d}.json",
                            user_agent=SEC_USER_AGENT, limiter=limiter)
             company = sub.get("name", "")
@@ -89,6 +101,8 @@ def build() -> list[dict]:
         else:
             notes.append("no CIK found")
         in_feb = t in NDX_2026_02_01
+        # Member on 2026-11-04: in the February list or added since, and not removed. This assumes
+        # no ticker is removed and later re-added (none is in CHANGES_2026).
         is_member = (in_feb or t in added) and t not in removed
         rows.append({
             "ticker": t, "cik": cik or "", "company": company, "sic": sic,
@@ -101,6 +115,7 @@ def build() -> list[dict]:
 
 
 def main() -> None:
+    """Build the universe, write config/universe.csv and log the run in the provenance file."""
     rows = build()
     out = CONFIG / "universe.csv"
     n = write_csv(out, rows, FIELDS)

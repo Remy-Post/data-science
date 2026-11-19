@@ -813,6 +813,23 @@ def test_b0_needs_at_least_four_events_and_falls_back_to_what_exists(n, ok):
     assert out["n_history_events"] == n and np.isfinite(out["predicted_abs_move"]) == ok
 
 
+def test_b0_with_four_to_seven_events_averages_only_the_last_four():
+    moves = [0.40, 0.30, 0.01, 0.02, 0.03, 0.04]                              # six events: the first two do not count
+    out = live.b0_prediction("AAA", date(2035, 1, 1), history_rows("AAA", moves))
+    assert out["predicted_abs_move"] == pytest.approx(0.025) and out["n_history_events"] == 6
+
+
+@pytest.mark.parametrize("n", range(4, 11))
+def test_live_b0_matches_the_backtest_b0(n):
+    """The live baseline must be the one validation scored: models.b0_predict on hist_mean8 / hist_mean4."""
+    from src import models
+    moves = list(np.random.default_rng(n).uniform(0.0, 0.2, n))
+    row = pd.DataFrame({"hist_mean8": [np.mean(moves[-8:]) if n >= 8 else np.nan],
+                        "hist_mean4": [np.mean(moves[-4:])]})
+    out = live.b0_prediction("AAA", date(2035, 1, 1), history_rows("AAA", moves))
+    assert out["predicted_abs_move"] == pytest.approx(models.b0_predict(row).iloc[0])
+
+
 def test_b0_uses_only_events_whose_reaction_day_precedes_the_report_date():
     """No look-ahead: an event reacting on or after the report date (this one, or later) is excluded."""
     h = history_rows("AAA", [0.01, 0.02, 0.03, 0.04, 0.99])                  # the fifth reacts 2025-01-10 + 360 days

@@ -191,6 +191,8 @@ FORBIDDEN_FEATURES = ("surprise_pct", "eps_reported", "eps_estimated")
 FUND_INPUT_COLUMNS = ["event_id", "fund_asof_filed", "revenue_yoy_growth", "rnd_to_revenue",
                       "gross_margin", "loss_maker", "shares_outstanding", "shares_end",
                       "shares_filed"]
+# The labels.csv columns this table copies (a subset of src.labels.LABEL_COLUMNS: raw closes,
+# volumes and beta_n are not model columns). Not the same list despite the shared name.
 LABEL_COLUMNS = ["event_id", "label_status", "move", "abs_move", "big_move", "abnormal_move",
                  "abs_abnormal_move", "sigma20", "sigma60", "beta250"]
 
@@ -246,6 +248,8 @@ def asof_lookup(series: pd.Series, dates, max_age_days: int = MAX_MARKET_AGE_DAY
         return np.full(len(dates), np.nan), pd.DatetimeIndex([pd.NaT] * len(dates))
     obs = _ns(pd.DatetimeIndex(s.index))
     pos = obs.searchsorted(dates, side="right") - 1           # last observation <= date
+    # pos is -1 when no observation is on or before the date; clamp it so the indexing below is
+    # valid, and let `ok` (pos >= 0) turn those rows into NaN / NaT.
     safe = np.maximum(pos, 0)
     used = obs[safe]
     ok = (pos >= 0) & np.asarray((dates - used).days <= max_age_days)
@@ -273,6 +277,8 @@ def fye_month_from_annual(fiscal_dates: list[str]) -> int | None:
     if not months:
         return None
     counts = Counter(months)
+    # Most frequent month; on a tie `months.index(m)` (first position in the newest-first list)
+    # is larger for the month whose first appearance is older, so the older rows win.
     return max(counts, key=lambda m: (counts[m], months.index(m)))
 
 
@@ -290,10 +296,14 @@ def fiscal_quarter(fye_month: int | None, period_end=None, release_date=None) ->
         m = nominal_month(period_end)
     elif release_date is not None and not pd.isna(release_date):
         month = pd.Timestamp(release_date).month
+        # The 1-3 months before the release month, nearest first, wrapped into 1-12. They are three
+        # consecutive months and quarter ends are three months apart, so exactly one qualifies.
         m = next(c for c in (((month - 1 - k) % 12) + 1 for k in (1, 2, 3))
                  if (c - fye_month) % 3 == 0)
     else:
         return np.nan
+    # m is a quarter-end month; months after the fiscal year end, in blocks of three, give Q1..Q4
+    # (the FYE month itself is 12 after, hence Q4).
     return float(((m - int(fye_month) - 1) % 12) // 3 + 1)
 
 
@@ -331,6 +341,8 @@ def prior_event_features(ev: pd.DataFrame) -> pd.DataFrame:
     if np.isnat(rd).any() or np.isnat(pc).any():   # searchsorted puts NaT last: the event would see all later ones
         raise ValueError("prior_event_features: reaction_day / pre_close_day missing")
     rel_day = _day(ev["release_date_et"])
+    # Release instant as naive UTC; only used to order two events of one company that share a
+    # reaction day.
     rel_utc = pd.to_datetime(ev["release_ts_et"], utc=True).dt.tz_convert(None).to_numpy()
     abs_move = ev["abs_move"].to_numpy(float)
     abs_abn = ev["abs_abnormal_move"].to_numpy(float)
@@ -338,17 +350,26 @@ def prior_event_features(ev: pd.DataFrame) -> pd.DataFrame:
     labelled = ((ev["label_status"] == "ok") & ev["abs_move"].notna()).to_numpy()
     ids, acc = ev["event_id"].to_numpy(object), ev["accession"].to_numpy(object)
 
+    # NaN means "not enough history" (D.24: imputation is left to the Pipelines); a count of
+    # prior events is the one column where 0 is a real value.
     out = {c: np.full(n, np.nan) for c in HISTORY_FEATURES + SURPRISE_FEATURES}
     out["n_prior_events"] = np.zeros(n)
     prev_id = np.full(n, None, dtype=object)
     prev_acc = np.full(n, None, dtype=object)
     prev_rd = np.full(n, np.datetime64("NaT", "D"))
 
+    # CIK, not ticker: GOOG and GOOGL are one company (B.11).
     for pos in ev.groupby("cik", sort=False).indices.values():
+        # np.lexsort treats its LAST key as the primary one: reaction day, then release instant.
         pos = pos[np.lexsort((rel_utc[pos], rd[pos]))]       # oldest reaction day first
+        # `lab` = positions (inside `pos`) of the labelled events; rd_lab is their reaction days.
         rd_g, lab = rd[pos], np.flatnonzero(labelled[pos])
         rd_lab = rd_g[lab]
         for j, i in enumerate(pos):
+            # side="right" counts reaction days <= pre_close_day: an event that reacted on the
+            # pre-close day itself closed before this release, so its move was public (D.22). The
+            # sorted order makes those events a prefix, and the event itself (reaction day after
+            # its own pre-close day) is never in it.
             k_all = np.searchsorted(rd_g, pc[i], side="right")     # earlier events, any status
             k_lab = np.searchsorted(rd_lab, pc[i], side="right")   # earlier labelled events
             out["n_prior_events"][i] = k_lab
@@ -358,9 +379,13 @@ def prior_event_features(ev: pd.DataFrame) -> pd.DataFrame:
             if k_lab >= LONG_WINDOW:
                 out["hist_mean8"][i], out["hist_max8"][i] = moves[-8:].mean(), moves[-8:].max()
                 abn = abs_abn[pos[lab[k_lab - LONG_WINDOW:k_lab]]]
+                # An abnormal move is NaN where its beta had too few observations (C.17), so the
+                # mean needs MIN_ABN_OBS finite values and averages only those.
                 if np.isfinite(abn).sum() >= MIN_ABN_OBS:
                     out["hist_mean_abn8"][i] = np.nanmean(abn)
             if k_all:
+                # Cadence, surprise and text features use the previous event of ANY status: its
+                # release, surprise and press release were public whether or not it got a label.
                 last = pos[k_all - 1]
                 prev_id[i], prev_acc[i], prev_rd[i] = ids[last], acc[last], rd[last]
                 out["days_since_prev_event"][i] = (rel_day[i] - rel_day[last]).astype(int)
@@ -402,7 +427,12 @@ def price_features(t: pd.DataFrame, prices: Mapping[str, pd.DataFrame],
         pcs = pd.DatetimeIndex(t.loc[idx, "pc"])
         g = p.reindex(grid)
         adj, vol = g["adjClose"], g["adjVolume"]
+        # min_periods = the full window: a missing price day gives NaN instead of an average over
+        # fewer sessions. avg60.where(avg60 > 0) below avoids dividing by a zero-volume window.
         avg60 = vol.rolling(60, min_periods=60).mean()
+        # Each series is computed over the whole grid and then read at the pre_close_days (the
+        # reindex(pcs)); every shift / rolling window looks backwards, so nothing after the
+        # pre-close day can reach a row (D.20).
         feats = pd.DataFrame({
             "runup20": adj / adj.shift(20) - 1,
             "mom60": adj / adj.shift(60) - 1,
@@ -416,6 +446,8 @@ def price_features(t: pd.DataFrame, prices: Mapping[str, pd.DataFrame],
             pd.to_datetime(t.loc[idx, "shares_end"]))
         count_date = _ns(count_date.where(count_date.isna() | (count_date <= t.loc[idx, "pc"]),
                                           t.loc[idx, "pc"]))      # never later than pre_close_day
+        # Cumulative split factor since the start of the file: the ratio of two entries is the
+        # product of the splits between those two dates.
         splits = (p["splitFactor"].fillna(1.0) if "splitFactor" in p
                   else pd.Series(1.0, index=p.index)).cumprod().to_numpy()
         rows = p.index.to_numpy()
@@ -425,10 +457,13 @@ def price_features(t: pd.DataFrame, prices: Mapping[str, pd.DataFrame],
             k = np.searchsorted(rows, dates.to_numpy(), side="right") - 1
             return np.where(k >= 0, splits[np.maximum(k, 0)], 1.0)
 
+        # Splits after the count date up to pre_close_day: restates the filed share count into the
+        # units of the raw close. fillna(pc) gives rows with no count date a factor of 1.0; `valid`
+        # then sets their market cap to NaN.
         factor = cum_split(pcs) / cum_split(pd.DatetimeIndex(count_date.fillna(t.loc[idx, "pc"])))
         mcap = (feats["raw_close"].to_numpy() * factor
                 * t.loc[idx, "shares_outstanding"].to_numpy(float))
-        valid = count_date.notna().to_numpy() & (mcap > 0)
+        valid = count_date.notna().to_numpy() & (mcap > 0)       # the log needs a positive cap
         feats["log_mcap"] = np.log(np.where(valid, mcap, np.nan))
         out.loc[idx, cols] = feats[cols].to_numpy()
     return out
@@ -461,6 +496,8 @@ def market_features(pcs: pd.Series, prices: Mapping[str, pd.DataFrame], vix: pd.
         level = ndx.set_axis(_ns(pd.DatetimeIndex(ndx.index))).reindex(grid)
         daily = (level / level.shift(1) - 1).where(grid >= NDX_TRUSTED_FROM, qqq_daily)
         ndx_vol20 = daily.rolling(20, min_periods=20).std(ddof=1).reindex(idx).to_numpy()
+        # Audit date only where the feature exists, so a row with ndx_vol20 = NaN does not count
+        # the day in its max_feature_date.
         ndx_date = idx.where(~np.isnan(ndx_vol20))
     return pd.DataFrame({"vix_close": vix_close, "vix_date": vix_date, "qqq_ret20": qqq_ret20,
                          "ndx_vol20": ndx_vol20, "ndx_date": ndx_date}, index=pcs.index)
@@ -486,6 +523,9 @@ def drop_unusable_fundamentals(t: pd.DataFrame) -> pd.DataFrame:
     for col in ("fund_asof_filed", "revenue_yoy_growth", "rnd_to_revenue", "gross_margin", "loss_maker"):
         t[col] = t[col].mask(stale)
     t["gross_margin"] = t["gross_margin"].where(~(t["gross_margin"] > 1))
+    # Age is measured from the date the count refers to (`shares_end`), the same date that
+    # fundamentals.share_features applies MAX_AGE_DAYS to; the filing date only stands in when it
+    # is missing. (price_features dates the split adjustment from the filing date instead.)
     count_date = pd.to_datetime(t["shares_end"]).fillna(pd.to_datetime(t["shares_filed"]))
     shares = pd.to_numeric(t["shares_outstanding"], errors="coerce")
     unusable = ~shares.between(*SHARES_RANGE) | ((t["pc"] - count_date).dt.days > MAX_FUNDAMENTALS_AGE_DAYS)
@@ -520,7 +560,11 @@ def build_model_table(events: pd.DataFrame, labels: pd.DataFrame,
     prices = {k: v.set_axis(_ns(pd.DatetimeIndex(v.index))).sort_index() for k, v in prices.items()}
     if events["event_id"].duplicated().any():
         raise ValueError("events: event_id is not unique")
+    # validate="many_to_one": labels must hold one row per event_id, otherwise the merge would
+    # silently duplicate events (and their history features).
     ev = events.merge(labels[LABEL_COLUMNS], on="event_id", how="left", validate="many_to_one")
+    # History is computed on ALL events and only then restricted to the labelled ones: unlabelled
+    # earlier events still feed the cadence, surprise and text features (see the module docstring).
     ev = pd.concat([ev, prior_event_features(ev)], axis=1)
     t = ev[ev["label_status"] == "ok"].reset_index(drop=True)
     t["pc"] = _ns(pd.to_datetime(t["pre_close_day"]))
@@ -534,6 +578,8 @@ def build_model_table(events: pd.DataFrame, labels: pd.DataFrame,
     t = t.merge(fund, on="event_id", how="left", validate="one_to_one")   # a duplicate would pick a filing silently
     t = drop_unusable_fundamentals(t)
 
+    # The calendar runs on into 2027 for the live window; sessions after the last pre_close_day
+    # are never read, so the grid stops there.
     grid = pd.DatetimeIndex(cal.sessions).astype("datetime64[ns]")
     grid = grid[grid <= (t["pc"].max() if len(t) else grid.max())]
     t = pd.concat([t, price_features(t, prices, grid),
@@ -549,6 +595,7 @@ def build_model_table(events: pd.DataFrame, labels: pd.DataFrame,
         good = good.drop_duplicates("accession").set_index("accession")
         t["prev_ai_rate_per_1k"] = t["prev_accession"].map(good["ai_rate_per_1k"]).astype(float)
         words = t["prev_accession"].map(good["n_words"]).astype(float)
+        # A word count of 0 is treated as unknown (NaN), not as a release of length 0.
         t["prev_n_words"] = words.where(words > 0)
 
     # Calendar and group features.
@@ -559,7 +606,7 @@ def build_model_table(events: pd.DataFrame, labels: pd.DataFrame,
     t["month"] = pd.to_datetime(t["release_date_et"]).dt.month
     t["fiscal_q"] = [fiscal_quarter(fye_months.get(tk), pe, rd)
                      for tk, pe, rd in zip(t["ticker"], t["fiscal_period_end"], t["release_date_et"])]
-    t["sic2"] = t["sic"] // 100
+    t["sic2"] = t["sic"] // 100          # 4-digit SIC code -> its 2-digit industry group
     t["log1p_abs_move"] = np.log1p(t["abs_move"])
     t["split"] = assign_split(t["release_date_et"])
 
@@ -574,6 +621,8 @@ def build_model_table(events: pd.DataFrame, labels: pd.DataFrame,
 
     for col in ("max_feature_date", "prev_event_reaction_day", "fund_asof_filed", "shares_filed"):
         t[col] = _iso(t[col])
+    # Sort on the UTC instant: release_ts_et strings carry -04:00 or -05:00 and would not sort
+    # chronologically across a DST change.
     t["_release_utc"] = pd.to_datetime(t["release_ts_et"], utc=True)
     t = t.sort_values(["_release_utc", "ticker"]).reset_index(drop=True)
     table = t[TABLE_COLUMNS]
@@ -585,6 +634,8 @@ def _close_utc(days: pd.Series, cal: TradingCalendar) -> pd.Series:
     """Regular-session close (16:00 ET, 13:00 on early-close days) of each date, in UTC (NaT where missing)."""
     days = pd.to_datetime(days)
     out = pd.Series(pd.NaT, index=days.index, dtype="datetime64[ns, UTC]")
+    # Row by row because the close time depends on the date (13:00 on early-close days) and on the
+    # EST / EDT offset, which zoneinfo resolves per date.
     for i, d in days.dropna().items():
         d = d.date()
         out[i] = pd.Timestamp(datetime.combine(d, cal.close_time(d), tzinfo=ET)).tz_convert("UTC")
@@ -637,6 +688,7 @@ def assert_no_leakage(df: pd.DataFrame, cal: TradingCalendar | None = None) -> N
          "pre_close_day closes after the release (the window would include trading after it)")
     flag((_close_utc(reaction, cal) <= release).fillna(False), "reaction_day closes before the release")
     if cal.sessions:
+        # Session -> the session after it, so pre_close_day must map exactly to reaction_day.
         next_session = pd.Series(cal.sessions[1:], index=pd.to_datetime(cal.sessions[:-1]))
         flag(pd.to_datetime(pre_close.map(next_session)) != reaction,
              "pre_close_day is not the session before reaction_day")

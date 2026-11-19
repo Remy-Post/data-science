@@ -55,6 +55,9 @@ BAD_BAR_WINDOW = 11       # sessions (centred) whose median ratio is the "usual"
 BAD_BAR_FROM = "2010-01-01"   # Cboe's older bars are unreliable (collectors/prices_cboe.py)
 BAD_BAR_MAX_SHARE = 0.01  # more flagged days than this share (and than 5 days) means a differently
                           # adjusted Cboe series for that ticker, not bad bars
+# The column names below bake in the thresholds above ("share_within_0.1pct" = WITHIN_PCT,
+# "n_gt_5pct" = GROSS_PCT, "n_lag_gt_30min" = STALE_LAG_MIN): changing a constant means renaming
+# its column too, because the notebook and the report print these tables as they are.
 HISTORY_COLUMNS = ["ticker", "n_days", "first_date", "last_date", "median_abs_pct_diff",
                    "p99_abs_pct_diff", "max_abs_pct_diff", "share_within_0.1pct",
                    "n_gt_5pct"]
@@ -132,6 +135,7 @@ def _diff_summary(pct: pd.Series) -> dict:
         "median_abs_pct_diff": float(pct.median()),
         "p99_abs_pct_diff": float(pct.quantile(0.99)),
         "max_abs_pct_diff": float(pct.max()),
+        # + 1e-9 absorbs floating-point noise, so a difference of exactly WITHIN_PCT still counts.
         "share_within_0.1pct": float((pct <= WITHIN_PCT + 1e-9).mean()),
         "n_gt_5pct": int((pct > GROSS_PCT).sum()),
     }
@@ -139,6 +143,7 @@ def _diff_summary(pct: pd.Series) -> dict:
 
 def _stems(directory: Path) -> set[str]:
     """Tickers that have a {TICKER}.csv.gz file in a folder."""
+    # Strip the whole double extension by hand: Path.stem would leave "AAPL.csv".
     return {p.name[: -len(".csv.gz")] for p in Path(directory).glob("*.csv.gz")}
 
 
@@ -192,6 +197,8 @@ def tiingo_vs_cboe_history(tickers: list[str] | None = None, start: str | None =
     for ticker in names:
         tiingo = read_prices(Path(tiingo_dir) / f"{ticker}.csv.gz")
         cboe = read_prices(Path(cboe_dir) / f"{ticker}.csv.gz")
+        # A missing file gives an empty frame with the right columns, so the ticker still gets a
+        # row (n_days 0, NaN statistics) as the docstring promises.
         daily = (_daily_comparison(tiingo, cboe) if tiingo is not None and cboe is not None
                  else pd.DataFrame(columns=HISTORY_DETAIL[2:], index=pd.DatetimeIndex([])))
         if start is not None:
@@ -206,6 +213,8 @@ def tiingo_vs_cboe_history(tickers: list[str] | None = None, start: str | None =
                                                         index=pd.DatetimeIndex([]))
         out = out.rename_axis("date").reset_index()
         return out[HISTORY_DETAIL].reset_index(drop=True)
+    # Pool the ticker-days themselves, not the per-ticker statistics, so the 'ALL' median and p99
+    # weight every day equally. .astype(float) because empty frames carry object columns.
     pooled = pd.concat([d["abs_pct_diff"].astype(float) for d in days], ignore_index=True) \
         if days else pd.Series(dtype=float)
     rows.append({"ticker": "ALL", **_diff_summary(pooled), "first_date": pd.NaT,
@@ -265,6 +274,10 @@ def _bar_flags(tiingo: pd.DataFrame, cboe_close: pd.Series) -> tuple[pd.Series, 
             & (tiingo["low"] == tiingo["close"]) & (tiingo["volume"] > 0))
 
     ratio = _aligned_ratio(adjusted, cboe_close)
+    # Centred median of the shared sessions around each day, the day itself included: one bad bar
+    # among BAD_BAR_WINDOW barely moves it, and a persistent vendor offset is absorbed.
+    # (src.labels.bar_problem applies a similar test when labelling, but leaves the bar itself out
+    # of its window and uses its own tolerance.)
     usual = ratio.rolling(BAD_BAR_WINDOW, center=True, min_periods=3).median()
     implied = cboe_close.reindex(ratio.index) * usual     # Tiingo's close if the usual ratio held
     tolerance = np.maximum(implied * BAD_BAR_PCT / 100, BAD_BAR_MIN_USD)
@@ -360,9 +373,11 @@ def load_snapshot_logs(snapshot_dir: Path = SNAPSHOT_DIR) -> pd.DataFrame:
     needed = ["run_id", "trigger", "collected_at_utc", "cboe_timestamp_utc", "ticker", "status",
               "close", "cboe_lag_min"]
     log = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=needed)
+    # So callers can index these columns even when some or all of the logs lack them.
     for col in needed:
         if col not in log.columns:
             log[col] = np.nan
+    # errors="coerce": an unparsable timestamp becomes NaT instead of aborting the whole table.
     log["collected_utc"] = pd.to_datetime(log["collected_at_utc"], utc=True, errors="coerce")
     log["collected_et"] = log["collected_utc"].dt.tz_convert(ET)
     log["cboe_utc"] = pd.to_datetime(log["cboe_timestamp_utc"], utc=True, errors="coerce")
@@ -490,6 +505,8 @@ def _timing_frame(events: pd.DataFrame) -> pd.DataFrame:
     ev["compared"] = sec.notna() & av.notna()          # both sources gave a reaction day
     ev["agree"] = ev["compared"] & (sec == av)
     ev["session_mismatch"] = ev["compared"] & (ev["sec_session"] != ev["av_session"])
+    # Nullable Int64 first, then text: a plain float year would print as "2021.0", and a missing
+    # date stays <NA> instead of becoming "nan".
     ev["year"] = pd.to_datetime(ev["release_date_et"]).dt.year.astype("Int64").astype("string")
     return ev
 
@@ -520,6 +537,7 @@ def timing_agreement(events: pd.DataFrame) -> pd.DataFrame:
         agg.index.name = "key"
         agg = agg.reset_index()
         if level == "sec_session":
+            # Chronological order of the day, not alphabetical (after_close would come first).
             agg["_order"] = agg["key"].map({s: i for i, s in enumerate(SESSION_ORDER)})
             agg = agg.sort_values("_order").drop(columns="_order")
         agg.insert(0, "level", level)
@@ -556,6 +574,7 @@ def _is_missing(s: pd.Series) -> pd.Series:
     """True for NaN/None, and for empty or whitespace-only strings in text columns."""
     miss = s.isna()
     if s.dtype == object or pd.api.types.is_string_dtype(s):
+        # .eq("") is <NA> for missing entries; those are already counted by isna(), so fillna(False).
         blank = s.astype("string").str.strip().eq("").fillna(False).astype(bool)
         miss = miss | blank
     return miss

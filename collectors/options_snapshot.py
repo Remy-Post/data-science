@@ -68,6 +68,7 @@ LOG_FIELDS = [
     "volume", "iv30", "underlying_last_trade_et", "latest_option_trade_et", "cboe_lag_min",
     "n_contracts", "n_kept", "n_expiries_kept", "bytes", "attempts", "seconds", "error",
 ]
+# Copied as they are from Cboe's `data` object into every ticker's log row.
 UNDERLYING_FIELDS = ["current_price", "bid", "ask", "open", "high", "low", "close",
                      "prev_day_close", "volume", "iv30"]
 
@@ -108,6 +109,7 @@ def cboe_time_to_utc(stamp: str | None) -> str:
         parsed = datetime.fromisoformat(str(stamp).strip())
     except ValueError:
         return ""
+    # A stamp without a zone is taken as UTC (Cboe's top-level clock), not as local time.
     parsed = parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
     return parsed.strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -117,6 +119,8 @@ def trim_chain(payload: dict, ticker: str, collected_at: datetime) -> tuple[list
     data = payload.get("data") or {}
     options = data.get("options") or []
     spot = data.get("current_price") or data.get("close") or data.get("prev_day_close")
+    # Expiries are US exchange dates, so the 45-day window starts at the New York calendar day,
+    # which differs from the UTC day in the evening.
     snap_day = collected_at.astimezone(ET).date()
     last_expiry = snap_day + timedelta(days=MAX_DAYS_OUT)
     collected = utc_stamp(collected_at)
@@ -125,6 +129,8 @@ def trim_chain(payload: dict, ticker: str, collected_at: datetime) -> tuple[list
     rows, expiries, latest_trade = [], set(), ""
     for opt in options:
         trade_time = str(opt.get("last_trade_time") or "")
+        # Taken over every contract, also those trimmed away below, so the log shows how fresh the
+        # whole chain is. The stamps are ISO text, so max() on strings is chronological.
         latest_trade = max(latest_trade, trade_time)
         try:
             root, expiry, cp, strike = parse_occ(opt["option"])
@@ -132,6 +138,7 @@ def trim_chain(payload: dict, ticker: str, collected_at: datetime) -> tuple[list
             continue
         if expiry < snap_day or expiry > last_expiry:
             continue
+        # With no underlying price at all the band cannot be applied, so every strike is kept.
         if spot and round(abs(strike / spot - 1), 9) > STRIKE_BAND:    # rounding: 130/100-1 is 0.30000000000000004
             continue
         expiries.add(expiry)
@@ -146,6 +153,9 @@ def trim_chain(payload: dict, ticker: str, collected_at: datetime) -> tuple[list
             "last_trade_price": opt.get("last_trade_price"), "last_trade_time_et": trade_time,
         })
 
+    # Minutes between Cboe's file clock and our download, i.e. how old the quotes are: a large value
+    # flags a stale chain (some are regenerated only once a day, see the module docstring). Blank
+    # if the stamp is unknown.
     lag = ""
     if cboe_ts:
         cboe_dt = datetime.strptime(cboe_ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
@@ -162,6 +172,9 @@ def trim_chain(payload: dict, ticker: str, collected_at: datetime) -> tuple[list
 
 def fetch_one(ticker: str, limiter: RateLimiter) -> tuple[bytes, int]:
     """GET one chain, waiting out Cloudflare's short 429 blocks. Returns (body, attempts)."""
+    # Attempt 1 is the first try; up to RATE_LIMIT_RETRIES more follow a 429. http_get's own
+    # back-off lasts seconds, far less than the minute a Cloudflare block takes to clear, so the
+    # real wait for a 429 is the sleep below.
     for attempt in range(1, RATE_LIMIT_RETRIES + 2):
         try:
             return http_get(URL.format(ticker=ticker), limiter=limiter, retries=2,
@@ -180,6 +193,8 @@ def snapshot_ticker(ticker: str, limiter: RateLimiter, base_log: dict) -> tuple[
     t0 = time.monotonic()
     try:
         body, attempts = fetch_one(ticker, limiter)
+        # collected_at is taken per ticker, after its download, so it dates each chain; the run's
+        # start time only names the run (run_id) and the output files.
         rows, summary = trim_chain(json.loads(body), ticker, now_utc())
         log.update(summary, bytes=len(body), attempts=attempts,
                    status="ok" if rows else "no_options")
@@ -204,6 +219,8 @@ def snapshot(tickers: list[str], out_root: Path = LIVE / "options", dry_run: boo
     results: dict[str, tuple[list[dict], dict]] = {}
     for ticker in tickers:
         results[ticker] = snapshot_ticker(ticker, limiter, base_log)
+    # The second pass is only for failures that may be transient (network error, 429, 5xx); a
+    # 404 or a chain with no options is a final answer.
     retry = [t for t, (_, log) in results.items()
              if log["status"] in ("error", "http_429") or log["status"].startswith("http_5")]
     if retry:
@@ -219,6 +236,7 @@ def snapshot(tickers: list[str], out_root: Path = LIVE / "options", dry_run: boo
     if dry_run:
         return totals
 
+    # The folder is the New York date of the run; the file name carries its UTC start time (the Z).
     day_dir = out_root / started.astimezone(ET).date().isoformat()
     stem = started.strftime("%H%M%SZ")
     chains = day_dir / f"{stem}_chains.csv.gz"
