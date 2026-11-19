@@ -288,10 +288,21 @@ describe("jobsAlert (the nav's mark on the Data link)", () => {
   it("names the late jobs, as the data page names them, when their latest start has no run", () => {
     expect(jobsAlert(result(health, DAY_LATER), false, CLOCK)).toBe("option snapshots and daily data late");
   });
-  it("names a job that skipped an earlier run", () => {
+  it("says nothing for a job that skipped an earlier run and has run since: it is working now, and the data page reports the skip", () => {
     const daily = health.jobs["daily-data"]!;
     const recent = daily.recent.filter((_, i) => i !== 2);
-    expect(jobsAlert(result(withJobs({ "daily-data": { ...daily, recent } })), false, CLOCK)).toBe("daily data skipped a run");
+    const data = withJobs({ "daily-data": { ...daily, recent } });
+    expect(pipelineVerdict(jobStatuses(data.jobs, data.snapshots, at(health.generated_at_utc)))).toBe("1 of 2 scheduled jobs skipped a run: daily data.");
+    expect(jobsAlert(result(data), false, CLOCK)).toBeNull();
+  });
+  it("names only the late job when another skipped a run", () => {
+    // A day on, both are late; give the option snapshots their runs for Nov 18 and drop an earlier one: late becomes skipped.
+    const options = health.jobs["options-snapshot"]!;
+    const recent = [{ sha: "n2", committed: "2026-11-19T04:10:00Z", trigger: "schedule" }, { sha: "n1", committed: "2026-11-19T02:30:00Z", trigger: "schedule" }, ...options.recent.filter((_, i) => i !== 4)];
+    const data = withJobs({ "options-snapshot": { ...options, committed: "2026-11-19T04:10:00Z", recent } as Partial<Job> });
+    const statuses = jobStatuses(data.jobs, [], at(DAY_LATER));
+    expect(statuses.map((s) => s.state)).toEqual(["skipped", "late", "by hand"]);
+    expect(jobsAlert(result({ ...data, snapshots: [] }, DAY_LATER), false, CLOCK)).toBe("daily data late");
   });
   it("agrees with the data page's own judgement, judged at the payload's time, not the clock", () => {
     const statuses = jobStatuses(health.jobs, health.snapshots, at(DAY_LATER));
@@ -319,6 +330,18 @@ describe("jobsAlert (the nav's mark on the Data link)", () => {
     // The fixture's processed tables need a rebuild, and the data page says so; the nav does not.
     expect(health.processed.rebuild_needed).toBe(true);
     expect(jobsAlert(result(health), false, CLOCK)).toBeNull();
+  });
+  // Shapes the client's top-level check lets through. The nav sits above every page's error boundary: each is "nothing to say".
+  const options = health.jobs["options-snapshot"]!;
+  it.each<[string, () => HealthPayload["data"]]>([
+    ["a commit that is null", () => withJobs({ "options-snapshot": { ...options, recent: [null, ...options.recent] } as unknown as Partial<Job> })],
+    ["commits that are an object", () => withJobs({ "options-snapshot": { ...options, recent: {} } as unknown as Partial<Job> })],
+    ["snapshots that are an object", () => ({ ...health, snapshots: {} }) as unknown as HealthPayload["data"]],
+    ["a snapshot that is null", () => ({ ...health, snapshots: [null, ...health.snapshots] }) as unknown as HealthPayload["data"]],
+    ["a cron that is a number", () => withJobs({ "options-snapshot": { ...options, cron: 7 } as unknown as Partial<Job> })],
+  ])("never throws on a payload with %s", (_, build) => {
+    expect(() => jobsAlert(result(build(), DAY_LATER), false, CLOCK)).not.toThrow();
+    expect(jobsAlert(result(build(), DAY_LATER), false, CLOCK)).toBeNull();
   });
   it("says nothing while the payload loads, or when it failed", () => {
     expect(jobsAlert(undefined, false, CLOCK)).toBeNull();

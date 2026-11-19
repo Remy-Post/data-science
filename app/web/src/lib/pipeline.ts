@@ -206,19 +206,24 @@ export function judgedAt(generatedAt: string | null | undefined, clock: number):
 
 /**
  * What the nav's Data link says about the jobs, or null when it says nothing: the words its name gains ("option snapshots late"), for
- * the scheduled jobs whose latest start has no run ("late") or an earlier one ("skipped a run"). Judged by `jobStatuses`, on the same
- * payload and at the same moment as the data page, so the two never disagree. Nothing while the payload loads (`health` undefined) or
- * when it failed, and nothing for a job run by hand or one whose state is not known, or for anything else on the page (a processed-data
- * rebuild): a mark that is wrong once teaches the reader to ignore it.
+ * the scheduled jobs whose latest start has no run. Judged by `jobStatuses`, on the same payload and at the same moment as the data page,
+ * so the two never disagree. Only "late" counts: a job that skipped a run and has run since is working now, and the data page reports
+ * the skip for the nine days it is judged; marking it in the nav would be an alarm about the past. Nothing while the payload loads
+ * (`health` undefined) or when it failed, and nothing for a job run by hand or one whose state is not known, or for anything else on the
+ * page (a processed-data rebuild): a mark that is wrong once teaches the reader to ignore it.
+ *
+ * Total: the nav sits above every page's error boundary, and the client checks only a payload's top-level names, so a payload malformed
+ * further down (a null commit, a list that is an object) is "nothing to say", never an error that takes the whole site down.
  */
 export function jobsAlert(health: ApiResult<Health> | undefined, failed: boolean, clock: number): string | null {
   if (!health || failed) return null;
-  const statuses = jobStatuses(sectionOf(health.data, "jobs"), sectionOf(health.data, "snapshots") ?? [], judgedAt(health.generatedAt, clock));
-  const names = (state: JobState) => statuses.filter((s) => s.state === state).map((s) => s.spec.inSentence);
-  const late = names("late");
-  const skipped = names("skipped");
-  const parts = [late.length > 0 ? `${join(late)} late` : null, skipped.length > 0 ? `${join(skipped)} ${skipped.length === 1 ? "skipped a run" : "skipped runs"}` : null].filter((p) => p !== null);
-  return parts.length > 0 ? parts.join("; ") : null;
+  try {
+    const statuses = jobStatuses(sectionOf(health.data, "jobs"), sectionOf(health.data, "snapshots") ?? [], judgedAt(health.generatedAt, clock));
+    const late = statuses.filter((s) => s.state === "late").map((s) => s.spec.inSentence);
+    return late.length > 0 ? `${join(late)} late` : null;
+  } catch {
+    return null;
+  }
 }
 
 function join(names: readonly string[]): string {
