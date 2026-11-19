@@ -41,21 +41,26 @@ function useAfterLoad(): boolean {
 }
 
 /**
- * The words the Data link's name gains when a scheduled job is late or skipped a run ("option snapshots late"), judged as the data page
- * judges them; null when there is nothing to say, the payload has not arrived or it failed. Both the payload and the judgement (the data
- * page's own `jobStatuses`, in its own chunk) are fetched after the page has loaded, so the mark costs no page anything on its first load.
+ * The words the Data link's name gains when a scheduled job is late ("option snapshots late"), judged as the data page judges them; null
+ * when there is nothing to say, the payload has not arrived or it failed. The judgement (the data page's own `jobStatuses`, in its own
+ * chunk) is loaded after the page has loaded, and the payload is asked for only once it is in, so the mark costs no page anything on its
+ * first load. If that chunk cannot be loaded the nav says nothing and never asks for the payload: no question it cannot judge, every minute.
  */
 function useJobsAlert(): string | null {
   const ready = useAfterLoad();
-  const health = useApiResource("health", ready);
-  const clock = useMinuteClock();
   const [judge, setJudge] = useState<typeof JobsAlert | null>(null);
+  const health = useApiResource("health", judge !== null);
+  const clock = useMinuteClock();
   useEffect(() => {
     if (!ready) return;
     let live = true;
-    void import("../lib/pipeline").then((m) => {
-      if (live) setJudge(() => m.jobsAlert);
-    });
+    import("../lib/pipeline")
+      .then((m) => {
+        if (live) setJudge(() => m.jobsAlert);
+      })
+      .catch(() => {
+        // A chunk that cannot be fetched (offline, a deploy that replaced it) leaves the nav as it is: no mark, no polling.
+      });
     return () => {
       live = false;
     };
@@ -64,14 +69,15 @@ function useJobsAlert(): string | null {
 }
 
 /**
- * A small filled triangle in `--alert` beside "Data" when a job is late: a shape, so it does not rest on colour alone, and the link's name
- * says the words. Absolutely placed in the link's own padding, so the link, the nav and its 44 px targets keep their size and nothing moves
- * when it appears.
+ * A small filled triangle (8 by 7 px) in `--alert` over the end of "Data" when a job is late: a shape, so it does not rest on colour
+ * alone, and the link's name says the words. It sits in the last letter's headroom, its base above the cap line and clear of the "a",
+ * ending 8 px inside the link's right edge, so it stays inside the 44 px target and clear of this link's focus ring and the toggle's.
+ * Absolutely placed, so the link, the nav and its targets keep their size and nothing moves when it appears; it does not fade in.
  */
 function LateMark() {
   return (
-    <svg viewBox="0 0 8 8" width="8" height="8" aria-hidden data-late-mark className="pointer-events-none absolute top-0 left-full ml-px size-2 text-alert">
-      <path d="M4 .5 8 7.5H0Z" fill="currentColor" />
+    <svg viewBox="0 0 8 8" width="8" height="8" aria-hidden data-late-mark className="pointer-events-none absolute -top-1 right-0 size-2 text-alert">
+      <path d="M4 1 8 8H0Z" fill="currentColor" />
     </svg>
   );
 }

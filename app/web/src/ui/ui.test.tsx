@@ -517,6 +517,23 @@ describe("Nav: the mark on the Data link when a job is late", () => {
     expect(fetch.calls.some((c) => c.url.includes("health"))).toBe(true);
     expect(screen.getByRole("link", { name: "Data" }).querySelector("svg")).toBeNull();
   });
+  it("asks for the payload only after the page's load event", async () => {
+    // jsdom is always "complete"; a page still loading must not be asked to fetch anything for the nav.
+    Object.defineProperty(document, "readyState", { configurable: true, get: () => "loading" });
+    try {
+      const { fetch } = renderNav({ "/api/v1/health": dayLater });
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      expect(fetch.calls.some((c) => c.url.includes("health"))).toBe(false);
+      Reflect.deleteProperty(document, "readyState");
+      window.dispatchEvent(new Event("load"));
+      await waitFor(() => {
+        expect(fetch.calls.some((c) => c.url.includes("health"))).toBe(true);
+      });
+      expect(await screen.findByRole("link", { name: "Data, option snapshots and daily data late" })).toBeInTheDocument();
+    } finally {
+      Reflect.deleteProperty(document, "readyState");
+    }
+  });
   it("shows nothing while the payload loads, and asks for it only after the page has loaded", async () => {
     const { fetch } = renderNav({ "/api/v1/health": () => new Promise<Response>(() => undefined) });
     expect(fetch.calls).toHaveLength(0);
