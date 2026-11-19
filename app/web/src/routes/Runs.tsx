@@ -173,12 +173,12 @@ export function Runs() {
     if (!(await cancelRun(output.active.id, token))) setNotice("The run could not be stopped; it may have just ended.");
   };
 
-  const unavailable = loaded !== undefined && (loaded.fromCopy || !loaded.data.runs_enabled);
-  // "Runs are unavailable" is said once, in the lede; the lines below say what follows from it.
+  // "Runs are unavailable" is said once, above the job list, which is the part of the page that waits for the answer. The lede stays what it is
+  // (it must not change length when the answer arrives: the title block would pull the page up).
   const reason = loaded?.fromCopy
-    ? "These are the jobs as last saved, from the offline copy. None can run."
+    ? "Runs are unavailable: the project Mac is not reachable. These are the jobs as last saved, from the offline copy; none can run."
     : loaded && !loaded.data.runs_enabled
-      ? "The Run buttons are off."
+      ? "Runs are unavailable: this server has no run token set. The Run buttons are off."
       : loaded && token === null
         ? "The Run buttons stay off until you enter the token."
         : busy
@@ -254,13 +254,14 @@ export function Runs() {
   const active = output.active;
 
   return (
-    <Page title="Runs" lead={unavailable ? (loaded.fromCopy ? "Runs are unavailable: the project Mac is not reachable." : "Runs are unavailable: this server has no run token set.") : "Jobs run on the project Mac. None spends an API quota, commits or locks a prediction."}>
+    <Page title="Runs" lead="Jobs run on the project Mac. None spends an API quota, commits or locks a prediction.">
       <div className={jobs.isPending ? "min-h-dvh" : undefined}>
         <Section title="Unlock runs" className="mt-8">
           <RunToken token={token} available={available} pending={jobs.isPending} />
         </Section>
 
-        <Section title="Jobs" lead={reason}>
+        <Section title="Jobs">
+          {reason ? <p className="mb-4 max-w-measure-15 text-15 text-pretty text-ink-2">{reason}</p> : null}
           {jobs.isPending ? (
             <TableSkeleton rows={7} label="Loading the jobs" />
           ) : jobs.isError ? (

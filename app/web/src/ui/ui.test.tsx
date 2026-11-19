@@ -26,6 +26,14 @@ describe("Page", () => {
     expect(screen.getByText("Every prediction, locked.")).toBeInTheDocument();
     expect(document.title).toBe("Live test – Earnings");
   });
+  it("sets every title at 2rem on a phone and 2.75rem from 768px, and the lede with the one lede class", () => {
+    for (const size of ["page", "name", "story"] as const) {
+      const { unmount } = render(<Page title="A title" lead="A lede." size={size} />);
+      expect(screen.getByRole("heading", { level: 1 })).toHaveClass("text-32", "md:text-44");
+      expect(screen.getByText("A lede.")).toHaveClass("lede");
+      unmount();
+    }
+  });
   it("takes a separate document title when the title is not text", () => {
     render(<Page title={<span>NVDA</span>} documentTitle="NVDA" />);
     expect(document.title).toBe("NVDA – Earnings");
@@ -354,7 +362,19 @@ describe("Footer", () => {
     expect(screen.getByText("967fc73")).toHaveClass("font-mono");
     expect(screen.getByText("Checking the data source.")).toBeInTheDocument();
     // No window until the API has said what it is: the footer never invents dates.
-    expect(screen.getByRole("contentinfo").textContent).not.toMatch(/2026/);
+    const visible = screen.getByRole("contentinfo").cloneNode(true) as HTMLElement;
+    visible.querySelectorAll("[aria-hidden]").forEach((n) => n.remove());
+    expect(visible.textContent).not.toMatch(/2026/);
+  });
+  it("holds the room of the live window's dates while they wait, drawn as a bar that is never read, and not when there is no answer", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => undefined)));
+    const { unmount } = render(withClient(<Footer commit={null} />));
+    expect(screen.getByRole("contentinfo").querySelector("p [aria-hidden]")).not.toBeNull();
+    unmount();
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("down"))));
+    render(withClient(<Footer commit={null} />));
+    await screen.findByText("No data source can be reached.");
+    expect(screen.getByRole("contentinfo").querySelector("p [aria-hidden]")).toBeNull();
   });
   it("shows where the data came from, read from meta", async () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify(payload("meta", { data_as_of: "2026-11-12", generated_at_utc: new Date(Date.now() - 5 * 60_000).toISOString() })), { headers: { "content-type": "application/json" } }))));

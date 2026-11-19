@@ -93,7 +93,7 @@ export function RunToken({ token, available, pending = false }: { token: string 
           {checking ? "Checking" : "Unlock"}
         </Button>
       </div>
-      <p id="run-token-note" role="status" className={`mt-2 max-w-measure-13 text-13 text-pretty ${message ? "text-alert" : "text-ink-2"}`}>
+      <p id="run-token-note" role="status" className={`note-2-lines mt-2 max-w-measure-13 text-13 text-pretty ${message ? "text-alert" : "text-ink-2"}`}>
         {message ?? (available || pending ? "Held in this page’s memory only. Reloading or closing the page clears it." : "Nothing to unlock until the project Mac answers.")}
       </p>
     </form>
