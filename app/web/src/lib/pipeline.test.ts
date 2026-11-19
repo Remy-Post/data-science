@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import healthJson from "../routes/__fixtures__/health.json";
-import { GRACE_HOURS, JOBS, JUDGE_DAYS, LATE_RULE, jobStatus, jobStatuses, jobsLead, matchStarts, parseCron, pipelineVerdict, scheduleText, slotsOf, startsBetween, triggerText, type JobStatus } from "./pipeline";
+import { GRACE_HOURS, JOBS, JUDGE_DAYS, LATE_RULE, jobsAlert, jobStatus, jobStatuses, jobsLead, matchStarts, parseCron, pipelineVerdict, scheduleText, slotsOf, startsBetween, triggerText, type JobStatus } from "./pipeline";
 import type { components } from "../api/schema";
 
 type Job = components["schemas"]["Job"];
@@ -270,5 +270,82 @@ describe("jobsLead and LATE_RULE", () => {
     expect(LATE_RULE).toContain("Each scheduled start needs its own run");
     expect(LATE_RULE).toContain("9 hours");
     expect(LATE_RULE).toContain("when it ended, not when it started");
+  });
+});
+
+describe("jobsAlert (the nav's mark on the Data link)", () => {
+  type HealthPayload = Parameters<typeof jobsAlert>[0] & object;
+  const health = healthJson as unknown as HealthPayload["data"];
+  const result = (data: HealthPayload["data"], generatedAt: string | null = data.generated_at_utc): HealthPayload => ({ data, source: "live", generatedAt, dataAsOf: data.data_as_of });
+  const withJobs = (jobs: Record<string, Partial<Job> | null>): HealthPayload["data"] => ({ ...health, jobs: { ...health.jobs, ...jobs } as HealthPayload["data"]["jobs"] });
+  const CLOCK = at("2026-11-18T13:51:15Z").getTime();
+  // A day after the fixture was built: the starts of Nov 18 are judged, and neither scheduled job has a run after them.
+  const DAY_LATER = "2026-11-19T13:51:15Z";
+
+  it("says nothing when every scheduled start has a run (the fixture as it was built)", () => {
+    expect(jobsAlert(result(health), false, CLOCK)).toBeNull();
+  });
+  it("names the late jobs, as the data page names them, when their latest start has no run", () => {
+    expect(jobsAlert(result(health, DAY_LATER), false, CLOCK)).toBe("option snapshots and daily data late");
+  });
+  it("says nothing for a job that skipped an earlier run and has run since: it is working now, and the data page reports the skip", () => {
+    const daily = health.jobs["daily-data"]!;
+    const recent = daily.recent.filter((_, i) => i !== 2);
+    const data = withJobs({ "daily-data": { ...daily, recent } });
+    expect(pipelineVerdict(jobStatuses(data.jobs, data.snapshots, at(health.generated_at_utc)))).toBe("1 of 2 scheduled jobs skipped a run: daily data.");
+    expect(jobsAlert(result(data), false, CLOCK)).toBeNull();
+  });
+  it("names only the late job when another skipped a run", () => {
+    // A day on, both are late; give the option snapshots their runs for Nov 18 and drop an earlier one: late becomes skipped.
+    const options = health.jobs["options-snapshot"]!;
+    const recent = [{ sha: "n2", committed: "2026-11-19T04:10:00Z", trigger: "schedule" }, { sha: "n1", committed: "2026-11-19T02:30:00Z", trigger: "schedule" }, ...options.recent.filter((_, i) => i !== 4)];
+    const data = withJobs({ "options-snapshot": { ...options, committed: "2026-11-19T04:10:00Z", recent } as Partial<Job> });
+    const statuses = jobStatuses(data.jobs, [], at(DAY_LATER));
+    expect(statuses.map((s) => s.state)).toEqual(["skipped", "late", "by hand"]);
+    expect(jobsAlert(result({ ...data, snapshots: [] }, DAY_LATER), false, CLOCK)).toBe("daily data late");
+  });
+  it("agrees with the data page's own judgement, judged at the payload's time, not the clock", () => {
+    const statuses = jobStatuses(health.jobs, health.snapshots, at(DAY_LATER));
+    expect(pipelineVerdict(statuses)).toBe("2 of 2 scheduled jobs are late: option snapshots and daily data.");
+    // The clock a week on changes nothing: a payload is judged at the moment it was built.
+    expect(jobsAlert(result(health), false, CLOCK + 7 * 86_400_000)).toBeNull();
+  });
+  it("judges by the clock only when the payload has no time", () => {
+    expect(jobsAlert(result(health, null), false, at(DAY_LATER).getTime())).toBe("option snapshots and daily data late");
+  });
+  it("never marks a job run by hand, however long since it last ran", () => {
+    expect(health.jobs["sec-collect"]?.scheduled).toBe(false);
+    const byHand = { scheduled: false, cron: [] };
+    // A day on, both scheduled jobs would be late; run by hand, neither can be.
+    expect(jobsAlert(result(withJobs({ "options-snapshot": { ...health.jobs["options-snapshot"], ...byHand }, "daily-data": { ...health.jobs["daily-data"], ...byHand } }), DAY_LATER), false, CLOCK)).toBeNull();
+  });
+  it("never marks a job whose state is not known: no history, a schedule it cannot read, or a job the payload left out", () => {
+    const late = (jobs: Record<string, Partial<Job> | null>) => jobsAlert(result(withJobs(jobs), DAY_LATER), false, CLOCK);
+    const unknown = { history_available: false };
+    expect(late({ "options-snapshot": { ...health.jobs["options-snapshot"], ...unknown }, "daily-data": { ...health.jobs["daily-data"], ...unknown } })).toBeNull();
+    expect(late({ "options-snapshot": { ...health.jobs["options-snapshot"], cron: ["*/15 * * * *"] }, "daily-data": null })).toBeNull();
+    expect(jobsAlert(result({ ...health, jobs: null } as unknown as HealthPayload["data"], DAY_LATER), false, CLOCK)).toBeNull();
+  });
+  it("never marks a processed-data rebuild: only jobs count", () => {
+    // The fixture's processed tables need a rebuild, and the data page says so; the nav does not.
+    expect(health.processed.rebuild_needed).toBe(true);
+    expect(jobsAlert(result(health), false, CLOCK)).toBeNull();
+  });
+  // Shapes the client's top-level check lets through. The nav sits above every page's error boundary: each is "nothing to say".
+  const options = health.jobs["options-snapshot"]!;
+  it.each<[string, () => HealthPayload["data"]]>([
+    ["a commit that is null", () => withJobs({ "options-snapshot": { ...options, recent: [null, ...options.recent] } as unknown as Partial<Job> })],
+    ["commits that are an object", () => withJobs({ "options-snapshot": { ...options, recent: {} } as unknown as Partial<Job> })],
+    ["snapshots that are an object", () => ({ ...health, snapshots: {} }) as unknown as HealthPayload["data"]],
+    ["a snapshot that is null", () => ({ ...health, snapshots: [null, ...health.snapshots] }) as unknown as HealthPayload["data"]],
+    ["a cron that is a number", () => withJobs({ "options-snapshot": { ...options, cron: 7 } as unknown as Partial<Job> })],
+  ])("never throws on a payload with %s", (_, build) => {
+    expect(() => jobsAlert(result(build(), DAY_LATER), false, CLOCK)).not.toThrow();
+    expect(jobsAlert(result(build(), DAY_LATER), false, CLOCK)).toBeNull();
+  });
+  it("says nothing while the payload loads, or when it failed", () => {
+    expect(jobsAlert(undefined, false, CLOCK)).toBeNull();
+    expect(jobsAlert(undefined, true, CLOCK)).toBeNull();
+    expect(jobsAlert(result(health, DAY_LATER), true, CLOCK)).toBeNull();
   });
 });

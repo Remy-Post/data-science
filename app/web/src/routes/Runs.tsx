@@ -131,17 +131,55 @@ export function Runs() {
     if (followed?.status === "running" && listed && listed.status !== "running") settle(listed);
   }, [followed, recent, settle]);
 
-  // Follow the end of the output unless the reader has scrolled up.
+  // Smooth only when the reader has not asked for less motion. (jsdom has neither matchMedia nor scrollIntoView.)
+  const bringIntoView = (el: HTMLElement) => {
+    const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+  };
+
+  // Follow the end of the output unless the reader has scrolled up. The log is brought into view while it is one line tall; when the first
+  // lines arrive it grows, so it is brought into view once more (the scroll only: focus is already on it). Not if the reader has scrolled
+  // the log, or the page away from it: a page the reader moved is never pulled back. Either way that moment is over once the first lines are in.
   const following = useRef(true);
+  const reveal = useRef(false);
   useEffect(() => {
     const el = pane.current;
-    if (el && following.current) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    if (following.current) el.scrollTop = el.scrollHeight;
+    if (reveal.current && output.lines.length > 0) {
+      reveal.current = false;
+      const box = el.getBoundingClientRect();
+      if (following.current && box.bottom > 0 && box.top < window.innerHeight) bringIntoView(el);
+    }
   }, [output.lines]);
+
+  // Pressing a control can turn it off, and a focused control that is turned off drops focus to the page (WCAG 2.4.3): a run that starts
+  // turns every Run button off, a "busy" answer does too once the job list says a job is running, and a refused token locks the page.
+  // So focus moves to what the press led to: the run's log (started, or opened with "View output"), the notice that says another job is
+  // running, or the token field. Each is drawn in a later commit than the press, so the request is kept until its element is there.
+  // The log stays aria-live="off" (the status line announces); the notice is a status that can take focus but is not a tab stop.
+  const [focusRequest, setFocusRequest] = useState<{ to: "log" | "notice" | "token"; n: number } | null>(null);
+  const requestFocus = (to: "log" | "notice" | "token") => {
+    setFocusRequest((r) => ({ to, n: (r?.n ?? 0) + 1 }));
+  };
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!focusRequest) return;
+    const el = focusRequest.to === "log" ? pane.current : focusRequest.to === "notice" ? noticeRef.current : document.getElementById("run-token");
+    if (!el) return;
+    el.focus({ preventScroll: focusRequest.to === "log" });
+    if (focusRequest.to === "log") {
+      reveal.current = true;
+      bringIntoView(el);
+    }
+    setFocusRequest(null);
+  }, [focusRequest, token, notice, output.active]);
 
   const view = (run: RunInfo) => {
     if (token === null) return;
     following.current = true;
     output.attach(run, token);
+    requestFocus("log");
   };
 
   const start = async (job: JobInfo) => {
@@ -151,13 +189,16 @@ export function Runs() {
     if (result.kind === "started") {
       following.current = true;
       output.attach(result.run, token);
+      requestFocus("log");
       void client.invalidateQueries({ queryKey: JOBS_KEY });
     } else if (result.kind === "busy") {
       setNotice(`Another job is running: ${result.message}`);
+      requestFocus("notice");
       void client.invalidateQueries({ queryKey: JOBS_KEY });
     } else if (result.kind === "unauthorized") {
       runToken.clear();
       setNotice("The server refused the token. Enter it again.");
+      requestFocus("token");
     } else if (result.kind === "disabled") {
       // The token is not at fault: runs are turned off on the server.
       setNotice("Runs are turned off on this server: it has no run token set.");
@@ -272,7 +313,7 @@ export function Runs() {
             <PageTable caption="Jobs the page can run" columns={jobColumns} rows={loaded?.data.jobs ?? []} rowKey={(j) => j.id} empty={<Empty title="This server lists no jobs." />} />
           )}
           {notice ? (
-            <p role="status" className="mt-4 max-w-measure-15 text-15 text-pretty text-alert">
+            <p ref={noticeRef} role="status" tabIndex={-1} className="mt-4 max-w-measure-15 text-15 text-pretty text-alert">
               {notice}
             </p>
           ) : null}

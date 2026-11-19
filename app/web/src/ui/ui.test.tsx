@@ -1,7 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { createQueryClient } from "../api";
+import { createQueryClient, queryKeys } from "../api";
+import healthJson from "../routes/__fixtures__/health.json";
+import { stubFetch } from "../routes/testing";
 import { payload } from "../api/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -400,9 +402,11 @@ describe("Footer", () => {
 describe("the wordmark", () => {
   it("keeps its name for assistive technology when the word is hidden at 360px and below, and is a 44px target on its own", () => {
     render(
-      <MemoryRouter>
-        <Nav />
-      </MemoryRouter>,
+      <QueryClientProvider client={createQueryClient()}>
+        <MemoryRouter>
+          <Nav />
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
     const link = screen.getByRole("link", { name: "Earnings" });
     expect(link).toHaveClass("min-w-touch", "min-h-touch");
@@ -414,9 +418,11 @@ describe("the wordmark", () => {
 describe("Nav and ThemeToggle", () => {
   it("links Story, Live and Data (at /health) and marks the current page", () => {
     render(
-      <MemoryRouter initialEntries={["/live"]}>
-        <Nav />
-      </MemoryRouter>,
+      <QueryClientProvider client={createQueryClient()}>
+        <MemoryRouter initialEntries={["/live"]}>
+          <Nav />
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(within(nav).getByRole("link", { name: "Earnings" })).toHaveAttribute("href", "/");
@@ -428,9 +434,11 @@ describe("Nav and ThemeToggle", () => {
   });
   it("gives every nav link a 44 by 44 px minimum", () => {
     render(
-      <MemoryRouter>
-        <Nav />
-      </MemoryRouter>,
+      <QueryClientProvider client={createQueryClient()}>
+        <MemoryRouter>
+          <Nav />
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
     for (const name of ["Story", "Live", "Data"]) {
       expect(screen.getByRole("link", { name })).toHaveClass("min-h-touch", "min-w-touch");
@@ -462,6 +470,80 @@ describe("Nav and ThemeToggle", () => {
   });
 });
 
+describe("Nav: the mark on the Data link when a job is late", () => {
+  // The real health payload (both scheduled jobs on time when it was built), and the same payload judged a day later (both late).
+  const onTime = healthJson as Record<string, unknown>;
+  const dayLater = { ...onTime, generated_at_utc: "2026-11-19T13:51:15Z" };
+  function renderNav(answers: Record<string, unknown>) {
+    const fetch = stubFetch(answers);
+    const client = createQueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/live"]}>
+          <Nav />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const settled = () =>
+      waitFor(() => {
+        expect(["success", "error"]).toContain(client.getQueryState(queryKeys.resource("health"))?.status);
+      });
+    return { fetch, settled };
+  }
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("marks Data with a triangle and says which jobs are late in the link's name", async () => {
+    renderNav({ "/api/v1/health": dayLater });
+    const link = await screen.findByRole("link", { name: "Data, option snapshots and daily data late" });
+    expect(link).toHaveAttribute("href", "/health");
+    const mark = link.querySelector("svg[data-late-mark]")!;
+    expect(mark).toHaveAttribute("aria-hidden", "true");
+    expect(mark).toHaveClass("absolute", "text-alert");
+    expect(mark.querySelector("path")).toHaveAttribute("fill", "currentColor");
+    // The link keeps its size and its target.
+    expect(link).toHaveClass("min-h-touch", "min-w-touch", "px-2");
+  });
+  it("shows nothing when every job is on time", async () => {
+    const { settled } = renderNav({ "/api/v1/health": onTime });
+    await settled();
+    const link = screen.getByRole("link", { name: "Data" });
+    expect(link.querySelector("svg")).toBeNull();
+  });
+  it("shows nothing when the health payload cannot be loaded", async () => {
+    const { fetch, settled } = renderNav({});
+    await settled();
+    expect(fetch.calls.some((c) => c.url.includes("health"))).toBe(true);
+    expect(screen.getByRole("link", { name: "Data" }).querySelector("svg")).toBeNull();
+  });
+  it("asks for the payload only after the page's load event", async () => {
+    // jsdom is always "complete"; a page still loading must not be asked to fetch anything for the nav.
+    Object.defineProperty(document, "readyState", { configurable: true, get: () => "loading" });
+    try {
+      const { fetch } = renderNav({ "/api/v1/health": dayLater });
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      expect(fetch.calls.some((c) => c.url.includes("health"))).toBe(false);
+      Reflect.deleteProperty(document, "readyState");
+      window.dispatchEvent(new Event("load"));
+      await waitFor(() => {
+        expect(fetch.calls.some((c) => c.url.includes("health"))).toBe(true);
+      });
+      expect(await screen.findByRole("link", { name: "Data, option snapshots and daily data late" })).toBeInTheDocument();
+    } finally {
+      Reflect.deleteProperty(document, "readyState");
+    }
+  });
+  it("shows nothing while the payload loads, and asks for it only after the page has loaded", async () => {
+    const { fetch } = renderNav({ "/api/v1/health": () => new Promise<Response>(() => undefined) });
+    expect(fetch.calls).toHaveLength(0);
+    await waitFor(() => {
+      expect(fetch.calls.some((c) => c.url.includes("health"))).toBe(true);
+    });
+    expect(screen.getByRole("link", { name: "Data" }).querySelector("svg")).toBeNull();
+  });
+});
+
 describe("Page without a rule", () => {
   it("has no rule under the title: the header carries no border, and space separates it from the content", () => {
     render(<Page title="Data" lead="Collection is on schedule." />);
@@ -486,9 +568,11 @@ describe("BreakMark", () => {
 
   it("sits in the wordmark, which still reads as the site's name and links home", () => {
     render(
-      <MemoryRouter>
-        <Nav />
-      </MemoryRouter>,
+      <QueryClientProvider client={createQueryClient()}>
+        <MemoryRouter>
+          <Nav />
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
     const mark = screen.getByRole("link", { name: "Earnings" });
     expect(mark).toHaveAttribute("href", "/");

@@ -44,6 +44,9 @@ function api(over: Record<string, unknown> = {}) {
 afterEach(() => {
   runToken.clear();
   vi.unstubAllGlobals();
+  // jsdom has no scrollIntoView and lays nothing out; the focus tests give it both.
+  Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  Reflect.deleteProperty(HTMLPreElement.prototype, "getBoundingClientRect");
 });
 
 async function unlock(user: ReturnType<typeof userEvent.setup>) {
@@ -153,6 +156,98 @@ describe("/runs", () => {
     });
   });
 
+  it("moves focus to the output log when a run starts, since the pressed Run button turns off, and brings the log into view", async () => {
+    const user = userEvent.setup();
+    const scrolled: ScrollIntoViewOptions[] = [];
+    Element.prototype.scrollIntoView = function (options?: boolean | ScrollIntoViewOptions) {
+      if (typeof options === "object") scrolled.push(options);
+    };
+    // jsdom lays nothing out: the log is on screen (a box inside the window) when its first lines arrive.
+    HTMLPreElement.prototype.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 500, width: 600, height: 60 });
+    api({ "/api/jobs/tests/runs": { status: 201, body: RUN }, "/api/runs/r1/stream": () => sse(line(1, "collected 3 items"), line(2, "two"), line(3, "three")) });
+    renderApp("/runs");
+    await unlock(user);
+    const run = screen.getByRole("button", { name: "Run Test suite" });
+    await user.click(run);
+    const log = await screen.findByRole("log", { name: "Job output" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(log);
+    });
+    expect(run).toBeDisabled();
+    // The log is not read out line by line; focus alone moves.
+    expect(log).toHaveAttribute("aria-live", "off");
+    expect(scrolled.at(-1)).toEqual({ block: "nearest", behavior: "smooth" });
+    // Brought into view when it is drawn, then once more when the first lines make it grow; never again after that.
+    await waitFor(() => {
+      expect(log).toHaveTextContent("collected 3 items");
+    });
+    await waitFor(() => {
+      expect(scrolled).toHaveLength(2);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(scrolled).toHaveLength(2);
+  });
+
+  it("does not pull the page back to the log when its first lines arrive after the reader has scrolled away from it", async () => {
+    const user = userEvent.setup();
+    const scrolled: ScrollIntoViewOptions[] = [];
+    Element.prototype.scrollIntoView = function (options?: boolean | ScrollIntoViewOptions) {
+      if (typeof options === "object") scrolled.push(options);
+    };
+    // The reader has scrolled the page to the top: the log is far below the window.
+    HTMLPreElement.prototype.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 2000, width: 600, height: 60 });
+    let release: (() => void) | undefined;
+    api({
+      "/api/jobs/tests/runs": { status: 201, body: RUN },
+      "/api/runs/r1/stream": () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              release = () => {
+                controller.enqueue(enc.encode(line(1, "collected 3 items")));
+              };
+            },
+          }),
+          { headers: { "content-type": "text/event-stream" } },
+        ),
+    });
+    renderApp("/runs");
+    await unlock(user);
+    await user.click(screen.getByRole("button", { name: "Run Test suite" }));
+    const log = await screen.findByRole("log", { name: "Job output" });
+    await waitFor(() => {
+      expect(scrolled).toHaveLength(1);
+    });
+    await waitFor(() => {
+      expect(release).toBeDefined();
+    });
+    release?.();
+    await waitFor(() => {
+      expect(log).toHaveTextContent("collected 3 items");
+    });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(scrolled).toHaveLength(1);
+    expect(document.activeElement).toBe(log);
+  });
+
+  it("brings the log into view without smooth scrolling under reduced motion", async () => {
+    const user = userEvent.setup();
+    const scrolled: ScrollIntoViewOptions[] = [];
+    Element.prototype.scrollIntoView = function (options?: boolean | ScrollIntoViewOptions) {
+      if (typeof options === "object") scrolled.push(options);
+    };
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(prefers-reduced-motion: reduce)", media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    api({ "/api/jobs/tests/runs": { status: 201, body: RUN }, "/api/runs/r1/stream": () => sse(line(1, "collected 3 items")) });
+    renderApp("/runs");
+    await unlock(user);
+    await user.click(screen.getByRole("button", { name: "Run Test suite" }));
+    const log = await screen.findByRole("log", { name: "Job output" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(log);
+    });
+    expect(scrolled.at(-1)).toEqual({ block: "nearest", behavior: "auto" });
+  });
+
   it("stops a running job with the Stop button", async () => {
     const user = userEvent.setup();
     const { calls } = api({
@@ -176,6 +271,43 @@ describe("/runs", () => {
     await unlock(user);
     await user.click(screen.getByRole("button", { name: "Run Test suite" }));
     expect(await screen.findByText("Another job is running: a job is already running")).toBeInTheDocument();
+  });
+
+  it("moves focus to the notice on a 409, since the job list then turns the pressed Run button off", async () => {
+    const user = userEvent.setup();
+    let refused = false;
+    api({
+      "/api/jobs/tests/runs": () => {
+        refused = true;
+        return new Response(JSON.stringify({ detail: "a job is already running" }), { status: 409, headers: { "content-type": "application/json" } });
+      },
+      // Once the start is refused, the job list says what is running (another tab's run).
+      "/api/jobs": () => new Response(JSON.stringify(refused ? { ...JOBS, runs: [{ ...RUN, id: "other" }] } : JOBS), { headers: { "content-type": "application/json" } }),
+    });
+    renderApp("/runs");
+    await unlock(user);
+    const run = screen.getByRole("button", { name: "Run Test suite" });
+    await user.click(run);
+    const notice = await screen.findByText("Another job is running: a job is already running");
+    await waitFor(() => {
+      expect(run).toBeDisabled();
+    });
+    expect(document.activeElement).toBe(notice);
+    // A status that can take focus, not a tab stop.
+    expect(notice).toHaveAttribute("role", "status");
+    expect(notice).toHaveAttribute("tabindex", "-1");
+  });
+
+  it("moves focus to the token field when a start is refused and the page locks", async () => {
+    const user = userEvent.setup();
+    api({ "/api/jobs/tests/runs": { status: 401 } });
+    renderApp("/runs");
+    await unlock(user);
+    await user.click(screen.getByRole("button", { name: "Run Test suite" }));
+    const field = await screen.findByLabelText("Run token");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(field);
+    });
   });
 
   it("locks again, with a sentence, when a start is refused", async () => {
@@ -227,6 +359,8 @@ describe("/runs", () => {
     await waitFor(() => {
       expect(screen.getByRole("log")).toHaveTextContent("boom");
     });
+    // Opening a run's output moves focus to it, as starting one does.
+    expect(document.activeElement).toBe(screen.getByRole("log", { name: "Job output" }));
   });
 
   it("says no job has run yet when the list is empty", async () => {

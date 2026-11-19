@@ -409,6 +409,8 @@
   /* The job output on the runs page: as tall as the text needs, up to most of a screen, then it scrolls inside itself. */
   .output-pane {
     max-height: 70dvh;
+    /* Brought into view with room below it for its focus ring. */
+    scroll-margin-bottom: 1.5rem;
   }
 
   /* A sub-line sits directly under its label, 12px, on one line unless the container is too narrow for it. */
