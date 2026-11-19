@@ -335,7 +335,10 @@ def test_a_truncated_filing_list_makes_the_whole_live_build_fail_so_the_last_goo
     c = cache.Cached(build, ttl=0.0)
     assert c.get() == good
     state["fail"] = True
+    assert c.get() == good                                              # served at once; the rebuild behind it fails
+    c.wait_idle(10)
     assert c.get() == good                                              # the failed rebuild keeps the last good payload
+    c.wait_idle(10)
 
 
 @web
@@ -1735,52 +1738,7 @@ def test_validation_has_no_frozen_row_and_no_mapping_when_the_files_are_missing(
     assert v.live_model_rows is None and not any(r.frozen_for_live_test for r in v.regression)
 
 
-# ======================================================================== 4. caches
-def test_cached_serves_the_last_good_value_when_a_rebuild_fails():
-    calls = {"n": 0, "fail": False}
-
-    def build():
-        calls["n"] += 1
-        if calls["fail"]:
-            raise RuntimeError("boom")
-        return calls["n"]
-
-    c = cache.Cached(build, ttl=0.0)
-    assert c.get() == 1
-    calls["fail"] = True
-    assert c.get() == 1                      # the failed rebuild serves the old value
-    calls["fail"] = False
-    c.invalidate()
-    assert c.get() == 3
-
-
-def test_cached_repeats_the_error_briefly_instead_of_rebuilding_each_request():
-    calls = {"n": 0}
-
-    def build():
-        calls["n"] += 1
-        raise RuntimeError("nothing yet")
-
-    c = cache.Cached(build, ttl=30.0)
-    for _ in range(3):
-        with pytest.raises(RuntimeError):
-            c.get()
-    assert calls["n"] == 1
-
-
-def test_cached_with_a_fingerprint_rebuilds_only_when_the_inputs_change_and_restamps_the_kept_value():
-    state = {"fp": "a", "builds": 0}
-
-    def build():
-        state["builds"] += 1
-        return {"n": state["builds"], "stamp": 0}
-
-    c = cache.Cached(build, ttl=0.0, key=lambda: state["fp"],
-                     refresh=lambda v: {**v, "stamp": v["stamp"] + 1})
-    assert c.get() == {"n": 1, "stamp": 0}
-    assert c.get() == {"n": 1, "stamp": 1} and c.get() == {"n": 1, "stamp": 2}      # kept, re-stamped each check
-    state["fp"] = "b"
-    assert c.get() == {"n": 2, "stamp": 0}
+# ======================================================================== 4. caches: see tests/test_app_api_v1_cache.py
 
 
 # ======================================================================== 5. the static copy's fallbacks
