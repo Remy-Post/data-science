@@ -222,6 +222,7 @@ bounce easing; centred everything; placeholder or invented numbers.
 
 ## 11. Definition of done for a screen
 Screenshots at 320, 360, 390, 768, 1024, 1440 and 1920 px in both themes show no overflow, no clipped text
-and no orphaned headings; axe reports no violations; keyboard order is sensible with a visible focus
-ring; every figure matches the API value it came from; the code and the design have each
+and no orphaned headings; axe reports no violations; `npm run a11y` passes (one h1, heading order, skip link, a visible focus ring and a 44px
+target on every control, reduced motion respected); `npm run cls` reports no run over a layout shift of 0.02; first-load JavaScript is under
+180 kB gzip on every route (`npm run test:dist`); keyboard order is sensible; every figure matches the API value it came from; the code and the design have each
 been reviewed.

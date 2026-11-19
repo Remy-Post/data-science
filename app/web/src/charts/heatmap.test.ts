@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { sessionLabels } from "./axisDays";
 import { FIXTURES } from "./fixtures";
 import { HEAT, STEP_LABELS, THRESHOLDS, defaultCell, heatHit, heatRows, heatScope, heatStat, layoutHeat, plainReason, stepOf, visibleRows } from "./heatmap";
 
@@ -186,5 +187,28 @@ describe("heatScope, the caption of what the grid covers", () => {
     expect(heatScope(withGroups(1, 1))).toMatch(/: 1 has reported and 1 reports soon\.$/);
     expect(heatScope(withGroups(0, 0))).toMatch(/: none have reported and none report soon\.$/);
     expect(heatScope(withGroups(n, 0))).toMatch(new RegExp(`: ${n} have reported and none report soon\\.$`));
+  });
+});
+
+describe("the column heads on a phone with eleven trading days (Nov 4 to Nov 18)", () => {
+  const sessions = ["2026-11-04", "2026-11-05", "2026-11-06", "2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-16", "2026-11-17", "2026-11-18"];
+  // A label is about 6.2px a character in 12px Hanken Grotesk.
+  const measure = (t: string) => 6.2 * t.length;
+  const heads = (plate: number) => {
+    const layout = layoutHeat([], sessions, plate);
+    return sessionLabels(sessions, layout.x, 0, measure);
+  };
+  it.each([280, 320, 350, 390])("never lets two heads touch at a plate %ipx wide: at least 6px between neighbours, and the first day is always named", (plate) => {
+    const labels = heads(plate);
+    expect(labels[0]?.text).toBe("Nov 4");
+    for (let i = 1; i < labels.length; i += 1) {
+      const a = labels[i - 1];
+      const b = labels[i];
+      if (a && b) expect(b.x - measure(b.text) / 2 - (a.x + measure(a.text) / 2)).toBeGreaterThanOrEqual(6);
+    }
+  });
+  it("thins the heads to the first day and the Mondays where the days are too narrow for a head each, and keeps a head for every day where there is room", () => {
+    expect(heads(280).map((l) => l.text)).toEqual(["Nov 4", "Nov 9", "Nov 16"]);
+    expect(heads(350)).toHaveLength(sessions.length);
   });
 });

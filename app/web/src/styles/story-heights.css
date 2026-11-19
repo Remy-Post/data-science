@@ -12,10 +12,10 @@
     --pending-sources: 881px;
     --pending-limits: 883px;
     --pending-fit: 245px;
-    --fig-break: 997px;
+    --fig-break: 1031px;
     --fig-gap: 724px;
     --fig-events: 978px;
-    --fig-heat: 1517px;
+    --fig-heat: 1541px;
     --fig-split: 673px;
     --fig-baseline: 1055px;
     --fig-tech: 979px;
@@ -28,7 +28,7 @@
       --pending-sources: 770px;
       --pending-limits: 720px;
       --pending-fit: 190px;
-      --fig-break: 868px;
+      --fig-break: 906px;
       --fig-gap: 681px;
       --fig-events: 893px;
       --fig-heat: 1436px;
@@ -45,7 +45,7 @@
       --pending-sources: 715px;
       --pending-limits: 557px;
       --pending-fit: 163px;
-      --fig-break: 802px;
+      --fig-break: 823px;
       --fig-gap: 700px;
       --fig-events: 851px;
       --fig-heat: 1366px;
@@ -62,7 +62,7 @@
       --pending-sources: 661px;
       --pending-limits: 502px;
       --pending-fit: 136px;
-      --fig-break: 772px;
+      --fig-break: 793px;
       --fig-gap: 676px;
       --fig-events: 908px;
       --fig-heat: 1366px;
@@ -79,7 +79,7 @@
       --pending-sources: 661px;
       --pending-limits: 502px;
       --pending-fit: 136px;
-      --fig-break: 768px;
+      --fig-break: 826px;
       --fig-gap: 676px;
       --fig-events: 908px;
       --fig-heat: 1366px;

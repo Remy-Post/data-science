@@ -65,6 +65,8 @@ afterEach(() => {
 });
 
 const { events, eventsEdge, surface, surfaceEdge, companies, companyEdge, breakEdge, meta, live: breakLive } = FIXTURES;
+/** The text of the figure's note a reader sees: the break lays every report's note in one cell (so stepping never moves the page), and the others are hidden. */
+const visibleNote = (text: RegExp): HTMLElement[] => screen.queryAllByText(text).filter((el) => el.closest("[aria-hidden]") === null);
 const svgOf = (container: HTMLElement) => {
   const svg = container.querySelector("svg[role=group]");
   if (!svg) throw new Error("no chart svg");
@@ -687,7 +689,7 @@ describe("TheBreak", () => {
   it("never steps to a pending report or one with no path, and counts only the ones it can draw", () => {
     render(<TheBreak live={breakEdge["A pending report and one with no path are never stepped to"]} sessions={sessions} />);
     expect(screen.getByText(/report 2 of 2/)).toBeInTheDocument();
-    expect(screen.getByText(/1 scored report is not shown: GONE \(no price path in the data\)\./)).toBeInTheDocument();
+    expect(visibleNote(/1 scored report is not shown: GONE \(no price path in the data\)\./)).toHaveLength(1);
   });
   it("has no previous or next to step to with one report", () => {
     render(<TheBreak live={breakEdge["One scored report"]} sessions={sessions} />);
@@ -707,12 +709,12 @@ describe("TheBreak", () => {
   it("says a missing prediction is missing: a dashed slot, labelled, and a line under the chart that says what it is", async () => {
     const user = userEvent.setup();
     const { container } = render(<TheBreak live={breakLive} sessions={sessions} />);
-    expect(screen.queryByText(/A dashed bracket is a source that made no prediction/)).not.toBeInTheDocument();
+    expect(visibleNote(/A dashed bracket is a source that made no prediction/)).toHaveLength(0);
     svgOf(container).focus();
     await user.keyboard("{Home}{ArrowRight}");
     expect(svgOf(container).querySelectorAll("line[stroke-dasharray]")).toHaveLength(1);
     expect(svgOf(container).textContent).toContain("no prediction");
-    expect(screen.getByText(/A dashed bracket is a source that made no prediction/)).toBeInTheDocument();
+    expect(visibleNote(/A dashed bracket is a source that made no prediction/)).toHaveLength(1);
   });
   it("says a report not confirmed by a filing is measured on the calendar's day, in the title", () => {
     const unconfirmed = shown.find((r) => !r.confirmed);
@@ -754,7 +756,7 @@ describe("TheBreak", () => {
     await user.keyboard("{Home}");
     for (let i = 0; i < nbis; i += 1) await user.keyboard("{ArrowRight}");
     expect(svgOf(container).querySelectorAll("rect.stroke-real")).toHaveLength(1);
-    expect(screen.getByText(/An outlined stroke is a report day not confirmed by a filing/)).toBeInTheDocument();
+    expect(visibleNote(/An outlined stroke is a report day not confirmed by a filing/)).toHaveLength(1);
   });
 });
 
