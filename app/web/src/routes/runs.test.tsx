@@ -161,7 +161,7 @@ describe("/runs", () => {
     Element.prototype.scrollIntoView = function (options?: boolean | ScrollIntoViewOptions) {
       if (typeof options === "object") scrolled.push(options);
     };
-    api({ "/api/jobs/tests/runs": { status: 201, body: RUN }, "/api/runs/r1/stream": () => sse(line(1, "collected 3 items")) });
+    api({ "/api/jobs/tests/runs": { status: 201, body: RUN }, "/api/runs/r1/stream": () => sse(line(1, "collected 3 items"), line(2, "two"), line(3, "three")) });
     renderApp("/runs");
     await unlock(user);
     const run = screen.getByRole("button", { name: "Run Test suite" });
@@ -174,6 +174,15 @@ describe("/runs", () => {
     // The log is not read out line by line; focus alone moves.
     expect(log).toHaveAttribute("aria-live", "off");
     expect(scrolled.at(-1)).toEqual({ block: "nearest", behavior: "smooth" });
+    // Brought into view when it is drawn, then once more when the first lines make it grow; never again after that.
+    await waitFor(() => {
+      expect(log).toHaveTextContent("collected 3 items");
+    });
+    await waitFor(() => {
+      expect(scrolled).toHaveLength(2);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(scrolled).toHaveLength(2);
   });
 
   it("brings the log into view without smooth scrolling under reduced motion", async () => {
@@ -217,6 +226,43 @@ describe("/runs", () => {
     await unlock(user);
     await user.click(screen.getByRole("button", { name: "Run Test suite" }));
     expect(await screen.findByText("Another job is running: a job is already running")).toBeInTheDocument();
+  });
+
+  it("moves focus to the notice on a 409, since the job list then turns the pressed Run button off", async () => {
+    const user = userEvent.setup();
+    let refused = false;
+    api({
+      "/api/jobs/tests/runs": () => {
+        refused = true;
+        return new Response(JSON.stringify({ detail: "a job is already running" }), { status: 409, headers: { "content-type": "application/json" } });
+      },
+      // Once the start is refused, the job list says what is running (another tab's run).
+      "/api/jobs": () => new Response(JSON.stringify(refused ? { ...JOBS, runs: [{ ...RUN, id: "other" }] } : JOBS), { headers: { "content-type": "application/json" } }),
+    });
+    renderApp("/runs");
+    await unlock(user);
+    const run = screen.getByRole("button", { name: "Run Test suite" });
+    await user.click(run);
+    const notice = await screen.findByText("Another job is running: a job is already running");
+    await waitFor(() => {
+      expect(run).toBeDisabled();
+    });
+    expect(document.activeElement).toBe(notice);
+    // A status that can take focus, not a tab stop.
+    expect(notice).toHaveAttribute("role", "status");
+    expect(notice).toHaveAttribute("tabindex", "-1");
+  });
+
+  it("moves focus to the token field when a start is refused and the page locks", async () => {
+    const user = userEvent.setup();
+    api({ "/api/jobs/tests/runs": { status: 401 } });
+    renderApp("/runs");
+    await unlock(user);
+    await user.click(screen.getByRole("button", { name: "Run Test suite" }));
+    const field = await screen.findByLabelText("Run token");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(field);
+    });
   });
 
   it("locks again, with a sentence, when a start is refused", async () => {
