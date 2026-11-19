@@ -17,7 +17,7 @@ import { heatRows, heatStat } from "./heatmap";
 import { CompanyGapPaths, CompanyImpliedHistory, StoryBreak, StoryEventField, StoryImpliedHeatmap, StoryTechSplit } from "./loaders";
 import { techGroups, techUpper } from "./tech";
 import { plainCompanyName } from "../lib/companyName";
-import { formatFixed } from "../lib/format";
+import { formatDay, formatFixed } from "../lib/format";
 import { FONT, textWidth } from "../lib/textWidth";
 
 // The charts draw at the container's width, which jsdom cannot measure: fix it (the unit tests of layout do the pixel work).
@@ -401,6 +401,16 @@ describe("ImpliedHistory", () => {
   it("gives the range with no report in the window", () => {
     render(<ImpliedHistory company={companies.AAPL} />);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/^Options priced between 1\.0% and 1\.8% a day over 8 trading days\./);
+  });
+  it("dates its note by the last day the chart reaches, not by the price files, which can be a day behind the option snapshots", () => {
+    const company = { ...companies.AAPL, data_as_of: "2026-11-02" };
+    render(<ImpliedHistory company={company} />);
+    const last = company.implied_history?.sessions.at(-1) ?? "";
+    expect(last).not.toBe("");
+    const note = screen.getByRole("figure").querySelector("figcaption");
+    const plain = (t: string | null | undefined) => (t ?? "").replaceAll("\u00A0", " ");
+    expect(plain(note?.textContent)).toContain(`Data to ${plain(formatDay(last))}.`);
+    expect(plain(note?.textContent)).not.toContain("Nov 2.");
   });
   it("replaces the title with an empty state when there is no history", () => {
     render(<ImpliedHistory company={{ ...companies.AAPL, implied_history: null }} />);

@@ -80,7 +80,8 @@ export function ImpliedHistory({ company, headingLevel = 2 }: { company: Company
       subtitle={`The implied move per trading day, after each close, from zero.${release?.releaseIndex != null ? " The dashed line is the company's report." : release?.upcoming ? ` The company reports on ${formatDayIn(company.upcoming[0]?.report_date, year)}, after the last trading day shown.` : ""}`}
       source={sourceNote(
         `Implied move per trading day, in percent: the at\u2011the\u2011money straddle price over the forward price, to the nearest expiry, divided by the square root of the trading days to it${hasGap ? "; a gap is a trading day with no usable value" : ""}.`,
-        company.data_as_of,
+        // The day the chart itself reaches: the option snapshots can be a day ahead of the price files the company payload is dated by.
+        points[points.length - 1]?.session ?? company.data_as_of,
         false,
       )}
       table={<Table caption="Implied move per trading day, in percent" columns={columns(release, year)} rows={points} rowKey={(p) => p.session} fit numCol="m" />}
