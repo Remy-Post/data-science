@@ -37,6 +37,8 @@ const dayYear = (day: string): string => formatDayYear(day);
  * - One: "Arm Holdings has one earnings report on file: Thu, Nov 5, 2026, a move of +13.1%."
  * - None: "Arm Holdings has no past reports in the event data." (a foreign filer, when the live report's note says so: "...: it files as a foreign company, without the US earnings filing the history is built from.")
  *
+ * The count is bound to its noun ("88 earnings", never "88" alone at a line end); "reports" may wrap, so a long name and the count do
+ * not leave a short first line on a phone.
  * `name` is the name as the subject of a sentence (no legal form). A tie for largest goes to the newest report.
  */
 export function companyLede(name: string, events: readonly PastEvent[], live: readonly Pick<LockedReport, "basis_note">[] = []): string {
@@ -50,7 +52,7 @@ export function companyLede(name: string, events: readonly PastEvent[], live: re
   }
   if (n === 1) return `${name} has one earnings report on file: ${dayYear(largest.reaction_day)}, a move of ${signedPercent(largest.move * 100)}.`;
   const since = (all[n - 1]?.report_date ?? "").slice(0, 4);
-  return `${name} has ${formatCount(n)}${NBSP}earnings${NBSP}reports on file since ${since}. The largest moved the stock ${signedPercent(largest.move * 100)} on ${dayYear(largest.reaction_day)}.`;
+  return `${name} has ${formatCount(n)}${NBSP}earnings reports on file since ${since}. The largest moved the stock ${signedPercent(largest.move * 100)} on ${dayYear(largest.reaction_day)}.`;
 }
 
 /** A report whose outcome is known: the same test the ledger and the live page use. */

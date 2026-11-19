@@ -22,7 +22,7 @@ describe("companyLede", () => {
   it("says how many reports are on file since which year, and the largest move with its signed size and its day and year", () => {
     // Largest by size, not by sign: −8.0% beats +7.0%.
     const events = [past("2020-01-15", 0.01), past("2020-02-14", -0.08), past("2021-03-12", 0.07)];
-    expect(companyLede("Cisco Systems", events)).toBe(`Cisco Systems has 3${NB}earnings${NB}reports on file since 2020. The largest moved the stock −8.0% on Fri,${NB}Feb${NB}14,${NB}2020.`);
+    expect(companyLede("Cisco Systems", events)).toBe(`Cisco Systems has 3${NB}earnings reports on file since 2020. The largest moved the stock −8.0% on Fri,${NB}Feb${NB}14,${NB}2020.`);
   });
 
   it("names the day the move happened, the reaction day, not the report day", () => {
@@ -63,9 +63,9 @@ describe("companyLede", () => {
 
   it("gives the sentences of the four real companies", () => {
     const lede = (c: typeof CSCO) => companyLede(plainCompanyName(c.company), c.events);
-    expect(lede(CSCO)).toBe(`Cisco Systems has 88${NB}earnings${NB}reports on file since 2004. The largest moved the stock −16.2% on Thu,${NB}Nov${NB}11,${NB}2010.`);
-    expect(lede(AAPL)).toBe(`Apple has 89${NB}earnings${NB}reports on file since 2004. The largest moved the stock +13.2% on Thu,${NB}Oct${NB}14,${NB}2004.`);
-    expect(lede(PANW)).toBe(`Palo Alto Networks has 57${NB}earnings${NB}reports on file since 2012. The largest moved the stock −28.4% on Wed,${NB}Feb${NB}21,${NB}2024.`);
+    expect(lede(CSCO)).toBe(`Cisco Systems has 88${NB}earnings reports on file since 2004. The largest moved the stock −16.2% on Thu,${NB}Nov${NB}11,${NB}2010.`);
+    expect(lede(AAPL)).toBe(`Apple has 89${NB}earnings reports on file since 2004. The largest moved the stock +13.2% on Thu,${NB}Oct${NB}14,${NB}2004.`);
+    expect(lede(PANW)).toBe(`Palo Alto Networks has 57${NB}earnings reports on file since 2012. The largest moved the stock −28.4% on Wed,${NB}Feb${NB}21,${NB}2024.`);
     expect(companyLede(plainCompanyName(ARM.company), ARM.events)).toBe("Arm Holdings has no past reports in the event data.");
   });
 
