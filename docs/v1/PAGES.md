@@ -7,6 +7,10 @@ stand, then figures in the order below, each with its own finding as title. No s
 space. Every data region has loading, empty and error states, and the footer says how fresh the data
 is.
 
+**One title block on every route** (the story, `/live`, a company, `/health`, `/runs` and both not-found pages): the title at 2rem on a
+phone and 2.75rem from 768px, then the lede (the serif in full ink, 1.25rem and 1.5rem, 34rem measure; DESIGN.md section 4), set by `Page`.
+Market days are "trading days" everywhere (DESIGN.md section 9).
+
 The first reader is the course grader, arriving cold. Order every page so the answer comes before the
 evidence and the evidence before the method.
 
@@ -111,7 +115,7 @@ robustness.
 3. **Option snapshots**: one sentence summing up the last twelve runs ("110 of 112 tickers each
    time; the two missing are {names}"), the latest three as rows, the rest behind a disclosure.
 4. **Prices**: last market day, how many price files end on it, and the list of files more than
-   five sessions behind (ticker and last day), if any.
+   five trading days behind (ticker and last day), if any.
 5. **Earnings histories and calendar**: Alpha Vantage coverage (have of total, missing tickers),
    newest calendar file.
 6. **Processed data**: whether a rebuild is needed and how many tickers are waiting; say plainly
@@ -128,7 +132,8 @@ that unlocks running (the token is checked by the API; never stored beyond the s
 `type="password"`, 16px so phones do not zoom); start, live output stream, cancel; recent runs with
 their state. When the API is unreachable the page says runs are unavailable and lists the jobs
 disabled. The page never registers a prediction. Test it against the local API with a test token
-only.
+only. The lede is the same sentence in every state (it must not change length when the job list arrives); "Runs are unavailable: ..." is
+said once, above the job list.
 
 ## `/` — the story (F3)
 One scrolling page in chapters. Each chapter: a sentence that states its finding (computed), one

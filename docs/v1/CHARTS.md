@@ -118,6 +118,7 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
   priced." If reports are scored but none has an options estimate: "{s} reports are scored. None has
   an options estimate to compare." With nothing scored: "{m} predictions are locked. None has been
   scored yet." The title's counts always agree with the rows drawn.
+- The picked row is marked by the surface band alone, on every page that draws the ledger: no outline or capsule round it.
 - Phone: ticker column 52px, no date column (the day label rows carry it).
 
 ### 2. Scoreboard — "who is closest so far, like for like?"
@@ -139,15 +140,15 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
 
 ### 3. Running error — "how has that changed as reports came in?"
 - Data: `live.running_error`.
-- x: the trading sessions of the live window in order (all of them, so the remaining days are visible
+- x: the trading days of the live window in order (all of them, so the remaining days are visible
   as empty room); y: cumulative mean miss in points, from zero.
 - Three lines, each labelled at its last point (no legend), with an end mark. At 480px and wider a
   mark at each day that added a report; below that, lines and end marks only. Straight segments
   between days that added a report.
-- Plot at least 240px tall. Below 480px the x axis covers the sessions that have data plus two empty
-  ones, and the subtitle says how far the test has run ("9 of 27 sessions"); wider, it covers the
+- Plot at least 240px tall. Below 480px the x axis covers the days that have data plus two empty
+  ones, and the subtitle says how far the test has run ("9 of 27 trading days"); wider, it covers the
   whole window. A tick and a date at each Monday and, where it clears them, at the first data day (a
-  Monday is never dropped for it); the axis title is "Trading sessions".
+  Monday is never dropped for it); the axis title is "Trading days" (as on the implied history).
 - No shading over the plot. Until n reaches 20 the note under the figure says "Too few reports to
   rank until there are 20."
 - End labels stand 16px from their last mark, clear of the pick's ring, and at least 14px from each
@@ -199,8 +200,8 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
 - The splits are named "Train", "Validation", "Test" on one baseline at every width; where the full
   names would touch they shorten ("Valid.", at 320px), never move to a second row.
 - Control: all / tech / non-tech. Marks keep their place; the others fade to 15%.
-- It opens on the newest full calendar year (the data's own year is partial), picked as a thin vertical
-  rule through the plot with a tick on the axis, not a box (a box reads as the span of the test years).
+- It opens on the newest full calendar year (the data's own year is partial), picked as a band one year wide
+  behind the dots in `--hair`, with a short tick on the axis: never a line through the plot, and a band one year wide is too narrow to read as the span of the test years.
 - Finding: "A typical earnings-day move is {median}%. One report in ten moves more than {p90}%."
 - Phone: years every five on the axis; the canvas uses device pixel ratio up to 2.
   Below 480px the dots are smaller and fainter, and the median and 90th-percentile lines carry a 2px
@@ -246,7 +247,7 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
 ### 8. Implied-move heatmap — "where was the market expecting a move?" (flat twin of the 3D surface)
 - Data: `surface`.
 - Rows: companies in the payload's order, in three labelled groups (reported, reporting soon, the
-  rest); columns: sessions. Cell colour: `h_norm` on the five-step sequential ramp
+  rest); columns: trading days. Cell colour: `h_norm` on the five-step sequential ramp
   (`--seq-0`..`--seq-4`, in `palette.json`), thresholds fixed at 2, 4, 6, 9 percent a day and shown
   in a stepped legend with those numbers: the ramp on one row (five equal swatches, each with its
   threshold under it) at every width, and the three special keys (report day, Cboe's theoretical
@@ -335,7 +336,7 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
 These stay out of the site until the pipeline writes per-report validation predictions.
 
 ## Picking
-A pick needs the pointer within 24px of a mark (clicking empty room picks nothing). Marks that share
+A pick is a ring or a band plus a tick on the axis, never a line through the plot (DESIGN.md section 6). A pick needs the pointer within 24px of a mark (clicking empty room picks nothing). Marks that share
 a position are all reachable by pointer: the readout lists every mark at that position.
 
 ## Data follow-ups for F1

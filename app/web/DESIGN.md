@@ -92,7 +92,13 @@ file identifiers only; dates and times are set in the grotesk with tabular figur
   notes and captions, so small text does not run to 90 characters.
   Small text never below 0.75rem.
 - Page title 2.75rem, chapter/section title 2rem, figure title 1.5rem: a page title is always clearly
-  larger than the section titles under it. On the story page each chapter makes one claim, so the roles
+  larger than the section titles under it. Every route's page title (the not-found pages and a company's
+  name included) is 2rem below 768px and 2.75rem from there.
+- The lede under every page title is one thing on every route: the serif in full ink (never grey), 1.25rem
+  below 768px and 1.5rem from there, at the 34rem measure (class `lede`, set by `Page`). It uses
+  `text-wrap: pretty`, which mends only a paragraph's last lines; from 768px it balances instead, because
+  there a bound number such as "3.58 percentage points" cannot fit after "the least:" and `pretty` leaves
+  that line short in the middle of the paragraph. On the story page each chapter makes one claim, so the roles
   are: page title 2.75rem (2rem on a phone); the opening lede is the verdict, in full ink at 1.5rem
   (1.25rem under 768px), not grey; chapter title 2rem; the chapter's finding 1.5rem serif in ink (1.25rem
   on phones); a figure's title inside a chapter is a caption: sans, 1.0625rem, medium, ink, 34rem
@@ -161,6 +167,10 @@ Legibility
   title says so first. The title and the axis use the same unit.
 - All figures share one width (45rem) unless the chart specification marks them wide. Hit targets at least 24px with nearest-point picking. Press-and-hold scrubs
   on touch.
+- A pick is a ring on the mark or a band behind it, with a short 2px ink tick across the axis. It is never a line through the plot, so
+  it cannot be read as a reference line. The typical-day band is `--hair` in every chart, in both themes.
+- Under every figure the order is the picture (its key and controls included), "View as table", then one note; a paragraph never stands
+  between the picture and the button.
 - A chart's loading skeleton shows its real structure (axis, rows), not a blank block. A state
   (empty, error) replaces the figure title rather than repeating it.
 - Every chart has an accessible name that states the finding and a "view as table" alternative.
@@ -194,6 +204,9 @@ predictions marked on the cut face). No decorative models.
   "4 minutes old" / "2 days old"; sessions are "before open" / "after close". No ISO dates on screen.
   A day outside the current calendar year always carries its year ("Thu, Aug 14, 2025"); a list that
   spans years is grouped by year instead of repeating it.
+- A market day is a "trading day" everywhere: in sentences, titles, notes, table heads and axis captions
+  ("Trading days", "9 of 27 trading days", "the first trading day after it"). A "session" is only the part
+  of a day a company reports in, "before open" or "after close". The word "sessions" does not appear on screen.
 - Things that belong together never break apart: a number and its unit or noun ("20 px", "4.2 times",
   "19 reports", "92.6%" with no space), a time and its zone, compound words ("quota\u2011free", "Nasdaq\u2011100"). Use non-breaking
   spaces and hyphens. No caption or subtitle ends on a single stranded word.
