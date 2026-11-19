@@ -2,12 +2,13 @@ import { FONT, textWidth } from "../lib/textWidth";
 import { closeOn, type BreakReport } from "./breakData";
 import { linear, polylineNear, symmetricAxis, textBox, toPoints, type Box, type LinearScale, type Point } from "./geometry";
 import { signedPercent } from "./text";
-import { MODEL_KEYS, MODELS, type ModelKey } from "./types";
+import { MODEL_KEYS, type ModelKey } from "./types";
 
 // Chart 10, the break (docs/v1/CHARTS.md): where every mark of the picture goes. Trading days are evenly spaced on each side of
 // a gap that stands for the report, and the axis is broken there. In the gap: three fixed slots (B0, v0, options, left to right)
 // with the claims' brackets, then the landing column, where the ink stroke falls from 100 to the first close after the report.
-// Only the outcome is ink and it is the heaviest mark; the claims are quieter and never move.
+// Only the outcome is ink and it is the heaviest mark (a 4px stroke, a large end dot, and one ink hairline from the landing back
+// across the three slots, so a reader sees whether the price landed inside each bracket); the claims are quieter and never move.
 
 export const BREAK = {
   left: 40,
@@ -15,13 +16,14 @@ export const BREAK = {
   edge: 8,
   edgePhone: 4,
   top: 28,
-  plot: 360,
-  plotPhone: 280,
-  below: 56,
+  topPhone: 44,
+  plot: 240,
+  plotPhone: 230,
+  below: 48,
   titleY: 12,
   /** Width of a bracket's slot, and of the room before the first and after the last. */
   slot: 76,
-  slotPhone: 36,
+  slotPhone: 52,
   slotPad: 16,
   slotPadPhone: 8,
   /** Days shown before the report, and after it. */
@@ -39,10 +41,11 @@ export const BREAK = {
   valuePxPhone: 24,
   valuePxNarrow: 20,
   narrowBelow: 340,
-  /** The ink stroke is 3px; the dots at its ends 5px (before) and 6px (the landing) across. */
-  strokeWidth: 3,
+  /** The ink stroke is 4px; the dots at its ends 5px (before) and 10px (the landing) across; the hairline across the slots 1px. */
+  strokeWidth: 4,
   dotBefore: 2.5,
-  dotLanding: 3,
+  dotLanding: 5,
+  hairline: 1,
 } as const;
 
 const font = (px: number, weight = 600) => FONT.sans(weight, px);
@@ -63,8 +66,6 @@ export type Slot = {
   empty: { y1: number; y2: number } | null;
   /** The label above the top mark: name and number only, or the name over "no prediction". One string a line, first line top. */
   label: { lines: string[]; x: number; y: number };
-  /** Faint hairlines from each bracket end across to the landing column. */
-  ticks: { x1: number; x2: number; y: number }[];
 };
 
 export type BreakLayout = {
@@ -80,12 +81,14 @@ export type BreakLayout = {
   yTicks: { value: number; y: number }[];
   beforePath: string;
   afterPath: string;
-  /** The 5px ink dot at 100 where the line ends, and the 6px dot at the landing. */
+  /** The 5px ink dot at 100 where the line ends, and the 10px dot at the landing. */
   before: Point;
   landing: Point;
   /** The typical day either side of 100, before the report; null when it is not known. */
   band: Box | null;
   slots: Slot[];
+  /** The ink hairline at the landing level, from the landing leftwards across the three slots. */
+  landingLine: { x1: number; x2: number; y: number };
   /** The ink stroke from 100 to the landing, at the landing column. */
   stroke: { x: number; yBase: number; yEnd: number; up: boolean };
   /** The signed move beside the stroke, in the serif. */
@@ -123,11 +126,18 @@ export function pickDayLabels(order: readonly number[], x: (day: number) => numb
   return kept.sort((a, b) => a.x - b.x).map((k) => k.day);
 }
 
-/** The label of a bracket: "Options 7.4" wide, "Opt 7.4" on a phone; the name over "no prediction" for an empty slot (a phone: "none"). */
+/** What each source is called on the break: words, not codes. */
+export const BREAK_NAMES: Record<ModelKey, string> = { B0: "History", v0: "Model", implied: "Options" };
+
+/**
+ * The label of a bracket: the name with the size, sign and unit ("History ±6.5%") on one line wide; the name over the size on a phone,
+ * where three of them side by side would touch. An empty slot has the name over "no prediction" ("none" on a phone).
+ */
 export function slotLabel(key: ModelKey, value: number | null, phone: boolean): string[] {
-  const name = key === "implied" && phone ? "Opt" : MODELS[key].name;
-  if (value === null) return [MODELS[key].name, phone ? "none" : NO_PREDICTION];
-  return [`${name} ${value.toFixed(1)}`];
+  const name = BREAK_NAMES[key];
+  if (value === null) return [name, phone ? "none" : NO_PREDICTION];
+  const size = `±${value.toFixed(1)}%`;
+  return phone ? [name, size] : [`${name} ${size}`];
 }
 
 /**
@@ -166,14 +176,14 @@ export function layoutBreak(report: BreakReport, width: number, phone: boolean):
   const labelRoom = textWidth("−00.0%", serif(px)) + 16;
   const left = phone ? BREAK.leftPhone : BREAK.left;
   const right = Math.max(left + 120, width - (phone ? BREAK.edgePhone : BREAK.edge));
-  const top = BREAK.top;
+  const top = phone ? BREAK.topPhone : BREAK.top;
   const bottom = top + (phone ? BREAK.plotPhone : BREAK.plot);
   const plot: Box = { x1: left, x2: right, y1: top, y2: bottom };
   const y = linear([100 - axis.bound, 100 + axis.bound], [bottom, top]);
 
   // A slot is as wide as the widest label it could ever carry, whatever this report predicted, so the slots never move between reports.
-  const labelWidth = Math.max(textWidth("Options 00.0", font(12, 600)), textWidth(NO_PREDICTION, font(12, 400)));
-  const slot = phone ? BREAK.slotPhone : Math.max(BREAK.slot, labelWidth + 8);
+  const labelWidth = phone ? Math.max(textWidth("Options", font(12, 600)), textWidth("±00.0%", font(12, 600)), textWidth("none", font(12, 400))) : Math.max(textWidth("Options ±00.0%", font(12, 600)), textWidth(NO_PREDICTION, font(12, 400)));
+  const slot = phone ? Math.max(BREAK.slotPhone, labelWidth + 6) : Math.max(BREAK.slot, labelWidth + 8);
   const pad = phone ? BREAK.slotPadPhone : BREAK.slotPad;
   const gap = 2 * pad + 3 * slot;
   const preSteps = -1 - first;
@@ -208,7 +218,6 @@ export function layoutBreak(report: BreakReport, width: number, phone: boolean):
   const slots: Slot[] = draft.map((d, k) => {
     const lift = (lifts[k] ?? 0) * BREAK.labelLine;
     const firstY = d.baseline - lift - (d.lines.length - 1) * BREAK.labelLine;
-    const tickTo = xAfter - BREAK.dotLanding - 2;
     return {
       key: d.c.key,
       value: d.c.value,
@@ -217,7 +226,6 @@ export function layoutBreak(report: BreakReport, width: number, phone: boolean):
       y2: d.y2,
       empty: d.empty,
       label: { lines: d.lines, x: d.sx, y: firstY },
-      ticks: d.y1 === null || d.y2 === null ? [] : [d.y1, d.y2].map((ty) => ({ x1: d.sx + 8, x2: tickTo, y: ty })),
     };
   });
 
@@ -260,6 +268,7 @@ export function layoutBreak(report: BreakReport, width: number, phone: boolean):
     landing: { x: xAfter, y: yEnd },
     band,
     slots,
+    landingLine: { x1: xBefore + 2, x2: xAfter - BREAK.dotLanding, y: yEnd },
     stroke: { x: xAfter, yBase: y100, yEnd, up },
     move: { value: move, text, x: place.x, y: place.y, anchor: place.anchor, px },
     xTicks: shown.map((day) => {

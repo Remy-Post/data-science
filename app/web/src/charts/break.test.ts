@@ -135,16 +135,16 @@ describe("pickDayLabels", () => {
 
 describe("slotLabel", () => {
   it("is name and number only: no 'either way', no percent sign", () => {
-    expect(slotLabel("implied", 7.4254, false)).toEqual(["Options 7.4"]);
-    expect(slotLabel("B0", 6.5049, false)).toEqual(["B0 6.5"]);
+    expect(slotLabel("implied", 7.4254, false)).toEqual(["Options ±7.4%"]);
+    expect(slotLabel("B0", 6.5049, false)).toEqual(["History ±6.5%"]);
   });
   it("is short on a phone", () => {
-    expect(slotLabel("implied", 7.4, true)).toEqual(["Opt 7.4"]);
-    expect(slotLabel("v0", 8.04, true)).toEqual(["v0 8.0"]);
+    expect(slotLabel("implied", 7.4, true)).toEqual(["Options", "±7.4%"]);
+    expect(slotLabel("v0", 8.04, true)).toEqual(["Model", "±8.0%"]);
   });
   it("says a missing prediction is missing: the name over 'no prediction' ('none' on a phone)", () => {
-    expect(slotLabel("v0", null, false)).toEqual(["v0", "no prediction"]);
-    expect(slotLabel("v0", null, true)).toEqual(["v0", "none"]);
+    expect(slotLabel("v0", null, false)).toEqual(["Model", "no prediction"]);
+    expect(slotLabel("v0", null, true)).toEqual(["Model", "none"]);
   });
 });
 
@@ -165,7 +165,7 @@ describe("liftOverlaps", () => {
 describe("layoutBreak, a report worked by hand at 1000px wide", () => {
   const [one] = breakReports(breakEdge["One scored report"]).shown;
   if (!one) throw new Error("no report");
-  // B0 6%, v0 8%, options 10%; a typical day of 2%; the last close before the report 100, on the reaction day 94, then 95.
+  // B0 6%, v0 8%, options 10%; a typical day of 2%; the last close before the report 100, on the reaction day 94, then 92.
   const report: BreakReport = clone(one);
   Object.assign(report, { predictions: { B0: 0.06, v0: 0.08 }, implied: 0.1, sigma20_preclose: 0.02, confirmed: true });
   report.price_path = [
@@ -173,14 +173,14 @@ describe("layoutBreak, a report worked by hand at 1000px wide", () => {
     { day: -2, date: "2026-11-10", close: 99 },
     { day: -1, date: "2026-11-11", close: 100 },
     { day: 0, date: "2026-11-12", close: 94 },
-    { day: 1, date: "2026-11-13", close: 95 },
+    { day: 1, date: "2026-11-13", close: 92 },
   ];
   const layout = layoutBreak(report, 1000, false);
-  // By hand: the largest distance is the options claim, 10; the axis reaches 12 (88 to 112) over 360px: 15px a point from y = 388.
-  // Room: the signed move at 32px (105.6px wide here, plus 16) after the landing; three slots of 93.8px (the widest label any slot could
-  // carry, "no prediction", 85.8px here, plus 8) with 16px before and after; the rest, from x = 40 to 992, is the 19 steps before the report.
+  // By hand: the largest distance is the options claim, 10; the axis reaches 12 (88 to 112) over 240px: 10px a point from y = 268.
+  // Room: the signed move at 32px (105.6px wide here, plus 16) after the landing; three slots of 100.4px (the widest label any slot could
+  // carry, "Options ±00.0%", 92.4px here, plus 8) with 16px before and after; the rest, from x = 40 to 992, is the 19 steps before the report.
   const roomAfter = 105.6 + 16;
-  const slot = 85.8 + 8;
+  const slot = 92.4 + 8;
   const gap = 32 + 3 * slot;
   const dPre = (952 - gap - roomAfter) / 19;
   const xBefore = 40 + 19 * dPre;
@@ -188,7 +188,7 @@ describe("layoutBreak, a report worked by hand at 1000px wide", () => {
 
   it("centres the axis on 100, tight to the data: 1.2 times the largest distance, gridlines every 5", () => {
     expect(layout.bound).toBeCloseTo(12, 9);
-    expect(layout.y(100)).toBeCloseTo(208, 9);
+    expect(layout.y(100)).toBeCloseTo(148, 9);
     expect(layout.y(112)).toBeCloseTo(BREAK.top, 9);
     expect(layout.y(88)).toBeCloseTo(BREAK.top + BREAK.plot, 9);
     expect(layout.yTicks.map((t) => t.value)).toEqual([90, 95, 100, 105, 110]);
@@ -222,18 +222,18 @@ describe("layoutBreak, a report worked by hand at 1000px wide", () => {
     expect(moved.slots.map((s) => s.x)).toEqual(layout.slots.map((s) => s.x));
   });
   it("labels each bracket directly above its top mark: name and number only", () => {
-    expect(layout.slots.map((s) => s.label.lines)).toEqual([["B0 6.0"], ["v0 8.0"], ["Options 10.0"]]);
+    expect(layout.slots.map((s) => s.label.lines)).toEqual([["History ±6.0%"], ["Model ±8.0%"], ["Options ±10.0%"]]);
     layout.slots.forEach((s) => {
       expect(s.label.x).toBe(s.x);
       expect(s.label.y).toBeCloseTo((s.y1 ?? 0) - BREAK.labelLift, 9);
     });
   });
-  it("runs a faint tick from each end of a bracket across to the landing column", () => {
-    for (const s of layout.slots) {
-      expect(s.ticks).toHaveLength(2);
-      expect(s.ticks.map((t) => t.y)).toEqual([s.y1, s.y2]);
-      for (const t of s.ticks) expect(t.x2).toBeCloseTo(xAfter - BREAK.dotLanding - 2, 9);
-    }
+  it("runs one ink hairline at the landing level from the landing back across the three slots, and no tick from the brackets", () => {
+    expect(layout.landingLine.y).toBeCloseTo(layout.landing.y, 9);
+    expect(layout.landingLine.x2).toBeCloseTo(xAfter - BREAK.dotLanding, 9);
+    expect(layout.landingLine.x1).toBeLessThan(layout.slots[0]?.x ?? 0);
+    expect(layout.landingLine.x1).toBeGreaterThan(xBefore);
+    expect(layout.slots.every((s) => !("ticks" in s))).toBe(true);
   });
   it("draws the outcome as the stroke from 100 to the landing, in the landing column, where the line starts again", () => {
     expect(layout.stroke.x).toBeCloseTo(xAfter, 6);
@@ -242,7 +242,7 @@ describe("layoutBreak, a report worked by hand at 1000px wide", () => {
     expect(layout.stroke.up).toBe(false);
     expect(layout.landing).toEqual({ x: layout.xAfter, y: layout.y(94) });
     expect(layout.before).toEqual({ x: layout.xBefore, y: layout.y(100) });
-    expect(layout.afterPath).toBe(`M${Math.round(xAfter * 100) / 100} ${layout.y(94)}L${Math.round((xAfter + roomAfter / 3) * 100) / 100} ${Math.round(layout.y(95) * 100) / 100}`);
+    expect(layout.afterPath).toBe(`M${Math.round(xAfter * 100) / 100} ${layout.y(94)}L${Math.round((xAfter + roomAfter / 3) * 100) / 100} ${Math.round(layout.y(92) * 100) / 100}`);
   });
   it("writes the signed move in the serif beside the stroke, to its right where the line leaves room", () => {
     expect(layout.move.text).toBe("−6.0%");
@@ -289,29 +289,29 @@ describe("layoutBreak, a report worked by hand at 1000px wide", () => {
     const narrow = layoutBreak(report, 400, false);
     expect(["start", "end"]).toContain(narrow.move.anchor);
   });
-  it("dashes a missing prediction's slot and labels it, with no bracket, no ticks, in the same place", () => {
+  it("dashes a missing prediction's slot and labels it, with no bracket, in the same place", () => {
     const gappy = clone(report);
     gappy.predictions = { B0: 0.06, v0: null };
     const l = layoutBreak(gappy, 1000, false);
     const v0 = l.slots[1];
     expect(v0?.key).toBe("v0");
     expect(v0?.y1).toBeNull();
-    expect(v0?.ticks).toEqual([]);
     expect(v0?.empty).not.toBeNull();
-    expect(v0?.label.lines).toEqual(["v0", "no prediction"]);
+    expect(v0?.label.lines).toEqual(["Model", "no prediction"]);
     expect(v0?.x).toBe(layout.slots[1]?.x);
   });
-  it("on a phone: days -5 to +3, a 280px plot, short labels, the move at 1.5rem, the right edge kept to 4px", () => {
+  it("on a phone: days -5 to +3, a 260px plot, names over sizes, the move at 1.5rem, the right edge kept to 4px", () => {
     const phone = layoutBreak(report, 360, true);
     expect(phone.firstDay).toBe(-5);
     expect(phone.plot.y2 - phone.plot.y1).toBe(BREAK.plotPhone);
     expect(phone.x(-5)).toBe(BREAK.leftPhone);
     expect(phone.x(3)).toBeCloseTo(356, 6);
-    expect(phone.slots.map((s) => s.label.lines[0])).toEqual(["B0 6.0", "v0 8.0", "Opt 10.0"]);
+    expect(phone.slots.map((s) => s.label.lines[0])).toEqual(["History", "Model", "Options"]);
+    expect(phone.slots.map((s) => s.label.lines[1])).toEqual(["±6.0%", "±8.0%", "±10.0%"]);
     expect(phone.move.px).toBe(24);
     expect(layoutBreak(report, 320, true).move.px).toBe(20);
     expect(phone.slots[1]?.x).toBeGreaterThan(phone.slots[0]?.x ?? 0);
-    expect((phone.slots[1]?.x ?? 0) - (phone.slots[0]?.x ?? 0)).toBeCloseTo(BREAK.slotPhone, 9);
+    expect((phone.slots[1]?.x ?? 0) - (phone.slots[0]?.x ?? 0)).toBeCloseTo(52.2, 6);
   });
   it("keeps the labels of three narrow slots from touching: crowded ones are raised a line", () => {
     const phone = layoutBreak(report, 360, true);

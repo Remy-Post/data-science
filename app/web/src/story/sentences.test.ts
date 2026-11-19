@@ -19,7 +19,9 @@ import {
   limits,
   liveProgress,
   mainSources,
-  marketLede,
+  marketComparison,
+  splitLead,
+  splitLede,
   modelsLede,
   questionLede,
   fitSentences,
@@ -35,16 +37,17 @@ const read = (text: string | null): string => (text ?? "").replaceAll(NBSP, " ")
 describe("verdict (the opening's lede)", () => {
   it("on the real payload: 15 reports all three called, B0 closest, too early to call", () => {
     expect(read(verdict(live))).toBe(
-      "Too early to call. After 15 reports all three predicted, each stock’s own history (B0) is closest: 3.44 points off on average, against 3.78 for the model (v0) and 3.91 for options.",
+      "Too early to call. After 15 reports, each stock’s own history has missed by the least: 3.44 percentage points on average, against 3.78 for the model and 3.91 for the options market.",
     );
   });
 
   it("agrees with the scoreboard's own numbers, to the hundredth of a point", () => {
     const mae = live.scoreboard.common.mae;
     const text = read(verdict(live));
-    expect(text).toContain(`closest: ${((mae["B0"] ?? 0) * 100).toFixed(2)} points off`);
+    expect(text).toContain(`the least: ${((mae["B0"] ?? 0) * 100).toFixed(2)} percentage points`);
     expect(text).toContain(`${((mae["v0"] ?? 0) * 100).toFixed(2)} for the model`);
-    expect(text).toContain(`${((mae["implied"] ?? 0) * 100).toFixed(2)} for options`);
+    expect(text).toContain(`${((mae["implied"] ?? 0) * 100).toFixed(2)} for the options market`);
+    expect(text).not.toMatch(/B0|v0/);
     expect(text).toContain(`After ${live.scoreboard.common.n} reports`);
   });
 
@@ -53,7 +56,7 @@ describe("verdict (the opening's lede)", () => {
     const text = read(verdict(ranked));
     expect(text.startsWith("After ")).toBe(true);
     expect(text).not.toContain("Too early");
-    expect(text).toMatch(/ is closest: \d\.\d\d points off on average, against /);
+    expect(text).toMatch(/ has missed by the least: \d\.\d\d percentage points on average, against /);
   });
 
   it("says there is no verdict with nothing scored, and with nothing locked", () => {
@@ -70,14 +73,14 @@ describe("verdict (the opening's lede)", () => {
   it("names two sources that tie as level, and has nothing to say 'against' when all three tie", () => {
     const ties = liveEdge.Ties;
     const two = { reports: ties.reports, scoreboard: { ...ties.scoreboard, common: { ...ties.scoreboard.common, n: 4, mae: { B0: 0.02, v0: 0.02, implied: 0.05 } } } };
-    expect(read(verdict(two))).toBe("Too early to call. After 4 reports all three predicted, each stock’s own history (B0) and the model (v0) are level and closest: 2.00 points off on average, against 5.00 for options.");
+    expect(read(verdict(two))).toBe("Too early to call. After 4 reports, each stock’s own history and the model are level, with the smallest miss: 2.00 percentage points on average, against 5.00 for the options market.");
     const three = { reports: ties.reports, scoreboard: { ...ties.scoreboard, common: { ...ties.scoreboard.common, n: 4, mae: { B0: 0.03, v0: 0.03, implied: 0.03 } } } };
-    expect(read(verdict(three))).toBe("Too early to call. After 4 reports all three predicted, each stock’s own history (B0), the model (v0) and the options market are level and closest: 3.00 points off on average.");
+    expect(read(verdict(three))).toBe("Too early to call. After 4 reports, each stock’s own history, the model and the options market are level: 3.00 percentage points on average.");
   });
 
   it("is singular for one report", () => {
     const one = liveEdge["One report"];
-    expect(read(verdict(one))).toMatch(/^Too early to call\. After 1 report all three predicted, /);
+    expect(read(verdict(one))).toMatch(/^Too early to call\. After 1 report, /);
   });
 
   it("carries the copy's day when the figures are not live (an offline copy and an old copy), and nothing when they are", () => {
@@ -199,23 +202,23 @@ describe("the data chapter", () => {
   });
 });
 
-describe("marketLede", () => {
-  it("compares the average implied move with the average realized move over the same reports: 19 reports, 10.6% and 11.6%", () => {
+describe("marketComparison", () => {
+  it("compares the average move options priced (to the first expiry) with the average earnings-day move over the same reports: 19 reports, 10.6% and 11.6%", () => {
     const both = live.reports.filter((r) => r.status === "scored" && r.realized !== null && r.implied !== null);
     const implied = (both.reduce((a, r) => a + (r.implied ?? 0), 0) / both.length) * 100;
     const realized = (both.reduce((a, r) => a + (r.realized ?? 0), 0) / both.length) * 100;
     expect(both).toHaveLength(19);
-    expect(read(marketLede(live))).toBe(`Across the 19 scored reports with an options estimate, options priced an average move of ${implied.toFixed(1)}% and the stocks moved an average of ${realized.toFixed(1)}%.`);
+    expect(read(marketComparison(live))).toBe(`Across the 19 scored reports with an options estimate, options priced an average move of ${implied.toFixed(1)}% up to the first expiry after the report, and the stocks moved an average of ${realized.toFixed(1)}% on the earnings day itself.`);
     expect(implied.toFixed(1)).toBe("10.6");
   });
   it("is about one report when there is one", () => {
-    expect(read(marketLede(liveEdge["One report"]))).toMatch(/^On the one scored report with an options estimate, options priced \d+\.\d% and the stock moved \d+\.\d%\.$/);
+    expect(read(marketComparison(liveEdge["One report"]))).toMatch(/^On the one scored report with an options estimate, options priced \d+\.\d% up to the first expiry after the report, and the stock moved \d+\.\d% on the earnings day itself\.$/);
   });
   it("says there is nothing to compare when nothing is scored, or when no scored report has an options estimate", () => {
-    expect(marketLede(liveEdge["Nothing scored yet"])).toBe("Options prices are collected before each report. No report has been scored yet, so there is nothing to compare.");
+    expect(marketComparison(liveEdge["Nothing scored yet"])).toBe("Options prices are collected before each report. No report has been scored yet, so there is nothing to compare.");
     const noOptions = { reports: live.reports.map((r) => ({ ...r, implied: null })) };
-    expect(read(marketLede(noOptions))).toBe("19 reports are scored, but none has an options estimate to compare.");
-    expect(read(marketLede({ reports: noOptions.reports.slice(0, 1) }))).toBe("1 report is scored, but it has no options estimate to compare.");
+    expect(read(marketComparison(noOptions))).toBe("19 reports are scored, but none has an options estimate to compare.");
+    expect(read(marketComparison({ reports: noOptions.reports.slice(0, 1) }))).toBe("1 report is scored, but it has no options estimate to compare.");
   });
 });
 
@@ -235,28 +238,35 @@ describe("the models chapter", () => {
     expect(modelsLede({ models: meta.models.map((m) => ({ ...m, frozen_on: null })), live_window: meta.live_window })).toBeNull();
     expect(modelsLede(null)).toBeNull();
   });
-  it("says what each model learns from, what stays sealed, and what the live v0 learned from, each as the payloads give it", () => {
-    expect(read(fitSentences(events, meta))).toBe(
-      "For the comparison between models, each one learns from 2004 to 2021 and is compared on 2022 and 2023. The 2024 to 2026 reports stay sealed for that comparison: they are scored once, with a model fitted only on the earlier years. The live test is separate: v0 was refitted on every report up to Tue, Nov 3 and frozen on Wed, Nov 4, so every live prediction is for a report it had not seen.",
-    );
+  it("states the split as the finding: the years learned from, compared on, and sealed, from the events", () => {
+    expect(read(splitLede(events))).toBe("Models learn from the years to 2021 and are compared on 2022 and 2023; the years from 2024 stay sealed for that comparison.");
+    expect(splitLede(eventsEdge["No reports"])).toBeNull();
+    expect(splitLede(null)).toBeNull();
   });
-  it("never says the live v0 has not seen the sealed years: it says the opposite plainly (it was refitted on every report up to its freeze)", () => {
+  it("says the frozen day once, in the live paragraph, with what the sealed years are for and what the live v0 learned from", () => {
+    const text = read(fitSentences(events, meta));
+    expect(text).toBe(
+      "The sealed years are scored once, with a model fitted only on the earlier years. The live test is separate. Both predictors were frozen on Wed, Nov 4, the day the live test began. The linear model (v0) was refitted on every report up to Tue, Nov 3, so every live prediction is for a report it had not seen.",
+    );
+    expect(text.match(/frozen on/g)).toHaveLength(1);
+    expect(read(splitLede(events)) ?? "").not.toContain("frozen");
+  });
+  it("never says the live v0 has not seen the sealed years: it says plainly it was refitted on every report up to its freeze", () => {
     const text = read(fitSentences(events, meta));
     expect(text).toContain("refitted on every report up to");
     expect(text).not.toMatch(/never (saw|seen)|has not seen the (test|sealed)/);
-    expect(read(fitSentences(events, meta)).match(/sealed for that comparison/g)).toHaveLength(1);
   });
   it("carries the year on a day outside the current year, and takes the freeze day from the payload", () => {
     const later = { models: meta.models.map((m) => (m.key === "v0" ? { ...m, frozen_on: "2026-01-02" } : m)), live_window: { ...meta.live_window, today: "2027-01-05" } };
-    expect(read(fitSentences(events, later))).toContain("refitted on every report up to Thu, Jan 1, 2026 and frozen on Fri, Jan 2, 2026,");
+    expect(read(fitSentences(events, later))).toContain("refitted on every report up to Thu, Jan 1, 2026,");
     const same = { models: meta.models.map((m) => (m.key === "v0" ? { ...m, frozen_on: "2026-01-01" } : m)), live_window: meta.live_window };
-    expect(read(fitSentences(events, same))).toContain("up to Wed, Dec 31, 2025 and frozen on Thu, Jan 1,");
+    expect(read(fitSentences(events, same))).toContain("up to Wed, Dec 31, 2025,");
   });
   it("leaves out the part whose payload is missing, and the day when there is no freeze date", () => {
-    expect(read(fitSentences(events, null))).toBe("For the comparison between models, each one learns from 2004 to 2021 and is compared on 2022 and 2023. The 2024 to 2026 reports stay sealed for that comparison: they are scored once, with a model fitted only on the earlier years.");
-    expect(read(fitSentences(null, meta))).toBe("The live test is separate: v0 was refitted on every report up to Tue, Nov 3 and frozen on Wed, Nov 4, so every live prediction is for a report it had not seen.");
+    expect(read(fitSentences(events, null))).toBe("The sealed years are scored once, with a model fitted only on the earlier years.");
+    expect(read(fitSentences(null, meta))).toBe("The live test is separate. Both predictors were frozen on Wed, Nov 4, the day the live test began. The linear model (v0) was refitted on every report up to Tue, Nov 3, so every live prediction is for a report it had not seen.");
     const noDate = { models: meta.models.map((m) => ({ ...m, frozen_on: null })), live_window: meta.live_window };
-    expect(read(fitSentences(null, noDate))).toBe("The live test is separate: v0 was refitted on the reports up to its freeze, so every live prediction is for a report it had not seen.");
+    expect(read(fitSentences(null, noDate))).toBe("The live test is separate. The linear model (v0) was refitted on the reports up to its freeze, so every live prediction is for a report it had not seen.");
     expect(fitSentences(null, null)).toBeNull();
     expect(fitSentences(eventsEdge["No reports"], null)).toBeNull();
   });
@@ -333,7 +343,8 @@ describe("limits", () => {
   it("sizes each limit from the payloads", () => {
     expect(all.map((l) => l.id)).toEqual(["sample", "filings", "likeforlike", "theo", "members", "provisional"]);
     expect(text("sample")).toBe("Few reports. 19 are scored so far and the live test ends on Fri, Dec 11, so the comparison with the options market rests on a small sample.");
-    expect(text("filings")).toBe("Some days are not confirmed. 2 of the 19 scored reports have no official filing to check the report day against, so the earnings calendar’s day is used.");
+    // The scoreboard counts one of them among the 15 compared: both counts are said.
+    expect(text("filings")).toBe("Some days are not confirmed. 2 of the 19 scored reports (1 of them among the 15 compared) have no official filing to check the report day against, so the earnings calendar’s day is used.");
     expect(text("likeforlike")).toBe("Not every report can be compared. 4 of the 19 scored reports lack a prediction from one of the three sources, so the scoreboard compares the other 15.");
     expect(text("theo")).toBe("Some option values are modelled. 32.5% of the grid’s values (266 of 819) are Cboe’s theoretical values, not quotes, and 61 cells have no value at all.");
     expect(text("members")).toBe("Only today’s index. The 110 companies studied are the Nasdaq-100’s members in 2026, so stocks that left it earlier are not in the history; 101 of them have past reports on file.");
@@ -393,6 +404,14 @@ describe("limits that state a fact about now", () => {
     expect(none.map((l) => l.id)).not.toContain("filings");
     const one = limits({ live: { ...live, reports: [{ ...scored, confirmed: false }, pending, more] }, meta, health: null, surface: null });
     expect(read(one.find((l) => l.id === "filings")?.text ?? null)).toBe("Some days are not confirmed. The one scored report has no official filing to check the report day against, so the earnings calendar’s day is used.");
+  });
+});
+
+describe("splitLead", () => {
+  it("takes the first sentence as the lead, after any dating, and leaves the size as the rest", () => {
+    expect(splitLead("Few reports. 19 are scored so far.")).toEqual({ dated: "", lead: "Few reports.", rest: "19 are scored so far." });
+    expect(splitLead("As of Sat, Nov 14: Few reports. 19 are scored.")).toEqual({ dated: "As of Sat, Nov 14: ", lead: "Few reports.", rest: "19 are scored." });
+    expect(splitLead("Only today’s index.")).toEqual({ dated: "", lead: "Only today’s index.", rest: "" });
   });
 });
 

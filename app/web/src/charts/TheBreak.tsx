@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { companyName, plainCompanyName } from "../lib/companyName";
-import { MINUS, formatDay, formatFixed } from "../lib/format";
-import { Button, EmptyState, Figure, RowHead, Seal, Table, CompanyLink, TickerLink, type Column } from "../ui";
+import { plainCompanyName } from "../lib/companyName";
+import { MINUS, NBSP, formatDay, formatFixed } from "../lib/format";
+import { Button, EmptyState, Figure, RowHead, Seal, Table, CompanyLink, type Column } from "../ui";
 import { breakReports, closeOn, type BreakReport } from "./breakData";
 import { BREAK, layoutBreak, type BreakLayout } from "./breakLayout";
 import { breakFinding } from "./findings";
@@ -9,8 +9,7 @@ import { tickDecimalsOf, tickText, toPoints } from "./geometry";
 import { dayNote, ledgerColumns } from "./LedgerStrip";
 import { ledgerRows } from "./ledger";
 import { ClaimMark, OutcomeBar } from "./marks";
-import { HaloText, Legend, StableText, TickLabel, sessionText, sourceNote, useChartLabel } from "./parts";
-import { Readout } from "./Readout";
+import { HaloText, StableNodes, StableText, TickLabel, sessionText, sourceNote, useChartLabel } from "./parts";
 import { useChartWidth } from "./useChartWidth";
 import { useMinWidth } from "./useMinWidth";
 import type { LivePayload } from "./types";
@@ -38,47 +37,16 @@ const closesColumns = (): Column<BreakReport["price_path"][number]>[] => [
 ];
 
 /**
- * The readout of a report: the company, the day the results came with the session, the lock seal with its time, and a note in
- * plain words when the results came on a different day or no filing was found. The numbers are the chart's own (the brackets and the
- * stroke), so the band does not repeat them.
+ * What is known of a report under the stepper, on one line: the day the results came with the session, and the lock seal with its time
+ * beside it. A note in words for a results day that is not the report's day goes in the figure's note under the picture. The numbers are
+ * the chart's own (the brackets and the stroke), so this does not repeat them.
  */
-export function BreakReadout({ report, sessions }: { report: BreakReport; sessions: readonly string[] }) {
-  const row = ledgerRows([report])[0];
-  const note = row ? dayNote(row, sessions) : null;
+export function BreakFacts({ report }: { report: BreakReport }) {
   const came = report.results_day ? `Results came ${formatDay(report.results_day)}, ${sessionText(report.results_session ?? report.session)}.` : `Scheduled for ${formatDay(report.report_date)}, ${sessionText(report.session)}.`;
   return (
-    <div className="grid">
-      <p className="text-13">
-        <TickerLink ticker={report.ticker} company={report.company} />
-        {report.company ? <span className="text-ink-2"> {companyName(report.company)}</span> : null}
-      </p>
-      <p className="text-13 text-ink-2">{came}</p>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-13">
+      <p className="text-ink-2">{came}</p>
       <Seal lockedAt={report.locked_at_utc} />
-      {note ? <p className="max-w-measure-13 text-12 text-pretty text-ink-2">{note}</p> : null}
-    </div>
-  );
-}
-
-/**
- * The readout of a report as a line pair, for a phone with the picture to reach: the company with the lock seal beside it (they wrap onto
- * their own lines when the name is long), then the day the results came, then the plain-word note only when there is one. Where the
- * wider band would hold the same three things above the picture, this sits directly under the title.
- */
-export function BreakReadoutLines({ report, sessions }: { report: BreakReport; sessions: readonly string[] }) {
-  const row = ledgerRows([report])[0];
-  const note = row ? dayNote(row, sessions) : null;
-  const came = report.results_day ? `Results came ${formatDay(report.results_day)}, ${sessionText(report.results_session ?? report.session)}.` : `Scheduled for ${formatDay(report.report_date)}, ${sessionText(report.session)}.`;
-  return (
-    <div className="grid">
-      <div className="flex flex-wrap items-center justify-between gap-x-4">
-        <p className="text-13">
-          <span className="font-mono font-medium">{report.ticker}</span>
-          {report.company ? <span className="text-ink-2"> {companyName(report.company)}</span> : null}
-        </p>
-        <Seal lockedAt={report.locked_at_utc} />
-      </div>
-      <p className="text-13 text-ink-2">{came}</p>
-      {note ? <p className="max-w-measure-13 text-12 text-pretty text-ink-2">{note}</p> : null}
     </div>
   );
 }
@@ -112,7 +80,7 @@ function Drawing({ layout, report }: { layout: BreakLayout; report: BreakReport 
       <TickLabel x={0} y={BREAK.titleY} anchor="start">
         Close, day before the report = 100
       </TickLabel>
-      {layout.band ? <rect x={layout.band.x1} y={layout.band.y1} width={layout.band.x2 - layout.band.x1} height={layout.band.y2 - layout.band.y1} className="fill-surface" /> : null}
+      {layout.band ? <rect x={layout.band.x1} y={layout.band.y1} width={layout.band.x2 - layout.band.x1} height={layout.band.y2 - layout.band.y1} className="fill-hair" /> : null}
       {layout.yTicks.map((t) => (
         <line key={t.value} x1={plot.x1} x2={plot.x2} y1={t.y} y2={t.y} className={t.value === 100 ? "stroke-hair-strong" : "stroke-hair"} strokeWidth={1} />
       ))}
@@ -133,12 +101,12 @@ function Drawing({ layout, report }: { layout: BreakLayout; report: BreakReport 
         </g>
       ))}
       {/* Centred under the plot where it is wide; from the left edge where the plot is too narrow to hold it. */}
-      <TickLabel x={layout.phone ? 0 : (plot.x1 + plot.x2) / 2} y={plot.y2 + 42} anchor={layout.phone ? "start" : "middle"}>
+      <TickLabel x={layout.phone ? 0 : (plot.x1 + plot.x2) / 2} y={plot.y2 + 36} anchor={layout.phone ? "start" : "middle"}>
         Trading days around the reaction day (day 0)
       </TickLabel>
 
-      {/* The claims: faint ticks to the landing column first, then the brackets in their fixed slots. They never move. */}
-      {layout.slots.flatMap((s) => s.ticks.map((t, i) => <line key={`${s.key}${i}`} x1={t.x1} x2={t.x2} y1={t.y} y2={t.y} className="stroke-hair-strong" strokeWidth={1} />))}
+      {/* The landing level, once, in ink, from the landing back across the three slots: inside or outside each bracket is seen at a glance. Then the claims, in their fixed slots. They never move. */}
+      <line x1={layout.landingLine.x1} x2={layout.landingLine.x2} y1={layout.landingLine.y} y2={layout.landingLine.y} className="stroke-ink" strokeWidth={BREAK.hairline} />
       {layout.slots.map((s) => (
         <SlotMarks key={s.key} slot={s} />
       ))}
@@ -170,24 +138,23 @@ function Drawing({ layout, report }: { layout: BreakLayout; report: BreakReport 
  * quiet bracket per source (B0, v0, options, always in that order) shows how far it expected the price to move, either way. A
  * stepper walks the scored reports; it opens on the newest.
  */
-export function TheBreak({ live, sessions = [], headingLevel = 2, tightReadout = false }: { live: LivePayload; sessions?: readonly string[]; headingLevel?: 2 | 3; tightReadout?: boolean }) {
+export function TheBreak({ live, sessions = [], headingLevel = 2 }: { live: LivePayload; sessions?: readonly string[]; headingLevel?: 2 | 3 }) {
   const { shown, skipped } = useMemo(() => breakReports(live), [live]);
   const [chosen, setChosen] = useState<number | null>(null);
   const [ref, width] = useChartWidth();
   const wide = useMinWidth(BREAK.phoneBelow);
-  // With `tightReadout`, under 768px the readout is a line pair under the title instead of a band: the picture starts as high as it can.
+  // From 768px how to read it sits under the title, above the picture; on a phone it follows the picture, so the picture is higher.
   const from768 = useMinWidth(768);
-  const tight = tightReadout && !from768;
   const swipe = useRef<{ x: number; y: number } | null>(null);
   // The newest scored report unless the reader has stepped; a step past the data (it shrank) is the newest.
   const at = chosen !== null && chosen < shown.length ? chosen : shown.length - 1;
   const report = shown[at];
   const stats = useMemo(() => shown.map(breakStat), [shown]);
-  const titles = useMemo(() => stats.map(breakFinding), [stats]);
+  const titles = useMemo(() => stats.map((s, i) => breakFinding(s, i, stats.length)), [stats]);
   const rows = useMemo(() => shown.flatMap((r) => ledgerRows([r])), [shown]);
   const layout = useMemo(() => (report ? layoutBreak(report, width, !wide) : null), [report, width, wide]);
   const label = useChartLabel(titles[at] ?? "", "Closing prices indexed to the last close before the report, with a break at the report. Three brackets show how far each source expected the price to move either way; the ink stroke is what happened. The arrow keys step between reports.");
-  const readouts = useMemo(() => shown.map((r) => (tight ? <BreakReadoutLines key={r.ticker + r.report_date} report={r} sessions={sessions} /> : <BreakReadout key={r.ticker + r.report_date} report={r} sessions={sessions} />)), [shown, sessions, tight]);
+  const facts = useMemo(() => shown.map((r) => <BreakFacts key={r.ticker + r.report_date} report={r} />), [shown]);
 
   if (!report || !layout) {
     return (
@@ -226,16 +193,19 @@ export function TheBreak({ live, sessions = [], headingLevel = 2, tightReadout =
 
   const row = rows[at];
   const name = plainCompanyName(report.company) || report.ticker;
-  const anyEmpty = layout.slots.some((s) => s.empty);
+  const anyEmpty = layout.slots.some((x) => x.empty);
+  const dayWord = row ? dayNote(row, sessions) : null;
   const Sub = headingLevel === 2 ? "h3" : "h4";
+  const howToRead = "The line stops at the report. Each bracket is the move a source expected, either way; the ink stroke is where the price landed.";
+  const notShown = skipped.length > 0 ? ` ${skipped.length} scored ${skipped.length === 1 ? "report is" : "reports are"} not shown: ${skipped.map((x) => `${x.ticker} (${x.why})`).join(", ")}.` : "";
   return (
     <Figure
       wide
       title={<StableText variants={titles} index={at} />}
       headingLevel={headingLevel}
-      subtitle="The line stops at the report and the ink stroke falls to where the price landed. Each bracket is how far a source expected the price to move, in percent, either way. The grey band is one typical day."
+      {...(from768 ? { subtitle: howToRead } : {})}
       source={sourceNote(
-        `Adjusted closing prices indexed to the last close before the report (100), from ${wide ? 20 : 5} trading days before to 3 after. A typical day is the standard deviation of the 20 daily moves up to that close. Predictions are sizes of move, locked before the report. The price files end at the reaction day for most reports, so later days are mostly absent. The reaction day is the day the results came, or the earnings calendar's day where no filing was found.`,
+        `Adjusted closing prices indexed to the last close before the report (100), from ${wide ? 20 : 5} trading days before to 3 after. The grey band is one typical day: the standard deviation of the 20 daily moves up to that close. Predictions are sizes of move, locked before the report. The price files end at the reaction day for most reports, so later days are mostly absent. The reaction day is the day the results came, or the earnings calendar's day where no filing was found.${dayWord ? ` ${dayWord}` : ""}${anyEmpty ? " A dashed bracket is a source that made no prediction." : ""}${report.confirmed ? "" : " An outlined stroke is a report day not confirmed by a filing."}${notShown}`,
         live.data_as_of,
         live.provisional,
       )}
@@ -252,8 +222,42 @@ export function TheBreak({ live, sessions = [], headingLevel = 2, tightReadout =
         </div>
       }
     >
-      <Readout noun="a report" plural="reports" items={readouts} index={at} plain={tight} />
-      <div ref={ref} className={tight ? "mt-2" : "mt-4"}>
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2">
+        <Button
+          variant="quiet"
+          aria-label="Previous report"
+          disabled={at === 0}
+          onClick={() => {
+            step(at - 1);
+          }}
+          className="-ml-3 px-3"
+        >
+          Previous
+        </Button>
+        <p className="text-center text-15 text-balance">
+          <span className="font-semibold">
+            <CompanyLink ticker={report.ticker}>{name}</CompanyLink>
+          </span>
+          <span className="text-ink-2">
+            , report{NBSP}{at + 1}{NBSP}of{NBSP}{shown.length}
+          </span>
+        </p>
+        <Button
+          variant="quiet"
+          aria-label="Next report"
+          disabled={at === shown.length - 1}
+          onClick={() => {
+            step(at + 1);
+          }}
+          className="-mr-3 px-3"
+        >
+          Next
+        </Button>
+      </div>
+      <div className="mt-1">
+        <StableNodes items={facts} index={at} live />
+      </div>
+      <div ref={ref} className="mt-3">
         {label.description}
         <svg
           width={width || "100%"}
@@ -271,46 +275,7 @@ export function TheBreak({ live, sessions = [], headingLevel = 2, tightReadout =
         >
           {width > 0 ? <Drawing key={report.ticker + report.report_date} layout={layout} report={report} /> : null}
         </svg>
-        <div className="mt-3 grid gap-2">
-          <Legend />
-          {anyEmpty ? <p className="text-13 text-ink-2">A dashed slot is a source that made no prediction.</p> : null}
-          {report.confirmed ? null : <p className="text-13 text-ink-2">An outlined stroke is a report day not confirmed by a filing.</p>}
-        </div>
-        <div className="mt-4 grid grid-cols-[auto_1fr_auto] items-center gap-3">
-          <Button
-            aria-label="Previous report"
-            disabled={at === 0}
-            onClick={() => {
-              step(at - 1);
-            }}
-            className="px-3"
-          >
-            Previous
-          </Button>
-          <p className="text-center text-15 text-balance">
-            <span className="block font-semibold">
-              <CompanyLink ticker={report.ticker}>{name}</CompanyLink>
-            </span>
-            <span className="block text-13 text-ink-2">
-              Report {at + 1} of {shown.length}
-            </span>
-          </p>
-          <Button
-            aria-label="Next report"
-            disabled={at === shown.length - 1}
-            onClick={() => {
-              step(at + 1);
-            }}
-            className="px-3"
-          >
-            Next
-          </Button>
-        </div>
-        {skipped.length > 0 ? (
-          <p className="mt-3 max-w-measure-13 text-13 text-pretty text-ink-2">
-            {skipped.length} scored {skipped.length === 1 ? "report is" : "reports are"} not shown: {skipped.map((s) => `${s.ticker} (${s.why})`).join(", ")}.
-          </p>
-        ) : null}
+        {from768 ? null : <p className="mt-3 max-w-measure-15 text-15 text-pretty text-ink-2">{howToRead}</p>}
       </div>
     </Figure>
   );

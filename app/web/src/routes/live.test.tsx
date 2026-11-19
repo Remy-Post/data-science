@@ -50,8 +50,8 @@ describe("/live on the real payloads", () => {
     // Scoreboard, running error, ledger, coming up, how to read this: five headings, no title repeated.
     expect(titles).toHaveLength(5);
     expect(new Set(titles).size).toBe(5);
-    expect(titles[0]).toBe("Too early to rank: on the 15 reports all three called, each stock’s own history (B0) is closest.");
-    expect(titles[1]).toBe("After 15 reports the three averages are within 0.47 points of each other.");
+    expect(titles[0]?.replaceAll("\u00a0", " ")).toBe("Too early to rank: on the 15 reports all three called, each stock’s own history (B0) is closest.");
+    expect(titles[1]?.replaceAll("\u00a0", " ")).toBe("After 15 reports the three averages are within 0.47 points of each other.");
     expect(titles[2]).toMatch(/moved more than options/);
     expect(titles.slice(3)).toEqual(["Coming up", "How to read this"]);
   });

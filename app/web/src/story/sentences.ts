@@ -4,7 +4,7 @@ import { eventRows, type EventsPayload } from "../charts/events";
 import { isScored } from "../charts/findings";
 import { gapSeriesList, type GapSeries, type PricePath } from "../charts/gap";
 import { toPoints } from "../charts/geometry";
-import { timeParts, yearsText } from "../charts/splitParts";
+import { timeParts } from "../charts/splitParts";
 import type { LivePayload, MetaPayload, ValidationPayload } from "../charts/types";
 import { dayIn, yearOfData } from "../lib/dayYear";
 import { NBSP, formatCount, formatFixed, parseCalendarDate } from "../lib/format";
@@ -155,10 +155,12 @@ export function mainSources(provenance: Health["provenance"] | null | undefined)
 // ---- 4. The market's guess
 
 /**
- * The market's guess against what happened: the average implied move and the average realized move over the scored reports that
- * have an options estimate (the same reports for both, so the two averages compare).
+ * The market's finding is the heatmap's own sentence (see `heatmapFinding` in charts/findings.ts). This one is the comparison that
+ * follows the figure: the average move options priced and the average move that happened, over the scored reports that have an options
+ * estimate (the same reports for both, so the two averages compare). What options priced is the straddle's total move to the first expiry
+ * after the report; what happened is the earnings-day move itself. They are not the same span, and the sentence says so.
  */
-export function marketLede(live: Pick<LivePayload, "reports">): string {
+export function marketComparison(live: Pick<LivePayload, "reports">): string {
   const scored = live.reports.filter(isScored);
   const both = scored.filter((r) => r.implied !== null);
   if (scored.length === 0) return "Options prices are collected before each report. No report has been scored yet, so there is nothing to compare.";
@@ -166,7 +168,7 @@ export function marketLede(live: Pick<LivePayload, "reports">): string {
   const implied = both.reduce((a, r) => a + (r.implied ?? 0), 0) / both.length;
   const realized = both.reduce((a, r) => a + (r.realized ?? 0), 0) / both.length;
   const on = both.length === 1 ? "On the one scored report with an options estimate" : `Across the ${count(both.length, "scored report")} with an options estimate`;
-  return `${on}, options priced ${both.length === 1 ? "" : "an average move of "}${percent(toPoints(implied))} and the ${both.length === 1 ? "stock" : "stocks"} moved ${both.length === 1 ? "" : "an average of "}${percent(toPoints(realized))}.`;
+  return `${on}, options priced ${both.length === 1 ? "" : "an average move of "}${percent(toPoints(implied))} up to the first expiry after the report, and the ${both.length === 1 ? "stock" : "stocks"} moved ${both.length === 1 ? "" : "an average of "}${percent(toPoints(realized))} on the earnings day itself.`;
 }
 
 // ---- 5. The models
@@ -213,26 +215,38 @@ export function dayBefore(input: string | null | undefined): string | null {
 }
 
 /**
- * What each model learns from, what is held back, and what the live test's v0 learned from: two separate things, said apart. For the
- * comparison between models, each learns from the training years and is compared on the validation years, and the test years stay sealed
- * (scored once, with a model fitted only on the earlier years). The live v0 is separate: it was refitted on every report up to the day
- * before its freeze, so every live prediction is for a report it had not seen. Years come from the events, the freeze day from `meta`;
- * a part whose payload is missing is left out, and nothing here is a number typed by hand.
+ * The models chapter's finding: how the years are divided. The models learn from the training years and are compared on the validation
+ * years, and the test years stay sealed for that comparison. The years come from the events; null when they have no training or no
+ * validation years.
  */
-export function fitSentences(events: EventsPayload | null, meta: Pick<MetaPayload, "models" | "live_window"> | null): string | null {
+export function splitLede(events: EventsPayload | null): string | null {
   const parts = events ? timeParts(eventRows(events)) : [];
   const train = parts.find((p) => p.split === "train");
   const val = parts.find((p) => p.split === "val");
   const test = parts.find((p) => p.split === "test");
+  if (!train || !val) return null;
+  const head = `Models learn from the years to ${train.lastYear} and are compared on ${yearSpanText(val.firstYear, val.lastYear).replaceAll(" ", NBSP)}`;
+  return test ? `${head}; the years from ${test.firstYear} stay sealed for that comparison.` : `${head}; no years are held back for a final test.`;
+}
+
+/**
+ * What the sealed years are for, and what the live test's v0 learned from, and what the live test's v0 learned from: two separate things, said apart. For the
+ * comparison between models, each learns from the training years and is compared on the validation years, and the test years stay sealed
+ * (scored once, with a model fitted only on the earlier years). The live v0 is separate: both predictors were frozen on one day, the
+ * live v0 was refitted on every report up to the day before its freeze, so every live prediction is for a report it had not seen. Years
+ * come from the events, the freeze day from `meta`; a part whose payload is missing is left out, and nothing here is typed by hand.
+ */
+export function fitSentences(events: EventsPayload | null, meta: Pick<MetaPayload, "models" | "live_window"> | null): string | null {
+  const parts = events ? timeParts(eventRows(events)) : [];
   const out: string[] = [];
-  if (train && val) out.push(`For the comparison between models, each one learns from ${yearSpanText(train.firstYear, train.lastYear)} and is compared on ${yearSpanText(val.firstYear, val.lastYear)}.`);
-  if (train && val && test) out.push(`The ${yearsText(test)} reports stay sealed for that comparison: they are scored once, with a model fitted only on the earlier years.`);
+  if (parts.some((p) => p.split === "train") && parts.some((p) => p.split === "val") && parts.some((p) => p.split === "test")) out.push("The sealed years are scored once, with a model fitted only on the earlier years.");
   if (meta) {
     const v0 = meta.models.find((m) => m.kind === "model" && m.frozen_on !== null);
     const year = yearOfData(meta.live_window.today);
     const upTo = v0 ? dayBefore(v0.frozen_on) : null;
-    if (v0 && upTo) out.push(`The live test is separate: v0 was refitted on every report up to ${dayIn(upTo, year)} and frozen on ${dayIn(v0.frozen_on, year)}, so every live prediction is for a report it had not seen.`);
-    else if (meta.models.some((m) => m.kind === "model")) out.push("The live test is separate: v0 was refitted on the reports up to its freeze, so every live prediction is for a report it had not seen.");
+    const frozen = modelsLede(meta);
+    const refit = v0 && upTo ? `The linear model (v0) was refitted on every report up to ${dayIn(upTo, year)}, so every live prediction is for a report it had not seen.` : meta.models.some((m) => m.kind === "model") ? "The linear model (v0) was refitted on the reports up to its freeze, so every live prediction is for a report it had not seen." : null;
+    if (frozen || refit) out.push(["The live test is separate.", frozen, refit].filter((x) => x !== null).join(" "));
   }
   return out.length > 0 ? out.join(" ") : null;
 }
@@ -296,6 +310,15 @@ export function firstLocks(live: Pick<LivePayload, "reports">): { n: number; loc
 export type Limit = { id: string; text: string };
 
 /**
+ * A limit's lead phrase, which the page sets in medium weight, and the rest. The lead is the first sentence after any "As of {day}: " dating
+ * (it never has a full stop inside); a text with no second sentence is all lead.
+ */
+export function splitLead(text: string): { dated: string; lead: string; rest: string } {
+  const m = /^((?:As of [^:]+: )?)([^.]*\.)(?:\s+([\s\S]*))?$/.exec(text);
+  return m ? { dated: m[1] ?? "", lead: m[2] ?? text, rest: m[3] ?? "" } : { dated: "", lead: text, rest: "" };
+}
+
+/**
  * The limits the payloads can size, each as one sentence: how few reports are scored, how many days an official filing does not
  * confirm, how many reports the like-for-like comparison leaves out, how much of the options grid is modelled, whose companies are
  * studied, and that the scores are provisional. A limit whose size is zero, or whose payload is missing, is left out.
@@ -318,11 +341,13 @@ export function limits(input: { live: LivePayload | null; meta: MetaPayload | nu
           : `Few reports. ${sofar} scored so far${w ? ` and the live test ends on ${day(w.end, year)}` : ""}, ${small}.`;
     out.push({ id: "sample", text: asOf + text });
     const unconfirmed = scored.filter((r) => !r.confirmed).length;
+    const { common } = live.scoreboard;
     if (unconfirmed > 0) {
-      const who = scored.length === 1 ? "The one scored report has" : `${formatCount(unconfirmed)} of the ${formatCount(scored.length)} scored reports ${unconfirmed === 1 ? "has" : "have"}`;
+      // The scoreboard counts only the reports all three sources predicted, so its count can be smaller: both are said.
+      const among = unconfirmed > 1 && common.n > 0 && common.n_unconfirmed !== unconfirmed ? ` (${common.n_unconfirmed === 0 ? "none" : `${formatCount(common.n_unconfirmed)} of them`} among the ${formatCount(common.n)} compared)` : "";
+      const who = scored.length === 1 ? "The one scored report has" : `${formatCount(unconfirmed)} of the ${formatCount(scored.length)} scored reports${among} ${unconfirmed === 1 ? "has" : "have"}`;
       out.push({ id: "filings", text: `${asOf}Some days are not confirmed. ${who} no official filing to check the report day against, so the earnings calendar’s day is used.` });
     }
-    const { common } = live.scoreboard;
     if (common.excluded.length > 0) out.push({ id: "likeforlike", text: `${asOf}Not every report can be compared. ${formatCount(common.excluded.length)} of the ${formatCount(common.n_scored)} scored reports lack a prediction from one of the three sources, so the scoreboard compares the other ${formatCount(common.n)}.` });
   }
   if (surface) {

@@ -1,43 +1,29 @@
-/* The story page (`/`): chapters in document order, the chapter list beside them from 1024px. Rhythm in the spacing scale only. */
+/* The story page (`/`): chapters in document order in the one page column; the chapter list stands in the right margin of the viewport from 75rem. Rhythm in the spacing scale only. */
 @layer components {
   .story {
     display: block;
-    margin-top: var(--spacing-8);
+    margin-top: var(--spacing-6);
   }
 
-  /* The chapter list is for readers with room for it; below 1024px the page is its own list. */
+  /* The chapter list is for readers with room for it beside the plate; below 75rem the page is its own list. */
   .chapter-rail {
     display: none;
   }
 
-  @media (min-width: 64rem) {
-    .story {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) var(--container-rail);
-      column-gap: var(--spacing-12);
-      align-items: start;
-    }
-
-    .story > .chapter-rail {
+  /* Plate (45rem), a 2rem gap, then the list: it fits from 75rem. It follows the page down the right margin and leaves the plate alone. */
+  @media (min-width: 75rem) {
+    .chapter-rail {
       display: block;
-      grid-column: 2;
-      grid-row: 1;
-      position: sticky;
-      top: var(--spacing-6);
-    }
-
-    .story > .story-chapters {
-      grid-column: 1;
-      grid-row: 1;
-      min-width: 0;
+      position: fixed;
+      top: var(--spacing-18);
+      left: calc(50% + var(--container-plate) / 2 + var(--spacing-8));
+      width: var(--container-rail);
     }
   }
 
-  /* The story's title block starts 3rem under the top bar from 768px (the other pages start 4.5rem), so the picture reaches the first screen. */
-  @media (min-width: 48rem) {
-    .page-body-story {
-      padding-block-start: var(--spacing-12);
-    }
+  /* The story's title block starts 2rem under the top bar (the other pages start 3rem, 4.5rem from 768px), so the picture reaches the first screen. */
+  .page-body-story {
+    padding-block-start: var(--spacing-8);
   }
 
   .chapter {
@@ -50,7 +36,7 @@
     }
   }
 
-  /* The sentence that states a chapter's finding: the serif of a lede, in ink, at the text measure. */
+  /* The sentence that states a chapter's finding, its one claim: the serif at 1.25rem (1.5rem from 768px), in ink, at the text measure. */
   .chapter-finding {
     max-width: var(--container-measure);
     margin-top: var(--spacing-3);
@@ -58,6 +44,14 @@
     font-size: var(--text-20);
     line-height: var(--text-20--line-height);
     text-wrap: pretty;
+  }
+
+  @media (min-width: 48rem) {
+    .chapter-finding {
+      font-size: var(--text-24);
+      line-height: var(--text-24--line-height);
+      letter-spacing: var(--text-24--letter-spacing);
+    }
   }
 
   .chapter-figure,
@@ -75,31 +69,4 @@
   .story-fig {
     width: 100%;
   }
-}
-
-/*
- * On the first screen the break's picture has to be as high as it can be, so on this one figure how to read it is set after the
- * picture, under it, instead of between the finding and the picture. (The order in the page's source, which assistive technology
- * follows, is the figure's own: title, how to read, picture.) Unlayered, like the title block above.
- */
-.story-fig-break figure:not([aria-busy]) {
-  display: flex;
-  flex-direction: column;
-}
-
-.story-fig-break figure:not([aria-busy]) > p {
-  order: 2;
-  margin-top: var(--spacing-4);
-}
-
-.story-fig-break figure:not([aria-busy]) > div {
-  order: 1;
-}
-
-.story-fig-break figure:not([aria-busy]) > div:last-of-type {
-  order: 3;
-}
-
-.story-fig-break figure:not([aria-busy]) > figcaption {
-  order: 4;
 }

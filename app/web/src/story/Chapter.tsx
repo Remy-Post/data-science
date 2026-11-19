@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { Link } from "react-router";
+import { nbsp } from "../lib/format";
 import { chapterLabel, type ChapterId } from "./chapters";
 import { ChapterNear } from "./useChapterData";
 import { TextSkeleton } from "./TextSkeleton";
@@ -31,14 +32,16 @@ export function Chapter({ id, children }: { id: Exclude<ChapterId, "verdict">; c
  */
 export function Finding({ text, like }: { text: string | null | undefined; like: string }) {
   if (text === null) return null;
-  return <p className="chapter-finding">{text ?? <TextSkeleton like={like} />}</p>;
+  return <p className="chapter-finding">{text === undefined ? <TextSkeleton like={like} /> : nbsp(text)}</p>;
 }
 
 /** The link to the page that holds a chapter's detail, set apart under the chapter's text. */
 export function Detail({ to, children }: { to: string; children: ReactNode }) {
+  // The last three words of the link never come apart ("source by source" is not left with "by source" alone on a line).
+  const label = typeof children === "string" ? children.replace(/ (\S+) (\S+) (\S+)$/, `\u00a0$1\u00a0$2\u00a0$3`) : children;
   return (
     <p className="mt-6 max-w-measure">
-      <Link to={to}>{children}</Link>
+      <Link to={to}>{label}</Link>
     </p>
   );
 }

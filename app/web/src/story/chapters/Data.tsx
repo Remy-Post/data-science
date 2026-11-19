@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Link } from "react-router";
-import { EmptyState, RowHead, RowsCell, Skeleton, Table, Prose, type Column } from "../../ui";
+import { EmptyState, RowHead, Skeleton, Table, Prose, type Column } from "../../ui";
+import { MISSING, formatCount } from "../../lib/format";
 import { Detail, Finding } from "../Chapter";
 import { useChapterResource } from "../useChapterData";
 import { StoryFigure } from "../StoryFigure";
@@ -10,10 +11,11 @@ import { LIKE } from "../like";
 
 const columns = (): Column<SourceRow>[] => [
   { id: "dataset", header: "Dataset", kind: "text", cell: (r) => <RowHead main={r.label} sub={r.source ? [r.source] : []} /> },
-  { id: "rows", header: "Rows", kind: "num", cell: (r) => <RowsCell rows={r.rows} files={r.files} /> },
+  { id: "rows", header: "Rows on file", kind: "num", cell: (r) => (r.rows === null ? MISSING : formatCount(r.rows)) },
+  { id: "files", header: "Files", kind: "num", cell: (r) => formatCount(r.files) },
 ];
 
-/** The main sources in brief: what each is, where it comes from, how many rows. The data page has every one. */
+/** The main sources in brief: what each is, where it comes from, how many rows in how many files. The data page has every one. */
 function Sources({ rows }: { rows: readonly SourceRow[] }) {
   return (
     <div className="chapter-table">

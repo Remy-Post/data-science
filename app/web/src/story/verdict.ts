@@ -8,9 +8,8 @@ import { NBSP, asOfPrefix, formatCount, formatFixed } from "../lib/format";
 const twoDecimals = (fraction: number): string => formatFixed(fraction * 100, 2);
 const count = (n: number, one: string, many = `${one}s`): string => `${formatCount(n)}${NBSP}${n === 1 ? one : many}`;
 
-/** How the verdict names each source as the one that is closest, and as one it is set against. */
-const SOURCE_NAME: Record<ModelKey, string> = { B0: "each stock’s own history (B0)", v0: "the model (v0)", implied: "the options market" };
-const SOURCE_AGAINST: Record<ModelKey, string> = { B0: "each stock’s own history (B0)", v0: "the model (v0)", implied: "options" };
+/** How the verdict names each source, in plain words: the codes B0 and v0 are introduced in the models chapter, not here. */
+const SOURCE_NAME: Record<ModelKey, string> = { B0: "each stock’s own history", v0: "the model", implied: "the options market" };
 
 /** "A and B", "A, B and C". */
 export function list(names: readonly string[]): string {
@@ -18,8 +17,8 @@ export function list(names: readonly string[]): string {
 }
 
 /**
- * The scoreboard's finding as the verdict so far (the lede under the page's title): who is closest on the reports all three
- * sources predicted, by how much, and whether that is enough to say. Under {@link RANKING_MINIMUM} such reports it says "Too
+ * The scoreboard's finding as the verdict so far (the lede under the page's title): who has missed by the least on the reports all
+ * three sources predicted, by how much, and whether that is enough to say. Under {@link RANKING_MINIMUM} such reports it says "Too
  * early to call" before anything else. With nothing scored, it says there is no verdict.
  */
 export function verdict(live: Pick<LivePayload, "reports" | "scoreboard">): string {
@@ -36,9 +35,10 @@ export function verdict(live: Pick<LivePayload, "reports" | "scoreboard">): stri
   const lead = list(best.map((k) => SOURCE_NAME[k]));
   const top = common.mae[best[0] ?? "B0"] ?? 0;
   const others = MODEL_KEYS.filter((k) => !best.includes(k) && typeof common.mae[k] === "number");
-  const against = others.length === 0 ? "" : `, against ${list(others.map((k) => `${twoDecimals(common.mae[k] ?? 0)} for ${SOURCE_AGAINST[k]}`))}`;
-  const head = `${early ? "Too early to call. After" : "After"} ${count(common.n, "report")} all three predicted`;
-  return `${head}, ${lead} ${best.length > 1 ? "are level and closest" : "is closest"}: ${twoDecimals(top)}${NBSP}points off on average${against}.`;
+  const against = others.length === 0 ? "" : `, against ${list(others.map((k) => `${twoDecimals(common.mae[k] ?? 0)} for ${SOURCE_NAME[k]}`))}`;
+  const head = `${early ? "Too early to call. After" : "After"} ${count(common.n, "report")}`;
+  const missed = best.length === 3 ? `${lead} are level` : best.length === 2 ? `${lead} are level, with the smallest miss` : `${lead} has missed by the least`;
+  return `${head}, ${missed}: ${twoDecimals(top)}${NBSP}percentage${NBSP}points on average${against}.`;
 }
 
 /**

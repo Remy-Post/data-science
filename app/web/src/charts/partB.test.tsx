@@ -16,6 +16,7 @@ import { FIXTURES } from "./fixtures";
 import { heatRows, heatStat } from "./heatmap";
 import { CompanyGapPaths, CompanyImpliedHistory, StoryBreak, StoryEventField, StoryImpliedHeatmap, StoryTechSplit } from "./loaders";
 import { techGroups, techUpper } from "./tech";
+import { plainCompanyName } from "../lib/companyName";
 import { FONT, textWidth } from "../lib/textWidth";
 
 // The charts draw at the container's width, which jsdom cannot measure: fix it (the unit tests of layout do the pixel work).
@@ -571,38 +572,16 @@ describe("GapPaths", () => {
   });
 });
 
-describe("TheBreak with tightReadout (the story's opening)", () => {
-  it("under 768px sets the readout as plain lines under the title: no hairlines, the company with its seal, the day the results came", () => {
-    viewport(390);
-    const { container } = render(<TheBreak live={breakEdge["One scored report"]} sessions={sessions} tightReadout />);
-    const band = container.querySelector("[data-readout]");
-    expect(band).not.toBeNull();
-    expect(band?.className).not.toMatch(/border-y|py-1/);
-    expect(band).toHaveTextContent("CSCO");
-    expect(band).toHaveTextContent(/Locked Nov 10/);
-    expect(band).toHaveTextContent(/Results came Thu,\sNov\s12, after close\./);
-  });
-  it("from 768px keeps the band between hairlines, and without the prop it is the band at every width", () => {
-    viewport(1440);
-    const { container, unmount } = render(<TheBreak live={breakEdge["One scored report"]} sessions={sessions} tightReadout />);
-    expect(container.querySelector("[data-readout]")?.className).toMatch(/border-y/);
-    unmount();
-    viewport(390);
-    const again = render(<TheBreak live={breakEdge["One scored report"]} sessions={sessions} />);
-    expect(again.container.querySelector("[data-readout]")?.className).toMatch(/border-y/);
-  });
-});
-
 describe("TheBreak", () => {
   const { shown } = breakReports(breakLive);
   const newest = shown[shown.length - 1];
   const previous = shown[shown.length - 2];
   if (!newest || !previous) throw new Error("fixture too small");
-  const title = (r: typeof newest) => breakFinding(breakStat(r));
+  const title = (r: typeof newest) => breakFinding(breakStat(r), shown.indexOf(r), shown.length).replaceAll("\u00a0", " ");
   it("opens on the newest scored report and states its finding", () => {
     render(<TheBreak live={breakLive} sessions={sessions} />);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(title(newest));
-    expect(screen.getByText(/Report 19 of 19/)).toBeInTheDocument();
+    expect(screen.getByText(/report 19 of 19/)).toBeInTheDocument();
   });
   it("draws the three brackets in fixed slots, the ink stroke, the line and the signed move", () => {
     const { container } = render(<TheBreak live={breakLive} sessions={sessions} />);
@@ -614,7 +593,7 @@ describe("TheBreak", () => {
     expect(svg.querySelectorAll("text.font-serif")).toHaveLength(1);
     expect(svg.querySelector("text.font-serif")?.textContent).toBe("−2.7%");
     const labels = [...svg.querySelectorAll("text.font-semibold")].map((t) => t.textContent);
-    expect(labels).toEqual(expect.arrayContaining(["B0 6.5", "v0 8.0", "Options 7.4"]));
+    expect(labels).toEqual(expect.arrayContaining(["History ±6.5%", "Model ±8.0%", "Options ±7.4%"]));
   });
   it("has no leader lines, no label margin, no 'either way' in a label and no caption inside the plot", () => {
     const { container } = render(<TheBreak live={breakLive} sessions={sessions} />);
@@ -622,16 +601,20 @@ describe("TheBreak", () => {
     expect(text).not.toMatch(/either way|Report$|typical day/);
     expect(text).not.toContain("One typical day");
   });
-  it("draws only the outcome in ink: the line, the dots and the stroke, never a bracket", () => {
+  it("draws only the outcome in ink: the line, the dots, the stroke and the one hairline at the landing level, never a bracket", () => {
     const { container } = render(<TheBreak live={breakLive} sessions={sessions} />);
     const svg = svgOf(container);
     expect(svg.querySelectorAll("path.stroke-ink")).toHaveLength(2);
-    expect(svg.querySelectorAll("line.stroke-ink")).toHaveLength(0);
+    expect(svg.querySelectorAll("line.stroke-ink")).toHaveLength(1);
   });
-  it("shows the readout of the report: the company, when the results came, the lock seal; not the three numbers", () => {
+  it("has no legend: the brackets are labelled where they stand, in words with the sign and unit", () => {
+    const { container } = render(<TheBreak live={breakLive} sessions={sessions} />);
+    expect(container.querySelector("[data-legend]")).toBeNull();
+    expect(svgOf(container).textContent).not.toMatch(/\bOpt\b|B0|v0/);
+  });
+  it("states under the stepper when the results came and the lock seal, not the three numbers", () => {
     render(<TheBreak live={breakLive} sessions={sessions} />);
     const band = screen.getByRole("status");
-    expect(band).toHaveTextContent("AMAT");
     expect(band).toHaveTextContent("Results came Thu, Nov 12, after close.");
     expect(band).toHaveTextContent("Locked Nov 12, 01:42 UTC");
     expect(band).not.toHaveTextContent("7.4");
@@ -641,16 +624,17 @@ describe("TheBreak", () => {
     const user = userEvent.setup();
     render(<TheBreak live={breakLive} sessions={sessions} />);
     await user.click(screen.getByRole("button", { name: "Previous report" }));
-    expect(screen.getByRole("status")).toHaveTextContent(/CSCO/);
-    expect(screen.getByRole("status")).toHaveTextContent("The results came a day later, after close on Thu, Nov 12");
+    expect(screen.getByText(/report 18 of 19/).closest("p")).toHaveTextContent(/Cisco/);
+    // The note goes in the figure's note under the picture, for the report shown.
+    expect(document.querySelector("figcaption")).toHaveTextContent("The results came a day later, after close on Thu, Nov 12");
   });
   it("steps back to the previous report with the button, and the title, readout and chart change together", async () => {
     const user = userEvent.setup();
     render(<TheBreak live={breakLive} sessions={sessions} />);
     await user.click(screen.getByRole("button", { name: "Previous report" }));
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(title(previous));
-    expect(screen.getByRole("status")).toHaveTextContent(previous.ticker);
-    expect(screen.getByText(/Report 18 of 19/)).toBeInTheDocument();
+    expect(screen.getByText(/report 18 of 19/).closest("p")).toHaveTextContent(plainCompanyName(previous.company));
+    expect(screen.getByText(/report 18 of 19/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Next report" }));
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(title(newest));
   });
@@ -662,11 +646,11 @@ describe("TheBreak", () => {
     svgOf(container).focus();
     await user.keyboard("{Home}");
     expect(screen.getByRole("button", { name: "Previous report" })).toBeDisabled();
-    expect(screen.getByText(/Report 1 of 19/)).toBeInTheDocument();
+    expect(screen.getByText(/report 1 of 19/)).toBeInTheDocument();
     await user.keyboard("{ArrowRight}");
-    expect(screen.getByText(/Report 2 of 19/)).toBeInTheDocument();
+    expect(screen.getByText(/report 2 of 19/)).toBeInTheDocument();
     await user.keyboard("{ArrowLeft}{ArrowLeft}{ArrowLeft}");
-    expect(screen.getByText(/Report 1 of 19/)).toBeInTheDocument();
+    expect(screen.getByText(/report 1 of 19/)).toBeInTheDocument();
   });
   it("keeps the title's room the same for every report: all titles are laid out and only one is visible", () => {
     const { container } = render(<TheBreak live={breakLive} sessions={sessions} />);
@@ -674,7 +658,7 @@ describe("TheBreak", () => {
   });
   it("never steps to a pending report or one with no path, and counts only the ones it can draw", () => {
     render(<TheBreak live={breakEdge["A pending report and one with no path are never stepped to"]} sessions={sessions} />);
-    expect(screen.getByText(/Report 2 of 2/)).toBeInTheDocument();
+    expect(screen.getByText(/report 2 of 2/)).toBeInTheDocument();
     expect(screen.getByText(/1 scored report is not shown: GONE \(no price path in the data\)\./)).toBeInTheDocument();
   });
   it("has no previous or next to step to with one report", () => {
@@ -695,12 +679,12 @@ describe("TheBreak", () => {
   it("says a missing prediction is missing: a dashed slot, labelled, and a line under the chart that says what it is", async () => {
     const user = userEvent.setup();
     const { container } = render(<TheBreak live={breakLive} sessions={sessions} />);
-    expect(screen.queryByText(/A dashed slot is a source that made no prediction/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/A dashed bracket is a source that made no prediction/)).not.toBeInTheDocument();
     svgOf(container).focus();
     await user.keyboard("{Home}{ArrowRight}");
     expect(svgOf(container).querySelectorAll("line[stroke-dasharray]")).toHaveLength(1);
     expect(svgOf(container).textContent).toContain("no prediction");
-    expect(screen.getByText(/A dashed slot is a source that made no prediction/)).toBeInTheDocument();
+    expect(screen.getByText(/A dashed bracket is a source that made no prediction/)).toBeInTheDocument();
   });
   it("says a report not confirmed by a filing is measured on the calendar's day, in the title", () => {
     const unconfirmed = shown.find((r) => !r.confirmed);
@@ -725,12 +709,13 @@ describe("TheBreak", () => {
     const { container } = render(<TheBreak live={breakLive} sessions={sessions} />);
     expect(svgOf(container).textContent).toContain("−5");
     expect(svgOf(container).textContent).not.toContain("−20");
-    expect(svgOf(container).textContent).toContain("Opt 7.4");
+    expect(svgOf(container).textContent).toContain("Options");
+    expect(svgOf(container).textContent).toContain("±7.4%");
     expect(svgOf(container).querySelector("text.font-serif")).toHaveClass("text-24");
   });
   it("draws a report with no typical day, no band", () => {
     const { container } = render(<TheBreak live={breakEdge["The typical day is not known"]} sessions={sessions} />);
-    expect(svgOf(container).querySelectorAll("rect.fill-surface")).toHaveLength(0);
+    expect(svgOf(container).querySelectorAll("rect.fill-hair")).toHaveLength(0);
   });
   it("outlines the stroke of a report not confirmed by a filing, and says so under the chart", async () => {
     const user = userEvent.setup();
@@ -846,9 +831,7 @@ describe("the review's findings", () => {
 describe("a ticker in a chart's readout or table view is a link to its company page", () => {
   it("links the company in the break's readout, and its name between the steps", () => {
     render(<TheBreak live={breakLive} sessions={sessions} />);
-    const band = screen.getByRole("status");
-    expect(within(band).getByRole("link", { name: /^AMAT(,|$)/ })).toHaveAttribute("href", "/company/AMAT");
-    const stepper = screen.getByText(/Report 19 of 19/).closest("p")!;
+    const stepper = screen.getByText(/report 19 of 19/).closest("p")!;
     expect(within(stepper).getByRole("link", { name: "Applied Materials" })).toHaveAttribute("href", "/company/AMAT");
   });
   it("links the ticker in the heatmap's readout and in its table view", async () => {

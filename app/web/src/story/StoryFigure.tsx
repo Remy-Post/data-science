@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { ErrorState, Figure } from "../ui";
+import { ErrorState, Figure, FigureTitleStyleProvider } from "../ui";
 import { useLoadAll } from "./LoadAll";
 import { FIGURES } from "./figures";
 import { LazyPart } from "./lazy";
@@ -45,6 +45,7 @@ export function StoryFigure({ kind, eager = false }: { kind: FigureKind; eager?:
       className={`story-fig story-fig-${kind} outline-none`}
       data-figure={kind}
     >
+      <FigureTitleStyleProvider value="caption">
       {eager || near || all ? (
         <LazyPart
           name={`figure:${kind}`}
@@ -60,6 +61,7 @@ export function StoryFigure({ kind, eager = false }: { kind: FigureKind; eager?:
       ) : (
         <Placeholder kind={kind} />
       )}
+      </FigureTitleStyleProvider>
     </div>
   );
 }

@@ -83,8 +83,8 @@ describe("impliedFinding (chart 9)", () => {
 
 describe("gapFinding (chart 4, one report)", () => {
   it("says fell or rose, the day and how many typical days", () => {
-    expect(gapFinding("Apple", "2026-11-03", -1.8976, 1.8648)).toBe(`Apple fell 1.9% on Tue,${NB}Nov${NB}3, 1.9 times its typical day.`);
-    expect(gapFinding("Apple", "2026-11-03", 3.24, 2.5)).toBe(`Apple rose 3.2% on Tue,${NB}Nov${NB}3, 2.5 times its typical day.`);
+    expect(gapFinding("Apple", "2026-11-03", -1.8976, 1.8648)).toBe(`Apple fell 1.9% on Tue,${NB}Nov${NB}3, 1.9${NB}times its typical day.`);
+    expect(gapFinding("Apple", "2026-11-03", 3.24, 2.5)).toBe(`Apple rose 3.2% on Tue,${NB}Nov${NB}3, 2.5${NB}times its typical day.`);
   });
   it("says about a typical day when the ratio rounds to one", () => {
     expect(gapFinding("Apple", "2026-11-03", 1.0, 0.98)).toBe(`Apple rose 1.0% on Tue,${NB}Nov${NB}3, about a typical day.`);
@@ -131,27 +131,33 @@ describe("gapsFinding (chart 4, small multiples)", () => {
 
 describe("breakFinding (chart 10)", () => {
   const base = { company: "Cisco Systems", move: -6.2445, confirmed: true, implied: 8.9254, b0: 6.1738, v0: 7.174 };
-  it("says what the stock did and what each source said, with the model when it predicted", () => {
-    expect(breakFinding(base)).toBe("Cisco Systems fell 6.2% on its earnings day. Options had priced 8.9% either way; its own history said 6.2% and the model 7.2%.");
+  const say = (text: string): string => text.replaceAll(NB, " ");
+  it("frames the newest report as the latest of N and says what each source had said, in words", () => {
+    expect(say(breakFinding(base, 18, 19))).toBe("The latest of 19 scored reports: Cisco Systems fell 6.2% on its earnings day. Options had priced ±8.9%, its own history ±6.2% and the model ±7.2%.");
+  });
+  it("names the report by its place when it is not the newest, and the only one as the only one", () => {
+    expect(say(breakFinding(base, 2, 19))).toMatch(/^Report 3 of 19: Cisco Systems fell/);
+    expect(say(breakFinding(base))).toMatch(/^The only scored report so far: Cisco Systems fell/);
+  });
+  it("keeps a count with its noun", () => {
+    expect(breakFinding(base, 18, 19)).toContain(`19${NB}scored${NB}reports`);
   });
   it("says rose for a rise", () => {
-    expect(breakFinding({ ...base, move: 24.7 })).toMatch(/^Cisco Systems rose 24\.7% on its earnings day\./);
+    expect(say(breakFinding({ ...base, move: 24.7 }, 0, 2))).toMatch(/Cisco Systems rose 24\.7% on its earnings day\./);
   });
-  it("leaves the model out when it made no prediction", () => {
-    expect(breakFinding({ ...base, v0: null })).toBe("Cisco Systems fell 6.2% on its earnings day. Options had priced 8.9% either way; its own history said 6.2%.");
-  });
-  it("says there was no options estimate", () => {
-    expect(breakFinding({ ...base, implied: null })).toBe("Cisco Systems fell 6.2% on its earnings day. There was no options estimate; its own history said 6.2% and the model 7.2%.");
+  it("leaves a source that made no prediction out of the sizes and names it", () => {
+    expect(say(breakFinding({ ...base, v0: null }, 1, 2))).toBe("The latest of 2 scored reports: Cisco Systems fell 6.2% on its earnings day. Options had priced ±8.9% and its own history ±6.2%. The model made no prediction.");
+    expect(say(breakFinding({ ...base, implied: null }, 1, 2))).toBe("The latest of 2 scored reports: Cisco Systems fell 6.2% on its earnings day. Its own history had said ±6.2% and the model ±7.2%. Options made no estimate.");
+    expect(say(breakFinding({ ...base, b0: null, v0: null }, 1, 2))).toBe("The latest of 2 scored reports: Cisco Systems fell 6.2% on its earnings day. Options had priced ±8.9%. Its own history made no prediction and the model made no prediction.");
   });
   it("says so when the reaction day is not confirmed by a filing", () => {
-    expect(breakFinding({ ...base, confirmed: false })).toMatch(/^Cisco Systems fell 6\.2% on what the calendar says was its earnings day\./);
+    expect(say(breakFinding({ ...base, confirmed: false }, 1, 2))).toMatch(/Cisco Systems fell 6\.2% on what the calendar says was its earnings day\./);
   });
   it("says unchanged and no close", () => {
-    expect(breakFinding({ ...base, move: 0.02 })).toMatch(/^Cisco Systems closed unchanged on its earnings day\./);
-    expect(breakFinding({ ...base, move: null })).toMatch(/^Cisco Systems has no close for its earnings day yet\./);
+    expect(say(breakFinding({ ...base, move: 0.02 }, 1, 2))).toMatch(/Cisco Systems closed unchanged on its earnings day\./);
+    expect(say(breakFinding({ ...base, move: null }, 1, 2))).toMatch(/Cisco Systems has no close for its earnings day yet\./);
   });
-  it("has no second sentence about sources when none predicted", () => {
-    expect(breakFinding({ ...base, implied: null, b0: null, v0: null })).toBe("Cisco Systems fell 6.2% on its earnings day.");
-    expect(breakFinding({ ...base, b0: null, v0: null })).toBe("Cisco Systems fell 6.2% on its earnings day. Options had priced 8.9% either way.");
+  it("has only the first sentence's claim when no source predicted", () => {
+    expect(say(breakFinding({ ...base, implied: null, b0: null, v0: null }, 1, 2))).toBe("The latest of 2 scored reports: Cisco Systems fell 6.2% on its earnings day. Options made no estimate, its own history made no prediction and the model made no prediction.");
   });
 });

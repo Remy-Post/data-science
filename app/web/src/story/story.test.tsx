@@ -16,6 +16,8 @@ vi.mock("./figures", () => {
   return { FIGURES: Object.fromEntries(["break", "gap", "events", "heat", "split", "baseline", "tech", "score", "running"].map((k) => [k, stand(k)])) };
 });
 
+/** A link's accessible name as a pattern: the last words of a link are bound by non-breaking spaces. */
+const named = (text: string): RegExp => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replaceAll(" ", "[ \u00a0]")}$`);
 const read = (text: string | null | undefined): string => (text ?? "").replaceAll(NBSP, " ").replaceAll("‑", "-");
 const chapter = (id: string): HTMLElement => {
   const el = document.getElementById(id);
@@ -71,7 +73,7 @@ describe("the story at /, with every payload live", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Can free data predict how far a stock moves on earnings day?");
     expect(document.title).toBe("Can free data predict earnings-day moves? – Earnings");
     expect(await real(/Too early to call/)).toBeInTheDocument();
-    expect(read((await real(/Too early to call/)).textContent)).toBe("Too early to call. After 15 reports all three predicted, each stock’s own history (B0) is closest: 3.44 points off on average, against 3.78 for the model (v0) and 3.91 for options.");
+    expect(read((await real(/Too early to call/)).textContent)).toBe("Too early to call. After 15 reports, each stock’s own history has missed by the least: 3.44 percentage points on average, against 3.78 for the model and 3.91 for the options market.");
     // The break is the first figure and loads at once; nothing else has been near.
     expect(await screen.findByText("The break figure")).toBeInTheDocument();
     expect(screen.queryByText("The gap figure")).not.toBeInTheDocument();
@@ -121,12 +123,12 @@ describe("the story at /, with every payload live", () => {
     expect(screen.queryByText("Loading the chapter")).not.toBeInTheDocument();
     for (const c of CHAPTERS.slice(1)) expect(screen.getByRole("heading", { level: 2, name: c.label })).toBeInTheDocument();
     expect(screen.getByText(/The plan states three hypotheses/)).toBeInTheDocument();
-    expect(screen.getByText(/An option pays off when the share price moves far enough/)).toBeInTheDocument();
+    expect(screen.getByText("An option’s price shows how big a move traders are paying for.")).toBeInTheDocument();
     expect(screen.getByText(/B0, each stock’s own history/)).toBeInTheDocument();
     expect(screen.getByText(/also picked each model’s settings/)).toBeInTheDocument();
     expect(screen.getByText(/written to the prediction file with its time/)).toBeInTheDocument();
     for (const name of ["All of NVIDIA’s earnings days", "Every source and how fresh it is", "The option snapshots, run by run", "The full ledger, report by report", "What is missing or out of date, source by source"]) {
-      expect(screen.getByRole("link", { name })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: named(name) })).toBeInTheDocument();
     }
     // Nothing but the break and the opening's payload has been asked for.
     const asked = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]));
@@ -165,7 +167,7 @@ describe("the story at /, with every payload live", () => {
     await renderStory();
     await screen.findByText("The break figure");
     await act(async () => {
-      fireEvent.focus(screen.getByRole("link", { name: "The full ledger, report by report" }));
+      fireEvent.focus(screen.getByRole("link", { name: named("The full ledger, report by report") }));
       await Promise.resolve();
     });
     expect(await screen.findByText("The running figure")).toBeInTheDocument();
@@ -199,8 +201,9 @@ describe("the story at /, with every payload live", () => {
     });
     expect(finding("question")).toBe("Of the 5,497 reports from 2004 to 2023 with enough history to model, 51.9% moved the stock by more than twice its typical day.");
     expect(finding("data")).toBe("The history holds 7,018 earnings reports from 101 companies, 2004 to 2026.");
-    expect(finding("market")).toBe("Across the 19 scored reports with an options estimate, options priced an average move of 10.6% and the stocks moved an average of 11.6%.");
-    expect(finding("models")).toBe("Both predictors were frozen on Wed, Nov 4, the day the live test began.");
+    expect(finding("market")).toBe("For all 19 companies that have reported, options priced a bigger daily move at the last close before the report than on the first session after it, typically 1.8 times as big.");
+    expect(read(chapter("market").textContent)).toContain("Across the 19 scored reports with an options estimate, options priced an average move of 10.6% up to the first expiry after the report, and the stocks moved an average of 11.6% on the earnings day itself.");
+    expect(finding("models")).toBe("Models learn from the years to 2021 and are compared on 2022 and 2023; the years from 2024 stay sealed for that comparison.");
     expect(finding("held-up")).toBe("On the validation years, no model beat a stock’s own history. Across 2004 to 2023, technology stocks moved more than the rest.");
     expect(finding("live-test")).toBe("19 predictions are locked and 19 of them are scored, 10 of 27 trading days into the test.");
     for (const c of CHAPTERS.slice(1)) {
@@ -215,15 +218,15 @@ describe("the story at /, with every payload live", () => {
     expect(await data.findByRole("table", { name: "The main data sources" })).toBeInTheDocument();
     const rows = within(data.getByRole("table")).getAllByRole("row").slice(1);
     expect(rows.map((r) => read(r.textContent))).toEqual([
-      "Earnings filingsSEC EDGAR submissions API7,635",
-      "Daily pricesTiingo EOD API (daily, raw + adjusted)534,602in 112 files",
-      "Earnings historiesAlpha Vantage EARNINGS9,859in 109 files",
-      "Company financialsSEC EDGAR XBRL companyfacts API159,220",
-      "Market volatilityCboe VIX_History.csv (cdn.cboe.com)9,316",
+      "Earnings filingsSEC EDGAR submissions API7,6351",
+      "Daily pricesTiingo EOD API (daily, raw + adjusted)534,602112",
+      "Earnings historiesAlpha Vantage EARNINGS9,859109",
+      "Company financialsSEC EDGAR XBRL companyfacts API159,2201",
+      "Market volatilityCboe VIX_History.csv (cdn.cboe.com)9,3161",
     ]);
     expect(read(chapter("data").textContent)).toContain("7,064 distinct reports as the tables were last built, 46 of them left out for lack of a clean price move.");
     expect(read(chapter("data").textContent)).toContain("it named the same trading day for the price reaction as the filing did for 92.6% of the 1,257 reports where it gave a time.");
-    expect(data.getByRole("link", { name: "Every source and how fresh it is" })).toHaveAttribute("href", "/health");
+    expect(data.getByRole("link", { name: named("Every source and how fresh it is") })).toHaveAttribute("href", "/health");
   });
 
   it("links each chapter to the page that holds its detail, and to nothing private", async () => {
@@ -231,7 +234,7 @@ describe("the story at /, with every payload live", () => {
     expect(within(chapter("verdict")).getByRole("link", { name: "Every locked prediction, with its outcome" })).toHaveAttribute("href", "/live");
     expect(within(chapter("question")).getByRole("link", { name: /All of NVIDIA’s earnings days/ })).toHaveAttribute("href", "/company/NVDA");
     expect(within(chapter("market")).getByRole("link")).toHaveAttribute("href", "/health");
-    expect(within(chapter("live-test")).getByRole("link", { name: "The full ledger, report by report" })).toHaveAttribute("href", "/live");
+    expect(within(chapter("live-test")).getByRole("link", { name: named("The full ledger, report by report") })).toHaveAttribute("href", "/live");
     expect(within(chapter("limits")).getByRole("link")).toHaveAttribute("href", "/health");
     const hrefs = [...document.querySelectorAll("main a[href]")].map((a) => a.getAttribute("href") ?? "");
     expect(hrefs.filter((h) => !h.startsWith("#") && !["/live", "/health", "/company/NVDA"].includes(h) && !/^\/company\/[A-Z]+$/.test(h))).toEqual([]);
@@ -247,8 +250,8 @@ describe("the story at /, with every payload live", () => {
 
   it("says what each model learns from, that the test years stay sealed for the comparison, and that the live v0 is separate", async () => {
     await openAll();
-    expect(read((await within(chapter("models")).findByText(/^For the comparison between models/)).textContent)).toBe(
-      "For the comparison between models, each one learns from 2004 to 2021 and is compared on 2022 and 2023. The 2024 to 2026 reports stay sealed for that comparison: they are scored once, with a model fitted only on the earlier years. The live test is separate: v0 was refitted on every report up to Tue, Nov 3 and frozen on Wed, Nov 4, so every live prediction is for a report it had not seen.",
+    expect(read((await within(chapter("models")).findByText(/^The sealed years are scored once/)).textContent)).toBe(
+      "The sealed years are scored once, with a model fitted only on the earlier years. The live test is separate. Both predictors were frozen on Wed, Nov 4, the day the live test began. The linear model (v0) was refitted on every report up to Tue, Nov 3, so every live prediction is for a report it had not seen.",
     );
   });
 
@@ -275,7 +278,7 @@ describe("the story when the figures are not live", () => {
   it("dates the verdict with the offline copy's day", async () => {
     mockFetch({ live: false, stamp: { live: "2026-11-14T22:00:00Z" } });
     await renderStory();
-    expect(read((await real(/Too early to call/)).textContent)).toMatch(/^As of Sat, Nov 14: Too early to call\. After 15 reports/);
+    expect(read((await real(/Too early to call/)).textContent)).toMatch(/^As of Sat, Nov 14: Too early to call\. After 15 reports,/);
   });
 
   it("dates it with the day of an old copy", async () => {
@@ -290,7 +293,7 @@ describe("the story when the figures are not live", () => {
     await waitFor(() => {
       expect(chapter("limits").querySelectorAll("li").length).toBeGreaterThan(0);
     });
-    expect(finding("market")).toMatch(/^As of Sat, Nov 14: Across the 19 scored reports/);
+    expect(read(chapter("market").textContent)).toContain("As of Sat, Nov 14: Across the 19 scored reports");
     expect(finding("live-test")).toMatch(/^As of Sat, Nov 14: 19 predictions are locked/);
     const items = [...chapter("limits").querySelectorAll("li")].map((li) => read(li.textContent));
     expect(items[0]).toMatch(/^As of Sat, Nov 14: Few reports\. /);
@@ -311,7 +314,7 @@ describe("the story with nothing scored", () => {
     await openAll();
     expect(await real(/^No verdict yet: no report has been scored\./)).toBeInTheDocument();
     await waitFor(() => {
-      expect(finding("market")).toBe("Options prices are collected before each report. No report has been scored yet, so there is nothing to compare.");
+      expect(read(chapter("market").textContent)).toContain("Options prices are collected before each report. No report has been scored yet, so there is nothing to compare.");
     });
     expect(finding("live-test")).toMatch(/^3 predictions are locked and 0 of them are scored, 10 of 27 trading days into the test\.$/);
   });

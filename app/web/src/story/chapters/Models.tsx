@@ -2,7 +2,7 @@ import { Prose, Skeleton } from "../../ui";
 import { Finding } from "../Chapter";
 import { useChapterResource } from "../useChapterData";
 import { StoryFigure } from "../StoryFigure";
-import { fitSentences, modelsLede } from "../sentences";
+import { fitSentences, splitLede } from "../sentences";
 import { LIKE } from "../like";
 
 
@@ -10,7 +10,7 @@ import { LIKE } from "../like";
 export function ModelsBody() {
   const meta = useChapterResource("meta");
   const events = useChapterResource("events");
-  const lede = meta.data ? modelsLede(meta.data.data) : meta.isError ? null : undefined;
+  const lede = events.data ? splitLede(events.data.data) : events.isError ? null : undefined;
   const fit = events.data ? fitSentences(events.data.data, meta.data?.data ?? null) : null;
   return (
     <>
@@ -41,7 +41,7 @@ export function ModelsBody() {
         ) : null
       ) : events.isError ? null : (
         <div className="chapter-prose story-pending-fit">
-          <Skeleton lines={8} label="Loading what each model learns from" className="max-w-measure" />
+          <Skeleton lines={5} label="Loading what each model learns from" className="max-w-measure" />
         </div>
       )}
     </>

@@ -65,15 +65,15 @@
   --spacing-gutter: 1.25rem;
   --spacing-touch: 2.75rem;
 
-  /* One page grid: a plate of at most 72rem. Running text keeps about 66 characters a line: the measure follows the
-     text size, 34rem at 1.0625rem, 30rem at 0.9375rem, 26rem at 0.8125rem. */
-  --container-plate: 72rem;
-  /* Charts of rows (ledger, scoreboard, error against the baseline) are not stretched across the plate: 720px, as geometry.ts draws them. */
+  /* One page column for every route: a plate 45rem wide (the figure width), centred, with the side padding either side. Running text keeps
+     about 66 characters a line from its left edge: the measure follows the text size, 34rem at 1.0625rem, 30rem at 0.9375rem, 26rem at 0.8125rem. */
+  --container-plate: 45rem;
+  /* A figure is as wide as the plate: 720px, as geometry.ts draws the charts of rows. */
   --container-chart: 45rem;
   --container-measure: 34rem;
   --container-measure-15: 30rem;
   --container-measure-13: 26rem;
-  /* The story's chapter list, beside the chapters from 1024px. */
+  /* The story's chapter list, in the right margin of the viewport from 75rem (the plate, a 2rem gap and the list fit beside each other). */
   --container-rail: 11rem;
 
   --breakpoint-md: 48rem;

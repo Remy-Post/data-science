@@ -1,4 +1,5 @@
 import type { PayloadOf } from "../api";
+import { NBSP, formatDay, formatDayIn } from "../lib/format";
 import { HIT, linear, toPoints, type LinearScale } from "./geometry";
 import { sessionLabels } from "./axisDays";
 import { median, sorted } from "./stats";
@@ -85,6 +86,20 @@ export function heatStat(surface: SurfacePayload): HeatStat & { skipped: number 
     if (pre > post) ratios.push(pre / post);
   }
   return { n, higher: ratios.length, ratio: median(sorted(ratios)), skipped: reported.length - n };
+}
+
+/**
+ * What the grid covers, as a caption: how many companies over how many sessions, between which days, and how many of them have reported
+ * or report soon (the rest have no report in the window). It is more specific than the chapter's finding, which it does not repeat.
+ */
+export function heatScope(surface: SurfacePayload, year?: number): string {
+  const sessions = surface.meta.sessions;
+  const count = (g: SurfaceTicker["group"]): number => surface.tickers.filter((t) => t.group === g).length;
+  const first = sessions[0];
+  const last = sessions[sessions.length - 1];
+  const day = (d: string): string => (year === undefined ? formatDay(d) : formatDayIn(d, year));
+  const span = first && last ? `${sessions.length}${NBSP}sessions, ${day(first)} to ${day(last)}` : `${sessions.length}${NBSP}sessions`;
+  return `${surface.tickers.length}${NBSP}companies over ${span}: ${count("reported")} have reported and ${count("soon")} report soon.`;
 }
 
 export const HEAT = {

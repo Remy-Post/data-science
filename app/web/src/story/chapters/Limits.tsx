@@ -4,7 +4,19 @@ import { asOfPrefix } from "../../lib/format";
 import { Prose, Skeleton } from "../../ui";
 import { useChapterResource } from "../useChapterData";
 import { Detail } from "../Chapter";
-import { limits } from "../sentences";
+import { limits, splitLead } from "../sentences";
+
+/** A limit: its lead phrase in medium weight (after any "As of {day}: "), then the size. */
+function Limit({ text }: { text: string }) {
+  const { dated, lead, rest } = splitLead(text);
+  return (
+    <>
+      {dated}
+      <span className="font-medium">{lead}</span>
+      {rest ? ` ${rest}` : null}
+    </>
+  );
+}
 
 /** The body of the chapter. Its words are in the page from the first render; the payloads behind its computed sentences are asked for when the chapter is near. */
 export function LimitsBody() {
@@ -23,7 +35,9 @@ export function LimitsBody() {
           list.length > 0 ? (
             <ul>
               {list.map((l) => (
-                <li key={l.id}>{l.text}</li>
+                <li key={l.id}>
+                  <Limit text={l.text} />
+                </li>
               ))}
             </ul>
           ) : (

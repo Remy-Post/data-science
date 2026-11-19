@@ -148,6 +148,25 @@ export function StableText({ variants, index }: { variants: readonly string[]; i
   );
 }
 
+/** The same for blocks: every one is laid out in one cell and only the current one is visible, so the cell is as tall as the tallest and stepping never moves what is below. */
+export function StableNodes({ items, index, live = false }: { items: readonly ReactNode[]; index: number; live?: boolean }) {
+  return (
+    <div className="grid">
+      {items.map((node, i) =>
+        i === index ? (
+          <div key={i} className="col-start-1 row-start-1" {...(live ? { role: "status", "aria-live": "polite" as const } : {})}>
+            {node}
+          </div>
+        ) : (
+          <div key={i} aria-hidden inert className="invisible col-start-1 row-start-1">
+            {node}
+          </div>
+        ),
+      )}
+    </div>
+  );
+}
+
 /** A short list of choices of which one is on (the lens of the event field): pressed buttons, 44px tall, wrapping rather than overflowing. */
 export function Segmented<T extends string>({ label, options, value, onChange }: { label: string; options: readonly { id: T; label: string }[]; value: T; onChange: (next: T) => void }) {
   return (

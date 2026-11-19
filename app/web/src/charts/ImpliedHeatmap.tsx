@@ -102,7 +102,7 @@ const columns = (): Column<TableRow>[] => [
  * the colour is the implied move per trading day on a five-step ramp. A notch marks a value from Cboe's theoretical values, a
  * hatch a missing value, a tick on a cell's top edge the day of the company's report.
  */
-export function ImpliedHeatmap({ surface, headingLevel = 2, collapseRest = false }: { surface: SurfacePayload; headingLevel?: 2 | 3; collapseRest?: boolean }) {
+export function ImpliedHeatmap({ surface, headingLevel = 2, collapseRest = false, caption }: { surface: SurfacePayload; headingLevel?: 2 | 3; collapseRest?: boolean; caption?: string }) {
   const all = useMemo(() => heatRows(surface), [surface]);
   const phone = !useMinWidth(HEAT.phoneBelow);
   const [showAll, setShowAll] = useState(false);
@@ -115,7 +115,9 @@ export function ImpliedHeatmap({ surface, headingLevel = 2, collapseRest = false
   const [ref, width] = useChartWidth();
   const layout = useMemo(() => layoutHeat(rows, sessions, width), [rows, sessions, width]);
   const stat = useMemo(() => heatStat(surface), [surface]);
-  const title = heatmapFinding(stat);
+  // Where a chapter states the finding itself, the figure's title is a caption that says something else: what the grid covers.
+  const finding = heatmapFinding(stat);
+  const title = caption ?? finding;
   const hatch = useId().replace(/[^A-Za-z0-9]/g, "");
   const cols = sessions.length;
   // Opens on the newest company to have reported, at its last session before the report.
@@ -146,7 +148,7 @@ export function ImpliedHeatmap({ surface, headingLevel = 2, collapseRest = false
     ];
   }, [all, sessions]);
 
-  if (all.length === 0 || cols === 0) return <Figure wide state={<EmptyState title={title}>The grid fills in as option snapshots are taken after each close.</EmptyState>} />;
+  if (all.length === 0 || cols === 0) return <Figure wide state={<EmptyState title={finding}>The grid fills in as option snapshots are taken after each close.</EmptyState>} />;
 
   const pickedRow = index === null ? null : Math.floor(index / cols);
   const pickedCol = index === null ? null : index % cols;
