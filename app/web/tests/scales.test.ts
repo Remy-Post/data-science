@@ -48,7 +48,8 @@ function walk(dir: string): string[] {
 const sources = walk(join(root, "src")).map((file) => ({ file, text: readFileSync(file, "utf8") }));
 // The scales, plus the breakpoints (md 48rem, lg 64rem, xl 90rem) used in media queries, and 75rem: the width from which the story's
 // chapter list fits in the right margin beside the 45rem plate with a 2rem gap.
-const allowedRem = new Set([...typeScale, ...spacingScale, 0, 48, 64, 75, 90]);
+// The story's reservation tiers (story-heights.css) are the charts' breakpoints in rem: 390, 480 and 640 px over 16 (768 is md).
+const allowedRem = new Set([...typeScale, ...spacingScale, 0, 48, 64, 75, 90, 24.375, 30, 40]);
 const isTokenFile = (file: string) => file.endsWith("tokens.css") || file.endsWith("theme.css");
 
 describe("source files stay inside the design system", () => {

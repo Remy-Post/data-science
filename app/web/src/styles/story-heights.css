@@ -4,7 +4,8 @@
  * does not move when it arrives (a chart is drawn at its container's measured width, and is briefly another height before that is known);
  * a figure that fails keeps the room too (its error state sits inside the reserved block, so a slow or dead API cannot drop the page), and only one that shows its table is as tall as it is. Measured on the real payloads with every figure loaded
  * and the reservations off, at 320, 390, 480, 640 and 768 px (the layout changes at 390, 480, 640 and 768 px, and from 768 px up the heights
- * do not change). They are reservations in px, not design values, written as multiples of `--px`: one base px at the page scale (base.css), so they grow as the figures do on a large screen. `npm run smoke` measures every drawn figure against them at 390 and
+ * do not change). The tiers are written in rem (390, 480, 640 and 768 px over 16), as the charts' own breakpoints are (useMinWidth): with
+ * a reader's larger default font a chart changes form where its reservation does. They are reservations in px, not design values, written as multiples of `--px`: one base px at the page scale (base.css), so they grow as the figures do on a large screen. `npm run smoke` measures every drawn figure against them at 390 and
  * 1440 px and fails when one is more than a line of text off: re-measure when a figure's layout changes.
  */
 @layer components {
@@ -25,7 +26,7 @@
     --fig-running: calc(706 * var(--px));
   }
 
-  @media (min-width: 390px) {
+  @media (min-width: 24.375rem) {
     .story {
       --pending-sources: calc(770 * var(--px));
       --pending-limits: calc(720 * var(--px));
@@ -42,7 +43,7 @@
     }
   }
 
-  @media (min-width: 480px) {
+  @media (min-width: 30rem) {
     .story {
       --pending-sources: calc(715 * var(--px));
       --pending-limits: calc(557 * var(--px));
@@ -59,7 +60,7 @@
     }
   }
 
-  @media (min-width: 640px) {
+  @media (min-width: 40rem) {
     .story {
       --pending-sources: calc(661 * var(--px));
       --pending-limits: calc(502 * var(--px));
@@ -76,7 +77,7 @@
     }
   }
 
-  @media (min-width: 768px) {
+  @media (min-width: 48rem) {
     .story {
       --pending-sources: calc(661 * var(--px));
       --pending-limits: calc(502 * var(--px));
