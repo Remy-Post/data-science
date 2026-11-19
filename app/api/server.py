@@ -12,7 +12,8 @@ Endpoints
   GET  /api/figures/{name}.png      a validation figure from reports/figures
   GET  /api/jobs                    the allowlisted jobs and the recent runs (no output)
   GET  /api/v1/{meta,live,companies,companies/{ticker},events,validation,surface,health}
-                                    the read-only v1 payloads (app.api.v1), cached 30 s
+                                    the read-only v1 payloads (app.api.v1): kept in memory, built at start and
+                                    refreshed in the background, so a request does not wait for a rebuild
   POST /api/auth                    204 if the bearer token is right (the site uses it to unlock runs)
   POST /api/jobs/{job}/runs         start a job                                    (token)
   GET  /api/runs/{id}/stream        its output as server-sent events, from line ?start=N (token)
@@ -30,6 +31,7 @@ A failed rebuild of the snapshot serves the last good one; /api/health caches th
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hmac
 import json
 import logging
@@ -162,7 +164,8 @@ class TtlValue:
 
 
 def mount_v1(app: FastAPI):
-    """Mount the v1 router at /api/v1 and return its cache holder, or log and return None.
+    """Mount the v1 router at /api/v1 and return its cache holder, or log and return None. The holder's warm-up
+    and refresh thread is started by the app's lifespan (`create_app`), never here.
 
     The import is here, not at module level, and guarded: a broken or missing v1 package (an import error,
     a pydantic problem) leaves /api/snapshot, /api/jobs and the runs endpoints running as before; only
@@ -177,13 +180,30 @@ def mount_v1(app: FastAPI):
         return None
 
 
-def create_app(token: str | None = None, runner: Runner | None = None) -> FastAPI:
+def create_app(token: str | None = None, runner: Runner | None = None, warm: bool = True) -> FastAPI:
+    """The app. `warm` starts the v1 warm-up and refresh thread when the server starts (the ASGI lifespan, so
+    an app that is only imported, or a TestClient used without `with`, starts no thread); `warm=False` leaves
+    every v1 payload to be built on first use."""
     auth = Auth(token if token is not None else load_env().get("APP_RUN_TOKEN"))
     runner = runner or Runner()
     cache = SnapshotCache()
     runner.listeners.append(lambda run: cache.invalidate())     # a finished job may have changed the files
     commit = TtlValue(lambda: data.git("log", "-1", "--format=%h"), COMMIT_TTL)
-    app = FastAPI(title="earnings", docs_url=None, redoc_url=None, openapi_url=None)
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        if warm and v1 is not None:
+            try:
+                v1.start()                  # returns at once: the payloads are built in a daemon thread
+            except Exception:       # noqa: BLE001 - V0 must not depend on it
+                log.exception("API v1 warm-up could not start; its payloads are built on demand")
+        try:
+            yield
+        finally:
+            if v1 is not None:
+                v1.stop()
+
+    app = FastAPI(title="earnings", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     need_token = Depends(auth.check)
     v1 = mount_v1(app)                                              # read-only API v1 (app/api/v1); V0 never depends on it
     if v1 is not None:

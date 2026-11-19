@@ -76,6 +76,28 @@ def filings(*rows) -> pd.DataFrame:
 LOCK = pd.Timestamp("2026-11-10T18:00:00Z")
 
 
+class CountsCopies:
+    """Stands for the thousands of accession numbers `load_filings` keeps in `filings.attrs`: counts deep copies."""
+
+    copies = 0
+
+    def __deepcopy__(self, memo):
+        CountsCopies.copies += 1
+        return self
+
+
+def test_matching_a_ticker_to_its_filings_does_not_copy_the_whole_filing_list_attrs_for_every_row():
+    # pandas deep-copies `attrs` into every row `iterrows` makes; with the accession set in attrs that copy was
+    # two thirds of the live build (1.55 s -> 0.56 s). The matched rows must carry no attrs.
+    rows = [("CSCO", f"2026-11-{day:02d}T21:06:00Z") for day in range(1, 29)] * 3
+    f = filings(*rows, ("AMAT", "2026-11-12T21:00:00Z"))
+    f.attrs["accessions"] = CountsCopies()
+    CountsCopies.copies = 0
+    found = list(live.in_window(f, "CSCO", date(2026, 11, 12)))
+    assert [row["acceptance_utc"][:10] for row, _ in found] == sorted(f"2026-11-{d:02d}" for d in range(8, 17) for _ in range(3))
+    assert CountsCopies.copies < 10, CountsCopies.copies                  # a few per call, never one per filing row (84 here)
+
+
 def test_cisco_filed_after_the_close_a_day_late_moves_to_the_next_session(cal):
     # Expected Wed 2026-11-11 after the close; the 8-K was accepted Thu 2026-11-12 21:06 UTC = 16:06 ET.
     f = filings(("CSCO", "2026-11-12T21:06:24Z"))
@@ -313,7 +335,10 @@ def test_a_truncated_filing_list_makes_the_whole_live_build_fail_so_the_last_goo
     c = cache.Cached(build, ttl=0.0)
     assert c.get() == good
     state["fail"] = True
+    assert c.get() == good                                              # served at once; the rebuild behind it fails
+    c.wait_idle(10)
     assert c.get() == good                                              # the failed rebuild keeps the last good payload
+    c.wait_idle(10)
 
 
 @web
@@ -1713,52 +1738,7 @@ def test_validation_has_no_frozen_row_and_no_mapping_when_the_files_are_missing(
     assert v.live_model_rows is None and not any(r.frozen_for_live_test for r in v.regression)
 
 
-# ======================================================================== 4. caches
-def test_cached_serves_the_last_good_value_when_a_rebuild_fails():
-    calls = {"n": 0, "fail": False}
-
-    def build():
-        calls["n"] += 1
-        if calls["fail"]:
-            raise RuntimeError("boom")
-        return calls["n"]
-
-    c = cache.Cached(build, ttl=0.0)
-    assert c.get() == 1
-    calls["fail"] = True
-    assert c.get() == 1                      # the failed rebuild serves the old value
-    calls["fail"] = False
-    c.invalidate()
-    assert c.get() == 3
-
-
-def test_cached_repeats_the_error_briefly_instead_of_rebuilding_each_request():
-    calls = {"n": 0}
-
-    def build():
-        calls["n"] += 1
-        raise RuntimeError("nothing yet")
-
-    c = cache.Cached(build, ttl=30.0)
-    for _ in range(3):
-        with pytest.raises(RuntimeError):
-            c.get()
-    assert calls["n"] == 1
-
-
-def test_cached_with_a_fingerprint_rebuilds_only_when_the_inputs_change_and_restamps_the_kept_value():
-    state = {"fp": "a", "builds": 0}
-
-    def build():
-        state["builds"] += 1
-        return {"n": state["builds"], "stamp": 0}
-
-    c = cache.Cached(build, ttl=0.0, key=lambda: state["fp"],
-                     refresh=lambda v: {**v, "stamp": v["stamp"] + 1})
-    assert c.get() == {"n": 1, "stamp": 0}
-    assert c.get() == {"n": 1, "stamp": 1} and c.get() == {"n": 1, "stamp": 2}      # kept, re-stamped each check
-    state["fp"] = "b"
-    assert c.get() == {"n": 2, "stamp": 0}
+# ======================================================================== 4. caches: see tests/test_app_api_v1_cache.py
 
 
 # ======================================================================== 5. the static copy's fallbacks

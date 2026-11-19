@@ -132,8 +132,11 @@ def in_window(filings: pd.DataFrame, ticker: str, report_date: date):
     expected report date, earliest first."""
     if filings.empty:
         return
-    mine = filings[filings["tickers"].apply(lambda s: ticker in s)]
-    for _, row in mine.sort_values("accepted").iterrows():
+    mine = filings[filings["tickers"].apply(lambda s: ticker in s)].sort_values("accepted")
+    # `filings.attrs` holds every accession number the file has (thousands of ids), and pandas deep-copies
+    # attrs into each row `iterrows` makes: that copy was two thirds of the live build (1.55 s -> 0.56 s). Rows need no attrs.
+    mine.attrs = {}
+    for _, row in mine.iterrows():
         et = to_et(row["accepted"])
         if abs((et.date() - report_date).days) <= FILING_WINDOW_DAYS:
             yield row, et

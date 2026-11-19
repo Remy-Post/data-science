@@ -72,8 +72,13 @@ Navigation: a slim top bar (wordmark, Story, Live, Data, theme toggle) on every 
 ## API v1 (`app/api`, additive)
 V0's `/api/snapshot` and the runs endpoints stay exactly as they are until V1 replaces the site. New
 read-only endpoints live in `app/api/v1/` (FastAPI router mounted at `/api/v1`), with pydantic response
-models so the OpenAPI schema is the contract. All are assembled from committed files, cached like the
-snapshot, and never write to the repository.
+models so the OpenAPI schema is the contract. All are assembled from committed files and never write to the
+repository. They are kept in memory and a request never waits for a rebuild (`app/api/v1/cache.py`): the API
+builds every payload once when it starts, and a daemon thread refreshes them in the background when the
+repository's HEAD commit or the New York date changes, when a payload they are built from was rebuilt, or when a
+payload is 5 minutes old (the surface is re-stamped while its own file fingerprint is unchanged). A company
+page is not kept warm one by one: it is rebuilt in the request once it is 5 minutes old or no longer built from
+the current inputs. A rebuild that fails keeps the last good payload.
 
 | Endpoint | Returns |
 |---|---|
