@@ -20,7 +20,7 @@ export function Shell() {
     <>
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-gutter focus:top-2 focus:z-10 focus:rounded-control focus:border focus:border-control focus:bg-raised focus:px-4 focus:py-2"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-gutter focus:top-2 focus:z-10 focus:inline-flex focus:min-h-touch focus:items-center focus:rounded-control focus:border focus:border-control focus:bg-raised focus:px-4"
       >
         Skip to content
       </a>

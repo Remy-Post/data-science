@@ -16,6 +16,7 @@
     "shots": "node scripts/shots.mjs",
     "smoke": "node scripts/smoke.mjs",
     "companies": "node scripts/companies-scroll.mjs",
+    "a11y": "node scripts/a11y.mjs",
     "check:schema": "node scripts/gen-api.mjs --check"
   },
   "dependencies": {

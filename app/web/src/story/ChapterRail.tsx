@@ -15,7 +15,7 @@ export function ChapterRail() {
             <a
               href={`#${c.id}`}
               aria-current={current === c.id ? "location" : undefined}
-              className="inline-flex min-h-touch items-center text-15 text-ink-2 no-underline hover:text-ink aria-[current=location]:font-medium aria-[current=location]:text-ink aria-[current=location]:underline aria-[current=location]:decoration-ink aria-[current=location]:decoration-2 aria-[current=location]:underline-offset-8"
+              className="inline-flex min-h-touch min-w-touch items-center text-15 text-ink-2 no-underline hover:text-ink aria-[current=location]:font-medium aria-[current=location]:text-ink aria-[current=location]:underline aria-[current=location]:decoration-ink aria-[current=location]:decoration-2 aria-[current=location]:underline-offset-8"
             >
               {c.label}
             </a>
