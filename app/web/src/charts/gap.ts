@@ -143,7 +143,7 @@ function pathOf(points: readonly (Point | null)[]): string {
  * is a gap of `gap` px between day -1 and day 0 (the report is released in it), so the bracket has room. `tickDays`
  * are the days the axis names.
  */
-export function layoutGapPlot(series: GapSeries, domain: ReturnType<typeof niceRange>, box: Box, gap: number, tickDays: readonly number[], labelWidth = (t: string) => textWidth(t, FONT.sans(600, 12))): GapPlot {
+export function layoutGapPlot(series: GapSeries, domain: ReturnType<typeof niceRange>, box: Box, gap: number, tickDays: readonly number[], labelWidth = (t: string) => textWidth(t, FONT.sans(700, 13))): GapPlot {
   const offsets = series.days.map((d) => d.offset);
   const first = Math.min(...offsets, -1);
   const last = Math.max(...offsets, 0);
@@ -173,11 +173,14 @@ export function layoutGapPlot(series: GapSeries, domain: ReturnType<typeof niceR
     const mid = (y0 + after.y) / 2;
     const beyond = down ? after.y + 14 : after.y - 14;
     const tick = Math.min(4, Math.max(2, gap / 4));
-    // The label goes where no line is: left of the bracket at its middle, else beyond its end, else right of it.
+    // The label goes where no line is: left of the bracket at its middle, else beyond its end, else right of it; in a narrow panel,
+    // beyond its end but slid off the bracket to the side away from the line (the line after the report runs off to the right).
     const candidates: { x: number; y: number; anchor: "start" | "middle" | "end" }[] = [
       { x: xm - tick - 6, y: mid, anchor: "end" },
       { x: Math.min(box.x2 - w / 2, Math.max(box.x1 + w / 2, xm)), y: beyond, anchor: "middle" },
       { x: xm + tick + 6, y: mid, anchor: "start" },
+      { x: Math.max(box.x1 + w, xm + tick), y: beyond, anchor: "end" },
+      { x: Math.min(box.x2 - w, xm - tick), y: beyond, anchor: "start" },
     ];
     const before_ = beforePoints.filter((p): p is Point => p !== null);
     const after_ = afterPoints.filter((p): p is Point => p !== null);
