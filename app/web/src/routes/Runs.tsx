@@ -260,8 +260,8 @@ export function Runs() {
           <RunToken token={token} available={available} pending={jobs.isPending} />
         </Section>
 
-        <Section title="Jobs">
-          {reason ? <p className="mb-4 max-w-measure-15 text-15 text-pretty text-ink-2">{reason}</p> : null}
+        {/* A new section once the answer is in (not one that grew): its lead arrives with the answer, and a box that was already on screen would count as moved. The key does not change after that, so a button pressed in it keeps its focus. */}
+        <Section key={jobs.isPending ? "pending" : "loaded"} title="Jobs" lead={reason}>
           {jobs.isPending ? (
             <TableSkeleton rows={7} label="Loading the jobs" />
           ) : jobs.isError ? (
