@@ -177,9 +177,9 @@ describe("layoutBreak, a report worked by hand at 1000px wide", () => {
   ];
   const layout = layoutBreak(report, 1000, false);
   // By hand: the largest distance is the options claim, 10; the axis reaches 12 (88 to 112) over 240px: 10px a point from y = 268.
-  // Room: the signed move at 32px (105.6px wide here, plus 16) after the landing; three slots of 100.4px (the widest label any slot could
+  // Room: the signed move at 32px ("−6.0%", 88px wide here, plus 16) after the landing; three slots of 100.4px (the widest label any slot could
   // carry, "Options ±00.0%", 92.4px here, plus 8) with 16px before and after; the rest, from x = 40 to 992, is the 19 steps before the report.
-  const roomAfter = 105.6 + 16;
+  const roomAfter = 88 + 16;
   const slot = 92.4 + 8;
   const gap = 32 + 3 * slot;
   const dPre = (952 - gap - roomAfter) / 19;
@@ -311,7 +311,7 @@ describe("layoutBreak, a report worked by hand at 1000px wide", () => {
     expect(phone.move.px).toBe(24);
     expect(layoutBreak(report, 320, true).move.px).toBe(20);
     expect(phone.slots[1]?.x).toBeGreaterThan(phone.slots[0]?.x ?? 0);
-    expect((phone.slots[1]?.x ?? 0) - (phone.slots[0]?.x ?? 0)).toBeCloseTo(52.2, 6);
+    expect((phone.slots[1]?.x ?? 0) - (phone.slots[0]?.x ?? 0)).toBeCloseTo(48.2, 6);
   });
   it("keeps the labels of three narrow slots from touching: crowded ones are raised a line", () => {
     const phone = layoutBreak(report, 360, true);

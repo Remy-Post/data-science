@@ -65,7 +65,7 @@ contrast-checked by `design/book/palette.py`).
 | `--implied` | #017F60 | #57D1A8 | options-implied (diamond) |
 | `--real` | = ink | #F8FAFD | realized move (bar/tick) |
 | `--alert` | #AF283D | #FB8087 | errors, late jobs (always with a word) |
-| `--seq-0` .. `--seq-4` | #DCF1E8 #A8D7C4 #6CB69A #268E6E #006249 | #142C23 #1A503E #227D61 #37B08A #6CE5BB | sequential ramp, low to high, for the implied-move heatmap only |
+| `--seq-0` .. `--seq-4` | #DCF1E8 #A8D7C4 #6CB69A #268E6E #006249 | #1B4234 #1F6150 #2A8C6E #4BBE98 #8BEFCB | sequential ramp, low to high, for the implied-move heatmap only |
 
 Rules
 - Neutrals carry about nine tenths of any screen. Dark is ink navy, never black.
@@ -92,7 +92,11 @@ file identifiers only; dates and times are set in the grotesk with tabular figur
   notes and captions, so small text does not run to 90 characters.
   Small text never below 0.75rem.
 - Page title 2.75rem, chapter/section title 2rem, figure title 1.5rem: a page title is always clearly
-  larger than the section titles under it. A company's name as a title is 2rem below 48rem (768px), so the
+  larger than the section titles under it. On the story page each chapter makes one claim, so the roles
+  are: page title 2.75rem (2rem on a phone); the opening lede is the verdict, in full ink at 1.5rem
+  (1.25rem under 768px), not grey; chapter title 2rem; the chapter's finding 1.5rem serif in ink (1.25rem
+  on phones); a figure's title inside a chapter is a caption: sans, 1.0625rem, medium, ink, 34rem
+  measure, still the figure's heading element. A company's name as a title is 2rem below 48rem (768px), so the
   longest word of a name ("Pharmaceuticals,") fits at 320px.
 - `text-wrap: balance` on every heading, state title and figure title; `text-wrap: pretty` on notes and
   captions. Compound names never break ("Nasdaq\u2011100" with a non-breaking hyphen).
@@ -106,10 +110,14 @@ file identifiers only; dates and times are set in the grotesk with tabular figur
 - Hierarchy by weight and space before size. More space above a heading than below it.
 
 ## 5. Layout
-- Phone first. One page grid for every route: a plate of at most 72rem, centred, with the wordmark,
-  page title, rules, text and graphics all starting on the plate's left edge. Running text is held to
-  its 34rem measure from that edge; graphics and tables may use the full plate. There is no rule under a
-  title (1a): the title block and the content are separated by space (3rem).
+- Phone first. One page column for every route: a plate 45rem wide (the figure width) plus the side
+  padding, centred in the viewport, with the wordmark, nav links, page title, text, every figure, every
+  table and the footer sharing its two edges. Running text is held to its 34rem measure from the plate's
+  left edge; nothing is wider than the plate (the break is plate width too). The side padding is the
+  same on both sides at every width. A page's own side list (the story's chapter list) leaves the
+  plate: from 75rem, where it fits beside the plate with a 2rem gap, it stands in the right margin of
+  the viewport, and below that it is hidden. There is no rule under a title (1a): the title block and
+  the content are separated by space (3rem; 2rem on the story).
 - Every page ends with the same quiet footer, identical on every route: what the project is in one
   line, the data's source and age (the `SourceBadge`), the build commit. It is pushed to the bottom
   of the viewport on short pages.
@@ -186,8 +194,8 @@ predictions marked on the cut face). No decorative models.
   "4 minutes old" / "2 days old"; sessions are "before open" / "after close". No ISO dates on screen.
   A day outside the current calendar year always carries its year ("Thu, Aug 14, 2025"); a list that
   spans years is grouped by year instead of repeating it.
-- Things that belong together never break apart: a number and its unit ("20 px", "92.6%" with no
-  space), a time and its zone, compound words ("quota\u2011free", "Nasdaq\u2011100"). Use non-breaking
+- Things that belong together never break apart: a number and its unit or noun ("20 px", "4.2 times",
+  "19 reports", "92.6%" with no space), a time and its zone, compound words ("quota\u2011free", "Nasdaq\u2011100"). Use non-breaking
   spaces and hyphens. No caption or subtitle ends on a single stranded word.
 - Say a thing once. An empty or error state has one sentence and, where there is somewhere to go, real
   links.

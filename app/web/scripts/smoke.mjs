@@ -200,6 +200,38 @@ async function checkReservedHeights(browser, origin, width, height, failures) {
   await context.close();
 }
 
+// A figure whose data does not arrive keeps the room it would have taken: its error state sits inside the reserved block, so a slow or dead
+// API cannot drop the page (the events payload is refused here, and the offline copy is not there either).
+async function checkFailedFigure(browser, origin, width, height, failures) {
+  const context = await browser.newContext({ viewport: { width, height } });
+  await context.route(isApiOrData, (r) => {
+    const path = new URL(r.request().url()).pathname;
+    if (path === "/api/v1/events" || path === "/data/v1/events.json") return r.fulfill({ status: 502, contentType: "text/plain", body: "Bad gateway" });
+    const body = API[path];
+    return body === undefined ? r.fulfill({ status: 404, contentType: "text/plain", body: "Not found" }) : r.fulfill({ status: 200, contentType: "application/json", body });
+  });
+  const page = await context.newPage();
+  const here = (message) => failures.push(`failed figure at ${width}px: ${message}`);
+  await page.goto(origin + "/", { waitUntil: "load" });
+  await settle(page);
+  await page.waitForSelector("section#limits");
+  await page.keyboard.press("Tab");
+  try {
+    await page.waitForSelector(".story-fig-events [role=alert]", { timeout: 15000 });
+  } catch {
+    here("the events figure did not show an error state");
+    await context.close();
+    return;
+  }
+  const box = await page.evaluate(() => {
+    const el = document.querySelector(".story-fig-events");
+    const reserved = parseFloat(getComputedStyle(document.querySelector(".story")).getPropertyValue("--fig-events"));
+    return { height: el.getBoundingClientRect().height, reserved };
+  });
+  if (box.height < box.reserved - ALLOWED_PX) here(`the failed events figure is ${Math.round(box.height)}px tall and keeps only part of its ${Math.round(box.reserved)}px`);
+  await context.close();
+}
+
 // What a reservation may differ from the measure: the rounding of the numbers written in the stylesheet, and nothing else.
 const ALLOWED_PX = 4;
 const isApiOrData = (url) => url.origin === origin && /^\/(api|data)\//.test(url.pathname);
@@ -259,6 +291,8 @@ try {
   await checkReservedHeights(browser, origin, 1440, 900, failures);
   await checkKeyboardOrder(browser, origin, 390, 800, failures);
   await checkKeyboardOrder(browser, origin, 1440, 900, failures);
+  await checkFailedFigure(browser, origin, 390, 800, failures);
+  await checkFailedFigure(browser, origin, 1440, 900, failures);
 } finally {
   await browser.close();
   await new Promise((done) => server.httpServer.close(done));

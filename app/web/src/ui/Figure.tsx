@@ -34,7 +34,7 @@ type FigureProps = {
   headingLevel?: 2 | 3;
   /** There is no finding yet: the title and subtitle show as flat bars above the skeleton in `children`. */
   loading?: boolean;
-  /** A figure the chart specification marks wide (event field, heatmap) uses the whole plate; every other one is held to 45rem. */
+  /** A figure the chart specification marks wide (event field, heatmap, the break). The plate is 45rem, the figure measure, so it is the same width as every other figure; the mark stays for the charts that draw differently when wide. */
   wide?: boolean;
   /** An EmptyState or ErrorState. It replaces the title, the body and the source note: a state says things once. */
   state?: ReactElement<{ title: string }>;
@@ -50,7 +50,7 @@ export function Figure({ title, label, subtitle, children, table, source, headin
   const titleId = useId();
   const [showTable, setShowTable] = useState(false);
   const Heading = headingLevel === 2 ? "h2" : "h3";
-  // One figure measure (45rem) for the chart, its states and its table view, starting on the plate's left edge.
+  // One figure measure (the 45rem plate) for the chart, its states and its table view, starting on the plate's left edge.
   const frame = wide ? undefined : "max-w-chart";
 
   if (state) return (

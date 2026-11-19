@@ -291,7 +291,7 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
                 {/* The picked year: a thin vertical rule through the plot with a tick on the axis (a box would read as the span of the test years). */}
                 {pickedRow ? null : (
                   <>
-                    <line x1={layout.x(shownYear) + layout.slot / 2} x2={layout.x(shownYear) + layout.slot / 2} y1={layout.plot.top - FIELD.rail - FIELD.railGap} y2={layout.plot.bottom + 8} className="stroke-ink" strokeWidth={1.5} />
+                    <line x1={layout.x(shownYear) + layout.slot / 2} x2={layout.x(shownYear) + layout.slot / 2} y1={layout.plot.top - FIELD.rail - FIELD.railGap} y2={layout.plot.bottom + 8} className="stroke-ink" strokeWidth={1} />
                   </>
                 )}
                 {layout.spans.map((s) => {

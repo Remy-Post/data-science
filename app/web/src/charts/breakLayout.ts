@@ -23,9 +23,9 @@ export const BREAK = {
   titleY: 12,
   /** Width of a bracket's slot, and of the room before the first and after the last. */
   slot: 76,
-  slotPhone: 52,
+  slotPhone: 44,
   slotPad: 16,
-  slotPadPhone: 8,
+  slotPadPhone: 6,
   /** Days shown before the report, and after it. */
   daysBefore: 20,
   daysBeforePhone: 5,
@@ -173,7 +173,9 @@ export function layoutBreak(report: BreakReport, width: number, phone: boolean):
   const axis = symmetricAxis(Math.max(...deviations, 0));
 
   const px = phone ? (width >= BREAK.narrowBelow ? BREAK.valuePxPhone : BREAK.valuePxNarrow) : BREAK.valuePx;
-  const labelRoom = textWidth("−00.0%", serif(px)) + 16;
+  // The room after the landing is the signed move this report has, not the widest it could be: a phone has none to spare.
+  const moveText = signedPercent((closeZero / base - 1) * 100);
+  const labelRoom = textWidth(moveText, serif(px)) + 16;
   const left = phone ? BREAK.leftPhone : BREAK.left;
   const right = Math.max(left + 120, width - (phone ? BREAK.edgePhone : BREAK.edge));
   const top = phone ? BREAK.topPhone : BREAK.top;
@@ -183,7 +185,7 @@ export function layoutBreak(report: BreakReport, width: number, phone: boolean):
 
   // A slot is as wide as the widest label it could ever carry, whatever this report predicted, so the slots never move between reports.
   const labelWidth = phone ? Math.max(textWidth("Options", font(12, 600)), textWidth("±00.0%", font(12, 600)), textWidth("none", font(12, 400))) : Math.max(textWidth("Options ±00.0%", font(12, 600)), textWidth(NO_PREDICTION, font(12, 400)));
-  const slot = phone ? Math.max(BREAK.slotPhone, labelWidth + 6) : Math.max(BREAK.slot, labelWidth + 8);
+  const slot = phone ? Math.max(BREAK.slotPhone, labelWidth + 2) : Math.max(BREAK.slot, labelWidth + 8);
   const pad = phone ? BREAK.slotPadPhone : BREAK.slotPad;
   const gap = 2 * pad + 3 * slot;
   const preSteps = -1 - first;
