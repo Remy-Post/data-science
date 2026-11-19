@@ -124,6 +124,7 @@ file identifiers only; dates and times are set in the grotesk with tabular figur
   plate: from 75rem, where it fits beside the plate with a 2rem gap, it stands in the right margin of
   the viewport, and below that it is hidden. There is no rule under a title (1a): the title block and
   the content are separated by space (3rem; 2rem on the story).
+- Nav: when a scheduled job is late or skipped a run (the Data page's own judgement, `jobsAlert` in `lib/pipeline.ts`), "Data" carries a small filled `--alert` triangle, absolutely placed in the link's padding so nothing moves, and the link's name gains the words ("Data, option snapshots late"); never for a job run by hand, one not known, a processed-data rebuild, or while the payload loads or has failed.
 - Every page ends with the same quiet footer, identical on every route: what the project is in one
   line, the data's source and age (the `SourceBadge`), the build commit. It is pushed to the bottom
   of the viewport on short pages.

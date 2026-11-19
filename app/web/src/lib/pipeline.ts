@@ -5,8 +5,10 @@
 // There was no lateness rule in the first version of the site (it showed only the age of each job's newest commit); this one judges
 // every scheduled start separately, so a run that was skipped cannot hide behind a later one.
 
+import type { ApiResult } from "../api/client";
 import type { components } from "../api/schema";
 import { formatDuration, formatMoment, NBSP, parseInstant } from "./format";
+import { sectionOf, type Health } from "./healthView";
 
 type Job = components["schemas"]["Job"];
 type Snapshot = components["schemas"]["SnapshotRun"];
@@ -195,6 +197,28 @@ export function jobStatus(spec: JobSpec, job: Job | null | undefined, snapshots:
 /** Every job's status at `now`, in table order. A job the payload leaves out is "unknown", never late. */
 export function jobStatuses(jobs: Readonly<Record<string, Job | null | undefined>> | null | undefined, snapshots: readonly Pick<Snapshot, "started_utc">[], now: Date): JobStatus[] {
   return JOBS.map((spec) => jobStatus(spec, jobs?.[spec.key], snapshots, now));
+}
+
+/** The moment a health payload is judged at: when it was built, so an offline copy reads as it was then; the clock only when the payload has no time. */
+export function judgedAt(generatedAt: string | null | undefined, clock: number): Date {
+  return parseInstant(generatedAt) ?? new Date(clock);
+}
+
+/**
+ * What the nav's Data link says about the jobs, or null when it says nothing: the words its name gains ("option snapshots late"), for
+ * the scheduled jobs whose latest start has no run ("late") or an earlier one ("skipped a run"). Judged by `jobStatuses`, on the same
+ * payload and at the same moment as the data page, so the two never disagree. Nothing while the payload loads (`health` undefined) or
+ * when it failed, and nothing for a job run by hand or one whose state is not known, or for anything else on the page (a processed-data
+ * rebuild): a mark that is wrong once teaches the reader to ignore it.
+ */
+export function jobsAlert(health: ApiResult<Health> | undefined, failed: boolean, clock: number): string | null {
+  if (!health || failed) return null;
+  const statuses = jobStatuses(sectionOf(health.data, "jobs"), sectionOf(health.data, "snapshots") ?? [], judgedAt(health.generatedAt, clock));
+  const names = (state: JobState) => statuses.filter((s) => s.state === state).map((s) => s.spec.inSentence);
+  const late = names("late");
+  const skipped = names("skipped");
+  const parts = [late.length > 0 ? `${join(late)} late` : null, skipped.length > 0 ? `${join(skipped)} ${skipped.length === 1 ? "skipped a run" : "skipped runs"}` : null].filter((p) => p !== null);
+  return parts.length > 0 ? parts.join("; ") : null;
 }
 
 function join(names: readonly string[]): string {

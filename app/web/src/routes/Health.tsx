@@ -4,8 +4,8 @@ import { useApiResource } from "../api";
 import { useMinWidth } from "../charts/useMinWidth";
 import { useMinuteClock } from "../lib/clock";
 import { calendarDay, coverageLead, eventsLead, healthLede, priceDays, pricesLead, processedLead, sectionOf, snapshotsBehindJob, snapshotSummary, type Health as HealthPayload } from "../lib/healthView";
-import { asOfPrefix, formatCount, formatDay, formatMoment, MISSING, NBSP, parseInstant } from "../lib/format";
-import { jobsLead, jobStatuses, LATE_RULE, pipelineVerdict, scheduleText, triggerText, type JobStatus } from "../lib/pipeline";
+import { asOfPrefix, formatCount, formatDay, formatMoment, MISSING, NBSP } from "../lib/format";
+import { jobsLead, jobStatuses, judgedAt, LATE_RULE, pipelineVerdict, scheduleText, triggerText, type JobStatus } from "../lib/pipeline";
 import { ErrorState, HeldText, Page, RowHead, Section, TextSkeleton, TickerLink, type Column } from "../ui";
 import { FactTable, stateClass } from "./health/tables";
 import { Empty, PageTable, TableNote, TableSkeleton } from "./pageTables";
@@ -200,7 +200,7 @@ export function Health() {
   const clock = useMinuteClock();
   const data = health.data?.data;
   // Judged at the moment the payload was built, so an offline copy reads as it was then, not as the clock says now.
-  const now = health.data ? (parseInstant(health.data.generatedAt) ?? new Date(clock)) : null;
+  const now = health.data ? judgedAt(health.data.generatedAt, clock) : null;
 
   let body: ReactNode;
   if (health.isError && !data) {

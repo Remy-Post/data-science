@@ -1,4 +1,8 @@
+import { useEffect, useState } from "react";
 import { Link, NavLink } from "react-router";
+import { useApiResource } from "../api";
+import { useMinuteClock } from "../lib/clock";
+import type { jobsAlert as JobsAlert } from "../lib/pipeline";
 import { BreakMark } from "./BreakMark";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -8,8 +12,73 @@ const LINKS = [
   { to: "/health", label: "Data", end: false },
 ] as const;
 
+/**
+ * True once the page has loaded and the browser is idle: the nav's own question waits until then, so it never competes with what the
+ * page itself asks for first. (A page that asks the same question, the data page, answers it for the nav straight away: they share it.)
+ */
+function useAfterLoad(): boolean {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let idle: number | undefined;
+    let timer: number | undefined;
+    const go = () => {
+      const done = () => {
+        setReady(true);
+      };
+      // Safari has no requestIdleCallback.
+      if (typeof window.requestIdleCallback === "function") idle = window.requestIdleCallback(done, { timeout: 2000 });
+      else timer = window.setTimeout(done, 200);
+    };
+    if (document.readyState === "complete") go();
+    else window.addEventListener("load", go, { once: true });
+    return () => {
+      window.removeEventListener("load", go);
+      if (idle !== undefined) window.cancelIdleCallback(idle);
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, []);
+  return ready;
+}
+
+/**
+ * The words the Data link's name gains when a scheduled job is late or skipped a run ("option snapshots late"), judged as the data page
+ * judges them; null when there is nothing to say, the payload has not arrived or it failed. Both the payload and the judgement (the data
+ * page's own `jobStatuses`, in its own chunk) are fetched after the page has loaded, so the mark costs no page anything on its first load.
+ */
+function useJobsAlert(): string | null {
+  const ready = useAfterLoad();
+  const health = useApiResource("health", ready);
+  const clock = useMinuteClock();
+  const [judge, setJudge] = useState<typeof JobsAlert | null>(null);
+  useEffect(() => {
+    if (!ready) return;
+    let live = true;
+    void import("../lib/pipeline").then((m) => {
+      if (live) setJudge(() => m.jobsAlert);
+    });
+    return () => {
+      live = false;
+    };
+  }, [ready]);
+  return judge ? judge(health.data, health.isError, clock) : null;
+}
+
+/**
+ * A small filled triangle in `--alert` beside "Data" when a job is late: a shape, so it does not rest on colour alone, and the link's name
+ * says the words. Absolutely placed in the link's own padding, so the link, the nav and its 44 px targets keep their size and nothing moves
+ * when it appears.
+ */
+function LateMark() {
+  return (
+    <svg viewBox="0 0 8 8" width="8" height="8" aria-hidden data-late-mark className="pointer-events-none absolute top-0 left-full ml-px size-2 text-alert">
+      <path d="M4 .5 8 7.5H0Z" fill="currentColor" />
+    </svg>
+  );
+}
+
 /** The slim top bar on every width: wordmark, Story, Live, Data, theme toggle; every target at least 44 by 44 px. It fits at 360 px with no menu. */
 export function Nav() {
+  const alert = useJobsAlert();
   return (
     <header className="border-b border-hair">
       <nav aria-label="Main" className="gutters">
@@ -29,7 +98,19 @@ export function Nav() {
                     end={l.end}
                     className="inline-flex min-h-touch min-w-touch items-center justify-center px-2 text-15 font-medium text-ink-2 no-underline transition-colors hover:text-ink aria-[current=page]:text-ink aria-[current=page]:underline aria-[current=page]:decoration-ink aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-8"
                   >
-                    {l.label}
+                    {l.to === "/health" ? (
+                      <span className="relative">
+                        {l.label}
+                        {alert ? (
+                          <>
+                            <span className="sr-only">, {alert}</span>
+                            <LateMark />
+                          </>
+                        ) : null}
+                      </span>
+                    ) : (
+                      l.label
+                    )}
                   </NavLink>
                 </li>
               ))}
