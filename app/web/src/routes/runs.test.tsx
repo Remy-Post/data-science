@@ -44,6 +44,8 @@ function api(over: Record<string, unknown> = {}) {
 afterEach(() => {
   runToken.clear();
   vi.unstubAllGlobals();
+  // jsdom has no scrollIntoView; the focus tests give it one.
+  Reflect.deleteProperty(Element.prototype, "scrollIntoView");
 });
 
 async function unlock(user: ReturnType<typeof userEvent.setup>) {
@@ -153,6 +155,45 @@ describe("/runs", () => {
     });
   });
 
+  it("moves focus to the output log when a run starts, since the pressed Run button turns off, and brings the log into view", async () => {
+    const user = userEvent.setup();
+    const scrolled: ScrollIntoViewOptions[] = [];
+    Element.prototype.scrollIntoView = function (options?: boolean | ScrollIntoViewOptions) {
+      if (typeof options === "object") scrolled.push(options);
+    };
+    api({ "/api/jobs/tests/runs": { status: 201, body: RUN }, "/api/runs/r1/stream": () => sse(line(1, "collected 3 items")) });
+    renderApp("/runs");
+    await unlock(user);
+    const run = screen.getByRole("button", { name: "Run Test suite" });
+    await user.click(run);
+    const log = await screen.findByRole("log", { name: "Job output" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(log);
+    });
+    expect(run).toBeDisabled();
+    // The log is not read out line by line; focus alone moves.
+    expect(log).toHaveAttribute("aria-live", "off");
+    expect(scrolled.at(-1)).toEqual({ block: "nearest", behavior: "smooth" });
+  });
+
+  it("brings the log into view without smooth scrolling under reduced motion", async () => {
+    const user = userEvent.setup();
+    const scrolled: ScrollIntoViewOptions[] = [];
+    Element.prototype.scrollIntoView = function (options?: boolean | ScrollIntoViewOptions) {
+      if (typeof options === "object") scrolled.push(options);
+    };
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(prefers-reduced-motion: reduce)", media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    api({ "/api/jobs/tests/runs": { status: 201, body: RUN }, "/api/runs/r1/stream": () => sse(line(1, "collected 3 items")) });
+    renderApp("/runs");
+    await unlock(user);
+    await user.click(screen.getByRole("button", { name: "Run Test suite" }));
+    const log = await screen.findByRole("log", { name: "Job output" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(log);
+    });
+    expect(scrolled.at(-1)).toEqual({ block: "nearest", behavior: "auto" });
+  });
+
   it("stops a running job with the Stop button", async () => {
     const user = userEvent.setup();
     const { calls } = api({
@@ -227,6 +268,8 @@ describe("/runs", () => {
     await waitFor(() => {
       expect(screen.getByRole("log")).toHaveTextContent("boom");
     });
+    // Opening a run's output moves focus to it, as starting one does.
+    expect(document.activeElement).toBe(screen.getByRole("log", { name: "Job output" }));
   });
 
   it("says no job has run yet when the list is empty", async () => {

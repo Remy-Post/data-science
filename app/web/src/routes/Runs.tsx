@@ -138,10 +138,23 @@ export function Runs() {
     if (el && following.current) el.scrollTop = el.scrollHeight;
   }, [output.lines]);
 
+  // A run that starts disables every Run button, the pressed one too, and a focused control that is disabled drops focus to the page
+  // (WCAG 2.4.3). So once a run is attached (started, or opened with "View output"), focus moves to its log, which is drawn in the same
+  // commit: the request is a counter, read by an effect after that commit. The log stays aria-live="off"; the status line announces.
+  const [focusLog, setFocusLog] = useState(0);
+  useEffect(() => {
+    const el = pane.current;
+    if (focusLog === 0 || !el) return;
+    el.focus({ preventScroll: true });
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    el.scrollIntoView?.({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+  }, [focusLog]);
+
   const view = (run: RunInfo) => {
     if (token === null) return;
     following.current = true;
     output.attach(run, token);
+    setFocusLog((n) => n + 1);
   };
 
   const start = async (job: JobInfo) => {
@@ -151,6 +164,7 @@ export function Runs() {
     if (result.kind === "started") {
       following.current = true;
       output.attach(result.run, token);
+      setFocusLog((n) => n + 1);
       void client.invalidateQueries({ queryKey: JOBS_KEY });
     } else if (result.kind === "busy") {
       setNotice(`Another job is running: ${result.message}`);
