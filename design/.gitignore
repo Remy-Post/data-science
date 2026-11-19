@@ -1,0 +1,8 @@
+# reproducible from the scripts in this folder
+*.blend
+*.blend1
+*.glb
+3d/**/*.png
+3d/**/_wip/
+3d/**/preview/
+book/_preview.html
