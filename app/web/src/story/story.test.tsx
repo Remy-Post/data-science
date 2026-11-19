@@ -374,7 +374,13 @@ describe("the story with the API down and no copy", () => {
       expect(screen.queryByText("Loading the verdict")).not.toBeInTheDocument();
     });
     const lede = document.querySelector("main header p");
-    expect(read(lede?.textContent)).toBe("The live figures could not be loaded. Try again");
+    // The sentence holds the room of the verdict it replaces (an invisible copy of a verdict's length, hidden from assistive technology).
+    expect(lede?.querySelector("[aria-hidden]")).not.toBeNull();
+    const shown = lede?.cloneNode(true) as HTMLElement;
+    shown.querySelectorAll("[aria-hidden]").forEach((n) => {
+      n.remove();
+    });
+    expect(read(shown.textContent)).toBe("The live figures could not be loaded. Try again");
     expect(within(lede as HTMLElement).getByRole("button", { name: "Try again" })).toBeInTheDocument();
     const limits = chapter("limits");
     expect(await within(limits).findByText(/The sizes could not be loaded\./)).toBeInTheDocument();
@@ -385,7 +391,11 @@ describe("the story with the API down and no copy", () => {
     const fitFailed = await within(models).findByText("How the models were fitted could not be loaded.");
     expect(fitFailed.closest(".story-pending-fit")).not.toBeNull();
     expect(within(models).getByRole("link", { name: "data page" })).toHaveAttribute("href", "/health");
-    for (const id of ["question", "data", "market", "models", "held-up", "live-test"]) expect(chapter(id).querySelector(".chapter-finding")).toBeNull();
+    for (const id of ["question", "data", "market", "models", "held-up", "live-test"]) {
+      expect(chapter(id).querySelector(".chapter-finding")).toBeNull();
+      // No sentence is made up, but the room the sentence held stays (empty, hidden from assistive technology), so the chapter does not pull up.
+      expect(chapter(id).querySelector(".chapter-finding-held")).toHaveAttribute("aria-hidden", "true");
+    }
     // The static prose stands.
     expect(chapter("question").textContent).toContain("The plan states three hypotheses.");
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toContain("The live test");

@@ -368,7 +368,7 @@ describe("Footer", () => {
     });
     expect(visible.textContent).not.toMatch(/2026/);
   });
-  it("holds the room of the live window's dates while they wait, drawn as a bar that is never read, and not when there is no answer", async () => {
+  it("holds the room of the live window's dates while they wait (a bar) and when there is no answer (invisible), and never reads it", async () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => undefined)));
     const { unmount } = render(withClient(<Footer commit={null} />));
     expect(screen.getByRole("contentinfo").querySelector("p [aria-hidden]")).not.toBeNull();
@@ -376,7 +376,10 @@ describe("Footer", () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("down"))));
     render(withClient(<Footer commit={null} />));
     await screen.findByText("No data source can be reached.");
-    expect(screen.getByRole("contentinfo").querySelector("p [aria-hidden]")).toBeNull();
+    // The room stays, invisible: the sentence is no shorter for the failure, so the footer does not move.
+    const room = screen.getByRole("contentinfo").querySelector("p [aria-hidden]");
+    expect(room).toHaveClass("invisible");
+    expect(room).not.toHaveClass("bg-hair");
   });
   it("shows where the data came from, read from meta", async () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify(payload("meta", { data_as_of: "2026-11-12", generated_at_utc: new Date(Date.now() - 5 * 60_000).toISOString() })), { headers: { "content-type": "application/json" } }))));

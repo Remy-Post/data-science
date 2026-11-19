@@ -270,6 +270,11 @@ describe("/live in its other states", () => {
     // No sentence of the lede is made up; the page title and the definitions stay.
     expect(screen.queryByText(/predictions? locked/)).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "The live test" })).toBeInTheDocument();
+    // The lede says so in one sentence that holds the room of the lede it replaces, and the body keeps its screen of height: nothing moves when the failure arrives.
+    const lede = document.querySelector<HTMLElement>(".lede")!;
+    expect(within(lede).getByText("Where the test stands could not be loaded.")).toBeInTheDocument();
+    expect(lede.querySelector("[aria-hidden]")?.textContent).toMatch(/Predictions of how far/);
+    expect(document.querySelector("main .min-h-dvh")).not.toBeNull();
   });
 
   it("reads a payload with an upcoming list that is null as nothing to come, not a crash", async () => {

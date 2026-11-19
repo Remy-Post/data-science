@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { useApiResource } from "../../api";
-import { Button } from "../../ui";
+import { Button, HeldText } from "../../ui";
 import { StoryFigure } from "../StoryFigure";
 import { TextSkeleton } from "../TextSkeleton";
 import { ledeFor } from "../verdict";
@@ -17,8 +17,9 @@ export function Verdict() {
   const live = useApiResource("live");
   if (live.data) return <>{ledeFor(live.data.source, live.data.generatedAt, live.data.data)}</>;
   if (live.isError)
+    // The sentence holds the room of the verdict it replaces, so the first figure does not jump up when the failure arrives.
     return (
-      <>
+      <HeldText room={LIKE.verdict}>
         The live figures could not be loaded.{" "}
         <Button
           variant="quiet"
@@ -28,7 +29,7 @@ export function Verdict() {
         >
           Try again
         </Button>
-      </>
+      </HeldText>
     );
   return <TextSkeleton like={LIKE.verdict} label="Loading the verdict" />;
 }

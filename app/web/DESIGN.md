@@ -141,7 +141,8 @@ file identifiers only; dates and times are set in the grotesk with tabular figur
   the frozen columns.
 - Grids of like things (stats, specimens) share one column grid across rows.
 - Every data region has loading (skeleton that matches the final layout), empty, error and full states.
-  On refetch keep the previous render; never flash a skeleton over data.
+  On refetch keep the previous render; never flash a skeleton over data. A failure holds the room of the loading state it replaces (a lede or a
+  chapter's sentence keeps the height of its skeleton, a page body its screen of height), so a page does not move when the answer is "no".
 
 ## 6. Charts (the core of the site)
 Accuracy

@@ -4,7 +4,7 @@ import { useApiResource } from "../api";
 import { LiveLedger, LiveRunningError, LiveScoreboard } from "../charts/loadersLive";
 import { asOfPrefix, formatDay } from "../lib/format";
 import { liveLede } from "../lib/liveStatus";
-import { Page, Plate, TextSkeleton } from "../ui";
+import { HeldText, Page, Plate, TextSkeleton } from "../ui";
 
 import { ComingUp } from "./live/ComingUp";
 import { HowToRead } from "./live/HowToRead";
@@ -14,14 +14,14 @@ const SKELETON_LEDE = `Predictions of how far Nasdaq\u2011100 stocks move on ear
 
 /**
  * The lede: the computed sentence, with the copy's day in front when the figures are not live. It waits for the live window too (so
- * the sentence never changes under the reader), shows a skeleton of the same shape meanwhile, and says nothing when the reports
- * could not be loaded (the figures below say so). Inside a <p>, so it is made of spans.
+ * the sentence never changes under the reader), shows a skeleton of the same shape meanwhile, and says so in one sentence when the reports
+ * could not be loaded, which holds the skeleton's room so the page does not move. Inside a <p>, so it is made of spans.
  */
 function Lede() {
   const live = useApiResource("live");
   const meta = useApiResource("meta");
   if (live.data && !meta.isPending) return <>{asOfPrefix(live.data.source, live.data.generatedAt) + liveLede(live.data.data, meta.data?.data ?? null)}</>;
-  if (live.isError && !live.data) return null;
+  if (live.isError && !live.data) return <HeldText room={SKELETON_LEDE}>Where the test stands could not be loaded.</HeldText>;
   return <TextSkeleton label="Loading the state of the test" like={SKELETON_LEDE} />;
 }
 
@@ -41,9 +41,11 @@ export function Live() {
   // retries a failed query on mount), which would put the page back to "loading" and unmount them in a loop.
   const [settled, setSettled] = useState(false);
   if (!settled && !live.isPending && !meta.isPending) setSettled(true);
+  // With nothing to show the body keeps its screen of height (the footer stays below the fold, as while it loaded), instead of shrinking to its errors.
+  const failed = live.isError && !live.data;
   return (
     <Page title="The live test" lead={<Lede />}>
-      <div className={settled ? undefined : "min-h-dvh"}>
+      <div className={settled && !failed ? undefined : "min-h-dvh"}>
         <Plate>
           <LiveScoreboard definitions="#how-to-read" />
         </Plate>

@@ -335,7 +335,9 @@ describe("/health in its other states", () => {
     expect(await screen.findByText("Could not load the state of the pipeline.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(lede()).toHaveTextContent(INTRO);
-    expect(lede().textContent).not.toMatch(/scheduled job/);
+    // What is read is the intro alone; the longer sentence beside it is the invisible room that keeps the page from moving.
+    expect(lede().querySelector(":scope > span > span:not([aria-hidden])")?.textContent).toBe(INTRO);
+    expect(lede().querySelector("[aria-hidden]")?.textContent).toMatch(/scheduled job/);
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     // The link to the operator is there in every state.
     expect(screen.getByRole("link", { name: "runs page" })).toBeInTheDocument();
