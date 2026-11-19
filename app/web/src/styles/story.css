@@ -37,7 +37,8 @@
   }
 
   /* The sentence that states a chapter's finding, its one claim: the serif at 1.25rem (1.5rem from 768px), in ink, at the text measure. */
-  .chapter-finding {
+  .chapter-finding,
+  .chapter-finding-held {
     max-width: var(--container-measure);
     margin-top: var(--spacing-3);
     font-family: var(--font-serif);
@@ -47,7 +48,8 @@
   }
 
   @media (min-width: 48rem) {
-    .chapter-finding {
+    .chapter-finding,
+    .chapter-finding-held {
       font-size: var(--text-24);
       line-height: var(--text-24--line-height);
       letter-spacing: var(--text-24--letter-spacing);

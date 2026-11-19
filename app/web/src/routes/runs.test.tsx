@@ -424,10 +424,9 @@ describe("/runs when the API is unreachable", () => {
   it("says runs are unavailable, lists the jobs from the offline copy with every control off, and never offers to unlock", async () => {
     stubFetch({ "/data/jobs.json": { ...JOBS, runs_enabled: false } });
     renderApp("/runs");
-    expect(await screen.findByText("Runs are unavailable: the project Mac is not reachable.")).toBeInTheDocument();
-    // "Unavailable" is said once, in the lede; the lines below say what follows from it.
+    // "Unavailable" is said once, above the job list (the lede does not change when the answer arrives).
+    expect(await screen.findByText("Runs are unavailable: the project Mac is not reachable. These are the jobs as last saved, from the offline copy; none can run.")).toBeInTheDocument();
     expect(screen.getAllByText(/unavailable/i)).toHaveLength(1);
-    expect(screen.getByText("These are the jobs as last saved, from the offline copy. None can run.")).toBeInTheDocument();
     const table = await screen.findByRole("table", { name: /Jobs the page can run/ });
     expect(within(table).getByText("Test suite")).toBeInTheDocument();
     for (const b of within(table).getAllByRole("button")) expect(b).toBeDisabled();
@@ -447,9 +446,21 @@ describe("/runs when the API is unreachable", () => {
   it("says runs are disabled when the server has no token set", async () => {
     stubFetch({ "/api/jobs": { ...JOBS, runs_enabled: false } });
     renderApp("/runs");
-    expect(await screen.findByText("Runs are unavailable: this server has no run token set.")).toBeInTheDocument();
+    expect(await screen.findByText("Runs are unavailable: this server has no run token set. The Run buttons are off.")).toBeInTheDocument();
     expect(screen.getAllByText(/unavailable/i)).toHaveLength(1);
     expect(screen.getByLabelText("Run token")).toBeDisabled();
+  });
+
+  it("keeps the same lede while the job list loads and whatever it answers, so the title block never changes length", async () => {
+    const lede = "Jobs run on the project Mac. None spends an API quota, commits or locks a prediction.";
+    stubFetch({ "/api/jobs": () => new Promise<Response>(() => undefined) });
+    const { unmount } = renderApp("/runs");
+    expect(await screen.findByText(lede)).toBeInTheDocument();
+    unmount();
+    stubFetch({ "/api/jobs": { ...JOBS, runs_enabled: false } });
+    renderApp("/runs");
+    expect(await screen.findByText(lede)).toBeInTheDocument();
+    expect(await screen.findByText(/^Runs are unavailable: this server has no run token set\./)).toBeInTheDocument();
   });
 
   it("shows a skeleton of the job list while it loads", async () => {

@@ -6,7 +6,7 @@ import { useMinuteClock } from "../lib/clock";
 import { calendarDay, coverageLead, eventsLead, healthLede, priceDays, pricesLead, processedLead, sectionOf, snapshotsBehindJob, snapshotSummary, type Health as HealthPayload } from "../lib/healthView";
 import { asOfPrefix, formatCount, formatDay, formatMoment, MISSING, NBSP, parseInstant } from "../lib/format";
 import { jobsLead, jobStatuses, LATE_RULE, pipelineVerdict, scheduleText, triggerText, type JobStatus } from "../lib/pipeline";
-import { ErrorState, Page, RowHead, Section, TextSkeleton, TickerLink, type Column } from "../ui";
+import { ErrorState, HeldText, Page, RowHead, Section, TextSkeleton, TickerLink, type Column } from "../ui";
 import { FactTable, stateClass } from "./health/tables";
 import { Empty, PageTable, TableNote, TableSkeleton } from "./pageTables";
 
@@ -106,7 +106,7 @@ function Prices({ prices }: { prices: NonNullable<ReturnType<typeof sectionOf<"p
   return (
     <>
       <PageTable caption="Price files by the last day each one has" columns={columns} rows={days} rowKey={(d) => d.day} />
-      <TableNote>The tickers under a day are the files that end there and are more than five sessions behind.</TableNote>
+      <TableNote>The tickers under a day are the files that end there and are more than five trading days behind.</TableNote>
     </>
   );
 }
@@ -177,6 +177,9 @@ function Events({ ev }: { ev: NonNullable<ReturnType<typeof sectionOf<"events">>
 
 type SectionSpec = { id: string; title: string; lead?: ReactNode; body: ReactNode };
 
+/** A lede of the usual length, for the skeleton and for the room a failed load keeps. */
+const LEDE_LIKE = "Where the numbers come from and how fresh they are. The newest run of each scheduled job is on time; the processed tables need a rebuild.";
+
 /** The lede: what the page is, then the verdict; a skeleton the shape of it while loading; nothing when the data did not load. */
 function Lede({ now }: { now: Date | null }) {
   const health = useApiResource("health");
@@ -186,8 +189,8 @@ function Lede({ now }: { now: Date | null }) {
     const text = healthLede(pipelineVerdict(jobStatuses(jobs, sectionOf(health.data.data, "snapshots") ?? [], now)), processed);
     return <>{asOfPrefix(health.data.source, health.data.generatedAt) + text}</>;
   }
-  if (health.isError && !health.data) return <>Where the numbers come from and how fresh they are.</>;
-  return <TextSkeleton label="Loading the state of the pipeline" like="Where the numbers come from and how fresh they are. The newest run of each scheduled job is on time; the processed tables need a rebuild." />;
+  if (health.isError && !health.data) return <HeldText room={LEDE_LIKE}>Where the numbers come from and how fresh they are.</HeldText>;
+  return <TextSkeleton label="Loading the state of the pipeline" like={LEDE_LIKE} />;
 }
 
 /** `/health`, nav label "Data": can the numbers be trusted today? Tables only; each has a sentence above it that says what it shows. */
@@ -202,9 +205,12 @@ export function Health() {
   let body: ReactNode;
   if (health.isError && !data) {
     body = (
-      <ErrorState title="Could not load the state of the pipeline." onRetry={() => void health.refetch()} className="mt-8 max-w-chart">
-        {health.error.kind === "malformed" ? "The data could not be read." : "The live API did not answer and there is no usable offline copy."}
-      </ErrorState>
+      // Inside the one-screen block the loading state had, so the footer stays below the fold and nothing moves when the failure arrives.
+      <div className="min-h-dvh">
+        <ErrorState title="Could not load the state of the pipeline." onRetry={() => void health.refetch()} className="mt-8 max-w-chart">
+          {health.error.kind === "malformed" ? "The data could not be read." : "The live API did not answer and there is no usable offline copy."}
+        </ErrorState>
+      </div>
     );
   } else if (data && now) {
     const jobs = sectionOf(data, "jobs");

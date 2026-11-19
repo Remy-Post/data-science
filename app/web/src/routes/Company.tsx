@@ -1,6 +1,7 @@
 import { Link, Navigate, useLocation, useParams } from "react-router";
 import { useApiResource } from "../api";
-import { GapPaths, ImpliedHistory } from "../charts";
+import { GapPaths } from "../charts/GapPath";
+import { ImpliedHistory } from "../charts/ImpliedHistory";
 import { figureState } from "../charts/parts";
 import { GapPathsSkeleton } from "../charts/skeletons";
 import { useCurrentYear, useMinuteClock } from "../lib/clock";

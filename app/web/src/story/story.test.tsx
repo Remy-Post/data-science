@@ -201,7 +201,7 @@ describe("the story at /, with every payload live", () => {
     });
     expect(finding("question")).toBe("Of the 5,497 reports from 2004 to 2023 with enough history to model, 51.9% moved the stock by more than twice its typical day.");
     expect(finding("data")).toBe("The history holds 7,018 earnings reports from 101 companies, 2004 to 2026.");
-    expect(finding("market")).toBe("For all 19 companies that have reported, options priced a bigger daily move at the last close before the report than on the first session after it, typically 1.8 times as big.");
+    expect(finding("market")).toBe("For all 19 companies that have reported, options priced a bigger daily move at the last close before the report than on the first trading day after it, typically 1.8 times as big.");
     expect(read(chapter("market").textContent)).toContain("Across the 19 scored reports with an options estimate, options priced an average move of 10.6% up to the first expiry after the report, and the stocks moved an average of 11.6% on the earnings day itself.");
     expect(finding("models")).toBe("Models learn from the years to 2021 and are compared on 2022 and 2023; the years from 2024 stay sealed for that comparison.");
     expect(finding("held-up")).toBe("On the validation years, no model beat a stock’s own history. Across 2004 to 2023, technology stocks moved more than the rest.");
@@ -333,6 +333,15 @@ describe("the story with a payload missing", () => {
     expect(read(limits.find((li) => li.textContent.includes("Only today’s index"))?.textContent)).toBe("Only today’s index. The 110 companies studied are the Nasdaq-100’s members in 2026, so stocks that left it earlier are not in the history.");
   });
 
+  it("holds the models paragraph's room and says what failed when the events are missing", async () => {
+    mockFetch({ bodies: { ...BODIES, events: null } });
+    await openAll();
+    const models = chapter("models");
+    const failed = await within(models).findByText("How the models were fitted could not be loaded.");
+    expect(failed.closest(".story-pending-fit")).not.toBeNull();
+    expect(models.querySelector(".chapter-finding")).toBeNull();
+  });
+
   it("falls back to NVIDIA's own reports for the question when the validation tables are missing", async () => {
     mockFetch({ bodies: { ...BODIES, validation: null } });
     await openAll();
@@ -365,13 +374,28 @@ describe("the story with the API down and no copy", () => {
       expect(screen.queryByText("Loading the verdict")).not.toBeInTheDocument();
     });
     const lede = document.querySelector("main header p");
-    expect(read(lede?.textContent)).toBe("The live figures could not be loaded. Try again");
+    // The sentence holds the room of the verdict it replaces (an invisible copy of a verdict's length, hidden from assistive technology).
+    expect(lede?.querySelector("[aria-hidden]")).not.toBeNull();
+    const shown = lede?.cloneNode(true) as HTMLElement;
+    shown.querySelectorAll("[aria-hidden]").forEach((n) => {
+      n.remove();
+    });
+    expect(read(shown.textContent)).toBe("The live figures could not be loaded. Try again");
     expect(within(lede as HTMLElement).getByRole("button", { name: "Try again" })).toBeInTheDocument();
     const limits = chapter("limits");
     expect(await within(limits).findByText(/The sizes could not be loaded\./)).toBeInTheDocument();
     expect(within(limits).getByRole("link", { name: "data page" })).toHaveAttribute("href", "/health");
     expect(within(chapter("data")).getByText("The list of sources could not be loaded.")).toBeInTheDocument();
-    for (const id of ["question", "data", "market", "models", "held-up", "live-test"]) expect(chapter(id).querySelector(".chapter-finding")).toBeNull();
+    // The models chapter's paragraph on how the models were fitted keeps the room it would take, as the sources and the limits do, and says what failed.
+    const models = chapter("models");
+    const fitFailed = await within(models).findByText("How the models were fitted could not be loaded.");
+    expect(fitFailed.closest(".story-pending-fit")).not.toBeNull();
+    expect(within(models).getByRole("link", { name: "data page" })).toHaveAttribute("href", "/health");
+    for (const id of ["question", "data", "market", "models", "held-up", "live-test"]) {
+      expect(chapter(id).querySelector(".chapter-finding")).toBeNull();
+      // No sentence is made up, but the room the sentence held stays (empty, hidden from assistive technology), so the chapter does not pull up.
+      expect(chapter(id).querySelector(".chapter-finding-held")).toHaveAttribute("aria-hidden", "true");
+    }
     // The static prose stands.
     expect(chapter("question").textContent).toContain("The plan states three hypotheses.");
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toContain("The live test");

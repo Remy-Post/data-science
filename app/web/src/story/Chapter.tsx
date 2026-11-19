@@ -27,11 +27,12 @@ export function Chapter({ id, children }: { id: Exclude<ChapterId, "verdict">; c
 
 /**
  * The sentence that states a chapter's finding. While its payload is out it holds a flat bar the shape of a sentence of the usual length (hidden
- * from assistive technology: a sentence arriving is not news); once it has failed or has nothing to say, it is not there (the figure below says
- * what failed). `text` undefined means still loading.
+ * from assistive technology: a sentence arriving is not news); once it has failed or has nothing to say, there is no sentence (the figure below says
+ * what failed, and none is made up) but the room it held stays, empty and hidden, so the chapter does not pull up when the failure arrives.
+ * `text` undefined means still loading.
  */
 export function Finding({ text, like }: { text: string | null | undefined; like: string }) {
-  if (text === null) return null;
+  if (text === null) return <p aria-hidden className="chapter-finding-held invisible select-none">{like}</p>;
   return <p className="chapter-finding">{text === undefined ? <TextSkeleton like={like} /> : nbsp(text)}</p>;
 }
 

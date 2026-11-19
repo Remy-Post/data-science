@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { cx } from "../lib/cx";
 
 type SkeletonProps = {
@@ -73,6 +74,22 @@ export function TextSkeleton({ like, label }: { like: string; label: string }) {
       <span aria-hidden className="bg-hair box-decoration-clone text-hair select-none">
         {like}
       </span>
+    </span>
+  );
+}
+
+/**
+ * A sentence that takes the place of a skeleton (a failure, or a line that says the data is not there) without pulling the page up. The
+ * skeleton held the room of a sentence of the usual length; `room` is that sentence, laid out invisibly in the same cell, so the box stays as
+ * tall as the longer of the two. Made of spans, so it can sit inside a <p>. Hidden from assistive technology: only `children` are read.
+ */
+export function HeldText({ room, children }: { room: string; children: ReactNode }) {
+  return (
+    <span className="grid">
+      <span aria-hidden className="invisible col-start-1 row-start-1 select-none">
+        {room}
+      </span>
+      <span className="col-start-1 row-start-1">{children}</span>
     </span>
   );
 }

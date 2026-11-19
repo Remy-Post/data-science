@@ -53,6 +53,13 @@ describe("no chart writes a style string (the production CSP forbids it)", () =>
 });
 
 describe("LedgerStrip", () => {
+  it("marks the picked row by the surface band alone: no outline or capsule round it, whichever page draws it", () => {
+    const { container } = render(<LedgerStrip live={live} />);
+    const svg = svgOf(container);
+    expect(svg.querySelectorAll("rect.fill-surface")).toHaveLength(1);
+    expect([...svg.querySelectorAll("rect")].filter((r) => r.getAttribute("rx") !== null || r.getAttribute("fill") === "none" && r.classList.contains("stroke-ink") && Number(r.getAttribute("height")) >= 30)).toHaveLength(0);
+  });
+
   it("states the finding as the title, and names the chart by it", () => {
     render(<LedgerStrip live={live} />);
     expect(screen.getByRole("figure", { name: /In 11 of 19 scored reports the stock moved more than options had priced/ })).toBeInTheDocument();
@@ -350,19 +357,19 @@ describe("RunningError", () => {
   });
   it("says how far the test has run below 480px, and not above", () => {
     const { unmount } = render(<RunningError live={live} meta={meta} />);
-    expect(screen.getByText(new RegExp(`${meta.live_window.sessions_done} of ${meta.live_window.sessions} trading sessions have passed\\.`))).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`${meta.live_window.sessions_done} of ${meta.live_window.sessions} trading days have passed\\.`))).toBeInTheDocument();
     unmount();
     chartWidth.value = 700;
     viewport(1024);
     render(<RunningError live={live} meta={meta} />);
-    expect(screen.queryByText(/sessions\./)).not.toBeInTheDocument();
+    expect(screen.queryByText(/trading days have passed\./)).not.toBeInTheDocument();
   });
-  it("titles the axis Trading sessions", () => {
+  it("titles the axis Trading days", () => {
     chartWidth.value = 700;
     viewport(1024);
     const { container } = render(<RunningError live={live} meta={meta} />);
     const svg = svgOf(container);
-    expect([...svg.querySelectorAll("text")].map((t) => t.textContent)).toContain("Trading sessions");
+    expect([...svg.querySelectorAll("text")].map((t) => t.textContent)).toContain("Trading days");
   });
   it("says how far apart the three averages are, without ranking anyone or repeating the scoreboard", () => {
     render(<RunningError live={live} meta={meta} />);

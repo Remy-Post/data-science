@@ -64,7 +64,7 @@ export function PastReports({ events, live }: { events: readonly PastEvent[]; li
         </div>
       ) : null}
       <TableNote>
-        The move is the change in the close from the last session before the report to the first session after it. A typical day is the standard deviation of the stock’s daily moves over the 20 sessions before the report; “Times typical” is the move divided by it.{joining ? ` ${joining}` : ""}
+        The move is the change in the close from the last close before the report to the first close after it. A typical day is the standard deviation of the stock’s daily moves over the 20 trading days before the report; “Times typical” is the move divided by it.{joining ? ` ${joining}` : ""}
       </TableNote>
     </Section>
   );

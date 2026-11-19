@@ -34,14 +34,14 @@ export function historyPoints(h: History): HistPoint[] {
 }
 
 /** The report the company's history is read against: when its reaction day is and when in the day it came out. */
-export type ReportInfo = { reactionDay: string; session: Session };
+export type ReportInfo = { reactionDay: string; session: Session; /** The day the company reports (its calendar date), for a report whose reaction day is not yet a column. */ reportDay?: string };
 
 /** The newest locked report of a company, or else its next one on the calendar; null when it has neither. */
 export function reportOf(company: Pick<CompanyPayload, "live" | "upcoming">): ReportInfo | null {
   const live = company.live[0];
-  if (live) return { reactionDay: live.reaction_day, session: live.session };
+  if (live) return { reactionDay: live.reaction_day, session: live.session, reportDay: live.report_date };
   const next = company.upcoming[0];
-  return next ? { reactionDay: next.reaction_day_expected, session: next.session } : null;
+  return next ? { reactionDay: next.reaction_day_expected, session: next.session, reportDay: next.report_date } : null;
 }
 
 export type Release = {
@@ -59,7 +59,9 @@ export function releaseOf(report: ReportInfo | null, sessions: readonly string[]
   const reactionIndex = sessions.indexOf(report.reactionDay);
   const last = sessions[sessions.length - 1];
   const upcoming = reactionIndex === -1 && last !== undefined && report.reactionDay > last;
-  const releaseIndex = report.session === "after_close" ? (reactionIndex > 0 ? reactionIndex - 1 : -1) : reactionIndex;
+  // An after-close release is in the session before its reaction day. When the reaction day is not a column yet (the company reported after the close
+  // of the grid's last day), that session is the report's own day, if it is a column: the release is then the last point, not nowhere.
+  const releaseIndex = report.session === "after_close" ? (reactionIndex > 0 ? reactionIndex - 1 : upcoming && report.reportDay ? sessions.indexOf(report.reportDay) : -1) : reactionIndex;
   return { releaseIndex: releaseIndex >= 0 ? releaseIndex : null, reactionIndex: reactionIndex === -1 ? null : reactionIndex, upcoming, text: report.session === "after_close" ? "Report, after close" : report.session === "pre_market" ? "Report, before open" : "Report, during trading" };
 }
 

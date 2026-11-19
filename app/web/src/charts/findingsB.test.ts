@@ -35,17 +35,17 @@ describe("techFinding (chart 6)", () => {
 });
 
 describe("heatmapFinding (chart 8)", () => {
-  const compared = "options priced a bigger daily move at the last close before the report than on the first session after it";
+  const compared = "options priced a bigger daily move at the last close before the report than on the first trading day after it";
   it("says for all of them when all did, and for k of the n otherwise: what was compared, in plain words, with the typical ratio", () => {
     expect(heatmapFinding({ n: 19, higher: 19, ratio: 1.84 })).toBe(`For all 19 companies that have reported, ${compared}, typically 1.8 times as big.`);
     expect(heatmapFinding({ n: 19, higher: 15, ratio: 1.8 })).toBe(`For 15 of the 19 companies that have reported, ${compared}, typically 1.8 times as big.`);
   });
   it("says for none of them when none did, with no ratio", () => {
-    expect(heatmapFinding({ n: 4, higher: 0, ratio: null })).toBe("For none of the 4 companies that have reported did options price a bigger daily move at the last close before the report than on the first session after it.");
+    expect(heatmapFinding({ n: 4, higher: 0, ratio: null })).toBe("For none of the 4 companies that have reported did options price a bigger daily move at the last close before the report than on the first trading day after it.");
   });
   it("has a singular for one company", () => {
     expect(heatmapFinding({ n: 1, higher: 1, ratio: 2 })).toBe(`For the one company that has reported, ${compared}, typically 2.0 times as big.`);
-    expect(heatmapFinding({ n: 1, higher: 0, ratio: null })).toBe("For the one company that has reported, options did not price a bigger daily move at the last close before the report than on the first session after it.");
+    expect(heatmapFinding({ n: 1, higher: 0, ratio: null })).toBe("For the one company that has reported, options did not price a bigger daily move at the last close before the report than on the first trading day after it.");
   });
   it("says no company has reported when none can be compared", () => {
     expect(heatmapFinding({ n: 0, higher: 0, ratio: null })).toBe("No company in the grid has reported yet.");
@@ -72,9 +72,9 @@ describe("impliedFinding (chart 9)", () => {
     expect(impliedFinding({ kind: "before", now: 3.6, nowDay: "2026-11-13", then: null, thenDay: null }, 2027)).toBe(`Options priced 3.6% a day at the last snapshot, Fri,${NB}Nov${NB}13,${NB}2026.`);
   });
   it("gives the range when there is no report in the window", () => {
-    expect(impliedFinding({ kind: "range", min: 1.03, max: 1.78, n: 8 })).toBe("Options priced between 1.0% and 1.8% a day over 8 sessions.");
-    expect(impliedFinding({ kind: "range", min: 1.2, max: 1.2, n: 3 })).toBe("Options priced 1.2% a day on each of the 3 sessions.");
-    expect(impliedFinding({ kind: "range", min: 1.2, max: 1.2, n: 1 })).toBe("Options priced 1.2% a day on the one session so far.");
+    expect(impliedFinding({ kind: "range", min: 1.03, max: 1.78, n: 8 })).toBe("Options priced between 1.0% and 1.8% a day over 8 trading days.");
+    expect(impliedFinding({ kind: "range", min: 1.2, max: 1.2, n: 3 })).toBe("Options priced 1.2% a day on each of the 3 trading days.");
+    expect(impliedFinding({ kind: "range", min: 1.2, max: 1.2, n: 1 })).toBe("Options priced 1.2% a day on the one trading day so far.");
   });
   it("says the prices are not available with none", () => {
     expect(impliedFinding({ kind: "none" })).toBe("Options prices are not available for this company yet.");

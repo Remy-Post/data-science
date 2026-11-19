@@ -17,7 +17,7 @@ import { heatRows, heatStat } from "./heatmap";
 import { CompanyGapPaths, CompanyImpliedHistory, StoryBreak, StoryEventField, StoryImpliedHeatmap, StoryTechSplit } from "./loaders";
 import { techGroups, techUpper } from "./tech";
 import { plainCompanyName } from "../lib/companyName";
-import { formatFixed } from "../lib/format";
+import { formatDay, formatFixed } from "../lib/format";
 import { FONT, textWidth } from "../lib/textWidth";
 
 // The charts draw at the container's width, which jsdom cannot measure: fix it (the unit tests of layout do the pixel work).
@@ -65,6 +65,8 @@ afterEach(() => {
 });
 
 const { events, eventsEdge, surface, surfaceEdge, companies, companyEdge, breakEdge, meta, live: breakLive } = FIXTURES;
+/** The text of the figure's note a reader sees: the break lays every report's note in one cell (so stepping never moves the page), and the others are hidden. */
+const visibleNote = (text: RegExp): HTMLElement[] => screen.queryAllByText(text).filter((el) => el.closest("[aria-hidden]") === null);
 const svgOf = (container: HTMLElement) => {
   const svg = container.querySelector("svg[role=group]");
   if (!svg) throw new Error("no chart svg");
@@ -111,6 +113,17 @@ describe("EventField", () => {
     expect(canvas.arcs).toBe(7018);
     expect(canvas.fills).toHaveLength(7018);
     expect(canvas.fills.every((f) => f.alpha === 0.3)).toBe(true);
+  });
+  it("marks the picked year by a band one year wide and a short tick on the axis, never a line through the plot", () => {
+    const { container } = render(<EventField events={events} />);
+    const plotSvgs = container.querySelectorAll("svg");
+    const band = plotSvgs[0]?.querySelector("rect.fill-hair");
+    expect(band).not.toBeNull();
+    const overlay = container.querySelector("svg[role=group]");
+    const verticals = [...(overlay?.querySelectorAll("line") ?? [])].filter((l) => l.getAttribute("x1") === l.getAttribute("x2"));
+    // The splits' end ticks are short, the axis tick is 12px; nothing is as tall as the plot.
+    expect(verticals.every((l) => Math.abs(Number(l.getAttribute("y2")) - Number(l.getAttribute("y1"))) <= 12)).toBe(true);
+    expect(verticals.some((l) => l.classList.contains("stroke-ink") && Math.abs(Number(l.getAttribute("y2")) - Number(l.getAttribute("y1"))) === 12)).toBe(true);
   });
   it("fades the other group to 15% of the dots' own opacity and keeps every dot in place", async () => {
     const user = userEvent.setup();
@@ -285,7 +298,7 @@ describe("ImpliedHeatmap", () => {
     render(<ImpliedHeatmap surface={surface} />);
     const stat = heatStat(surface);
     expect(stat.higher).toBe(19);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(`For all 19 companies that have reported, options priced a bigger daily move at the last close before the report than on the first session after it, typically ${(stat.ratio ?? 0).toFixed(1)} times as big.`);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(`For all 19 companies that have reported, options priced a bigger daily move at the last close before the report than on the first trading day after it, typically ${(stat.ratio ?? 0).toFixed(1)} times as big.`);
     expect(screen.queryByText(/Typically 1\.8 times the level/)).not.toBeInTheDocument();
   });
   it("opens on the newest company to have reported, at its last session before the report", () => {
@@ -387,7 +400,17 @@ describe("ImpliedHistory", () => {
   });
   it("gives the range with no report in the window", () => {
     render(<ImpliedHistory company={companies.AAPL} />);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/^Options priced between 1\.0% and 1\.8% a day over 8 sessions\./);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/^Options priced between 1\.0% and 1\.8% a day over 8 trading days\./);
+  });
+  it("dates its note by the last day the chart reaches, not by the price files, which can be a day behind the option snapshots", () => {
+    const company = { ...companies.AAPL, data_as_of: "2026-11-02" };
+    render(<ImpliedHistory company={company} />);
+    const last = company.implied_history?.sessions.at(-1) ?? "";
+    expect(last).not.toBe("");
+    const note = screen.getByRole("figure").querySelector("figcaption");
+    const plain = (t: string | null | undefined) => (t ?? "").replaceAll("\u00A0", " ");
+    expect(plain(note?.textContent)).toContain(`Data to ${plain(formatDay(last))}.`);
+    expect(plain(note?.textContent)).not.toContain("Nov 2.");
   });
   it("replaces the title with an empty state when there is no history", () => {
     render(<ImpliedHistory company={{ ...companies.AAPL, implied_history: null }} />);
@@ -426,7 +449,19 @@ describe("GapPath", () => {
     const { container } = render(<GapPath company={cisco.company} days={cisco.price_paths.days} path={path} />);
     const svg = svgOf(container);
     expect(svg.querySelectorAll("path.stroke-ink-2")).toHaveLength(2);
-    expect(svg.querySelectorAll("line.stroke-ink")).toHaveLength(3);
+    // The bracket (a stem and two ends) and the pick's tick on the axis.
+    expect(svg.querySelectorAll("line.stroke-ink")).toHaveLength(4);
+  });
+  it("marks the pick with a ring and a short tick on the axis, never a line through the plot", () => {
+    const { container } = render(<GapPath company={cisco.company} days={cisco.price_paths.days} path={path} />);
+    const svg = svgOf(container);
+    const height = Number(svg.getAttribute("height"));
+    const tall = [...svg.querySelectorAll("line")].filter((l) => l.getAttribute("x1") === l.getAttribute("x2") && Math.abs(Number(l.getAttribute("y2")) - Number(l.getAttribute("y1"))) > 40 && !l.classList.contains("stroke-ink"));
+    expect(tall).toHaveLength(0);
+    expect(height).toBeGreaterThan(0);
+    const ticks = [...svg.querySelectorAll("line.stroke-ink")].filter((l) => Math.abs(Number(l.getAttribute("y2")) - Number(l.getAttribute("y1"))) === 12);
+    expect(ticks).toHaveLength(1);
+    expect(svg.querySelectorAll("circle[fill=none].stroke-ink")).toHaveLength(1);
   });
   it("reads a day from the keyboard", async () => {
     const user = userEvent.setup();
@@ -664,7 +699,7 @@ describe("TheBreak", () => {
   it("never steps to a pending report or one with no path, and counts only the ones it can draw", () => {
     render(<TheBreak live={breakEdge["A pending report and one with no path are never stepped to"]} sessions={sessions} />);
     expect(screen.getByText(/report 2 of 2/)).toBeInTheDocument();
-    expect(screen.getByText(/1 scored report is not shown: GONE \(no price path in the data\)\./)).toBeInTheDocument();
+    expect(visibleNote(/1 scored report is not shown: GONE \(no price path in the data\)\./)).toHaveLength(1);
   });
   it("has no previous or next to step to with one report", () => {
     render(<TheBreak live={breakEdge["One scored report"]} sessions={sessions} />);
@@ -684,12 +719,12 @@ describe("TheBreak", () => {
   it("says a missing prediction is missing: a dashed slot, labelled, and a line under the chart that says what it is", async () => {
     const user = userEvent.setup();
     const { container } = render(<TheBreak live={breakLive} sessions={sessions} />);
-    expect(screen.queryByText(/A dashed bracket is a source that made no prediction/)).not.toBeInTheDocument();
+    expect(visibleNote(/A dashed bracket is a source that made no prediction/)).toHaveLength(0);
     svgOf(container).focus();
     await user.keyboard("{Home}{ArrowRight}");
     expect(svgOf(container).querySelectorAll("line[stroke-dasharray]")).toHaveLength(1);
     expect(svgOf(container).textContent).toContain("no prediction");
-    expect(screen.getByText(/A dashed bracket is a source that made no prediction/)).toBeInTheDocument();
+    expect(visibleNote(/A dashed bracket is a source that made no prediction/)).toHaveLength(1);
   });
   it("says a report not confirmed by a filing is measured on the calendar's day, in the title", () => {
     const unconfirmed = shown.find((r) => !r.confirmed);
@@ -731,7 +766,7 @@ describe("TheBreak", () => {
     await user.keyboard("{Home}");
     for (let i = 0; i < nbis; i += 1) await user.keyboard("{ArrowRight}");
     expect(svgOf(container).querySelectorAll("rect.stroke-real")).toHaveLength(1);
-    expect(screen.getByText(/An outlined stroke is a report day not confirmed by a filing/)).toBeInTheDocument();
+    expect(visibleNote(/An outlined stroke is a report day not confirmed by a filing/)).toHaveLength(1);
   });
 });
 

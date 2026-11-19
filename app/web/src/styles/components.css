@@ -24,6 +24,34 @@
     }
   }
 
+  /* The lede under every page title (every route and the not-found pages go through Page): the serif in full ink, 1.25rem (1.5rem from 768px), at the
+     34rem measure. `pretty` mends only a paragraph's last lines, so on a phone (where the lines are short and a bound number fits) it is the whole rule; from
+     768px a bound number such as "3.58 percentage points" cannot fit after "the least:", leaves that line short in the middle of the paragraph, and `pretty` does
+     not move it, so there the lede balances (the lede is never longer than the six lines `balance` handles; a browser without either breaks at the measure). */
+  .lede {
+    max-width: var(--container-measure);
+    margin-top: var(--spacing-4);
+    font-family: var(--font-serif);
+    font-size: var(--text-20);
+    line-height: var(--text-20--line-height);
+    color: var(--ink);
+    text-wrap: pretty;
+  }
+
+  @media (min-width: 48rem) {
+    .lede {
+      font-size: var(--text-24);
+      line-height: var(--text-24--line-height);
+      letter-spacing: var(--text-24--letter-spacing);
+      text-wrap: balance;
+    }
+  }
+
+  /* A note whose words depend on an answer that is still out holds two lines of room, so the longer of its two sentences does not push the page when it arrives. */
+  .note-2-lines {
+    min-height: 2lh;
+  }
+
   /* A figure's title set as a caption (the story's chapters): the sans at 1.0625rem on a tighter line, so three lines of it stay short. The text-17 utility reads --tw-leading. */
   .figure-caption {
     --tw-leading: 1.4;

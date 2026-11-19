@@ -17,14 +17,14 @@ import { usePick } from "./usePick";
 const dash = "–";
 const perDay = (v: number): string => `${formatFixed(v, 1)}% a day`;
 /** What the readout says of the move to expiry: with one session to go it is the same number as the move a day, so it is said in words. */
-const expiryText = (raw: number, dte: number): string => (dte === 1 ? "; the nearest expiry is one session away" : `, ${formatFixed(raw, 1)}% over the ${dte} sessions to expiry`);
+const expiryText = (raw: number, dte: number): string => (dte === 1 ? "; the nearest expiry is one trading day away" : `, ${formatFixed(raw, 1)}% over the ${dte} trading days to expiry`);
 
 function pointReadout(p: HistPoint, release: Release | null, year: number) {
   const isReport = release?.releaseIndex === p.index;
   return (
     <div className="grid">
       <p className="text-15 font-semibold">{formatDayIn(p.session, year)}</p>
-      <p className="text-13 text-ink-2">{isReport ? `${release.text}.` : release?.reactionIndex === p.index ? "The first session after the report." : " "}</p>
+      <p className="text-13 text-ink-2">{isReport ? `${release.text}.` : release?.reactionIndex === p.index ? "The first trading day after the report." : " "}</p>
       <p className="max-w-measure-13 text-13 text-pretty">
         {p.value === null ? (
           <span className="text-ink-2">{p.reason ?? "No value."}</span>
@@ -41,10 +41,10 @@ function pointReadout(p: HistPoint, release: Release | null, year: number) {
 }
 
 const columns = (release: Release | null, year: number): Column<HistPoint>[] => [
-  { id: "session", header: "Session", kind: "text", cell: (p) => <RowHead main={formatDayIn(p.session, year)} sub={[release?.releaseIndex === p.index ? release.text : null, p.theo ? "theoretical values" : null, p.value === null ? p.reason : null]} /> },
+  { id: "session", header: "Day", kind: "text", cell: (p) => <RowHead main={formatDayIn(p.session, year)} sub={[release?.releaseIndex === p.index ? release.text : null, p.theo ? "theoretical values" : null, p.value === null ? p.reason : null]} /> },
   { id: "day", header: "A day", kind: "num", strong: true, cell: (p) => (p.value === null ? dash : `${formatFixed(p.value, 1)}%`) },
   { id: "expiry", header: "To expiry", kind: "num", cell: (p) => (p.raw === null ? dash : `${formatFixed(p.raw, 1)}%`) },
-  { id: "dte", header: "Sessions to expiry", kind: "num", cell: (p) => (p.dte === null ? dash : String(p.dte)) },
+  { id: "dte", header: "Trading days to expiry", kind: "num", cell: (p) => (p.dte === null ? dash : String(p.dte)) },
 ];
 
 /**
@@ -64,7 +64,7 @@ export function ImpliedHistory({ company, headingLevel = 2 }: { company: Company
   const layout = useMemo(() => layoutHistory(points, sessions, release, width, phone), [points, sessions, release, width, phone]);
   // Opens on the latest session, so the band is never an empty slot.
   const { index, bind } = usePick({ count: points.length, locate: (x, y) => historyHit(layout, x, y), initial: points.length - 1, keep: true });
-  const label = useChartLabel(title, "A line of the implied move per trading day, session by session, from zero, with the company's report marked. The arrow keys move between sessions.");
+  const label = useChartLabel(title, "A line of the implied move per trading day, day by day, from zero, with the company's report marked. The arrow keys move between trading days.");
   const readouts = useMemo(() => points.map((p) => <div key={p.session}>{pointReadout(p, release, year)}</div>), [points, release, year]);
 
   if (stat.kind === "none") return <Figure state={<EmptyState title={`${plainCompanyName(company.company) || "This company"} has no options prices in the data yet.`}>The history starts with the first option snapshot taken after a close.</EmptyState>} />;
@@ -77,15 +77,16 @@ export function ImpliedHistory({ company, headingLevel = 2 }: { company: Company
     <Figure
       headingLevel={headingLevel}
       title={title}
-      subtitle={`The implied move per trading day, after each close, from zero.${release?.releaseIndex != null ? " The dashed line is the company's report." : release?.upcoming ? ` The company reports on ${formatDayIn(company.upcoming[0]?.report_date, year)}, after the last session shown.` : ""}`}
+      subtitle={`The implied move per trading day, after each close, from zero.${release?.releaseIndex != null ? " The dashed line is the company's report." : release?.upcoming ? ` The company reports on ${formatDayIn(company.upcoming[0]?.report_date, year)}, after the last trading day shown.` : ""}`}
       source={sourceNote(
-        `Implied move per trading day, in percent: the at\u2011the\u2011money straddle price over the forward price, to the nearest expiry, divided by the square root of the sessions to it${hasGap ? "; a gap is a session with no usable value" : ""}.`,
-        company.data_as_of,
+        `Implied move per trading day, in percent: the at\u2011the\u2011money straddle price over the forward price, to the nearest expiry, divided by the square root of the trading days to it${hasGap ? "; a gap is a trading day with no usable value" : ""}.`,
+        // The day the chart itself reaches: the option snapshots can be a day ahead of the price files the company payload is dated by.
+        points[points.length - 1]?.session ?? company.data_as_of,
         false,
       )}
-      table={<Table caption="Implied move per trading day by session, in percent" columns={columns(release, year)} rows={points} rowKey={(p) => p.session} fit numCol="m" />}
+      table={<Table caption="Implied move per trading day, in percent" columns={columns(release, year)} rows={points} rowKey={(p) => p.session} fit numCol="m" />}
     >
-      <Readout noun="a session" plural="sessions" items={readouts} index={index} />
+      <Readout noun="a trading day" plural="trading days" items={readouts} index={index} />
       <div ref={ref} className="mt-4">
         {label.description}
         <svg width={width || "100%"} height={layout.height} role="group" {...label.svg} className="block select-none" {...bind}>
@@ -110,7 +111,7 @@ export function ImpliedHistory({ company, headingLevel = 2 }: { company: Company
                 </TickLabel>
               ))}
               <TickLabel x={(plot.left + plot.right) / 2} y={plot.bottom + 42}>
-                Trading sessions
+                Trading days
               </TickLabel>
               {layout.marker ? (
                 <g>

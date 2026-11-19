@@ -109,4 +109,33 @@ describe("dist/", () => {
     console.log(`first-load JS: ${files.length} file(s), ${(bytes / 1000).toFixed(1)} kB gzip`);
     expect(bytes).toBeLessThan(180_000);
   });
+  it("keeps each route's first-load JavaScript within the 180 kB gzip budget: the entry, the route's chunk and everything that chunk imports statically", async () => {
+    const { gzipSync } = await import("node:zlib");
+    const assets = readdirSync(join(dist, "assets")).filter((f) => f.endsWith(".js"));
+    const chunk = (name: string): string => {
+      const found = assets.find((f) => f.startsWith(`${name}-`));
+      if (!found) throw new Error(`no chunk named ${name}`);
+      return found;
+    };
+    // A chunk and the chunks it imports with a static import (a dynamic import is fetched later, when its figure is near).
+    const closure = (file: string, into = new Set<string>()): Set<string> => {
+      if (into.has(file)) return into;
+      into.add(file);
+      const text = readFileSync(join(dist, "assets", file), "utf8");
+      for (const m of text.matchAll(/(?:from|import)\s*"\.\/([^"]+\.js)"/g)) closure(m[1] ?? "", into);
+      return into;
+    };
+    const entry = (/<script type="module"[^>]*src="\/assets\/([^"]+)"/.exec(html)?.[1]) ?? "";
+    const theme = (/<script src="\/assets\/(theme-init-[^"]+)"/.exec(html)?.[1]) ?? "";
+    // The story draws the break at once (its figure's chunk is fetched eagerly), so it counts too.
+    const routes: Record<string, string[]> = { "/": ["Story", "BreakFigure"], "/live": ["Live"], "/company/:ticker": ["Company"], "/health": ["Health"], "/runs": ["Runs"] };
+    const sizes: Record<string, number> = {};
+    for (const [route, names] of Object.entries(routes)) {
+      const files = new Set<string>([entry, theme]);
+      for (const name of names) closure(chunk(name), files);
+      sizes[route] = [...files].reduce((sum, f) => sum + gzipSync(readFileSync(join(dist, "assets", f))).length, 0);
+    }
+    console.log(`first-load JS by route: ${Object.entries(sizes).map(([r, b]) => `${r} ${(b / 1000).toFixed(1)} kB`).join(", ")}`);
+    for (const [route, bytes] of Object.entries(sizes)) expect(bytes, route).toBeLessThan(180_000);
+  });
 });

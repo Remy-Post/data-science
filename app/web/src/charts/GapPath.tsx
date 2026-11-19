@@ -135,7 +135,7 @@ export function GapPath({ company, days, path, asOf = null, headingLevel = 2 }: 
       title={title}
       headingLevel={headingLevel}
       subtitle="Closing prices around one earnings day, indexed so the last close before the report is 100. The line breaks where the report came out. The shaded band is the size of one typical day."
-      source={sourceNote("Adjusted closing prices, in index points (100 is the last close before the report). A typical day is the standard deviation of the daily moves over the 20 sessions before the report. The vertical scale fits this chart\u2019s own range.", asOf, false)}
+      source={sourceNote("Adjusted closing prices, in index points (100 is the last close before the report). A typical day is the standard deviation of the daily moves over the 20 trading days before the report. The vertical scale fits this chart\u2019s own range.", asOf, false)}
       table={<Table caption="Closing prices around the earnings day, indexed to the last close before the report" columns={singleColumns()} rows={series.days} rowKey={(d) => String(d.offset)} fit numCol="l" />}
     >
       <Readout noun="a day" plural="days" items={readouts} index={index} />
@@ -152,7 +152,8 @@ export function GapPath({ company, days, path, asOf = null, headingLevel = 2 }: 
               {plot.after ? <InkDot x={plot.after.x} y={plot.after.y} /> : null}
               {picked ? (
                 <>
-                  <line x1={picked.x} x2={picked.x} y1={plot.box.y1} y2={plot.box.y2} className="stroke-ink-3" strokeWidth={1} />
+                  {/* The pick is the ring on its close and a short tick across the axis, never a line through the plot. */}
+                  <line x1={picked.x} x2={picked.x} y1={plot.box.y2 - 4} y2={plot.box.y2 + 8} className="stroke-ink" strokeWidth={2} />
                   {picked.y !== null ? <InkDot x={picked.x} y={picked.y} picked /> : null}
                 </>
               ) : null}
@@ -246,7 +247,7 @@ export function GapPaths({ company, days, paths, asOf = null, headingLevel = 2 }
       title={title}
       headingLevel={headingLevel}
       subtitle="Each small chart is one report, newest first, all on the same scale. The line breaks where the report came out, and the bracket is the move. A line that strays beyond the scale is cut at the edge of its chart."
-      source={sourceNote("Adjusted closing prices indexed to the last close before each report (100), from 20 trading days before to 5 after. The shaded band is one typical day: the standard deviation of the daily moves over the 20 sessions before.", asOf, false)}
+      source={sourceNote("Adjusted closing prices indexed to the last close before each report (100), from 20 trading days before to 5 after. The shaded band is one typical day: the standard deviation of the daily moves over the 20 trading days before.", asOf, false)}
       table={<Table caption="The size of the move on each earnings day" columns={multiplesColumns(year)} rows={list} rowKey={(s) => s.reactionDay} fit numCol="m" />}
     >
       <Readout noun="a report" plural="reports" items={readouts} index={index} />

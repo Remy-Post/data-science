@@ -1,4 +1,5 @@
-import { Prose, Skeleton } from "../../ui";
+import { Link } from "react-router";
+import { EmptyState, Prose, Skeleton } from "../../ui";
 import { Finding } from "../Chapter";
 import { useChapterResource } from "../useChapterData";
 import { StoryFigure } from "../StoryFigure";
@@ -39,7 +40,12 @@ export function ModelsBody() {
             <p>{fit}</p>
           </Prose>
         ) : null
-      ) : events.isError ? null : (
+      ) : events.isError ? (
+        // The paragraph keeps the room it would take, as the sources and the limits do, so a failed payload does not pull the page up.
+        <EmptyState className="chapter-prose story-pending-fit" title="How the models were fitted could not be loaded.">
+          The <Link to="/health">data page</Link> says what is missing when it can be reached.
+        </EmptyState>
+      ) : (
         <div className="chapter-prose story-pending-fit">
           <Skeleton lines={5} label="Loading what each model learns from" className="max-w-measure" />
         </div>

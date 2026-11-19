@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { plainCompanyName } from "../lib/companyName";
-import { MINUS, NBSP, formatDay, formatFixed } from "../lib/format";
+import { MINUS, NBSP, formatDay, formatFixed, nbDay } from "../lib/format";
 import { Button, EmptyState, Figure, RowHead, Seal, Table, CompanyLink, type Column } from "../ui";
 import { breakReports, closeOn, type BreakReport } from "./breakData";
 import { BREAK, layoutBreak, type BreakLayout } from "./breakLayout";
@@ -9,7 +9,7 @@ import { tickDecimalsOf, tickText, toPoints } from "./geometry";
 import { dayNote, ledgerColumns } from "./LedgerStrip";
 import { ledgerRows } from "./ledger";
 import { ClaimMark, OutcomeBar } from "./marks";
-import { HaloText, StableNodes, StableText, TickLabel, sessionText, sourceNote, useChartLabel } from "./parts";
+import { HaloText, StableNodes, StableText, TickLabel, sessionText, useChartLabel } from "./parts";
 import { useChartWidth } from "./useChartWidth";
 import { useMinWidth } from "./useMinWidth";
 import type { LivePayload } from "./types";
@@ -143,7 +143,8 @@ export function TheBreak({ live, sessions = [], headingLevel = 2 }: { live: Live
   const [chosen, setChosen] = useState<number | null>(null);
   const [ref, width] = useChartWidth();
   const wide = useMinWidth(BREAK.phoneBelow);
-  // From 768px how to read it sits under the title, above the picture; on a phone it follows the picture, so the picture is higher.
+  // From 768px how to read it sits under the title, above the picture; on a phone it is the first sentence of the figure's one note, so the picture is higher
+  // and nothing stands between the picture and "View as table".
   const from768 = useMinWidth(768);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   // The newest scored report unless the reader has stepped; a step past the data (it shrank) is the newest.
@@ -193,22 +194,25 @@ export function TheBreak({ live, sessions = [], headingLevel = 2 }: { live: Live
 
   const row = rows[at];
   const name = plainCompanyName(report.company) || report.ticker;
-  const anyEmpty = layout.slots.some((x) => x.empty);
-  const dayWord = row ? dayNote(row, sessions) : null;
   const Sub = headingLevel === 2 ? "h3" : "h4";
   const howToRead = "The line stops at the report. Each bracket is the move a source expected, either way; the ink stroke is where the price landed.";
   const notShown = skipped.length > 0 ? ` ${skipped.length} scored ${skipped.length === 1 ? "report is" : "reports are"} not shown: ${skipped.map((x) => `${x.ticker} (${x.why})`).join(", ")}.` : "";
+  // The figure's one note, for each report. What it says depends on the report (a late filing, a source with no prediction, a day the calendar
+  // supplied), so stepping would change its length and move the page; every variant is laid out in one cell instead, and the note is as tall as
+  // the longest, for every report and before the reader has stepped. The figure's height then follows the data's longest note, not the newest report's.
+  const notes = shown.map((r, i) => {
+    const day = rows[i] ? dayNote(rows[i], sessions) : null;
+    const s = stats[i];
+    const empty = s ? [s.b0, s.v0, s.implied].some((v) => v === null) : false;
+    return `${from768 ? "" : `${howToRead} `}Adjusted closing prices indexed to the last close before the report (100), from ${wide ? 20 : 5} trading days before to 3 after. The shaded band is one typical day: the standard deviation of the 20 daily moves up to that close. Predictions are sizes of move, locked before the report. The price files end at the reaction day for most reports, so later days are mostly absent. The reaction day is the day the results came, or the earnings calendar's day where no filing was found.${day ? ` ${day}` : ""}${empty ? " A dashed bracket is a source that made no prediction." : ""}${r.confirmed ? "" : " An outlined stroke is a report day not confirmed by a filing."}${notShown}${live.data_as_of ? ` Data to ${nbDay(formatDay(live.data_as_of))}.` : ""} Provisional: the official scoring is not final.`;
+  });
   return (
     <Figure
       wide
       title={<StableText variants={titles} index={at} />}
       headingLevel={headingLevel}
       {...(from768 ? { subtitle: howToRead } : {})}
-      source={sourceNote(
-        `Adjusted closing prices indexed to the last close before the report (100), from ${wide ? 20 : 5} trading days before to 3 after. The grey band is one typical day: the standard deviation of the 20 daily moves up to that close. Predictions are sizes of move, locked before the report. The price files end at the reaction day for most reports, so later days are mostly absent. The reaction day is the day the results came, or the earnings calendar's day where no filing was found.${dayWord ? ` ${dayWord}` : ""}${anyEmpty ? " A dashed bracket is a source that made no prediction." : ""}${report.confirmed ? "" : " An outlined stroke is a report day not confirmed by a filing."}${notShown}`,
-        live.data_as_of,
-        live.provisional,
-      )}
+      source={<StableText variants={notes} index={at} />}
       table={
         <div className="grid gap-8">
           <div>
@@ -275,7 +279,6 @@ export function TheBreak({ live, sessions = [], headingLevel = 2 }: { live: Live
         >
           {width > 0 ? <Drawing key={report.ticker + report.report_date} layout={layout} report={report} /> : null}
         </svg>
-        {from768 ? null : <p className="mt-3 max-w-measure-15 text-15 text-pretty text-ink-2">{howToRead}</p>}
       </div>
     </Figure>
   );

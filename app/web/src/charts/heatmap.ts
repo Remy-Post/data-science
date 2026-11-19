@@ -98,8 +98,12 @@ export function heatScope(surface: SurfacePayload, year?: number): string {
   const first = sessions[0];
   const last = sessions[sessions.length - 1];
   const day = (d: string): string => (year === undefined ? formatDay(d) : formatDayIn(d, year));
-  const span = first && last ? `${sessions.length}${NBSP}sessions, ${day(first)} to ${day(last)}` : `${sessions.length}${NBSP}sessions`;
-  return `${surface.tickers.length}${NBSP}companies over ${span}: ${count("reported")} have reported and ${count("soon")} report soon.`;
+  const span = first && last ? `${sessions.length}${NBSP}trading${NBSP}days, ${day(first)} to ${day(last)}` : `${sessions.length}${NBSP}trading${NBSP}days`;
+  const reported = count("reported");
+  const soon = count("soon");
+  const done = reported === 0 ? "none have reported" : reported === 1 ? "1 has reported" : `${reported} have reported`;
+  const next = soon === 0 ? "none report soon" : soon === 1 ? "1 reports soon" : `${soon} report soon`;
+  return `${surface.tickers.length}${NBSP}companies over ${span}: ${done} and ${next}.`;
 }
 
 export const HEAT = {

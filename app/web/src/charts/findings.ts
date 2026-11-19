@@ -196,12 +196,12 @@ export type HeatStat = { n: number; higher: number; ratio: number | null };
  * against the first session after it, for how many of the companies that have reported, and typically how many times as big.
  */
 export function heatmapFinding(s: HeatStat): string {
-  const compared = "options priced a bigger daily move at the last close before the report than on the first session after it";
+  const compared = "options priced a bigger daily move at the last close before the report than on the first trading day after it";
   const times = s.ratio === null ? "" : `, typically ${formatFixed(s.ratio, 1)} times as big`;
   if (s.n === 0) return "No company in the grid has reported yet.";
-  if (s.n === 1) return s.higher === 1 ? `For the one company that has reported, ${compared}${times}.` : "For the one company that has reported, options did not price a bigger daily move at the last close before the report than on the first session after it.";
+  if (s.n === 1) return s.higher === 1 ? `For the one company that has reported, ${compared}${times}.` : "For the one company that has reported, options did not price a bigger daily move at the last close before the report than on the first trading day after it.";
   if (s.higher === s.n) return `For all ${s.n} companies that have reported, ${compared}${times}.`;
-  if (s.higher === 0) return `For none of the ${s.n} companies that have reported did options price a bigger daily move at the last close before the report than on the first session after it.`;
+  if (s.higher === 0) return `For none of the ${s.n} companies that have reported did options price a bigger daily move at the last close before the report than on the first trading day after it.`;
   return `For ${s.higher} of the ${s.n} companies that have reported, ${compared}${times}.`;
 }
 
@@ -228,8 +228,8 @@ export function impliedFinding(s: ImpliedStat, year?: number): string {
     return nbsp(`Options priced ${now} a day ${at} ${s.now > s.then ? "up" : "down"} from ${then} on ${day(s.thenDay)}.`);
   }
   const [lo, hi] = [percent(s.min), percent(s.max)];
-  if (s.n === 1) return `Options priced ${lo} a day on the one session so far.`;
-  return lo === hi ? `Options priced ${lo} a day on each of the ${s.n} sessions.` : `Options priced between ${lo} and ${hi} a day over ${s.n} sessions.`;
+  if (s.n === 1) return `Options priced ${lo} a day on the one trading day so far.`;
+  return lo === hi ? `Options priced ${lo} a day on each of the ${s.n} trading days.` : `Options priced between ${lo} and ${hi} a day over ${s.n} trading days.`;
 }
 
 /** Chart 4, one report: how far the stock moved on its earnings day, in typical days. `times` is null when the typical day is not known. */

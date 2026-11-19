@@ -42,9 +42,18 @@ describe("historyPoints", () => {
 describe("reportOf and releaseOf", () => {
   const sessions = history(CSCO).sessions;
   it("takes the newest locked report, else the next on the calendar, else none", () => {
-    expect(reportOf(CSCO)).toEqual({ reactionDay: "2026-11-13", session: "after_close" });
-    expect(reportOf(PANW)).toEqual({ reactionDay: "2026-11-19", session: "after_close" });
+    expect(reportOf(CSCO)).toMatchObject({ reactionDay: "2026-11-13", session: "after_close", reportDay: CSCO.live[0]?.report_date });
+    expect(reportOf(PANW)).toMatchObject({ reactionDay: "2026-11-19", session: "after_close", reportDay: PANW.upcoming[0]?.report_date });
     expect(reportOf(AAPL)).toBeNull();
+  });
+  it("puts the release on the report's own day when it came out after the close of the grid's last day and its reaction day is not a column yet", () => {
+    const days = ["2026-11-16", "2026-11-17", "2026-11-18"];
+    const r = releaseOf({ reactionDay: "2026-11-19", session: "after_close", reportDay: "2026-11-18" }, days);
+    expect(r).toMatchObject({ releaseIndex: 2, reactionIndex: null, upcoming: true, text: "Report, after close" });
+    // A report day that is not a column leaves the release off the chart, as before.
+    expect(releaseOf({ reactionDay: "2026-11-24", session: "after_close", reportDay: "2026-11-23" }, days)).toMatchObject({ releaseIndex: null, upcoming: true });
+    // And a report day is not guessed when the payload does not say it.
+    expect(releaseOf({ reactionDay: "2026-11-19", session: "after_close" }, days)?.releaseIndex).toBeNull();
   });
   it("puts an after-close release in the session before its reaction day", () => {
     const r = releaseOf({ reactionDay: "2026-11-13", session: "after_close" }, sessions);

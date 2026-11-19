@@ -18,11 +18,12 @@ export const NBSP = "\u00A0";
 
 /**
  * Binds a number to its unit or noun ("20 px", "34 rem", "4 pts", "01:42 UTC", "4.2 times", "3 points", "19 reports",
- * "10 sessions") and a month to its day ("Nov 12") with a non-breaking space, so they never break across lines.
+ * "10 trading days") and a month to its day ("Nov 12") with a non-breaking space, so they never break across lines.
  */
 export function nbsp(text: string): string {
   return text
     .replace(/(\d(?:[.,]\d+)?) (px|rem|pts|ms|kB|UTC|times|points?|reports?|sessions?|files?|companies|days|trading)\b/g, `$1${NBSP}$2`)
+    .replace(/\b(trading) (days?)\b/g, `$1${NBSP}$2`)
     .replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d)/g, `$1${NBSP}$2`);
 }
 
