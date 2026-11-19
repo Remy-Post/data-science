@@ -141,7 +141,7 @@ function Drawing({ layout, report }: { layout: BreakLayout; report: BreakReport 
 export function TheBreak({ live, sessions = [], headingLevel = 2 }: { live: LivePayload; sessions?: readonly string[]; headingLevel?: 2 | 3 }) {
   const { shown, skipped } = useMemo(() => breakReports(live), [live]);
   const [chosen, setChosen] = useState<number | null>(null);
-  const [ref, width] = useChartWidth();
+  const [ref, width, frame] = useChartWidth();
   const wide = useMinWidth(BREAK.phoneBelow);
   // From 768px how to read it sits under the title, above the picture; on a phone it is the first sentence of the figure's one note, so the picture is higher
   // and nothing stands between the picture and "View as table".
@@ -264,8 +264,7 @@ export function TheBreak({ live, sessions = [], headingLevel = 2 }: { live: Live
       <div ref={ref} className="mt-3">
         {label.description}
         <svg
-          width={width || "100%"}
-          height={layout.height}
+          {...frame(layout.height)}
           role="group"
           {...label.svg}
           tabIndex={0}

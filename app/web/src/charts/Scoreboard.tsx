@@ -77,7 +77,7 @@ function ScoreTable({ live, items }: { live: LivePayload; items: ScoreItem[] }) 
  */
 export function Scoreboard({ live, headingLevel = 2, definitions }: { live: LivePayload; headingLevel?: 2 | 3; definitions?: string }) {
   const items = useMemo(() => scoreItems(live.scoreboard), [live.scoreboard]);
-  const [ref, width] = useChartWidth();
+  const [ref, width, frame] = useChartWidth();
   const layout = useMemo(() => layoutScores(items, width), [items, width]);
   const { common } = live.scoreboard;
   const title = scoreboardFinding(common);
@@ -100,7 +100,7 @@ export function Scoreboard({ live, headingLevel = 2, definitions }: { live: Live
     >
       <div ref={ref}>
         {label.description}
-        <svg width={width || "100%"} height={layout.height} role="img" {...label.svg} className="block">
+        <svg {...frame(layout.height)} role="img" {...label.svg} className="block">
           {width > 0 ? (
             <>
               {layout.rows.map((r) => (

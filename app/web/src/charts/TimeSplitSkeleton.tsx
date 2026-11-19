@@ -1,11 +1,13 @@
+import { useChartWidth } from "./useChartWidth";
 import { SPLIT } from "./splitParts";
 
 /** The time split's bar and axis in flat bars, then three rows for the parts, at about the height of the finished chart. */
 export function TimeSplitSkeleton() {
+  const [frameRef, , frame] = useChartWidth();
   return (
-    <div role="status">
+    <div role="status" ref={frameRef}>
       <span className="sr-only">Loading the split of the reports</span>
-      <svg aria-hidden width="100%" height={SPLIT.top + SPLIT.bar + SPLIT.tick + SPLIT.below} className="block">
+      <svg aria-hidden {...frame(SPLIT.top + SPLIT.bar + SPLIT.tick + SPLIT.below)} className="block">
         <rect x="0" y={SPLIT.top} width="100%" height={SPLIT.bar} className="fill-surface" />
         <line x1="0" x2="100%" y1={SPLIT.top + SPLIT.bar + 0.5} y2={SPLIT.top + SPLIT.bar + 0.5} className="stroke-hair-strong" strokeWidth="1" />
         {[0.05, 0.28, 0.5, 0.72].map((f) => (

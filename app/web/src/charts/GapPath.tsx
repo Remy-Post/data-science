@@ -110,7 +110,7 @@ const singleColumns = (): Column<{ offset: number; close: number | null }>[] => 
  */
 export function GapPath({ company, days, path, asOf = null, headingLevel = 2 }: { company: string | null; days: readonly number[]; path: PricePath; asOf?: string | null; headingLevel?: 2 | 3 }) {
   const series = useMemo(() => gapSeries(days, path), [days, path]);
-  const [ref, width] = useChartWidth();
+  const [ref, width, frame] = useChartWidth();
   const phone = !useMinWidth(480);
   const name = plainCompanyName(company) || "This company";
   const currentYear = useCurrentYear();
@@ -141,7 +141,7 @@ export function GapPath({ company, days, path, asOf = null, headingLevel = 2 }: 
       <Readout noun="a day" plural="days" items={readouts} index={index} />
       <div ref={ref} className="mt-4">
         {label.description}
-        <svg width={width || "100%"} height={height} role="group" {...label.svg} className="block select-none" {...bind}>
+        <svg {...frame(height)} role="group" {...label.svg} className="block select-none" {...bind}>
           {width > 0 ? (
             <>
               <TickLabel x={0} y={GAP_SINGLE.titleY} anchor="start">
@@ -225,7 +225,7 @@ function panelReadout(s: GapSeries, year: number) {
 export function GapPaths({ company, days, paths, asOf = null, headingLevel = 2 }: { company: string | null; days: readonly number[]; paths: readonly PricePath[]; asOf?: string | null; headingLevel?: 2 | 3 }) {
   const list = useMemo(() => gapSeriesList(days, paths), [days, paths]);
   const year = useCurrentYear();
-  const [ref, width] = useChartWidth();
+  const [ref, width, frame] = useChartWidth();
   const wide = useMinWidth(640);
   const cols = wide ? 4 : 2;
   const layout = useMemo(() => layoutPanels(list, width, cols), [list, width, cols]);
@@ -253,7 +253,7 @@ export function GapPaths({ company, days, paths, asOf = null, headingLevel = 2 }
       <Readout noun="a report" plural="reports" items={readouts} index={index} />
       <div ref={ref} className="mt-4">
         {label.description}
-        <svg width={width || "100%"} height={layout.height} role="group" {...label.svg} className="block select-none" {...bind}>
+        <svg {...frame(layout.height)} role="group" {...label.svg} className="block select-none" {...bind}>
           {width > 0 ? (
             <>
               <TickLabel x={0} y={12} anchor="start">

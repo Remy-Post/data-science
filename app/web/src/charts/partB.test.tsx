@@ -22,7 +22,7 @@ import { FONT, textWidth } from "../lib/textWidth";
 
 // The charts draw at the container's width, which jsdom cannot measure: fix it (the unit tests of layout do the pixel work).
 const chartWidth = vi.hoisted(() => ({ value: 800 }));
-vi.mock("./useChartWidth", () => ({ useChartWidth: () => [{ current: null }, chartWidth.value] }));
+vi.mock("./useChartWidth", () => ({ useChartWidth: () => [{ current: null }, chartWidth.value, (h: number) => (chartWidth.value > 0 ? { width: chartWidth.value, height: h, viewBox: `0 0 ${chartWidth.value} ${h}`, "data-chart": "" } : { width: "100%", height: h, "data-chart": "" })] }));
 
 const viewport = (px: number) =>
   vi.stubGlobal("matchMedia", (query: string) => {

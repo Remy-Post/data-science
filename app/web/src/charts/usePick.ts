@@ -35,9 +35,15 @@ export function usePick({ count, locate, initial = null, keep = false }: Options
   // A pick that points past the data (the data shrank) is no pick.
   const index = picked !== null && picked < count ? picked : null;
 
+  // A point on screen in the chart's own units: a chart on a large screen is drawn larger than its viewBox (useChartWidth), so the
+  // offset is divided by that scale; at scale 1 the factor is 1.
   const at = useCallback((clientX: number, clientY: number) => {
-    const rect = ref.current?.getBoundingClientRect();
-    return { x: clientX - (rect?.left ?? 0), y: clientY - (rect?.top ?? 0) };
+    const svg = ref.current;
+    const rect = svg?.getBoundingClientRect();
+    // jsdom has no viewBox on its svg elements, so its presence is checked.
+    const box = svg && "viewBox" in svg ? svg.viewBox.baseVal : null;
+    const k = rect && box && box.width > 0 && rect.width > 0 ? box.width / rect.width : 1;
+    return { x: (clientX - (rect?.left ?? 0)) * k, y: (clientY - (rect?.top ?? 0)) * k };
   }, []);
 
   // A press or tap on empty room picks nothing and clears the pick; sliding over empty room keeps the last pick.

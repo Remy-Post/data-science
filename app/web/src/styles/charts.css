@@ -60,3 +60,17 @@
 svg[role="group"][tabindex]:focus-visible {
   outline-offset: 8px;
 }
+
+/* A chart's svg is laid out in base units and scaled as a whole through its viewBox (useChartWidth), so its text is set in base
+   px here: the rem sizes of the type scale would grow with the page and then again with the viewBox. The sizes are the same
+   steps as the page's type scale. */
+[data-chart] {
+  --text-12: 12px;
+  --text-13: 13px;
+  --text-15: 15px;
+  --text-17: 17px;
+  --text-20: 20px;
+  --text-24: 24px;
+  --text-32: 32px;
+  --text-44: 44px;
+}

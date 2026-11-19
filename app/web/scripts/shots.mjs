@@ -6,7 +6,7 @@
 //
 // It builds the site with the /styleguide route included (VITE_STYLEGUIDE=1) into .shots-build, serves it
 // with `vite preview` under the production Content-Security-Policy, and loads each route at 320, 360, 390, 768,
-// 1024, 1440 and 1920 px in light and dark. PNGs go to .shots/<name>/ (git-ignored), cut into tiles of at
+// 1024, 1440, 1920, 2560 and 3840 px in light and dark. PNGs go to .shots/<name>/ (git-ignored), cut into tiles of at
 // most 2400 px so they can be read. It fails (exit 1) on:
 //   - an axe violation (WCAG 2.2 A/AA and best practice),
 //   - horizontal page scroll, or an element sticking out of the viewport (outside a table's own scroller),
@@ -54,6 +54,9 @@ const ALL_WIDTHS = [
   { width: 1024, height: 768 },
   { width: 1440, height: 900 },
   { width: 1920, height: 1080 },
+  // Past 1440 x 900 the page scale grows (base.css): 1.225 at 2560 x 1440 and 1.5 at 3840 x 2160.
+  { width: 2560, height: 1440 },
+  { width: 3840, height: 2160 },
 ];
 const WIDTHS = onlyWidths ? ALL_WIDTHS.filter((w) => onlyWidths.includes(w.width)) : ALL_WIDTHS;
 const SCHEMES = args.includes("--scheme") ? [args[args.indexOf("--scheme") + 1]] : ["light", "dark"];
@@ -109,7 +112,9 @@ function audit({ scalePx, families }) {
     const rect = el.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) continue;
     const style = getComputedStyle(el);
-    const size = parseFloat(style.fontSize);
+    // Sizes are judged at the page scale (base.css grows the root past 1440 x 900): a chart's svg text is in base px already.
+    const pageScale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+    const size = el.closest("[data-chart]") ? parseFloat(style.fontSize) : Math.round((parseFloat(style.fontSize) / pageScale) * 100) / 100;
     if (!scalePx.includes(size)) seenSizes.set(size, (seenSizes.get(size) ?? 0) + 1);
     const first = style.fontFamily.split(",")[0].replaceAll('"', "").trim();
     seenFamilies.add(first);
@@ -169,8 +174,9 @@ function audit({ scalePx, families }) {
   // Running text keeps its measure, which follows the text size: 34rem (544px) at 17px, 30rem (480px) at 15px, 26rem (416px) at 13px and 12px.
   for (const p of document.querySelectorAll("main p, footer p")) {
     if (p.closest(".table-scroll, svg, #__react_svg_text_measurement_id")) continue;
-    const size = parseFloat(getComputedStyle(p).fontSize);
-    const limit = size >= 17 ? 544 : size >= 15 ? 480 : 416;
+    const pageScale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+    const size = Math.round((parseFloat(getComputedStyle(p).fontSize) / pageScale) * 100) / 100;
+    const limit = (size >= 17 ? 544 : size >= 15 ? 480 : 416) * pageScale;
     const width = p.getBoundingClientRect().width;
     if ((p.textContent || "").length > 60 && width > limit + 2 && size <= 20) problems.push(`running text at ${size}px is ${Math.round(width)}px wide (measure is ${limit}px): "${(p.textContent || "").slice(0, 30)}"`);
   }
@@ -460,7 +466,8 @@ async function chartStates(browser, origin, scheme, width) {
     }
     // Every figure, chart and table view alike, is held to one 45rem measure starting on the plate's left edge.
     const figureBox = await demo.locator("figure").first().boundingBox();
-    if (!chart.wide && figureBox && figureBox.width > 721) problems.push(`${id}: the figure is wider than 45rem (${Math.round(figureBox.width)}px)`);
+    const pageScale = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize) / 16);
+    if (!chart.wide && figureBox && figureBox.width > 720 * pageScale + 1) problems.push(`${id}: the figure is wider than 45rem (${Math.round(figureBox.width)}px)`);
     await demo.getByRole("button", { name: "View as table" }).click();
     await page.waitForTimeout(150);
     if ((await demo.locator("table").count()) === 0) problems.push(`${id}: the table view did not open`);
@@ -638,11 +645,13 @@ async function rhythm(page) {
 async function titleBlock(page, width) {
   return page.evaluate((width) => {
     const problems = [];
+    // Sizes in base px at the page scale (base.css).
+    const pageScale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
     const h1s = document.querySelectorAll("h1");
     if (h1s.length !== 1) problems.push(`${h1s.length} h1 elements (one is the rule)`);
     const h1 = h1s[0];
     if (h1) {
-      const size = parseFloat(getComputedStyle(h1).fontSize);
+      const size = Math.round((parseFloat(getComputedStyle(h1).fontSize) / pageScale) * 100) / 100;
       const want = width >= 768 ? 44 : 32;
       if (size !== want) problems.push(`the page title is ${size}px, not ${want}px at ${width}px`);
       if (!getComputedStyle(h1).fontFamily.startsWith('"Source Serif 4"')) problems.push("the page title is not in the serif");
@@ -653,13 +662,13 @@ async function titleBlock(page, width) {
     if (ledes.length > 1) problems.push(`${ledes.length} ledes on one page`);
     for (const lede of ledes) {
       const cs = getComputedStyle(lede);
-      const size = parseFloat(cs.fontSize);
+      const size = Math.round((parseFloat(cs.fontSize) / pageScale) * 100) / 100;
       const want = width >= 768 ? 24 : 20;
       if (size !== want) problems.push(`the lede is ${size}px, not ${want}px at ${width}px`);
       if (cs.color !== toRgb(ink)) problems.push(`the lede is ${cs.color}, not full ink ${toRgb(ink)}`);
       if (!cs.fontFamily.startsWith('"Source Serif 4"')) problems.push("the lede is not in the serif");
       const box = lede.getBoundingClientRect();
-      if (box.width > 544 + 1) problems.push(`the lede is ${Math.round(box.width)}px wide (measure 544px)`);
+      if (box.width > 544 * pageScale + 1) problems.push(`the lede is ${Math.round(box.width)}px wide (measure ${Math.round(544 * pageScale)}px)`);
       if (!["pretty", "balance"].includes(cs.textWrapStyle)) problems.push(`the lede's text-wrap is ${cs.textWrapStyle}`);
       if (h1 && box.top < h1.getBoundingClientRect().bottom) problems.push("the lede is not under the title");
       // Lines of the lede: a line in the middle that is under half the widest line is a short forced line; a last line of one word is stranded.

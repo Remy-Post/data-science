@@ -33,7 +33,7 @@ export function runningColumns(): Column<RunningDay>[] {
  */
 export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePayload; meta: MetaPayload; headingLevel?: 2 | 3 }) {
   const sessions = meta.live_window.session_dates;
-  const [ref, width] = useChartWidth();
+  const [ref, width, frame] = useChartWidth();
   const wide = useMinWidth(WIDE_FROM);
   const beside = useMinWidth(768);
   const layout = useMemo(() => layoutRunning(live.running_error, sessions, width, wide, beside), [live.running_error, sessions, width, wide, beside]);
@@ -84,7 +84,7 @@ export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePaylo
       {empty ? null : <Readout noun="a day" plural="days" action="read the scores after it" items={readouts} index={index} />}
       <div ref={ref} className="mt-4">
         {label.description}
-        <svg width={width || "100%"} height={empty ? EMPTY_HEIGHT : layout.height} role={empty ? "img" : "group"} {...label.svg} className="block select-none" {...(empty ? {} : bind)}>
+        <svg {...frame(empty ? EMPTY_HEIGHT : layout.height)} role={empty ? "img" : "group"} {...label.svg} className="block select-none" {...(empty ? {} : bind)}>
           {width > 0 && layout.days.length === 0 ? (
             <text x={width / 2} y={EMPTY_HEIGHT / 2} dy="0.32em" textAnchor="middle" className="fill-ink-3 font-sans text-15">
               No scores yet

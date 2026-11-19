@@ -16,7 +16,7 @@ import { scoreItems } from "./scores";
 // The charts draw at the container's width, which jsdom cannot measure: fix it at 300px (the unit tests of layout do
 // the pixel work; these check what reaches the DOM).
 const chartWidth = vi.hoisted(() => ({ value: 300 }));
-vi.mock("./useChartWidth", () => ({ useChartWidth: () => [{ current: null }, chartWidth.value] }));
+vi.mock("./useChartWidth", () => ({ useChartWidth: () => [{ current: null }, chartWidth.value, (h: number) => (chartWidth.value > 0 ? { width: chartWidth.value, height: h, viewBox: `0 0 ${chartWidth.value} ${h}`, "data-chart": "" } : { width: "100%", height: h, "data-chart": "" })] }));
 
 const { live, meta, validation, liveEdge, validationEdge } = FIXTURES;
 

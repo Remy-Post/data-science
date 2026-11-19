@@ -59,7 +59,7 @@ export function ImpliedHistory({ company, headingLevel = 2 }: { company: Company
   const stat = useMemo(() => impliedStat(points, release), [points, release]);
   const year = useCurrentYear();
   const title = impliedFinding(stat, year);
-  const [ref, width] = useChartWidth();
+  const [ref, width, frame] = useChartWidth();
   const phone = !useMinWidth(480);
   const layout = useMemo(() => layoutHistory(points, sessions, release, width, phone), [points, sessions, release, width, phone]);
   // Opens on the latest session, so the band is never an empty slot.
@@ -89,7 +89,7 @@ export function ImpliedHistory({ company, headingLevel = 2 }: { company: Company
       <Readout noun="a trading day" plural="trading days" items={readouts} index={index} />
       <div ref={ref} className="mt-4">
         {label.description}
-        <svg width={width || "100%"} height={layout.height} role="group" {...label.svg} className="block select-none" {...bind}>
+        <svg {...frame(layout.height)} role="group" {...label.svg} className="block select-none" {...bind}>
           {width > 0 ? (
             <>
               <TickLabel x={0} y={12} anchor="start">

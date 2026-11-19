@@ -20,7 +20,7 @@ const COLOR: Record<MarkKind, string> = { b0: "text-b0", v0: "text-v0", implied:
 export function Mark({ kind, className }: { kind: MarkKind; className?: string }) {
   const claim = kind === "real" ? null : claimGeometry(kind, 6, 6);
   return (
-    <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden className={cx("shrink-0", COLOR[kind], className)}>
+    <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden className={cx("shrink-0 size-3", COLOR[kind], className)}>
       {claim?.shape === "circle" && <circle cx={claim.cx} cy={claim.cy} r={claim.r} fill="currentColor" />}
       {claim?.shape === "rect" && <rect x={claim.x} y={claim.y} width={claim.width} height={claim.height} fill="currentColor" />}
       {claim?.shape === "path" && <path d={claim.d} fill="currentColor" />}
