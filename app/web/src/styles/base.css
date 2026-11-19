@@ -1,11 +1,21 @@
 @layer base {
   /* The page scale. Every size on the site is in rem, so the root font size scales the whole page: type, spacing, the plate and,
      through their viewBox, the charts (useChartWidth). Up to a 1440 x 900 window it is the reader's own default (16px unless
-     they chose larger); past that it grows with the screen, 1px for every 300px of width and every 150px of height, whichever
-     is less, so a wide but short window does not blow the type up past its height. It stops at 1.5 times (24px, a 3840 x 2160
-     screen at 1x). It starts from 100%, so a reader's larger default and browser zoom still apply on top. */
+     they chose larger). Past that it grows with the screen, by width and by height, whichever is less, so a wide but short
+     window does not blow the type up past its height. Each of the two runs in two stretches: gently to a 2560 x 1440 window
+     (1px for every 300px of width and 150px of height: 19.6px there, a 27-inch 1440p screen), then faster to 2x at
+     3840 x 2160 (32px). A window that wide at 1x is a 4K panel run at 100% (its system would scale it 150 to 200%) or a
+     40-inch screen read from further away; at 2x the page takes the angle a laptop page does. It starts from 100%, so a
+     reader's larger default and browser zoom still apply on top. */
   html {
-    font-size: clamp(100%, min(100% + (100vw - 1440px) / 300, 100% + (100vh - 900px) / 150), 150%);
+    font-size: clamp(
+      100%,
+      min(
+        max(100% + (100vw - 1440px) / 300, 100% + 3.7333px + (100vw - 2560px) / 104.35),
+        max(100% + (100vh - 900px) / 150, 100% + 3.6px + (100vh - 1440px) / 58.065)
+      ),
+      200%
+    );
     -webkit-text-size-adjust: 100%;
     background: var(--bg);
     color: var(--ink);
