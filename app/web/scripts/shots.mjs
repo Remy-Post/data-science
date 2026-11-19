@@ -605,19 +605,19 @@ async function firstScreen(page, width) {
   return [];
 }
 
-// Rhythm: between the blocks of a chapter and between the parts of a figure the space is a value of the spacing scale (0.25 to 7rem) and
-// nothing else.
+// Rhythm: between the blocks of a page, a chapter, a section and a figure the space is a value of the spacing scale (0.25 to 7rem) and
+// nothing else. It runs on every route: the story's chapters and figures, and on the other pages the page body, each section and each figure.
 async function rhythm(page) {
   return page.evaluate(() => {
     const scale = [0, 4, 8, 12, 16, 24, 32, 48, 72, 112];
     const problems = [];
     const name = (el) => `${el.tagName.toLowerCase()}${el.className && typeof el.className === "string" ? "." + el.className.split(" ")[0] : ""}`;
-    const parts = [...document.querySelectorAll(".story section.chapter, .story section.opening, .story figure:not([aria-busy])")];
+    const parts = [...document.querySelectorAll("main .page-body, main section, main .story section.chapter, main .story section.opening, main figure:not([aria-busy])")];
     for (const box of parts) {
       let prev = null;
       for (const el of box.children) {
         const cs = getComputedStyle(el);
-        if (cs.display === "none" || cs.position === "absolute" || cs.position === "fixed" || el.hasAttribute("aria-hidden") || el.tagName === "SCRIPT") continue;
+        if (cs.display === "none" || cs.position === "absolute" || cs.position === "fixed" || el.hasAttribute("aria-hidden") || el.tagName === "SCRIPT" || el.classList.contains("sr-only")) continue;
         const rect = el.getBoundingClientRect();
         if (rect.height === 0) continue;
         if (prev) {
@@ -629,6 +629,90 @@ async function rhythm(page) {
     }
     return [...new Set(problems)].slice(0, 8);
   });
+}
+
+// The title block of every route is one thing: one h1, 2rem on a phone and 2.75rem from 768px (a company's name, the story's question and the
+// not-found pages included), a lede in the serif in full ink at 1.25rem (1.5rem from 768px) on the 34rem measure that breaks like text, with no
+// short line in the middle of it and no stranded word at its end, and every table head set alike (12px, semibold, tertiary ink, over cells of
+// its own alignment, in at most two lines).
+async function titleBlock(page, width) {
+  return page.evaluate((width) => {
+    const problems = [];
+    const h1s = document.querySelectorAll("h1");
+    if (h1s.length !== 1) problems.push(`${h1s.length} h1 elements (one is the rule)`);
+    const h1 = h1s[0];
+    if (h1) {
+      const size = parseFloat(getComputedStyle(h1).fontSize);
+      const want = width >= 768 ? 44 : 32;
+      if (size !== want) problems.push(`the page title is ${size}px, not ${want}px at ${width}px`);
+      if (!getComputedStyle(h1).fontFamily.startsWith('"Source Serif 4"')) problems.push("the page title is not in the serif");
+    }
+    const ink = getComputedStyle(document.documentElement).getPropertyValue("--ink").trim();
+    const toRgb = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
+    const ledes = document.querySelectorAll(".lede");
+    if (ledes.length > 1) problems.push(`${ledes.length} ledes on one page`);
+    for (const lede of ledes) {
+      const cs = getComputedStyle(lede);
+      const size = parseFloat(cs.fontSize);
+      const want = width >= 768 ? 24 : 20;
+      if (size !== want) problems.push(`the lede is ${size}px, not ${want}px at ${width}px`);
+      if (cs.color !== toRgb(ink)) problems.push(`the lede is ${cs.color}, not full ink ${toRgb(ink)}`);
+      if (!cs.fontFamily.startsWith('"Source Serif 4"')) problems.push("the lede is not in the serif");
+      const box = lede.getBoundingClientRect();
+      if (box.width > 544 + 1) problems.push(`the lede is ${Math.round(box.width)}px wide (measure 544px)`);
+      if (!["pretty", "balance"].includes(cs.textWrapStyle)) problems.push(`the lede's text-wrap is ${cs.textWrapStyle}`);
+      if (h1 && box.top < h1.getBoundingClientRect().bottom) problems.push("the lede is not under the title");
+      // Lines of the lede: a line in the middle that is under half the widest line is a short forced line; a last line of one word is stranded.
+      if (lede.querySelector(".skeleton-bar, [aria-busy]")) continue;
+      const walker = document.createTreeWalker(lede, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      const lines = [];
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (n.parentElement?.closest("[aria-hidden]")) continue;
+        for (let i = 0; i < n.length; i += 1) {
+          range.setStart(n, i);
+          range.setEnd(n, i + 1);
+          const r = range.getBoundingClientRect();
+          if (r.width === 0) continue;
+          let line = lines.find((l) => Math.abs(l.top - r.top) < 4);
+          if (!line) lines.push((line = { top: r.top, left: r.left, right: r.right, text: "" }));
+          line.left = Math.min(line.left, r.left);
+          line.right = Math.max(line.right, r.right);
+          line.text += n.data[i];
+        }
+      }
+      lines.sort((a, b) => a.top - b.top);
+      const widest = Math.max(...lines.map((l) => l.right - l.left));
+      lines.forEach((l, i) => {
+        const w = l.right - l.left;
+        if (i < lines.length - 1 && lines.length > 2 && w < widest * 0.5) problems.push(`the lede has a short line in the middle (${Math.round(w)}px of ${Math.round(widest)}px): "${l.text.trim()}"`);
+        if (i === lines.length - 1 && lines.length > 1 && l.text.trim().split(/[\s\u00A0]+/).length === 1) problems.push(`the lede ends on a stranded word: "${l.text.trim()}"`);
+      });
+    }
+    if (!document.querySelector("h1") || !document.querySelector(".lede")) {
+      // A page with no lede (a failed load) has the title alone; the title is still checked above.
+    }
+    // Table heads.
+    const sizes = new Set();
+    for (const table of document.querySelectorAll("main table")) {
+      const body = table.querySelector("tbody tr");
+      for (const [i, th] of [...table.querySelectorAll("thead th:not([data-filler])")].entries()) {
+        if (th.getBoundingClientRect().width === 0 || !th.textContent.trim()) continue;
+        const cs = getComputedStyle(th);
+        sizes.add(`${cs.fontSize}/${cs.fontWeight}/${cs.color}`);
+        const label = th.textContent.trim().slice(0, 24);
+        const range = document.createRange();
+        range.selectNodeContents(th);
+        const lineTops = new Set([...range.getClientRects()].map((r) => Math.round(r.top / 4)));
+        if (lineTops.size > 2) problems.push(`table head "${label}" takes ${lineTops.size} lines`);
+        if (th.scrollWidth > th.clientWidth + 1) problems.push(`table head "${label}" is cut off`);
+        const cell = body?.children[th.cellIndex];
+        if (cell && cell.textContent.trim() && getComputedStyle(cell).textAlign !== cs.textAlign && cell.dataset.kind === "num") problems.push(`table head "${label}" is ${cs.textAlign}-aligned over ${getComputedStyle(cell).textAlign}-aligned numbers`);
+      }
+    }
+    if (sizes.size > 1) problems.push(`table heads are not set alike: ${[...sizes].join(" | ")}`);
+    return problems;
+  }, width);
 }
 
 // A page is judged and photographed once its data regions have finished loading (or failed): a skeleton's stand-in text is not the page. A region
@@ -712,7 +796,12 @@ try {
         if (route === "/") problems.push(...(await firstScreen(page, width)));
         if (route === "/") await scrollThroughStory(page);
         await waitLoaded(page, problems);
-        if (route === "/") problems.push(...(await rhythm(page)));
+        if (route.startsWith("/styleguide")) {
+          // The gallery is not a page of the site: no title block rules.
+        } else {
+          problems.push(...(await rhythm(page)));
+          problems.push(...(await titleBlock(page, width)));
+        }
         const title = await page.title();
         if (!title || title === "Earnings" && route !== "/") problems.push(`tab title was not set (got "${title}")`);
         problems.push(...(await page.evaluate(audit, { scalePx: SCALE_PX, families: FAMILIES })));
