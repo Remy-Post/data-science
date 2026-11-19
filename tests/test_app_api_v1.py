@@ -76,6 +76,28 @@ def filings(*rows) -> pd.DataFrame:
 LOCK = pd.Timestamp("2026-11-10T18:00:00Z")
 
 
+class CountsCopies:
+    """Stands for the thousands of accession numbers `load_filings` keeps in `filings.attrs`: counts deep copies."""
+
+    copies = 0
+
+    def __deepcopy__(self, memo):
+        CountsCopies.copies += 1
+        return self
+
+
+def test_matching_a_ticker_to_its_filings_does_not_copy_the_whole_filing_list_attrs_for_every_row():
+    # pandas deep-copies `attrs` into every row `iterrows` makes; with the accession set in attrs that copy was
+    # two thirds of the live build (1.55 s -> 0.56 s). The matched rows must carry no attrs.
+    rows = [("CSCO", f"2026-11-{day:02d}T21:06:00Z") for day in range(1, 29)] * 3
+    f = filings(*rows, ("AMAT", "2026-11-12T21:00:00Z"))
+    f.attrs["accessions"] = CountsCopies()
+    CountsCopies.copies = 0
+    found = list(live.in_window(f, "CSCO", date(2026, 11, 12)))
+    assert [row["acceptance_utc"][:10] for row, _ in found] == sorted(f"2026-11-{d:02d}" for d in range(8, 17) for _ in range(3))
+    assert CountsCopies.copies < 10, CountsCopies.copies                  # a few per call, never one per filing row (84 here)
+
+
 def test_cisco_filed_after_the_close_a_day_late_moves_to_the_next_session(cal):
     # Expected Wed 2026-11-11 after the close; the 8-K was accepted Thu 2026-11-12 21:06 UTC = 16:06 ET.
     f = filings(("CSCO", "2026-11-12T21:06:24Z"))
