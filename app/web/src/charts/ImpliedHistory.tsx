@@ -44,7 +44,7 @@ const columns = (release: Release | null, year: number): Column<HistPoint>[] => 
   { id: "session", header: "Day", kind: "text", cell: (p) => <RowHead main={formatDayIn(p.session, year)} sub={[release?.releaseIndex === p.index ? release.text : null, p.theo ? "theoretical values" : null, p.value === null ? p.reason : null]} /> },
   { id: "day", header: "A day", kind: "num", strong: true, cell: (p) => (p.value === null ? dash : `${formatFixed(p.value, 1)}%`) },
   { id: "expiry", header: "To expiry", kind: "num", cell: (p) => (p.raw === null ? dash : `${formatFixed(p.raw, 1)}%`) },
-  { id: "dte", header: "Trading days to expiry", kind: "num", cell: (p) => (p.dte === null ? dash : String(p.dte)) },
+  { id: "dte", header: "Trading days to expiry", kind: "num", numCol: "l", cell: (p) => (p.dte === null ? dash : String(p.dte)) },
 ];
 
 /**

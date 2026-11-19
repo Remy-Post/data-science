@@ -668,7 +668,7 @@ describe("TheBreak", () => {
     await user.click(screen.getByRole("button", { name: "Previous report" }));
     expect(screen.getByText(/report 18 of 19/).closest("p")).toHaveTextContent(/Cisco/);
     // The note goes in the figure's note under the picture, for the report shown.
-    expect(document.querySelector("figcaption")).toHaveTextContent("The results came a day later, after close on Thu, Nov 12");
+    expect(document.querySelector("figcaption")).toHaveTextContent("the results came a day later, so the move is measured on Fri, Nov 13");
   });
   it("steps back to the previous report with the button, and the title, readout and chart change together", async () => {
     const user = userEvent.setup();

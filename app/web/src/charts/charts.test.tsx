@@ -669,7 +669,7 @@ describe("the ledger's wording for a report filed on a different day", () => {
     (svgOf(container) as SVGSVGElement).focus();
     await user.keyboard("{ArrowDown}");
     const status = screen.getByRole("status");
-    expect(status).toHaveTextContent("Scheduled to report after close on Wed, Nov 11. The results came a day later, after close on Thu, Nov 12, so the move is measured on Fri, Nov 13.");
+    expect(status).toHaveTextContent("Scheduled to report after close on Wed, Nov 11; the results came a day later, so the move is measured on Fri, Nov 13.");
     expect(status).toHaveTextContent("Cisco Systems, Inc.");
     // The "when" line shows the day the results came, so no date on screen seems to disagree.
     expect(status.querySelector("div.flex")).toHaveTextContent("Thu, Nov 12, after close");

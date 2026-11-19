@@ -349,7 +349,9 @@ const CHARTS = [
   { id: "gap-cisco", still: true },
   { id: "gaps", still: true },
   { id: "events", wide: true, still: true },
-  { id: "tech", still: true },
+  // The technology split has no default pick (CHARTS.md chart 6: a pick at rest sat on the median tick and read as a bug); at rest its band
+  // states the two medians and the hint, like any chart that opens without a pick.
+  { id: "tech" },
   { id: "heat", wide: true, still: true },
   { id: "history", still: true },
 ];
@@ -443,7 +445,7 @@ async function chartStates(browser, origin, scheme, width) {
 
     // The ledger, with Cisco picked (filed a day later: the note must be visible and fit the band) and with NBIS picked.
     if (id === "ledger" && (width === 320 || width === 390)) {
-      for (const [name, downs, needle] of [["csco", 1, /The results came a day later, after close on Thu, Nov 12/], ["nbis", 2, /No official filing was found/]]) {
+      for (const [name, downs, needle] of [["csco", 1, /Thu, Nov 12, after close.*the results came a day later, so the move is measured on Fri, Nov 13/], ["nbis", 2, /No official filing was found/]]) {
         await page.keyboard.press("Home");
         for (let i = 0; i < downs; i += 1) await page.keyboard.press("ArrowDown");
         await page.waitForTimeout(100);
@@ -483,7 +485,17 @@ async function chartStates(browser, origin, scheme, width) {
         const t = table.getBoundingClientRect();
         // Rows are as tall as their own content, never under about 3rem (48px less the missing top border of the first row).
         const tooShort = [...table.querySelectorAll("tbody tr")].filter((tr) => tr.getBoundingClientRect().height < 46).length;
-        const cut = [...table.querySelectorAll("th, td")].filter((c) => c.scrollWidth > c.clientWidth + 1).length;
+        // Text is cut when it runs past the cell's content box. The text is measured, not the cell's scrollWidth: a ticker link's 44px touch
+        // target is an absolute ::after that may stand wider than a short ticker (QCOM in a narrow first column) without hiding a letter.
+        const cut = [...table.querySelectorAll("th, td")].filter((c) => {
+          const range = document.createRange();
+          range.selectNodeContents(c);
+          const text = range.getBoundingClientRect();
+          if (text.width === 0) return false;
+          const box = c.getBoundingClientRect();
+          const cs = getComputedStyle(c);
+          return text.left < box.left + parseFloat(cs.paddingLeft) - 1 || text.right > box.right - parseFloat(cs.paddingRight) + 1;
+        }).length;
         // A number or a date wraps if its text takes more than one line.
         const lineCount = (el) => {
           // Lines of text only (an icon beside the text is not a line).
@@ -752,8 +764,14 @@ async function breakReports(browser, origin, scheme, width) {
     await svg.focus();
     for (const key of keys) await page.keyboard.press(key);
     await page.waitForTimeout(800);
-    const shown = (await demo.locator("[role=status]").first().innerText()).trim();
-    if (!shown.includes(ticker)) problems.push(`break: expected ${ticker} in the readout, got ${JSON.stringify(shown.slice(0, 40))}`);
+    // The break has no readout band (since 5c1e428): the stepper names the report, its company linked to the company page, and the facts
+    // line under it says when the results came. The link is read, since the stepper shows the company's name, not its ticker.
+    const shown = await demo.evaluate((root) => {
+      const link = root.querySelector('p a[href*="/company/"]');
+      return { ticker: decodeURIComponent(link?.getAttribute("href")?.split("/company/")[1] ?? ""), name: link?.closest("p")?.textContent?.trim() ?? "", facts: root.querySelector("[role=status]")?.textContent?.trim() ?? "" };
+    });
+    if (shown.ticker !== ticker) problems.push(`break: expected the stepper to show ${ticker}, got ${JSON.stringify(shown.ticker || shown.name.slice(0, 40))}`);
+    if (!/^(Results came|Scheduled for) /.test(shown.facts)) problems.push(`break ${ticker}: the facts line under the stepper does not say when the results came: ${JSON.stringify(shown.facts.slice(0, 60))}`);
     // The move is the one large figure, in the serif, and inside the picture.
     const move = await demo.evaluate((root) => {
       const text = root.querySelector("svg[role=group] text.font-serif");
