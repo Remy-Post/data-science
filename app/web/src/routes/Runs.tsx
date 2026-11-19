@@ -146,8 +146,9 @@ export function Runs() {
     const el = pane.current;
     if (focusLog === 0 || !el) return;
     el.focus({ preventScroll: true });
-    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    el.scrollIntoView?.({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+    // Smooth only when the reader has not asked for less motion. (jsdom has neither matchMedia nor scrollIntoView.)
+    const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
   }, [focusLog]);
 
   const view = (run: RunInfo) => {
