@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 import pandas as pd
@@ -27,6 +28,14 @@ from src.config import PROCESSED
 
 ROOT = Path(__file__).resolve().parents[1]
 NOW = datetime(2026, 11, 14, 15, 0, tzinfo=timezone.utc)
+
+
+def _locked_counts(path=None):
+    """(prediction ids, locked reports) in the predictions file as it is now, so a test does not go stale each day the bot adds rows."""
+    import csv
+    with open(path or live.PREDICTIONS, newline="") as f:
+        rows = list(csv.DictReader(f))
+    return len({r["prediction_id"] for r in rows}), len({(r["ticker"], r["report_date"]) for r in rows})
 HAVE_WEB = all(importlib.util.find_spec(m) for m in ("pydantic", "fastapi", "httpx"))
 web = pytest.mark.skipif(not HAVE_WEB, reason="fastapi/pydantic/httpx not installed (CI installs requirements.txt only)")
 ENDPOINT_MODELS = {"meta": "Meta", "live": "LivePayload", "companies": "CompaniesPayload", "events": "EventsPayload",
@@ -312,12 +321,12 @@ def test_duplicate_prediction_rows_do_not_make_the_guard_think_rows_were_lost(tm
     monkeypatch.setenv("EARNINGS_CACHE_DIR", str(tmp_path / "cache"))
     real = live.PREDICTIONS.read_text().splitlines(keepends=True)
     padded = tmp_path / "predictions.csv"
-    padded.write_text("".join(real + real[1:5]))                         # 34 ids in 38 rows
+    padded.write_text("".join(real + real[1:5]))                         # every id once, four rows twice
     monkeypatch.setattr(live, "PREDICTIONS", padded)
     first = live.build_live(NOW)
-    padded.write_text("".join(real))                                     # the same 34 ids in 34 rows: nothing is lost
+    padded.write_text("".join(real))                                     # the same ids, each in one row: nothing is lost
     second = live.build_live(NOW)
-    assert [r.ticker for r in first.reports] == [r.ticker for r in second.reports] and len(second.reports) == 19
+    assert [r.ticker for r in first.reports] == [r.ticker for r in second.reports] and len(second.reports) == _locked_counts()[1]
 
 
 @web
@@ -531,7 +540,7 @@ def test_an_unusable_record_is_logged_once_per_live_build(tmp_path, monkeypatch,
     (folder / sources.RECORD).write_text("{broken")
     with caplog.at_level("WARNING"):
         payload = live.build_live(NOW)
-    assert caplog.text.count("guard is off") == 1 and len(payload.reports) == 19
+    assert caplog.text.count("guard is off") == 1 and len(payload.reports) == _locked_counts()[1]
     assert json.loads((folder / sources.RECORD).read_text())["version"] == sources.RECORD_VERSION     # rewritten
 
 
@@ -542,7 +551,7 @@ def test_the_live_build_for_publish_does_not_write_the_record_until_asked(tmp_pa
     monkeypatch.setattr(sources, "record_rows", lambda rec: calls.append(rec))
     payload, record = live.build_live_pending(NOW)
     live.build_live(NOW, record=False)
-    assert calls == [] and set(record) == {"predictions", "filings"} and record["predictions"][0] == 34
+    assert calls == [] and set(record) == {"predictions", "filings"} and record["predictions"][0] == _locked_counts()[0]
     live.build_live(NOW)
     assert len(calls) == 1 and calls[0]["predictions"] == record["predictions"]
     files = publish.build_v1(NOW)
@@ -2162,7 +2171,8 @@ def test_data_as_of_is_the_last_trading_session_as_a_new_york_date_in_every_payl
     assert meta.data_as_of == last_bar and health.data_as_of == last_bar
     assert live_.data_as_of >= last_bar
     assert surf.data_as_of == surf.meta.sessions[-1]                 # the Nov 13 close, not the UTC date of the snapshot
-    assert surf.data_as_of <= last_bar
+    newest = datetime.fromisoformat(surf.meta.newest_snapshot_utc.replace("Z", "+00:00"))
+    assert surf.data_as_of <= newest.astimezone(ZoneInfo("America/New_York")).date()     # an evening snapshot is that New York day, not the next UTC date; the price files may trail it
     events = sources.event_table()[0]
     assert ev["data_as_of"] == events["reaction_day"].max()
     assert val.data_as_of == date.fromisoformat(events[events["split"] == "val"]["reaction_day"].max())
