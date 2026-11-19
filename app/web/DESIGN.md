@@ -75,7 +75,7 @@ Rules
 - A disabled control differs from its default by more than text tone (no border fill, reduced contrast
   on the whole control, `not-allowed` cursor).
 - `--alert` always comes with a word, with one exception: the nav's mark on "Data" when a job is late (section 5). Its word is in the
-  link's accessible name, and the first sentence on /health says which jobs are late. The triangle is the only shape that means
+  link's accessible name, and the lede on /health says which jobs are late. The triangle is the only shape that means
   "late", and it is not one of the four series shapes.
 - Colour follows the entity everywhere: blue = B0, vermillion = v0, green = options, ink = realized.
   Shape repeats colour (circle, square, diamond, bar) so nothing depends on hue alone.
