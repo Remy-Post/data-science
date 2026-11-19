@@ -172,6 +172,7 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
   const pickedRow = index === null ? null : rows[visible[index] ?? -1];
   const shownYear = pickedRow ? pickedRow.year : year;
   const pickedMark = pickedRow ? layout.marks[pickedRow.i] : undefined;
+  const tickX = pickedMark ? pickedMark.x : layout.x(shownYear) + layout.slot / 2;
   const current = useMemo(() => {
     if (!pickedRow || !pickedMark) return null;
     const near = grid.near(pickedMark.x, pickedMark.y, SHARED).filter((i) => i !== pickedRow.i);
@@ -233,6 +234,7 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
           {events.unmeasured > 0 ? `${formatCount(events.unmeasured)} more had no clean move and are left out. ` : ""}
           {layout.railCount > 0 ? `${formatCount(layout.railCount)} ${layout.railCount === 1 ? "move" : "moves"} above ${layout.upper} points ${layout.railCount === 1 ? "sits" : "sit"} on the top rail; the largest is ${points(layout.railMax ?? 0)}. ` : ""}
           Tech is the Nasdaq‑100 Technology sector as of May 2026, applied to every year. Train, validation and test are the project's date splits.
+          {LENS_WORD[lens] === "" ? null : ` Showing ${formatCount(visible.length)} ${LENS_WORD[lens]}reports at full strength; the other ${formatCount(rows.length - visible.length)} are faded. The lines still describe all ${formatCount(rows.length)}.`}
         </>,
         events.data_as_of,
         false,
@@ -262,6 +264,8 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
                   Size of the move, percentage points
                 </TickLabel>
                 <rect x={plot.left} y={rail.top} width={plot.right - plot.left} height={rail.bottom - rail.top} className="fill-surface" />
+                {/* The picked year is a band behind the dots, one year wide (never a line through the plot, and too narrow to read as the span of the test years). */}
+                {pickedRow ? null : <rect x={layout.x(shownYear)} y={rail.top} width={layout.slot} height={plot.bottom - rail.top} className="fill-hair" />}
                 <HGrid ys={layout.yTicks.map((t) => layout.y(t))} left={plot.left} right={plot.right} />
                 <line x1={plot.left} x2={plot.right} y1={plot.bottom} y2={plot.bottom} className="stroke-hair-strong" strokeWidth={1} />
                 <line x1={plot.left} x2={plot.right} y1={rail.bottom} y2={rail.bottom} className="stroke-hair-strong" strokeWidth={1} />
@@ -288,12 +292,8 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
           <svg width={width || "100%"} height={layout.height} role="group" {...label.svg} className="absolute left-0 top-0 block select-none" {...bind} onKeyDown={onKeyDown}>
             {width > 0 ? (
               <>
-                {/* The picked year: a thin vertical rule through the plot with a tick on the axis (a box would read as the span of the test years). */}
-                {pickedRow ? null : (
-                  <>
-                    <line x1={layout.x(shownYear) + layout.slot / 2} x2={layout.x(shownYear) + layout.slot / 2} y1={layout.plot.top - FIELD.rail - FIELD.railGap} y2={layout.plot.bottom + 8} className="stroke-ink" strokeWidth={1} />
-                  </>
-                )}
+                {/* The pick, year or report, is marked on the axis by a short tick; the band or the ring marks it in the plot. */}
+                <line x1={tickX} x2={tickX} y1={plot.bottom - 4} y2={plot.bottom + 8} className="stroke-ink" strokeWidth={2} />
                 {layout.spans.map((s) => {
                   const y = layout.spansTop + layout.spanRows * FIELD.spanRow;
                   return (
@@ -329,11 +329,6 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
             ) : null}
           </svg>
         </div>
-        {LENS_WORD[lens] === "" ? null : (
-          <p className="mt-3 max-w-measure-13 text-13 text-pretty text-ink-2">
-            Showing {formatCount(visible.length)} {LENS_WORD[lens]}reports at full strength; the other {formatCount(rows.length - visible.length)} are faded. The lines still describe all {formatCount(rows.length)}.
-          </p>
-        )}
       </div>
     </Figure>
   );

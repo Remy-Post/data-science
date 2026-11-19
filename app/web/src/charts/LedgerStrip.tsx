@@ -88,7 +88,7 @@ export function ReadoutRow({ row, sessions, company = true }: { row: LedgerRow; 
   );
 }
 
-function Rows({ rows, picked, width, capsule = true }: { rows: readonly LedgerRowLayout[]; picked: number | null; width: number; capsule?: boolean }) {
+function Rows({ rows, picked, width }: { rows: readonly LedgerRowLayout[]; picked: number | null; width: number }) {
   return (
     <>
       {rows.map((r) => (
@@ -106,9 +106,6 @@ function Rows({ rows, picked, width, capsule = true }: { rows: readonly LedgerRo
             {r.row.report.ticker}
           </text>
           {r.range ? <line x1={r.range.x1} x2={r.range.x2} y1={r.range.y} y2={r.range.y} className="stroke-hair-strong" strokeWidth={1} /> : null}
-          {capsule && picked === r.index && r.range ? (
-            <rect x={r.range.x1 - 12} y={r.cy - 16} width={r.range.x2 - r.range.x1 + 24} height={32} rx={16} fill="none" className="stroke-ink" strokeWidth={1.5} />
-          ) : null}
           {r.claims.map((c) => (
             <ClaimMark key={c.key} kind={c.key} x={c.x} y={c.y} />
           ))}
@@ -129,7 +126,7 @@ function Rows({ rows, picked, width, capsule = true }: { rows: readonly LedgerRo
 /**
  * The ledger as one part of a page that already says what it holds (the company page): the row is the picture. No figure title, no generic
  * subtitle, no readout band (the page's sentences carry the numbers, and a one-row strip has nothing to select), the key under the chart, and
- * no capsule round a selected row: with several rows the selection is the surface band alone, so nothing frames a mark, an outlined bar
+ * no outline round a selected row on either page: the selection is the surface band alone, so nothing touches or frames a mark, an outlined bar
  * included. `label` names the figure for assistive technology; `note` is the small note under it, after the unit.
  */
 export type Compact = { label: string; note?: ReactNode };
@@ -185,7 +182,7 @@ export function LedgerStrip({ live, sessions = [], headingLevel = 2, compact }: 
                   </TickLabel>
                 </g>
               ))}
-              <Rows rows={layout.rows} picked={compact && rows.length <= 1 ? null : index} width={layout.width} capsule={!compact} />
+              <Rows rows={layout.rows} picked={compact && rows.length <= 1 ? null : index} width={layout.width} />
               {layout.bottomAxis ? (
                 <>
                   <line x1={plot.left} x2={plot.right} y1={plot.bottom} y2={plot.bottom} className="stroke-hair-strong" strokeWidth={1} />

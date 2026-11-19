@@ -143,7 +143,8 @@ export function TheBreak({ live, sessions = [], headingLevel = 2 }: { live: Live
   const [chosen, setChosen] = useState<number | null>(null);
   const [ref, width] = useChartWidth();
   const wide = useMinWidth(BREAK.phoneBelow);
-  // From 768px how to read it sits under the title, above the picture; on a phone it follows the picture, so the picture is higher.
+  // From 768px how to read it sits under the title, above the picture; on a phone it is the first sentence of the figure's one note, so the picture is higher
+  // and nothing stands between the picture and "View as table".
   const from768 = useMinWidth(768);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   // The newest scored report unless the reader has stepped; a step past the data (it shrank) is the newest.
@@ -205,7 +206,7 @@ export function TheBreak({ live, sessions = [], headingLevel = 2 }: { live: Live
       headingLevel={headingLevel}
       {...(from768 ? { subtitle: howToRead } : {})}
       source={sourceNote(
-        `Adjusted closing prices indexed to the last close before the report (100), from ${wide ? 20 : 5} trading days before to 3 after. The grey band is one typical day: the standard deviation of the 20 daily moves up to that close. Predictions are sizes of move, locked before the report. The price files end at the reaction day for most reports, so later days are mostly absent. The reaction day is the day the results came, or the earnings calendar's day where no filing was found.${dayWord ? ` ${dayWord}` : ""}${anyEmpty ? " A dashed bracket is a source that made no prediction." : ""}${report.confirmed ? "" : " An outlined stroke is a report day not confirmed by a filing."}${notShown}`,
+        `${from768 ? "" : `${howToRead} `}Adjusted closing prices indexed to the last close before the report (100), from ${wide ? 20 : 5} trading days before to 3 after. The shaded band is one typical day: the standard deviation of the 20 daily moves up to that close. Predictions are sizes of move, locked before the report. The price files end at the reaction day for most reports, so later days are mostly absent. The reaction day is the day the results came, or the earnings calendar's day where no filing was found.${dayWord ? ` ${dayWord}` : ""}${anyEmpty ? " A dashed bracket is a source that made no prediction." : ""}${report.confirmed ? "" : " An outlined stroke is a report day not confirmed by a filing."}${notShown}`,
         live.data_as_of,
         live.provisional,
       )}
@@ -275,7 +276,6 @@ export function TheBreak({ live, sessions = [], headingLevel = 2 }: { live: Live
         >
           {width > 0 ? <Drawing key={report.ticker + report.report_date} layout={layout} report={report} /> : null}
         </svg>
-        {from768 ? null : <p className="mt-3 max-w-measure-15 text-15 text-pretty text-ink-2">{howToRead}</p>}
       </div>
     </Figure>
   );
