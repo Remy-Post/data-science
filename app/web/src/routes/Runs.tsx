@@ -138,16 +138,18 @@ export function Runs() {
   };
 
   // Follow the end of the output unless the reader has scrolled up. The log is brought into view while it is one line tall; when the first
-  // lines arrive it grows, so it is brought into view once more (the scroll only: focus is already on it), unless the reader scrolled it.
+  // lines arrive it grows, so it is brought into view once more (the scroll only: focus is already on it). Not if the reader has scrolled
+  // the log, or the page away from it: a page the reader moved is never pulled back. Either way that moment is over once the first lines are in.
   const following = useRef(true);
   const reveal = useRef(false);
   useEffect(() => {
     const el = pane.current;
-    if (!el || !following.current) return;
-    el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    if (following.current) el.scrollTop = el.scrollHeight;
     if (reveal.current && output.lines.length > 0) {
       reveal.current = false;
-      bringIntoView(el);
+      const box = el.getBoundingClientRect();
+      if (following.current && box.bottom > 0 && box.top < window.innerHeight) bringIntoView(el);
     }
   }, [output.lines]);
 

@@ -44,8 +44,9 @@ function api(over: Record<string, unknown> = {}) {
 afterEach(() => {
   runToken.clear();
   vi.unstubAllGlobals();
-  // jsdom has no scrollIntoView; the focus tests give it one.
+  // jsdom has no scrollIntoView and lays nothing out; the focus tests give it both.
   Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  Reflect.deleteProperty(HTMLPreElement.prototype, "getBoundingClientRect");
 });
 
 async function unlock(user: ReturnType<typeof userEvent.setup>) {
@@ -161,6 +162,8 @@ describe("/runs", () => {
     Element.prototype.scrollIntoView = function (options?: boolean | ScrollIntoViewOptions) {
       if (typeof options === "object") scrolled.push(options);
     };
+    // jsdom lays nothing out: the log is on screen (a box inside the window) when its first lines arrive.
+    HTMLPreElement.prototype.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 500, width: 600, height: 60 });
     api({ "/api/jobs/tests/runs": { status: 201, body: RUN }, "/api/runs/r1/stream": () => sse(line(1, "collected 3 items"), line(2, "two"), line(3, "three")) });
     renderApp("/runs");
     await unlock(user);
@@ -183,6 +186,48 @@ describe("/runs", () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(scrolled).toHaveLength(2);
+  });
+
+  it("does not pull the page back to the log when its first lines arrive after the reader has scrolled away from it", async () => {
+    const user = userEvent.setup();
+    const scrolled: ScrollIntoViewOptions[] = [];
+    Element.prototype.scrollIntoView = function (options?: boolean | ScrollIntoViewOptions) {
+      if (typeof options === "object") scrolled.push(options);
+    };
+    // The reader has scrolled the page to the top: the log is far below the window.
+    HTMLPreElement.prototype.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 2000, width: 600, height: 60 });
+    let release: (() => void) | undefined;
+    api({
+      "/api/jobs/tests/runs": { status: 201, body: RUN },
+      "/api/runs/r1/stream": () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              release = () => {
+                controller.enqueue(enc.encode(line(1, "collected 3 items")));
+              };
+            },
+          }),
+          { headers: { "content-type": "text/event-stream" } },
+        ),
+    });
+    renderApp("/runs");
+    await unlock(user);
+    await user.click(screen.getByRole("button", { name: "Run Test suite" }));
+    const log = await screen.findByRole("log", { name: "Job output" });
+    await waitFor(() => {
+      expect(scrolled).toHaveLength(1);
+    });
+    await waitFor(() => {
+      expect(release).toBeDefined();
+    });
+    release?.();
+    await waitFor(() => {
+      expect(log).toHaveTextContent("collected 3 items");
+    });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(scrolled).toHaveLength(1);
+    expect(document.activeElement).toBe(log);
   });
 
   it("brings the log into view without smooth scrolling under reduced motion", async () => {
