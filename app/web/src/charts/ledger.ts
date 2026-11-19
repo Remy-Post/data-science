@@ -79,7 +79,8 @@ export function daysLater(from: string, to: string, sessions: readonly string[])
 /**
  * When the results came on a day or in a part of the day other than the one scheduled (a filing on file whose time does
  * not match the report's day and session, so the move is measured on another day than the schedule implied); null when
- * they came as scheduled or no filing is on file. Words a reader outside finance knows: no "8-K", no "calendar".
+ * they came as scheduled or no filing is on file. Words a reader outside finance knows: no "8-K", no "calendar". The note does not
+ * name the day the results came: `when` says it on the line above it, so at 320px the readout keeps to its band.
  */
 export function resultsLate(
   report: Pick<LiveReport, "report_date" | "session" | "reaction_day" | "reaction_day_expected" | "reaction_day_filed" | "filing_accepted_utc">,
@@ -89,11 +90,11 @@ export function resultsLate(
   if (!came || report.reaction_day_filed === null || report.reaction_day_filed === report.reaction_day_expected) return null;
   const shift = daysLater(report.report_date, came.day, sessions);
   const day = (d: string): string => nbDay(formatDay(d));
-  const scheduled = `Scheduled to report ${sessionPart(report.session)} on ${day(report.report_date)}.`;
+  const scheduled = `Scheduled to report ${sessionPart(report.session)} on ${day(report.report_date)};`;
   const measured = `so the move is measured on ${day(report.reaction_day)}.`;
   return shift
-    ? { flag: `results ${shift}`, note: `${scheduled} The results came ${shift}, ${came.part} on ${day(came.day)}, ${measured}`, when: `${formatDay(came.day)}, ${came.part}` }
-    : { flag: `results ${came.part}`, note: `${scheduled} The results came ${came.part} the same day, ${measured}`, when: `${formatDay(report.report_date)}, ${came.part}` };
+    ? { flag: `results ${shift}`, note: `${scheduled} the results came ${shift}, ${measured}`, when: `${formatDay(came.day)}, ${came.part}` }
+    : { flag: `results ${came.part}`, note: `${scheduled} the results came ${came.part} the same day, ${measured}`, when: `${formatDay(report.report_date)}, ${came.part}` };
 }
 
 export type LedgerRow = {

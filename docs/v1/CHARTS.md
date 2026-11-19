@@ -69,10 +69,11 @@ SVG at the container's real width (text in CSS pixels), wrapped in the `Figure` 
    is at most four short lines (about 120px at 390px): what was picked; when (report day, session,
    and the lock time with its seal on the same line); the values on one grid; and, only when needed,
    one short note in words a reader outside finance knows (no "8-K", "filed", or "calendar" on its
-   own): "Scheduled to report after close on Wed, Nov 11. The results came a day later, after close
-   on Thu, Nov 12, so the move is measured on Fri, Nov 13." / "No official filing was found, so the
-   day comes from the earnings calendar." When a note is present the "when" line shows the day the
-   results actually came, so the dates on screen never appear to disagree. An empty state has no
+   own): "Scheduled to report after close on Wed, Nov 11; the results came a day later, so the move is
+   measured on Fri, Nov 13." / "No official filing was found, so the day comes from the earnings
+   calendar." When a note is present the "when" line shows the day the results actually came, so the
+   dates on screen never appear to disagree, and the note does not say that day again (with it, the
+   readout ran to 156px at 320px). An empty state has no
    hint. Where a chart has no legend the hint sits at the bottom of the band, next to the chart.
    A chart with a readout band opens with a sensible default pick (ledger: the newest report;
    running error: the latest day; baseline: the closest model; the break: the newest scored

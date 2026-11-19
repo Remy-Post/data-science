@@ -445,7 +445,7 @@ async function chartStates(browser, origin, scheme, width) {
 
     // The ledger, with Cisco picked (filed a day later: the note must be visible and fit the band) and with NBIS picked.
     if (id === "ledger" && (width === 320 || width === 390)) {
-      for (const [name, downs, needle] of [["csco", 1, /The results came a day later, after close on Thu, Nov 12/], ["nbis", 2, /No official filing was found/]]) {
+      for (const [name, downs, needle] of [["csco", 1, /Thu, Nov 12, after close.*the results came a day later, so the move is measured on Fri, Nov 13/], ["nbis", 2, /No official filing was found/]]) {
         await page.keyboard.press("Home");
         for (let i = 0; i < downs; i += 1) await page.keyboard.press("ArrowDown");
         await page.waitForTimeout(100);
