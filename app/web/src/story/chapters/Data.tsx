@@ -50,7 +50,7 @@ export function DataBody() {
           {sources.length > 0 ? <Sources rows={sources} /> : null}
         </>
       ) : health.isError ? (
-        <EmptyState className="chapter-prose" title="The list of sources could not be loaded.">
+        <EmptyState className="chapter-prose story-pending-sources" title="The list of sources could not be loaded.">
           The <Link to="/health">data page</Link> lists every source when it can be reached.
         </EmptyState>
       ) : (

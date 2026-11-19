@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { formatCount, formatDayYear, formatFixed } from "../lib/format";
 import { EmptyState, Figure, RowHead, Table, TickerLink, type Column } from "../ui";
-import { FIELD, MarkGrid, eventRows, inLens, layoutField, moveStats, yearStats, type EventRow, type EventsPayload, type Lens, type YearStat } from "./events";
+import { FIELD, MarkGrid, defaultYear, eventRows, inLens, layoutField, moveStats, yearStats, type EventRow, type EventsPayload, type Lens, type YearStat } from "./events";
 import { eventFinding } from "./findings";
 import { HGrid, HaloText, Segmented, TickLabel, sessionText, sourceNote, useChartLabel } from "./parts";
 import { Readout } from "./Readout";
@@ -107,7 +107,8 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
   const byYear = useMemo(() => yearStats(rows), [rows]);
   const years = useMemo(() => byYear.map((y) => y.year), [byYear]);
   // A pick is a year (the keyboard's first level, opening on the newest) or one report (a press on a dot, or Enter on a year).
-  const [year, setYear] = useState(() => years[years.length - 1] ?? 0);
+  // It opens on the newest full calendar year: the data's own year is partial.
+  const [year, setYear] = useState(() => defaultYear(years, events.data_as_of));
   const { index, setIndex, bind } = usePick({
     count: visible.length,
     keep: true,
@@ -287,7 +288,12 @@ export function EventField({ events, headingLevel = 2 }: { events: EventsPayload
           <svg width={width || "100%"} height={layout.height} role="group" {...label.svg} className="absolute left-0 top-0 block select-none" {...bind} onKeyDown={onKeyDown}>
             {width > 0 ? (
               <>
-                {pickedRow ? null : <rect x={layout.x(shownYear)} y={layout.plot.top - FIELD.rail - FIELD.railGap} width={layout.slot} height={layout.plot.bottom - layout.plot.top + FIELD.rail + FIELD.railGap} fill="none" className="stroke-ink" strokeWidth={1.5} />}
+                {/* The picked year: a thin vertical rule through the plot with a tick on the axis (a box would read as the span of the test years). */}
+                {pickedRow ? null : (
+                  <>
+                    <line x1={layout.x(shownYear) + layout.slot / 2} x2={layout.x(shownYear) + layout.slot / 2} y1={layout.plot.top - FIELD.rail - FIELD.railGap} y2={layout.plot.bottom + 8} className="stroke-ink" strokeWidth={1.5} />
+                  </>
+                )}
                 {layout.spans.map((s) => {
                   const y = layout.spansTop + layout.spanRows * FIELD.spanRow;
                   return (

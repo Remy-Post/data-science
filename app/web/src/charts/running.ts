@@ -1,7 +1,7 @@
 import { FONT, textWidth } from "../lib/textWidth";
 import { formatDay } from "../lib/format";
 import { HIT, axisTicks, distanceToBar, dodge, linear, niceUpper, toPoints, type LinearScale } from "./geometry";
-import { MODELS, MODEL_KEYS, RANKING_MINIMUM, type ModelKey, type RunningPoint } from "./types";
+import { MODELS, MODEL_KEYS, type ModelKey, type RunningPoint } from "./types";
 
 // Chart 3, the running error (docs/v1/CHARTS.md): the cumulative mean miss of the three predictors across every
 // session of the live window, so the days still to come are visible as empty room.
@@ -21,6 +21,8 @@ export const RUNNING = {
   /** The width an end label ("Options 3.91") takes. */
   labelWidth: 80,
   labelGap: 14,
+  /** How far a label beside its last mark stands from the mark: clear of the pick's ring (8.7px) by a few px. */
+  labelOffset: 16,
   /** Empty sessions kept after the last one with data on a narrow chart. */
   spare: 2,
 } as const;
@@ -56,41 +58,14 @@ export type RunningLayout = {
   y: LinearScale;
   upper: number;
   yTicks: number[];
-  /** Every session is a tick; the labels are dates on Mondays and on the first day with data. */
-  sessionTicks: number[];
-  /** The x of each Monday session, for a longer tick (the weeks can be counted). */
-  mondayTicks: number[];
+  /** A tick and a date at each Monday and, where it clears them, at the first day with data. */
   xTicks: { text: string; x: number }[];
   plot: { left: number; right: number; top: number; bottom: number };
   days: RunningDay[];
   /** Days with scores that are not in the session list: the chart cannot place them, and says so instead of leaving them out. */
   unplaced: string[];
   series: RunningSeries[];
-  /** The stretch before the common set reaches twenty reports: through the crossing day, or to the right edge while it has not. */
-  tooFew: { x1: number; x2: number } | null;
-  /** Where "Too few to rank" is written inside the shading: the first spot that no line passes within 10px of. Null if the shading is too narrow or every spot is crossed. */
-  tooFewLabel: { x: number; y: number } | null;
 };
-
-const LABEL_WIDTH = 104;
-
-/** Does any line pass within `clear` px (vertically) of the box x1..x2 at y? Lines are straight between consecutive points. */
-function crossed(series: readonly RunningSeries[], x1: number, x2: number, y: number, clear: number): boolean {
-  return series.some((s) =>
-    s.points.some((p, i) => {
-      const q = s.points[i + 1];
-      const near = (px: number, py: number) => px >= x1 && px <= x2 && Math.abs(py - y) <= clear;
-      if (near(p.x, p.y)) return true;
-      if (!q || q.x === p.x) return false;
-      // Walk the segment where it crosses the box.
-      const lo = Math.max(x1, Math.min(p.x, q.x));
-      const hi = Math.min(x2, Math.max(p.x, q.x));
-      if (hi < lo) return false;
-      const at = (px: number) => p.y + ((q.y - p.y) * (px - p.x)) / (q.x - p.x);
-      return Math.abs(at(lo) - y) <= clear || Math.abs(at(hi) - y) <= clear || (at(lo) - y) * (at(hi) - y) < 0;
-    }),
-  );
-}
 
 type Pt = { x: number; y: number } | null;
 
@@ -121,19 +96,18 @@ const labelWidth = (text: string): number => textWidth(text, FONT.sans(400, 12))
 const LABEL_PAD = 3;
 
 /**
- * The x-axis labels: the first day with data and every Monday, at every width. Where two would touch (label width plus
- * a 6px gap), the Monday is left out, never the first day.
+ * The x-axis ticks and their dates: every Monday, and the first day with data where it clears them (label width plus a 3px gap). A
+ * Monday is never left out for the first day; the first day is left out when it would touch one.
  */
 export function axisLabels(sessions: readonly string[], x: LinearScale, firstData: number | null): { text: string; x: number }[] {
   const first = firstData === null ? undefined : sessions[firstData];
-  const candidates = sessions.flatMap((s, i) => (new Date(`${s}T00:00:00Z`).getUTCDay() === 1 || s === first ? [{ s, px: x(i), text: shortDay(s), keep: s === first }] : []));
-  const out: { text: string; x: number; keep: boolean }[] = candidates.filter((c) => c.keep).map((c) => ({ text: c.text, x: c.px, keep: true }));
-  for (const c of candidates) {
-    if (c.keep) continue;
-    const clear = out.every((o) => Math.abs(o.x - c.px) >= (labelWidth(o.text) + labelWidth(c.text)) / 2 + LABEL_PAD);
-    if (clear) out.push({ text: c.text, x: c.px, keep: false });
+  const mondays = sessions.flatMap((s, i) => (new Date(`${s}T00:00:00Z`).getUTCDay() === 1 ? [{ text: shortDay(s), x: x(i) }] : []));
+  const out = [...mondays];
+  if (first !== undefined && !mondays.some((m) => m.text === shortDay(first))) {
+    const c = { text: shortDay(first), x: x(sessions.indexOf(first)) };
+    if (out.every((o) => Math.abs(o.x - c.x) >= (labelWidth(o.text) + labelWidth(c.text)) / 2 + LABEL_PAD)) out.push(c);
   }
-  return out.sort((a, b) => a.x - b.x).map(({ text, x: px }) => ({ text, x: px }));
+  return out.sort((a, b) => a.x - b.x);
 }
 
 /** Where every line, mark, label and tick of the running error goes at a given width. */
@@ -172,7 +146,7 @@ export function layoutRunning(points: readonly RunningPoint[], allSessions: read
   const labelY = dodge(ends, RUNNING.labelGap, top + 8, bottom - 8);
   const labelX = right + RUNNING.labelInset;
   const lastX = Math.max(left, ...days.map((d) => d.x));
-  const beside = labelsBeside ? (lastX + 10 + RUNNING.labelWidth <= width ? "right" : "left") : null;
+  const beside = labelsBeside ? (lastX + RUNNING.labelOffset + RUNNING.labelWidth <= width ? "right" : "left") : null;
   const series = MODEL_KEYS.map((key, i): RunningSeries => {
     const pts = days.flatMap((d) => {
       const v = d.values[key];
@@ -186,7 +160,7 @@ export function layoutRunning(points: readonly RunningPoint[], allSessions: read
       marks: narrow ? (end ? [end] : []) : pts,
       label: {
         text: `${MODELS[key].name} ${(end?.value ?? 0).toFixed(2)}`,
-        x: beside === null ? labelX : (end?.x ?? left) + (beside === "right" ? 10 : -10),
+        x: beside === null ? labelX : (end?.x ?? left) + (beside === "right" ? RUNNING.labelOffset : -RUNNING.labelOffset),
         y: labelY[i] ?? bottom,
         value: end?.value ?? 0,
         anchor: beside === "left" ? "end" : "start",
@@ -196,13 +170,6 @@ export function layoutRunning(points: readonly RunningPoint[], allSessions: read
     };
   });
 
-  const crossing = days.find((d) => d.n >= RANKING_MINIMUM);
-  const tooFew = days.length === 0 ? null : { x1: left, x2: crossing ? crossing.x : right };
-  const tooFewX = left + 8;
-  const tooFewLabel =
-    tooFew && tooFew.x2 - tooFew.x1 >= LABEL_WIDTH + 16
-      ? ([top + 22, bottom - 16, top + 22 + 36].map((yy) => ({ x: tooFewX, y: yy })).find((c) => !crossed(series, c.x, c.x + LABEL_WIDTH, c.y, 10)) ?? null)
-      : null;
   const firstData = days[0]?.index ?? null;
   return {
     width,
@@ -212,15 +179,11 @@ export function layoutRunning(points: readonly RunningPoint[], allSessions: read
     y,
     upper,
     yTicks: axisTicks(upper),
-    sessionTicks: sessions.map((_, i) => x(i)),
-    mondayTicks: sessions.flatMap((s, i) => (new Date(`${s}T00:00:00Z`).getUTCDay() === 1 ? [x(i)] : [])),
     xTicks: axisLabels(sessions, x, firstData),
     plot: { left, right, top, bottom },
     days,
     unplaced,
     series,
-    tooFew,
-    tooFewLabel,
   };
 }
 

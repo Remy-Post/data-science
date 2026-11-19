@@ -44,8 +44,8 @@ export function TechSplit({ events, headingLevel = 2 }: { events: EventsPayload;
   const layout = useMemo(() => layoutTech(rows, width), [rows, width]);
   const stats = useMemo(() => techStats(rows), [rows]);
   const title = techFinding(stats.tech, stats.non);
-  // Opens on the technology bin that holds the median, so the band is never an empty slot.
-  const { index, bind } = usePick({ count: layout.upper * 2, locate: (x, y) => techHit(layout, x, y), initial: Math.min(layout.upper - 1, Math.floor(stats.tech.median ?? 0)), keep: true });
+  // No bar is picked at rest (a default pick would sit on the median tick and read as a bug): the band states the two medians instead.
+  const { index, bind } = usePick({ count: layout.upper * 2, locate: (x, y) => techHit(layout, x, y), keep: true });
   const label = useChartLabel(title, "Two histograms of the size of the earnings-day move, technology above, the rest below, on one axis. Each bar is the share of its group's reports in a 1-point bin. The arrow keys move between bins.");
   const readouts = useMemo(
     () =>
@@ -95,7 +95,23 @@ export function TechSplit({ events, headingLevel = 2 }: { events: EventsPayload;
         </div>
       }
     >
-      <Readout noun="a bar" plural="bars" action="read it" items={readouts} index={index} />
+      <Readout
+        noun="a bar"
+        plural="bars"
+        action="read it"
+        items={readouts}
+        index={index}
+        rest={
+          <div className="grid text-13">
+            {layout.groups.map((g) => (
+              <p key={g.key}>
+                <span className="font-semibold">{g.name}</span>
+                <span className="text-ink-2">: median {g.median === null ? dash : `${formatFixed(g.median, 1)}%`}, 90th percentile {g.p90 === null ? dash : `${formatFixed(g.p90, 1)}%`}.</span>
+              </p>
+            ))}
+          </div>
+        }
+      />
       <div ref={ref} className="mt-4">
         {label.description}
         <svg width={width || "100%"} height={layout.height} role="group" {...label.svg} className="block select-none" {...bind}>
@@ -117,7 +133,7 @@ export function TechSplit({ events, headingLevel = 2 }: { events: EventsPayload;
                   ))}
                   <line x1={plot.left} x2={plot.right} y1={r.barsBottom} y2={r.barsBottom} className="stroke-hair-strong" strokeWidth={1} />
                   {r.bars.map((b) => (
-                    <rect key={b.bin} x={b.x} y={b.y} width={b.width} height={b.height} className={pickedRow === ri && pickedBin === b.bin ? "fill-ink" : "fill-ink-2"} />
+                    <rect key={b.bin} x={b.x} y={b.y} width={b.width} height={b.height} className={pickedRow === ri && pickedBin === b.bin ? "fill-ink" : "fill-bar"} />
                   ))}
                   {pickedRow === ri && pickedBin !== null ? <rect x={layout.x(pickedBin)} y={r.barsTop - 2} width={layout.x(pickedBin + 1) - layout.x(pickedBin)} height={r.barsBottom - r.barsTop + 4} fill="none" className="stroke-ink" strokeWidth={1.5} /> : null}
                   {r.p90 ? (

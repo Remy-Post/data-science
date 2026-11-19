@@ -151,24 +151,24 @@
    "hex": "#FB8087"
   },
   "seq-0": {
-   "oklch": "oklch(0.27 0.035 168)",
-   "hex": "#142C23"
+   "oklch": "oklch(0.35 0.05 168)",
+   "hex": "#1B4234"
   },
   "seq-1": {
-   "oklch": "oklch(0.39 0.065 168)",
-   "hex": "#1A503E"
+   "oklch": "oklch(0.45 0.07 170)",
+   "hex": "#1F6150"
   },
   "seq-2": {
-   "oklch": "oklch(0.53 0.095 168)",
-   "hex": "#227D61"
+   "oklch": "oklch(0.58 0.10 168)",
+   "hex": "#2A8C6E"
   },
   "seq-3": {
-   "oklch": "oklch(0.68 0.12 168)",
-   "hex": "#37B08A"
+   "oklch": "oklch(0.73 0.12 168)",
+   "hex": "#4BBE98"
   },
   "seq-4": {
-   "oklch": "oklch(0.84 0.125 168)",
-   "hex": "#6CE5BB"
+   "oklch": "oklch(0.88 0.11 169)",
+   "hex": "#8BEFCB"
   }
  }
 }

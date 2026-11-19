@@ -584,6 +584,64 @@ const BREAK_REPORTS = [
   ["MELI", ["Home", "ArrowRight", "ArrowRight"]],
   ["APP", ["Home"]],
 ];
+// What the first screen of the story must hold (docs/v1/CHARTS.md chart 10): on a phone (390 x 844) the landing value's label, whole; at 1440 x 900
+// the whole plot of the break, its x axis included. Measured before anything is scrolled.
+async function firstScreen(page, width) {
+  if (width !== 390 && width !== 1440) return [];
+  try {
+    await page.waitForSelector(".story-fig-break svg[role=group]", { timeout: 15000 });
+  } catch {
+    return ["the break did not draw on the first screen"];
+  }
+  await page.waitForTimeout(300);
+  const m = await page.evaluate(() => {
+    const svg = document.querySelector(".story-fig-break svg[role=group]");
+    const land = svg?.querySelector("text.font-serif");
+    return { vh: window.innerHeight, scroll: window.scrollY, svgBottom: svg?.getBoundingClientRect().bottom ?? null, landBottom: land?.getBoundingClientRect().bottom ?? null };
+  });
+  if (width === 390 && (m.landBottom === null || m.landBottom > m.vh)) return [`the landing value of the break ends at ${Math.round(m.landBottom ?? 0)}px, below the first screen (${m.vh}px)`];
+  if (width === 1440 && (m.svgBottom === null || m.svgBottom > m.vh)) return [`the break's plot (with its x axis) ends at ${Math.round(m.svgBottom ?? 0)}px, below the first screen (${m.vh}px)`];
+  console.log(`      first screen at ${width}: landing ends ${Math.round(m.landBottom ?? 0)}px, plot ends ${Math.round(m.svgBottom ?? 0)}px of ${m.vh}px`);
+  return [];
+}
+
+// Rhythm: between the blocks of a chapter and between the parts of a figure the space is a value of the spacing scale (0.25 to 7rem) and
+// nothing else.
+async function rhythm(page) {
+  return page.evaluate(() => {
+    const scale = [0, 4, 8, 12, 16, 24, 32, 48, 72, 112];
+    const problems = [];
+    const name = (el) => `${el.tagName.toLowerCase()}${el.className && typeof el.className === "string" ? "." + el.className.split(" ")[0] : ""}`;
+    const parts = [...document.querySelectorAll(".story section.chapter, .story section.opening, .story figure:not([aria-busy])")];
+    for (const box of parts) {
+      let prev = null;
+      for (const el of box.children) {
+        const cs = getComputedStyle(el);
+        if (cs.display === "none" || cs.position === "absolute" || cs.position === "fixed" || el.hasAttribute("aria-hidden") || el.tagName === "SCRIPT") continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.height === 0) continue;
+        if (prev) {
+          const gap = Math.round((rect.top - prev.rect.bottom) * 10) / 10;
+          if (gap > 0 && !scale.some((v) => Math.abs(v - gap) <= 1)) problems.push(`${Math.round(gap)}px between ${name(prev.el)} and ${name(el)} in ${box.id || name(box)} is not a step of the spacing scale`);
+        }
+        prev = { el, rect };
+      }
+    }
+    return [...new Set(problems)].slice(0, 8);
+  });
+}
+
+// A page is judged and photographed once its data regions have finished loading (or failed): a skeleton's stand-in text is not the page. A region
+// that is still loading after the timeout is its own problem, not a screenshot of a skeleton.
+async function waitLoaded(page, problems, ms = 20000) {
+  const loading = () => document.querySelectorAll('[aria-busy="true"], .skeleton-bar').length;
+  try {
+    await page.waitForFunction(() => document.querySelectorAll('[aria-busy="true"], .skeleton-bar').length === 0, null, { timeout: ms });
+  } catch {
+    problems.push(`still loading after ${ms / 1000}s: ${await page.evaluate(loading)} region(s) still show a skeleton`);
+  }
+  await page.waitForTimeout(150);
+}
 async function breakReports(browser, origin, scheme, width) {
   const problems = [];
   const touch = width <= TOUCH_WIDTH;
@@ -651,7 +709,10 @@ try {
         await settle(page);
         await page.evaluate(() => document.fonts.ready);
         await page.waitForTimeout(400);
+        if (route === "/") problems.push(...(await firstScreen(page, width)));
         if (route === "/") await scrollThroughStory(page);
+        await waitLoaded(page, problems);
+        if (route === "/") problems.push(...(await rhythm(page)));
         const title = await page.title();
         if (!title || title === "Earnings" && route !== "/") problems.push(`tab title was not set (got "${title}")`);
         problems.push(...(await page.evaluate(audit, { scalePx: SCALE_PX, families: FAMILIES })));

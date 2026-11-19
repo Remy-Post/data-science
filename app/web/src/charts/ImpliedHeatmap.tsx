@@ -18,15 +18,18 @@ const STEP_BG: Record<Step, string> = { 0: "bg-seq-0", 1: "bg-seq-1", 2: "bg-seq
 function HeatLegend({ hasTheo, hasNull, hasReport }: { hasTheo: boolean; hasNull: boolean; hasReport: boolean }) {
   return (
     <div className="grid gap-2" data-legend>
-      <ul className="flex flex-wrap items-center gap-x-3 gap-y-1 text-13 text-ink-2">
-        <li className="text-ink-3">Implied move a day, %</li>
-        {STEP_LABELS.map((label, i) => (
-          <li key={label} className="flex items-center gap-1 whitespace-nowrap">
-            <span aria-hidden className={`inline-block h-3 w-4 ${STEP_BG[i as Step]}`} />
-            {label}
-          </li>
-        ))}
-      </ul>
+      {/* The ramp on one row at every width: five equal columns, each a swatch with its threshold under it. */}
+      <div>
+        <p className="text-13 text-ink-3">Implied move a day, %</p>
+        <ul className="mt-1 grid max-w-measure-13 grid-cols-5 text-12 text-ink-2">
+          {STEP_LABELS.map((label, i) => (
+            <li key={label} className="whitespace-nowrap">
+              <span aria-hidden className={`block h-3 ${STEP_BG[i as Step]}`} />
+              <span className="mt-1 block">{label}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
       <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-13 text-ink-2">
         {hasReport ? (
           <li className="flex items-center gap-2 whitespace-nowrap">

@@ -30,7 +30,7 @@ export function LimitsBody() {
   return (
     <>
       <p className="chapter-finding">These are the main reasons to hold the results loosely, each with its size where the data can measure it.</p>
-      <Prose className={settled ? "chapter-prose" : "chapter-prose story-pending-limits"}>
+      <Prose className={settled && list.length > 0 ? "chapter-prose" : "chapter-prose story-pending-limits"}>
         {settled ? (
           list.length > 0 ? (
             <ul>

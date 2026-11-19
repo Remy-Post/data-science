@@ -249,7 +249,7 @@ describe("the models chapter", () => {
       "The sealed years are scored once, with a model fitted only on the earlier years. The live test is separate. Both predictors were frozen on Wed, Nov 4, the day the live test began. The linear model (v0) was refitted on every report up to Tue, Nov 3, so every live prediction is for a report it had not seen.",
     );
     expect(text.match(/frozen on/g)).toHaveLength(1);
-    expect(read(splitLede(events)) ?? "").not.toContain("frozen");
+    expect(read(splitLede(events))).not.toContain("frozen");
   });
   it("never says the live v0 has not seen the sealed years: it says plainly it was refitted on every report up to its freeze", () => {
     const text = read(fitSentences(events, meta));

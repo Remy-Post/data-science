@@ -17,6 +17,7 @@ import { heatRows, heatStat } from "./heatmap";
 import { CompanyGapPaths, CompanyImpliedHistory, StoryBreak, StoryEventField, StoryImpliedHeatmap, StoryTechSplit } from "./loaders";
 import { techGroups, techUpper } from "./tech";
 import { plainCompanyName } from "../lib/companyName";
+import { formatFixed } from "../lib/format";
 import { FONT, textWidth } from "../lib/textWidth";
 
 // The charts draw at the container's width, which jsdom cannot measure: fix it (the unit tests of layout do the pixel work).
@@ -128,7 +129,9 @@ describe("EventField", () => {
     const user = userEvent.setup();
     const { container } = render(<EventField events={events} />);
     const stats = yearStats(rows);
-    const last = stats[stats.length - 1];
+    // The newest year is the data's own, partial, year: it opens on the one before it, the newest full calendar year.
+    const last = stats[stats.length - 2];
+    expect(stats[stats.length - 1]?.year).toBe(Number(events.data_as_of?.slice(0, 4)));
     const band = () => screen.getByRole("status");
     expect(band()).toHaveTextContent(String(last?.year));
     expect(band()).toHaveTextContent(`${last?.n} reports`);
@@ -136,14 +139,14 @@ describe("EventField", () => {
     expect(band()).not.toHaveTextContent(/Select a dot/);
     svgOf(container).focus();
     await user.keyboard("{ArrowLeft}");
-    const before = stats[stats.length - 2];
+    const before = stats[stats.length - 3];
     expect(band()).toHaveTextContent(String(before?.year));
     expect(band()).toHaveTextContent(`Median ${before?.median.toFixed(1)}%`);
     await user.keyboard("{Home}");
     expect(band()).toHaveTextContent("2004");
     expect(band()).toHaveTextContent("67 reports");
     await user.keyboard("{End}");
-    expect(band()).toHaveTextContent(String(last?.year));
+    expect(band()).toHaveTextContent(String(stats[stats.length - 1]?.year));
     // 23 years take 22 presses, not 7,017.
     await user.keyboard("{Home}{ArrowRight}");
     expect(band()).toHaveTextContent("2005");
@@ -181,7 +184,7 @@ describe("EventField", () => {
     await user.pointer({ target: svgOf(container), keys: "[MouseLeft]" });
     expect(screen.getByRole("status")).toHaveTextContent(/reports/);
     await user.click(screen.getByRole("button", { name: "Tech" }));
-    expect(screen.getByRole("status")).toHaveTextContent("2026");
+    expect(screen.getByRole("status")).toHaveTextContent("2025");
   });
   it("keeps the same readout height for every pick: the band is sized by a worst case, not by the pick", () => {
     render(<EventField events={events} />);
@@ -219,16 +222,18 @@ describe("TechSplit", () => {
   });
   it("draws a bar per bin and per group", () => {
     const { container } = render(<TechSplit events={events} />);
-    const bars = svgOf(container).querySelectorAll("rect.fill-ink-2");
-    // One bar is picked (the technology bin of the median, opened on) and drawn in ink.
-    expect(bars).toHaveLength(2 * techUpper(rows) - 1);
+    const bars = svgOf(container).querySelectorAll("rect.fill-bar");
+    // No bar is picked at rest, so every bar is the quiet ink.
+    expect(bars).toHaveLength(2 * techUpper(rows));
   });
-  it("opens on the technology bin that holds the median, and reads another from the keyboard", async () => {
+  it("opens with no bar picked: the band states the two medians, and a bar is read from the keyboard", async () => {
     const user = userEvent.setup();
     const { container } = render(<TechSplit events={events} />);
-    const [tech] = techGroups(rows, techUpper(rows));
-    const bin = Math.floor(tech?.median ?? 0);
-    expect(screen.getByRole("status")).toHaveTextContent(`Moves of ${bin} to ${bin + 1} points`);
+    const [tech, non] = techGroups(rows, techUpper(rows));
+    expect(screen.getByRole("status")).toHaveTextContent(`median ${formatFixed(tech?.median ?? 0, 1)}%`);
+    expect(screen.getByRole("status")).toHaveTextContent(`median ${formatFixed(non?.median ?? 0, 1)}%`);
+    expect(screen.getByRole("status")).not.toHaveTextContent("Moves of");
+    expect(container.querySelectorAll("rect.fill-ink")).toHaveLength(0);
     svgOf(container).focus();
     await user.keyboard("{Home}");
     expect(screen.getByRole("status")).toHaveTextContent("Technology");

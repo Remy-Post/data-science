@@ -357,24 +357,24 @@ describe("RunningError", () => {
     render(<RunningError live={live} meta={meta} />);
     expect(screen.queryByText(/sessions\./)).not.toBeInTheDocument();
   });
-  it("titles the axis Trading sessions and ticks every session", () => {
+  it("titles the axis Trading sessions", () => {
     chartWidth.value = 700;
     viewport(1024);
     const { container } = render(<RunningError live={live} meta={meta} />);
     const svg = svgOf(container);
     expect([...svg.querySelectorAll("text")].map((t) => t.textContent)).toContain("Trading sessions");
-    expect(svg.querySelectorAll("line[y2]").length).toBeGreaterThan(27);
   });
   it("says how far apart the three averages are, without ranking anyone or repeating the scoreboard", () => {
     render(<RunningError live={live} meta={meta} />);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("After 15 reports the three averages are within 0.47 points of each other.");
   });
-  it("writes Too few to rank inside the shading", () => {
+  it("shades nothing and writes no label in the plot: the note says there are too few reports to rank", () => {
     chartWidth.value = 700;
     viewport(1024);
     const { container } = render(<RunningError live={live} meta={meta} />);
-    expect(within(svgOf(container) as unknown as HTMLElement).getByText("Too few to rank")).toBeInTheDocument();
-    expect(svgOf(container).querySelector("rect.fill-surface")).not.toBeNull();
+    expect(svgOf(container).textContent).not.toContain("Too few to rank");
+    expect(svgOf(container).querySelector("rect.fill-surface")).toBeNull();
+    expect(document.querySelector("figcaption")).toHaveTextContent("Too few reports to rank until there are 20.");
   });
   it("draws one in-plot sentence and no axis before any report is scored", () => {
     const { container } = render(<RunningError live={liveEdge["Nothing scored yet"]} meta={meta} />);
@@ -407,13 +407,15 @@ describe("RunningError", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/Fri, Nov 13, after 15 reports/);
     expect(screen.getByRole("status").textContent).not.toMatch(/Select a|Tap a|arrow keys/i);
   });
-  it("draws a longer tick at each Monday, so the weeks can be counted", () => {
+  it("ticks the Mondays and the first day with data, and only those: a tick for each date written under the axis", () => {
     chartWidth.value = 700;
     viewport(1024);
     const { container } = render(<RunningError live={live} meta={meta} />);
     const mondays = meta.live_window.session_dates.filter((d) => new Date(`${d}T00:00:00Z`).getUTCDay() === 1);
     expect(mondays.length).toBeGreaterThan(4);
-    expect(svgOf(container).querySelectorAll("line.stroke-ink-3[y2]:not([x1='0'])").length).toBeGreaterThanOrEqual(mondays.length);
+    const dates = [...svgOf(container).querySelectorAll("text")].map((t) => t.textContent).filter((t) => /^[A-Z][a-z]{2} \d+$/.test(t));
+    expect(dates.length).toBeGreaterThanOrEqual(mondays.length);
+    expect(svgOf(container).querySelectorAll("line.stroke-hair-strong[y2]").length).toBeGreaterThanOrEqual(dates.length);
   });
   it("reads a picked day from the keyboard", async () => {
     const user = userEvent.setup();
@@ -454,9 +456,10 @@ describe("BaselineChart", () => {
     const svg = svgOf(container);
     expect(svg.querySelectorAll("circle.fill-ink")).toHaveLength(7);
     expect(svg.querySelectorAll("g.stroke-ink")).toHaveLength(7);
-    const ps = [...svg.querySelectorAll("text")].filter((t) => /^p\u00A0[=<]/.test(t.textContent));
+    // The p values are plain numbers under the header "p (unadjusted)", which is there at every width.
+    const ps = [...svg.querySelectorAll("text")].filter((t) => /^(0\.\d\d|1\.00|<\s?0\.001)$/.test(t.textContent) && t.getAttribute("text-anchor") === "end");
     expect(ps).toHaveLength(7);
-    for (const p of ps) expect(p).toHaveAttribute("text-anchor", "end");
+    expect([...svg.querySelectorAll("text")].filter((t) => t.textContent === "p (unadjusted)")).toHaveLength(1);
   });
   it("labels the zero line and the frozen model's row, once each", () => {
     const { container } = render(<BaselineChart validation={validation} />);
@@ -548,7 +551,7 @@ describe("BaselineChart", () => {
     models.forEach((m, i) => {
       expect(within(rows[i]!).getByRole("rowheader")).toHaveTextContent(m.family);
       expect(within(rows[i]!).getByRole("rowheader")).toHaveTextContent(m.features);
-      expect(within(rows[i]!).getAllByRole("cell")[0]).toHaveTextContent((m.diff < 0 ? "−" : "+") + Math.abs(m.diff).toFixed(3));
+      expect(within(rows[i]!).getAllByRole("cell")[0]).toHaveTextContent(Number(Math.abs(m.diff).toFixed(2)) === 0 ? "0.00" : (m.diff < 0 ? "−" : "+") + Math.abs(m.diff).toFixed(2));
     });
   });
 });
@@ -754,7 +757,7 @@ describe("the table views follow the table-view rules", () => {
     const table = screen.getByRole("table");
     expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Model", "Difference, points", "95% interval", "p\u2011value (unadjusted)"]);
     // The interval is one cell: "−0.115 to +0.049".
-    expect(within(table).getAllByRole("cell")[1]).toHaveTextContent("−0.115 to +0.049");
+    expect(within(table).getAllByRole("cell")[1]).toHaveTextContent("−0.12 to +0.05");
     // "frozen for the live test" is a 12px sub-line directly under the model's name; the other rows have no sub-line, so their rows are not padded.
     const heads = within(table).getAllByRole("rowheader");
     expect(heads.filter((h) => h.textContent.includes("frozen for the live test"))).toHaveLength(1);
@@ -770,7 +773,7 @@ describe("the table views follow the table-view rules", () => {
     await user.click(screen.getByRole("button", { name: "View as table" }));
     const table = screen.getByRole("table");
     expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Model", "Difference, points", "p\u2011value (unadjusted)"]);
-    expect(within(table).getAllByRole("cell")[0]).toHaveTextContent("−0.033−0.115 to +0.049");
+    expect(within(table).getAllByRole("cell")[0]).toHaveTextContent("−0.03−0.12 to +0.05");
   });
   it("baseline: a count or a Holm-adjusted p that differs between rows becomes a sub-line instead of a note", async () => {
     const user = userEvent.setup();

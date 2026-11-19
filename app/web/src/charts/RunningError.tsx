@@ -6,7 +6,7 @@ import { ClaimMark } from "./marks";
 import { runningFinding } from "./findings";
 import { Readout } from "./Readout";
 import { WIDE_FROM, layoutRunning, runningDayLabel, runningHit, type RunningDay } from "./running";
-import { MODELS, MODEL_KEYS, type LivePayload, type MetaPayload } from "./types";
+import { MODELS, MODEL_KEYS, RANKING_MINIMUM, type LivePayload, type MetaPayload } from "./types";
 import { usePick } from "./usePick";
 import { useChartWidth } from "./useChartWidth";
 import { useMinWidth } from "./useMinWidth";
@@ -39,7 +39,7 @@ export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePaylo
   const layout = useMemo(() => layoutRunning(live.running_error, sessions, width, wide, beside), [live.running_error, sessions, width, wide, beside]);
   const { index, bind } = usePick({ count: layout.days.length, locate: (x, y) => runningHit(layout, x, y), initial: layout.days.length - 1, keep: true });
   const title = runningFinding(live.running_error);
-  const label = useChartLabel(title, "Three lines, one per predictor: the average miss so far, from zero, after each day that added a report. The shaded stretch is too early to rank. The arrow keys move between days.");
+  const label = useChartLabel(title, "Three lines, one per predictor: the average miss so far, from zero, after each day that added a report. The arrow keys move between days.");
   const picked = index === null ? null : layout.days[index];
   const { plot } = layout;
   const readouts = useMemo(
@@ -78,7 +78,7 @@ export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePaylo
       title={title}
       headingLevel={headingLevel}
       subtitle={`The average miss so far, in percentage points, after each day that added a report.${narrow ? ` ${done}\u00A0of\u00A0${total} trading sessions have passed.` : ""}`}
-      source={sourceNote("Cumulative mean absolute error on the reports all three predicted, by reaction day.")}
+      source={sourceNote(`Cumulative mean absolute error on the reports all three predicted, by reaction day.${layout.days.some((d) => d.n < RANKING_MINIMUM) ? ` Too few reports to rank until there are ${RANKING_MINIMUM}.` : ""}`)}
       table={<Table caption="Cumulative average miss by reaction day, in percentage points" columns={runningColumns()} rows={layout.days} rowKey={(d) => d.day} fit />}
     >
       {empty ? null : <Readout noun="a day" plural="days" action="read the scores after it" items={readouts} index={index} />}
@@ -95,19 +95,11 @@ export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePaylo
               <TickLabel x={0} y={12} anchor="start">
                 Average miss, percentage points
               </TickLabel>
-              {layout.tooFew ? (
-                <>
-                  <rect x={layout.tooFew.x1} y={plot.top} width={Math.max(0, layout.tooFew.x2 - layout.tooFew.x1)} height={plot.bottom - plot.top} className="fill-surface" />
-                </>
-              ) : null}
               <HGrid ys={layout.yTicks.map((t) => layout.y(t))} left={plot.left} right={plot.right} />
               <line x1={plot.left} x2={plot.right} y1={plot.bottom} y2={plot.bottom} className="stroke-hair-strong" strokeWidth={1} />
-              {layout.sessionTicks.map((tx) => (
-                <line key={tx} x1={tx} x2={tx} y1={plot.bottom} y2={plot.bottom + 4} className="stroke-hair-strong" strokeWidth={1} />
-              ))}
-              {/* A longer tick for each Monday, so the weeks can be counted. */}
-              {layout.mondayTicks.map((tx) => (
-                <line key={`m${tx}`} x1={tx} x2={tx} y1={plot.bottom} y2={plot.bottom + 9} className="stroke-ink-3" strokeWidth={1} />
+              {/* A tick for each date written under the axis: the Mondays, and the first day with data where it clears them. */}
+              {layout.xTicks.map((t) => (
+                <line key={`t${t.text}`} x1={t.x} x2={t.x} y1={plot.bottom} y2={plot.bottom + 5} className="stroke-hair-strong" strokeWidth={1} />
               ))}
               {[0, ...layout.yTicks].map((t) => (
                 <TickLabel key={t} x={plot.left - 6} y={layout.y(t) + 4} anchor="end">
@@ -122,12 +114,8 @@ export function RunningError({ live, meta, headingLevel = 2 }: { live: LivePaylo
               <TickLabel x={(plot.left + plot.right) / 2} y={plot.bottom + 40}>
                 Trading sessions
               </TickLabel>
-              {picked ? <line x1={picked.x} x2={picked.x} y1={plot.top} y2={plot.bottom} className="stroke-ink-3" strokeWidth={1} /> : null}
-              {layout.tooFewLabel ? (
-                <HaloText x={layout.tooFewLabel.x} y={layout.tooFewLabel.y} className="fill-ink-3 font-sans text-12 font-medium">
-                  Too few to rank
-                </HaloText>
-              ) : null}
+              {/* The pick is the rings on the lines and a tick on the axis, not a line through the plot. */}
+              {picked ? <line x1={picked.x} x2={picked.x} y1={plot.bottom} y2={plot.bottom + 10} className="stroke-ink" strokeWidth={2} /> : null}
               {layout.series.map((s) => (
                 <g key={s.key}>
                   <path d={s.path} fill="none" className={LINE[s.key]} strokeWidth={1.5} />
