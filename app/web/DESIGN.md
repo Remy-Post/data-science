@@ -130,12 +130,12 @@ file identifiers only; dates and times are set in the grotesk with tabular figur
 - Subtitles and ledes use the same 34rem measure as body text.
 - Spacing scale in rem: 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4.5, 7. Side gutter at least 20px.
 - Page scale. Every size is in rem, and the root font size is the page's one scale (base.css): the reader's default up to
-  a 1440 x 900 window, then growing 1px for every 300px of width and 150px of height, whichever is less, to at most
-  1.5 times (24px at 3840 x 2160). A large screen shows the same layout as a laptop, larger and sharper. The cap is
-  physical: at 1.5 body text is about 4.4mm tall on a 32-inch 4K screen, already large for reading, so past it a wider
-  screen adds margin, not size, and the column keeps its 66-character measure. Nothing is sized in px except hairlines, outlines and focus rings, and the text inside a chart's svg (base px that
-  its viewBox scales, section 6); icons are rem.
-  Breakpoints stay on the reader's default rem, so the layout changes where it always did.
+  a 1440 x 900 window; then it grows with width and height, whichever is less, gently to 2560 x 1440 (19.6px, a 27-inch
+  1440p screen) and faster to 2x at 3840 x 2160 (32px). A window 3840 wide at 1x is a 4K panel at 100% or a 40-inch
+  screen read from further away, so at 2x the page takes the angle a laptop page does. A large screen shows the same
+  layout as a laptop, larger and sharper; past the cap a wider screen adds margin, not size. Nothing is sized in px
+  except hairlines, outlines and focus rings, and the text inside a chart's svg (base px that its viewBox scales,
+  section 6); icons are rem. Breakpoints stay on the reader's default rem, so the layout changes where it always did.
 - Hairlines separate; cards are not used for layout. Radius 2px on controls, 0 on plates.
 - Touch targets at least 44px. Nothing depends on hover. Safe-area insets respected.
 - No horizontal page scroll at any width; wide tables scroll inside their own container, and a
