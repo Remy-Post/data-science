@@ -696,7 +696,7 @@ async function titleBlock(page, width) {
     const sizes = new Set();
     for (const table of document.querySelectorAll("main table")) {
       const body = table.querySelector("tbody tr");
-      for (const [i, th] of [...table.querySelectorAll("thead th:not([data-filler])")].entries()) {
+      for (const th of table.querySelectorAll("thead th:not([data-filler])")) {
         if (th.getBoundingClientRect().width === 0 || !th.textContent.trim()) continue;
         const cs = getComputedStyle(th);
         sizes.add(`${cs.fontSize}/${cs.fontWeight}/${cs.color}`);

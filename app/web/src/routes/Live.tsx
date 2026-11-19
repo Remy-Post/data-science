@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useApiResource } from "../api";
-import { LiveLedger, LiveRunningError, LiveScoreboard } from "../charts";
+import { LiveLedger, LiveRunningError, LiveScoreboard } from "../charts/loadersLive";
 import { asOfPrefix, formatDay } from "../lib/format";
 import { liveLede } from "../lib/liveStatus";
 import { Page, Plate, TextSkeleton } from "../ui";

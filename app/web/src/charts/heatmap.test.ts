@@ -169,7 +169,8 @@ describe("visibleRows", () => {
 
 describe("heatScope, the caption of what the grid covers", () => {
   const withGroups = (reported: number, soon: number, sessions = surface.meta.sessions) => {
-    const tickers = surface.tickers.map((t, i) => ({ ...t, group: (i < reported ? "reported" : i < reported + soon ? "soon" : "rest") as typeof t.group }));
+    const groupOf = (i: number): (typeof surface.tickers)[number]["group"] => (i < reported ? "reported" : i < reported + soon ? "soon" : "rest");
+    const tickers = surface.tickers.map((t, i) => ({ ...t, group: groupOf(i) }));
     return { ...surface, tickers, meta: { ...surface.meta, sessions } };
   };
   const n = surface.tickers.length;

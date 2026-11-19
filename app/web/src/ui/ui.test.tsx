@@ -363,7 +363,9 @@ describe("Footer", () => {
     expect(screen.getByText("Checking the data source.")).toBeInTheDocument();
     // No window until the API has said what it is: the footer never invents dates.
     const visible = screen.getByRole("contentinfo").cloneNode(true) as HTMLElement;
-    visible.querySelectorAll("[aria-hidden]").forEach((n) => n.remove());
+    visible.querySelectorAll("[aria-hidden]").forEach((n) => {
+      n.remove();
+    });
     expect(visible.textContent).not.toMatch(/2026/);
   });
   it("holds the room of the live window's dates while they wait, drawn as a bar that is never read, and not when there is no answer", async () => {

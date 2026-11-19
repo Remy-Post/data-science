@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { LedgerStrip } from "../../charts";
+import { LedgerStrip } from "../../charts/LedgerStrip";
 import { useCurrentYear } from "../../lib/clock";
 import { shiftNote, type LiveTestView } from "../../lib/companyView";
 import { formatMoment, parseInstant } from "../../lib/format";
