@@ -110,9 +110,15 @@ ARCHIVES = "https://www.sec.gov/Archives/edgar/data"
 # term column -> whole-word regex (see the module docstring for the reasoning)
 TERM_PATTERNS: dict[str, re.Pattern[str]] = {
     "term_artificial_intelligence": re.compile(r"\bartificial[\s-]+intelligence\b", re.I),
+    # Case-sensitive on purpose (no re.I): only the uppercase token counts, so "Ai", "aid" and
+    # "mail" do not match. The optional prefix also admits GenAI, genAI and GENAI; \b on both
+    # sides still lets "AI-powered", "AI's" and "(AI)" through.
     "term_ai": re.compile(r"\b(?:[Gg]en|GEN)?AI\b"),
     "term_generative": re.compile(r"\bgenerative\b", re.I),
+    # Case-sensitive; the \b before the G keeps "vGPU" out.
     "term_gpu": re.compile(r"\bGPUs?\b"),
+    # [\s-]* is zero or more separators, so "datacenter" counts as well as "data center" and
+    # "data-center"; cent(?:er|re)s? covers the British spelling and the plural.
     "term_data_center": re.compile(r"\bdata[\s-]*cent(?:er|re)s?\b", re.I),
     "term_machine_learning": re.compile(r"\bmachine[\s-]+learning\b", re.I),
 }
@@ -126,9 +132,11 @@ _limiter = RateLimiter(0.15)    # ~6-7 requests/s, under the SEC's 10/s ceiling
 
 
 # ============================================================ text -> numbers (pure)
+# A letter or digit: \w minus the underscore, so a run of "_" (a table border) is not a word.
 _HAS_ALNUM = re.compile(r"[^\W_]")
 _INVISIBLE = re.compile("[\\u200b\\u200c\\u200d\\u2060\\ufeff\\u00ad]")  # zero-width + soft hyphen
 _HYPHENS = re.compile("[\\u2010\\u2011]")    # typographic and non-breaking hyphen (Word writes U+2011)
+# For str patterns \s also matches non-breaking spaces and other Unicode whitespace.
 _SPACES = re.compile(r"\s+")
 
 
@@ -173,6 +181,8 @@ _SKIP_TAGS = {"script", "style", "title", "ix:header"}   # never prose (ix:heade
 _BREAK_TAGS = {"p", "div", "br", "tr", "td", "th", "li", "ul", "ol", "table", "hr",
                "h1", "h2", "h3", "h4", "h5", "h6", "sup", "sub", "blockquote", "pre",
                "dt", "dd", "center", "caption"}
+# An opening tag that only an HTML page contains; document_text uses it to tell an HTML exhibit
+# saved as .txt from real plain text.
 _LOOKS_HTML = re.compile(r"<\s*(?:html|body|table|div|p|br|font|span)\b", re.I)
 
 
@@ -182,23 +192,31 @@ class _TextExtractor(HTMLParser):
     &#8217; and the like inside text."""
 
     def __init__(self) -> None:
+        """`parts` collects the text and the spaces inserted at block tags. `_skip` is a depth
+        counter, not a flag: text is dropped while it is above zero, so nested skipped elements
+        close correctly."""
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
         self._skip = 0
 
     def handle_starttag(self, tag: str, attrs) -> None:
+        """Enter a skipped element, or put a space where a block-level tag begins so the text on
+        either side is not glued into one word."""
         if tag in _SKIP_TAGS:
             self._skip += 1
         elif tag in _BREAK_TAGS:
             self.parts.append(" ")
 
     def handle_endtag(self, tag: str) -> None:
+        """Leave a skipped element (never below zero, so a stray end tag cannot cancel the next
+        skipped element) or put a space where a block-level tag ends."""
         if tag in _SKIP_TAGS:
             self._skip = max(0, self._skip - 1)
         elif tag in _BREAK_TAGS:
             self.parts.append(" ")
 
     def handle_data(self, data: str) -> None:
+        """Keep text that lies outside every skipped element."""
         if not self._skip:
             self.parts.append(data)
 
@@ -224,6 +242,7 @@ def document_text(raw: bytes, name: str = "") -> str:
     """Clean text of a fetched exhibit. 2004-2008 exhibits are often plain .txt; those
     are only whitespace-normalised unless they actually contain HTML-like markup."""
     text = decode_bytes(raw)
+    # A heuristic: only the first 20,000 characters are searched for markup.
     if name.lower().endswith(".txt") and not _LOOKS_HTML.search(text[:20000]):
         return normalise_text(text)
     return html_to_text(text)
@@ -249,6 +268,8 @@ class _TableParser(HTMLParser):
     the previous one, so pages that omit end tags still parse."""
 
     def __init__(self) -> None:
+        """`tables` is a list of tables, each a list of rows, each a list of cells. `_rows`,
+        `_row` and `_cell` point at the table, row and cell being filled (None outside one)."""
         super().__init__(convert_charrefs=True)
         self.tables: list[list[list[dict]]] = []
         self._rows: list[list[dict]] | None = None
@@ -256,6 +277,7 @@ class _TableParser(HTMLParser):
         self._cell: dict | None = None
 
     def handle_starttag(self, tag: str, attrs) -> None:
+        """Open a table, row or cell; the first link inside a cell is kept as its href."""
         if tag == "table":
             self._rows = []
             self.tables.append(self._rows)
@@ -271,6 +293,7 @@ class _TableParser(HTMLParser):
             self._cell["href"] = dict(attrs).get("href") or ""
 
     def handle_endtag(self, tag: str) -> None:
+        """Close a cell, row or table; closing one also closes everything inside it."""
         if tag in ("td", "th"):
             self._cell = None
         elif tag == "tr":
@@ -279,6 +302,7 @@ class _TableParser(HTMLParser):
             self._rows = self._row = self._cell = None
 
     def handle_data(self, data: str) -> None:
+        """Collect text only while inside a cell; text between cells is ignored."""
         if self._cell is not None:
             self._cell["text"].append(data)
 
@@ -296,6 +320,7 @@ def _resolve(href: str, base_url: str) -> str:
     return urljoin(base_url, inner[0]) if inner else url
 
 
+# Column order of the "Document Format Files" table, used for a table without a header row.
 _DEFAULT_COLUMNS = {"seq": 0, "description": 1, "document": 2, "type": 3, "size": 4}
 
 
@@ -315,9 +340,11 @@ def parse_index(markup: str, base_url: str) -> list[Doc]:
     for rows in parser.tables:
         columns: dict[str, int] | None = None
         for cells in rows:
+            # A row made only of <th> cells is the header: it says which column holds what.
             if cells and all(c["th"] for c in cells):
                 columns = {_cell_text(c).lower(): i for i, c in enumerate(cells)}
                 continue
+            # With no header row, fall back to the standard column order for rows wide enough.
             cols = columns if columns is not None else (_DEFAULT_COLUMNS if len(cells) >= 4 else None)
             if not cols or "document" not in cols or "type" not in cols:
                 continue
@@ -335,12 +362,16 @@ def parse_index(markup: str, base_url: str) -> list[Doc]:
 
 
 _READABLE = (".htm", ".html", ".txt")
+# EX-99, EX99, EX-99.1, EX-99.01 ...: matched against the type with spaces removed and in upper
+# case. Group 1 is the exhibit number without leading zeros; it is absent for a bare EX-99.
 _EX99 = re.compile(r"^EX-?99(?:\.0*(\d+))?")
+# "press release", "earnings release" or "news release", with any whitespace between the words.
 _PRESS = re.compile(r"press\s+release|(?:earnings|news)\s+release", re.I)
 
 
 def _exhibit_number(doc_type: str) -> int | None:
     """99.1 -> 1, 99.01 -> 1, bare EX-99 -> 0, anything that is not EX-99* -> None."""
+    # Spaces are removed first, so "EX 99.1" reads as EX99.1, which the pattern accepts.
     match = _EX99.match(re.sub(r"\s+", "", doc_type).upper())
     if not match:
         return None
@@ -354,6 +385,7 @@ def choose_exhibit(docs: Iterable[Doc], primary_doc: str = "",
     order breaks ties), else the primary document if it is described as a press
     release, else None. Non-text files (PDF, images) are never chosen."""
     readable = [d for d in docs if d.name.lower().endswith(_READABLE)]
+    # (exhibit number, page position, document): the position breaks ties between equal numbers.
     exhibits = [(_exhibit_number(d.type), i, d) for i, d in enumerate(readable)]
     exhibits = [e for e in exhibits if e[0] is not None]
     for number, _, doc in exhibits:
@@ -386,6 +418,8 @@ def _read_cache(path: Path) -> tuple[bytes, str] | None:
         return None
     try:
         body = gzip.decompress(path.read_bytes())
+    # A gzip file cut off by a killed job raises EOFError, a damaged one OSError (BadGzipFile) or
+    # zlib.error: all mean "not a usable cache file".
     except (OSError, EOFError, zlib.error):
         path.unlink(missing_ok=True)
         return None
@@ -456,6 +490,7 @@ def process_filing(filing: dict, fetch: Callable[[str], bytes] = sec_fetch,
     non-ok rows (printed to the run log; the CSV keeps only the status).
     """
     row = {col: "" for col in FIELDS}
+    # status starts as "error": a path that returns or raises without setting one stays an error.
     row.update(cik=int(filing["cik"]), accession=filing["accession"], form=filing["form"],
                acceptance_utc=filing["acceptance_utc"], status="error",
                fetched_at_utc=utc_stamp())
@@ -522,6 +557,7 @@ def pending_filings(filings: Iterable[dict], existing: dict[str, dict], *,
         seen.add(acc)
         if wanted is not None and int(f["cik"]) not in wanted:
             continue
+        # A filing without an acceptance time ("") counts as year 0, so --since leaves it out.
         if since is not None and int(f["acceptance_utc"][:4] or 0) < since:
             continue
         if needs_fetch(existing.get(acc)):

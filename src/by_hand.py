@@ -242,6 +242,8 @@ def _nearest_neighbours(Xt: np.ndarray, Xq: np.ndarray, k: int) -> tuple[np.ndar
     """
     n_train, n_features = Xt.shape
     n_query = len(Xq)
+    # Queries per block so that rows x n_train x n_features stays within _CHUNK_ELEMENTS (at
+    # least one query, however large the training set).
     rows = max(1, _CHUNK_ELEMENTS // (n_train * n_features))
     dist = np.empty((n_query, k))
     idx = np.empty((n_query, k), dtype=np.intp)
@@ -276,6 +278,8 @@ def _inverse_distance_weights(dist: np.ndarray) -> np.ndarray:
         w = 1.0 / dist
     infinite = np.isinf(w)
     rows = infinite.any(axis=1)
+    # In a row with a zero distance, the boolean mask becomes the weights: True -> 1.0 for the
+    # coinciding neighbours, False -> 0.0 for all the others.
     w[rows] = infinite[rows]
     return w
 

@@ -44,6 +44,11 @@ STATUS = "_status.json"
 
 
 def publish(out: Path) -> Path:
+    """Write the offline copy into `out` and return the path of its snapshot.json.
+
+    The copy is `snapshot.json` (marked `source: "static"`, runs disabled), `jobs.json` (the job list with no
+    runs) and `figures/*.png`, then the v1 copy (`write_v1`). Both JSON files are written under a `.tmp` name
+    and renamed into place, so an interrupted run never leaves a truncated file behind."""
     out.mkdir(parents=True, exist_ok=True)
     (out / "figures").mkdir(exist_ok=True)
     body = {**snapshot(), "source": "static", "runs_enabled": False}
@@ -271,6 +276,7 @@ def _remember(v1: Path, keep: Path | None) -> bool:
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Command line: `python -m app.api.publish --out DIR`. Prints the path of the snapshot.json it wrote."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, required=True)
     print(publish(parser.parse_args(argv).out))

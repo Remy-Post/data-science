@@ -21,8 +21,12 @@ from typing import Callable
 
 from src.config import ROOT
 
+# The server's own interpreter, so every job runs in the repository's virtualenv.
 PY = sys.executable
 
+# The whole allowlist: id -> title, `cmd` (the argument list), `timeout` (wall-clock seconds, after which the
+# job's process group is killed) and `about` (the text shown on the Runs page). The routes only ever look a
+# job up by id here; nothing from a request is put into a command line.
 JOBS: dict[str, dict] = {
     "tests": {
         "title": "Test suite", "cmd": [PY, "-m", "pytest", "-q", "-p", "no:cacheprovider"], "timeout": 900,
@@ -48,17 +52,29 @@ JOBS: dict[str, dict] = {
         "about": "python -m src.evaluate: rewrites reports/tables and reports/figures (validation only, never the test set)."},
 }
 
-MAX_LINES = 20_000      # per run, oldest dropped first
+MAX_LINES = 20_000      # per run, oldest dropped first (the Runs page keeps a smaller pane of its own)
+# Finished runs kept with their output; the oldest is forgotten when another starts. Nothing is written to
+# disk, so a server restart clears them.
 KEEP_RUNS = 10
+# Variables left out of a job's environment: a job (or a test it runs) must not be able to read the run token.
 _SECRET_ENV = ("APP_RUN_TOKEN",)
 
 
 def now_utc() -> str:
+    """The current UTC time as `2026-11-04T18:04:34Z`, the format of every timestamp this API serves."""
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 @dataclass
 class Run:
+    """One execution of a job: its status, exit code and a bounded buffer of the output lines.
+
+    `status` is "running" until the process exits (then ok or failed) or a stop is requested ("cancelled",
+    "timed out"). A stop is recorded before the process has exited, so `ended_utc` (and with it `finished`)
+    is set only afterwards, whatever the status says. Lines are numbered across the whole run: `dropped`
+    plus the index into `lines`. `changed` guards the mutable fields and wakes the readers waiting for more
+    output."""
+
     job: str
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     started_utc: str = field(default_factory=now_utc)
@@ -71,6 +87,8 @@ class Run:
     changed: threading.Condition = field(default_factory=threading.Condition)
 
     def public(self) -> dict:
+        """The run as the API serves it: everything but the output. `lines` counts every line the job has
+        written, the dropped ones included."""
         return {"id": self.id, "job": self.job, "title": JOBS[self.job]["title"], "started_utc": self.started_utc,
                 "ended_utc": self.ended_utc, "status": self.status, "exit_code": self.exit_code,
                 "lines": self.dropped + len(self.lines)}
@@ -96,7 +114,14 @@ class Run:
 
 
 class Runner:
+    """Starts allowlisted jobs as subprocesses and keeps the last KEEP_RUNS runs, newest first.
+
+    Only one job runs at a time. `listeners` are called with a run once its process has exited, before the
+    run is published as ended; the app uses one to drop its cached snapshot. `lock` guards `runs` and
+    `current`."""
+
     def __init__(self, on_finish: Callable[[Run], None] | None = None) -> None:
+        """`on_finish`, if given, becomes the first listener."""
         self.lock = threading.Lock()
         self.runs: deque[Run] = deque(maxlen=KEEP_RUNS)
         self.current: Run | None = None
@@ -108,6 +133,7 @@ class Runner:
             return list(self.runs)
 
     def get(self, run_id: str) -> Run | None:
+        """The recent run with this id, or None when it is unknown or newer runs have pushed it out."""
         return next((r for r in self.recent() if r.id == run_id), None)
 
     def start(self, job: str) -> Run:
@@ -130,6 +156,11 @@ class Runner:
         return run
 
     def cancel(self, run_id: str) -> bool:
+        """Stop a running job. True if it was running and is now being killed; False if the id is unknown
+        or the run is no longer running (including one that is already being cancelled).
+
+        The run is marked "cancelled" first and then its process group is killed; it counts as finished,
+        and a new job may start, only once the process has exited."""
         run = self.get(run_id)
         if run is None or run.proc is None or not self._mark(run, "cancelled"):
             return False
@@ -147,6 +178,13 @@ class Runner:
             return True
 
     def _pump(self, run: Run, timeout: int) -> None:
+        """Thread body: copy the job's output into the run, then record how it ended.
+
+        A timer enforces the job's `timeout`. Lines go into the bounded buffer, dropping the oldest when it
+        is full. Once the output pipe closes the process is waited for and the listeners run, and only then
+        are the exit code, the final status and `ended_utc` set. A reader that sees the run finished thus
+        also finds the files the job wrote, and a fresh snapshot cache. If reading the output itself fails,
+        the process is killed and the run is marked failed."""
         proc = run.proc
         timer = threading.Timer(timeout, self._timeout, args=(run,))
         timer.daemon = True
@@ -175,7 +213,7 @@ class Runner:
                     try:
                         listener(run)
                     except Exception:
-                        pass
+                        pass        # a broken listener must not stop the run from being recorded as ended
                 with run.changed:
                     if error is not None:
                         run.lines.append(f"[runner: stopped reading the output: {type(error).__name__}]")
@@ -186,6 +224,8 @@ class Runner:
                     run.changed.notify_all()
 
     def _timeout(self, run: Run) -> None:
+        """Timer callback: stop a job that used up its time limit (status "timed out"). Does nothing if the run
+        has ended or was cancelled in the meantime."""
         if run.proc is not None and self._mark(run, "timed out"):
             _kill(run.proc)
 
@@ -204,5 +244,7 @@ def _kill(proc: subprocess.Popen, grace: float = 5.0) -> None:
 
 
 def public_jobs() -> list[dict]:
+    """The allowlist as the API shows it: id, title, description and the command line, with the interpreter's
+    absolute path replaced by `python` so the page shows the command as typed and no local path."""
     return [{"id": k, "title": v["title"], "about": v["about"], "command": " ".join(
         ["python" if i == 0 else a for i, a in enumerate(v["cmd"])])} for k, v in JOBS.items()]

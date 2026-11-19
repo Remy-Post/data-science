@@ -106,9 +106,9 @@ from .options_snapshot import universe_tickers   # universe + QQQ, SPY (same lis
 OUT_DIR = RAW / "prices" / "cboe"
 URL = "https://cdn.cboe.com/api/global/delayed_quotes/charts/historical/{ticker}.json"
 FIELDS = ["date", "open", "high", "low", "close", "volume"]
-REQUEST_SPACING_S = 1.2
-RATE_LIMIT_WAIT_S = 45
-RATE_LIMIT_RETRIES = 3
+REQUEST_SPACING_S = 1.2      # Cloudflare blocks after about 100 quick requests (module docstring)
+RATE_LIMIT_WAIT_S = 45       # a block clears within a minute
+RATE_LIMIT_RETRIES = 3       # retries of one ticker after its first HTTP 429
 SKIP_STATUSES = (403, 404)   # no such symbol, or delisted: log and move on
 
 
@@ -121,12 +121,15 @@ def parse_history(payload: dict) -> list[dict]:
     by_date: dict[str, dict] = {}
     for bar in payload.get("data") or []:
         try:
+            # [:10] keeps YYYY-MM-DD, so a time of day after the date would not break the parse.
             day = date.fromisoformat(str(bar["date"])[:10]).isoformat()
             close = float(bar["close"])
         except (KeyError, TypeError, ValueError):
             continue
         if not 0 < close < math.inf:       # also rejects NaN
             continue
+        # Only `close` is validated (returns are built from it); the other fields are stored as
+        # published and can be None.
         by_date[day] = {
             "date": day, "open": bar.get("open"), "high": bar.get("high"), "low": bar.get("low"),
             "close": close, "volume": bar.get("volume"),
@@ -136,6 +139,9 @@ def parse_history(payload: dict) -> list[dict]:
 
 def fetch_one(ticker: str, limiter: RateLimiter) -> dict:
     """GET one ticker's history, waiting out Cloudflare's short 429 blocks."""
+    # Attempt 1 is the first try; up to RATE_LIMIT_RETRIES more follow a 429. http_get's own
+    # back-off (retries=1) lasts seconds, far less than the minute a Cloudflare block takes to
+    # clear, so the real wait for a 429 is the sleep below.
     for attempt in range(1, RATE_LIMIT_RETRIES + 2):
         try:
             body = http_get(URL.format(ticker=ticker), limiter=limiter, retries=1, timeout=120)
@@ -149,13 +155,18 @@ def fetch_one(ticker: str, limiter: RateLimiter) -> dict:
 
 
 def is_fresh(path: Path, max_age_hours: float) -> bool:
-    """True if the file exists and was written less than `max_age_hours` ago."""
+    """True if the file exists and was written less than `max_age_hours` ago.
+
+    A `max_age_hours` of 0 (or less) never counts as fresh: that is how --max-age-hours 0
+    forces a refetch of everything.
+    """
     return (max_age_hours > 0 and path.exists()
             and (time.time() - path.stat().st_mtime) < max_age_hours * 3600)
 
 
 def write_atomic(path: Path, rows: list[dict]) -> int:
     """Write the gzip CSV under a temporary name, then rename it into place."""
+    # The temporary name must still end in .gz, or write_csv would write it uncompressed.
     tmp = path.with_name(path.name + ".tmp.gz")
     n = write_csv(tmp, rows, FIELDS)
     os.replace(tmp, path)
@@ -175,6 +186,7 @@ def run(tickers: list[str], out_dir: Path = OUT_DIR, max_age_hours: float = 12.0
         try:
             payload = fetch_one(ticker, limiter)
             rows = parse_history(payload)
+            # A response with no usable bars is handled like a 404: there is nothing to store.
             if not rows:
                 raise HttpError(404, URL.format(ticker=ticker), "no bars in response")
         except HttpError as err:
@@ -197,6 +209,8 @@ def run(tickers: list[str], out_dir: Path = OUT_DIR, max_age_hours: float = 12.0
         span = f"{rows[0]['date']}..{rows[-1]['date']}"
         dropped = len(payload.get("data") or []) - n    # bad date or close, or a repeated date
         print(f"[{i}/{len(tickers)}] {ticker}: {n} rows {span}", flush=True)
+        # The source label carries the caveat from the module docstring: split-adjusted, but not
+        # dividend-adjusted.
         log_provenance("prices_cboe", "Cboe chart history (cdn.cboe.com), split-adjusted only",
                        n, path, f"{span}; cboe timestamp {payload.get('timestamp', '')}; "
                                 f"{dropped} unusable bars dropped")

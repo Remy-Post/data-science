@@ -95,6 +95,7 @@ def regression_metrics(y, pred, base=None) -> dict:
     share_beats_b0.
     """
     y, pred = np.asarray(y, dtype=float), np.asarray(pred, dtype=float)
+    # R^2 divides by sum (y - ybar)^2, which is 0 for a single event or a constant y: NaN then.
     out = {"n": int(len(y)), "mae": float(mean_absolute_error(y, pred)),
            "rmse": float(root_mean_squared_error(y, pred)),
            "r2": float(r2_score(y, pred)) if len(y) > 1 and np.ptp(y) > 0 else float("nan")}
@@ -128,6 +129,7 @@ def classification_metrics(y, score, threshold: float = 0.5) -> dict:
     fn = int(((y == 1) & (pred == 0)).sum())
 
     def ratio(a, b):
+        """a / b, or 0.0 when the denominator is not positive (scikit-learn's zero_division=0)."""
         return a / b if b > 0 else 0.0
 
     precision, recall = ratio(tp, tp + fp), ratio(tp, tp + fn)
@@ -170,6 +172,7 @@ def paired_error_tests(y, pred, base) -> dict:
            "share_model_better": float(np.mean(e_model < e_base)) if n else nan,
            "t_stat": nan, "t_df": nan, "t_p": nan, "t_p_model_better": nan, "ci_low": nan,
            "ci_high": nan, "cohens_dz": nan, "w_stat": nan, "w_p": nan, "rank_biserial": nan}
+    # t = dbar / (s_d / sqrt(n)) is undefined with one pair or when all differences are equal (s_d = 0).
     if n >= 2 and out["sd_diff"] > 0:
         two = stats.ttest_rel(e_model, e_base)
         one = stats.ttest_rel(e_model, e_base, alternative="less")
@@ -177,10 +180,12 @@ def paired_error_tests(y, pred, base) -> dict:
         out.update(t_stat=float(two.statistic), t_df=float(n - 1), t_p=float(two.pvalue),
                    t_p_model_better=float(one.pvalue), ci_low=float(ci.low),
                    ci_high=float(ci.high), cohens_dz=out["mean_diff"] / out["sd_diff"])
+    # scipy's wilcoxon drops the zero differences itself; `nz` repeats that so that W+ and W- can
+    # be rebuilt below for the rank-biserial effect size, which scipy does not report.
     nz = d[d != 0]
     if len(nz) >= 1:
         w = stats.wilcoxon(e_model, e_base)
-        ranks = stats.rankdata(np.abs(nz))
+        ranks = stats.rankdata(np.abs(nz))             # tied |d| get the average of their ranks
         w_plus, w_minus = ranks[nz > 0].sum(), ranks[nz < 0].sum()
         out.update(w_stat=float(w.statistic), w_p=float(w.pvalue),
                    rank_biserial=float((w_plus - w_minus) / (w_plus + w_minus)))
@@ -210,7 +215,7 @@ def welch_test(a, b) -> dict:
     out["mean_diff"] = out["mean1"] - out["mean2"]
     pooled = np.sqrt(((len(a) - 1) * a.var(ddof=1) + (len(b) - 1) * b.var(ddof=1))
                      / (len(a) + len(b) - 2))
-    if pooled > 0:
+    if pooled > 0:                       # both groups constant: t and Cohen's d are undefined
         res = stats.ttest_ind(a, b, equal_var=False)
         ci = res.confidence_interval()
         out.update(statistic=float(res.statistic), df=float(res.df), p_value=float(res.pvalue),
@@ -236,6 +241,7 @@ def holm_adjust(p_values) -> np.ndarray:
     m = len(order)
     running = 0.0
     for rank, i in enumerate(order):
+        # rank is 0-based here, so m - rank is the formula's m - j + 1 for the 1-based j.
         running = max(running, (m - rank) * p[i])
         out[i] = min(1.0, running)
     return out
@@ -316,6 +322,8 @@ def evaluate_models(specs: dict[str, M.ModelSpec], fit_df: pd.DataFrame, eval_df
     y = ev[target].to_numpy(float)
     base = M.b0_predict(ev, target).to_numpy(float)
     preds = ev[["event_id", "ticker", "tech", "release_date_et"]].assign(y=y, b0=base)
+    # B0 against itself: the strict "<" in share_beats_b0 would make it 0, which reads as "never
+    # wins", so it is set to NaN.
     rows = [{"model": "b0", "family": "b0", "feature_set": "history", "params": "{}", "n_fit": 0,
              **regression_metrics(y, base, base), "share_beats_b0": float("nan")}]
     for label, spec in specs.items():
@@ -353,6 +361,9 @@ def evaluate_classifiers(specs: dict[str, M.ModelSpec], fit_df: pd.DataFrame, ev
     scores = ev[["event_id"]].assign(y=y)
     rate = float(fit["big_move"].mean())
     ratio = (M.b0_predict(ev) / ev["sigma20"]).to_numpy(float)
+    # (label, family, feature_set, params, score, threshold). Each score is on the scale of its own
+    # threshold: a probability against 0.5 for the models and 'majority' (a constant score, so the
+    # predicted class is the training majority), B0 / sigma20 against 2 for the B0 rule.
     entries = [("majority", "majority", "none", {}, np.full(len(ev), rate), 0.5),
                ("b0_rule", "b0_rule", "history", {}, ratio, BIG_MOVE_MULTIPLE)]
     for label, spec in specs.items():
@@ -395,6 +406,7 @@ def hypothesis_table(results: pd.DataFrame, preds: pd.DataFrame, group_rows: pd.
                      "ci_low": np.nan, "ci_high": np.nan})
 
     def welch_row(comparison, a, b):
+        """One H2 row: Welch's t-test of group a against group b, in this table's column layout."""
         w = welch_test(a, b)
         return {"family": "H2", "test": "Welch t-test (scipy.stats.ttest_ind, equal_var=False)",
                 "comparison": comparison, "n": w["n"], "n2": w["n2"], "mean_diff": w["mean_diff"],
@@ -448,6 +460,11 @@ def robustness_table(reg_specs: dict[str, M.ModelSpec], fit_df: pd.DataFrame, ev
 # Figures (Okabe-Ito colours; heatmaps annot=True, fmt='.2f', cmap='coolwarm')
 # ---------------------------------------------------------------------------------------
 def _palette(labels) -> dict:
+    """Colour per model label: B0 is always black, the others take Okabe-Ito colours in turn.
+
+    Black is kept for B0 (and the box-plot medians), so it is not in the cycle; the cycle restarts
+    after seven models. Built once per figure, so a model has the same colour in every panel.
+    """
     colours = [SKY, ORANGE, GREEN, VERMILION, BLUE, PURPLE, YELLOW]
     out = {"b0": BLACK}
     for i, label in enumerate(l for l in labels if l != "b0"):
@@ -473,6 +490,10 @@ def _subplots(nrows: int = 1, ncols: int = 1, figsize=(6, 4), **kwargs):
 
 
 def _save(fig, path: Path) -> Path:
+    """Write a figure as a 150-dpi PNG, creating the folder, and return the path.
+
+    bbox_inches="tight" so rotated tick labels and the suptitle are not cut off.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path, dpi=150, bbox_inches="tight")
     return path
@@ -484,6 +505,8 @@ def plot_error_distributions(preds: pd.DataFrame, models: list[str], path: Path,
     err = {m: (preds["y"] - preds[m]).abs() * 100 for m in labels}
     colours = _palette(labels)
     fig, (ax1, ax2) = _subplots(1, 2, figsize=(11, 4.2), gridspec_kw={"width_ratios": [1, 1.3]})
+    # Axis ends at the largest 99th percentile and errors beyond it are piled into the last bin
+    # (clip below), so a few huge misses do not stretch the histogram flat.
     top = max(e.quantile(0.99) for e in err.values())
     bins = np.linspace(0, top, 30)
     for m in labels[:2]:
@@ -504,6 +527,8 @@ def plot_pred_vs_actual(preds: pd.DataFrame, model: str, path: Path, title: str)
     """Predicted vs actual abs_move for B0 and `model`, with the y = x line (perfect prediction)."""
     fig, axes = _subplots(1, 2, figsize=(10, 4.6), sharex=True, sharey=True)
     colours = _palette(["b0", model])
+    # Both axes stop at the 99.5th percentile of the actual moves, so the few extreme events fall
+    # outside the view instead of squashing the bulk (they are cut off, not removed from the data).
     top = 100 * float(preds["y"].quantile(0.995))
     for ax, m in zip(axes, ("b0", model)):
         mask = preds["tech"] == 1
@@ -526,7 +551,7 @@ def plot_confusion(counts: dict, path: Path, title: str) -> Path:
     print as '41.00' and class sizes differ.
     """
     cm = np.array([[counts["tn"], counts["fp"]], [counts["fn"], counts["tp"]]], dtype=float)
-    rates = cm / np.maximum(cm.sum(axis=1, keepdims=True), 1)
+    rates = cm / np.maximum(cm.sum(axis=1, keepdims=True), 1)     # max(.., 1): an empty row stays 0
     fig, ax = _subplots(figsize=(4.8, 4))
     names = ["no big move", "big move"]
     sns.heatmap(rates, xticklabels=names, yticklabels=names, vmin=0, vmax=1, ax=ax, **HEATMAP_KWARGS)
@@ -598,6 +623,10 @@ def plot_tech_vs_nontech(rows: pd.DataFrame, path: Path) -> Path:
 # Full runs
 # ---------------------------------------------------------------------------------------
 def _write(df: pd.DataFrame, name: str, tables_dir: Path) -> None:
+    """Write a result table as CSV (no index) into `tables_dir`, creating the folder.
+
+    Floats use FLOAT_FORMAT ("%.6g", six significant digits), which keeps the files compact.
+    """
     tables_dir.mkdir(parents=True, exist_ok=True)
     df.to_csv(tables_dir / name, index=False, float_format=FLOAT_FORMAT)
 
@@ -641,9 +670,10 @@ def run_validation(table: pd.DataFrame, tables_dir=None, figures_dir=None, with_
     """Default run: tune on validation (fit on train), score on validation, write tables and figures.
 
     `table` comes from `models.load_table` / `models.prepare_table` (parsed dates, `year`). Only its
-    train and val rows are used (any test rows are ignored, whatever the caller loaded). Writes the validation_* tables, the k-means tables, feature_sets.csv,
-    class_balance.csv and selected_specs.json (the specs `evaluate_test` and `src.models.freeze` use).
-    Returns a dict with the result tables, the predictions, the chosen specs and the k-means output.
+    train and val rows are used (any test rows are ignored, whatever the caller loaded). Writes the
+    validation_* tables, the k-means tables, feature_sets.csv, class_balance.csv and
+    selected_specs.json (the specs `evaluate_test` and `src.models.freeze` use). Returns a dict with
+    the result tables, the predictions, the chosen specs and the k-means output.
     """
     tables_dir = Path(tables_dir) if tables_dir else TABLES_DIR
     figures_dir = (Path(figures_dir) if figures_dir else FIGURES) if make_figures else None
@@ -712,6 +742,9 @@ def evaluate_test(table: pd.DataFrame, final: bool = False, tables_dir=None, fig
         raise ValueError("the table has no test rows; load it with include_test=True")
     reg, clf, grid = select_specs(M.known_by(train, TRAIN_END), val, with_cv=False)
     best, best_clf = best_by_validation(grid)
+    # Train + validation purged at VAL_END: a report released on or just before it can react after
+    # it (an after-close report on the last session of 2023 reacts in 2024), and that outcome
+    # belongs to the test period, so it must not be fitted on.
     fit_df = M.known_by(M.split_rows(table, "train", "val"), VAL_END)
     out = _evaluate_split("test", reg, clf, fit_df, test, table, tables_dir, figures_dir,
                           best, best_clf)
@@ -740,7 +773,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-figures", action="store_true")
     args = parser.parse_args(argv)
 
-    table = M.load_table(args.table, include_test=args.final)
+    table = M.load_table(args.table, include_test=args.final)     # test rows only for --final
     common = dict(tables_dir=args.tables_dir, figures_dir=args.figures_dir,
                   with_cv=not args.no_cv, make_figures=not args.no_figures)
     out = run_validation(table, **common)
@@ -752,6 +785,11 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _print_summary(tag: str, out: dict) -> None:
+    """Print one run's regression and classification result tables to the console.
+
+    `tag` labels the run ('validation' or 'TEST'); `out` is the dict from `run_validation` or
+    `evaluate_test`. The MAE columns are fractions, so 0.04 means 4 percentage points.
+    """
     cols = ["model", "n", "mae", "rmse", "r2", "share_beats_b0", "pct_mae_vs_b0", "t_p"]
     print(f"\n== {tag}: regression (abs_move), MAE in fractions (0.04 = 4 percentage points) ==")
     print(out["results"][cols].to_string(index=False, float_format=lambda v: f"{v:.4f}"))

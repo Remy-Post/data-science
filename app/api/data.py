@@ -37,6 +37,8 @@ PRICES_DIR = ROOT / "data" / "raw" / "prices" / "tiingo"
 OPTIONS_DIR = ROOT / "data" / "live" / "options"
 PROVENANCE = ROOT / "data" / "_provenance.csv"
 
+# Display titles for the figures, in the order the page shows them; a figure not listed here comes last,
+# titled by its file name with the underscores as spaces.
 FIGURE_TITLES = {
     "validation_pred_vs_actual": "Predicted vs actual move, validation",
     "validation_error_distributions": "Absolute error by model, validation",
@@ -46,7 +48,9 @@ FIGURE_TITLES = {
     "kmeans_elbow": "k-means elbow",
     "kmeans_cluster_profiles": "k-means cluster profiles",
 }
-ET = ZoneInfo("America/New_York")
+ET = ZoneInfo("America/New_York")      # the zone of report dates and sessions, so "today" is a New York date
+# Scheduled job -> the start of the subject of the commit it makes (git history is its run record). The Data
+# page lists the same three names (JOB_NAMES in app/web/src/views/Data.tsx).
 BOT_SUBJECTS = {"options-snapshot": "options snapshot", "daily-data": "daily-data", "sec-collect": "sec"}
 
 
@@ -65,11 +69,19 @@ def clean(value):
 
 
 def records(df: pd.DataFrame, columns: list[str] | None = None) -> list[dict]:
+    """The rows of `df` as JSON-ready dicts (values passed through `clean`), limited to `columns` if given.
+
+    A requested column that the frame lacks is skipped instead of raising, so a table written without it
+    still renders."""
     df = df if columns is None else df[[c for c in columns if c in df.columns]]
     return [{k: clean(v) for k, v in row.items()} for row in df.to_dict("records")]
 
 
 def read_csv(path: Path, **kw) -> pd.DataFrame | None:
+    """`pd.read_csv`, or None when the file is missing, empty or unparsable.
+
+    Other jobs rewrite these files while the app reads them, so a half-written file is an expected state;
+    callers take None as "no data yet" and show an empty section. A `usecols` name the file lacks still raises."""
     try:
         return pd.read_csv(path, **kw)
     except (FileNotFoundError, pd.errors.EmptyDataError, pd.errors.ParserError, UnicodeDecodeError):
@@ -77,6 +89,9 @@ def read_csv(path: Path, **kw) -> pd.DataFrame | None:
 
 
 def git(*args: str) -> str:
+    """The stripped stdout of `git <args>` run in the repository root; "" if git is missing, fails or runs
+    longer than 10 s. It never raises, so a repository problem (no `origin/main`, no git) leaves the commit
+    fields empty instead of failing the snapshot."""
     try:
         return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, timeout=10,
                               check=True).stdout.strip()
@@ -95,9 +110,14 @@ class Closes:
     """Adjusted closes per ticker, read once."""
 
     def __init__(self, prices_dir: Path = PRICES_DIR):
+        """`prices_dir` holds one `{TICKER}.csv.gz` per ticker; nothing is read until `get`."""
         self.dir, self.cache = prices_dir, {}
 
     def get(self, ticker: str) -> pd.Series | None:
+        """The ticker's adjusted closes indexed by date, or None when its file is missing or unreadable.
+
+        A date that appears twice keeps its last row. The outcome, None included, is remembered, so a file
+        is looked up once per `Closes`."""
         if ticker not in self.cache:
             p = read_csv(self.dir / f"{ticker}.csv.gz", usecols=["date", "adjClose"], parse_dates=["date"])
             self.cache[ticker] = None if p is None else p.drop_duplicates("date", keep="last").set_index("date")["adjClose"]
@@ -105,6 +125,10 @@ class Closes:
 
 
 def realized_move(ticker: str, reaction_day: str, cal: TradingCalendar, closes: Closes) -> float | None:
+    """|adj close on the reaction day / adj close on the pre-close day - 1|, or None while it cannot be known.
+
+    None means: no price file, no bar yet for either day, a zero close, or a `reaction_day` that is not an ISO
+    date (anything past its first 10 characters is ignored) or has no earlier session in the calendar."""
     s = closes.get(ticker)
     if s is None:
         return None
@@ -121,7 +145,12 @@ def realized_move(ticker: str, reaction_day: str, cal: TradingCalendar, closes: 
 
 def live_events(pred: pd.DataFrame, cal: TradingCalendar, closes: Closes,
                 market: date | None = None) -> list[dict]:
-    """One row per report: each model's prediction, the implied move at prediction, the realized move."""
+    """One row per report, newest first: each model's prediction, the implied move at prediction, the realized move.
+
+    Expects `pred` already deduplicated (see dedupe_predictions). `implied`, `asof_close_date` and `registered_at_utc`
+    come from the report's earliest-created row, and models are keyed by name, not version. `status` is
+    "scored" once the realized move is known, "bar missing" when the reaction day is not after `market` (the
+    newest market bar) yet the company's file has no bar for it, otherwise "pending"."""
     if pred.empty:
         return []
     keys = ["ticker", "report_date", "expected_session", "expected_reaction_day"]
@@ -147,7 +176,11 @@ def live_events(pred: pd.DataFrame, cal: TradingCalendar, closes: Closes,
 
 
 def live_scores(events: list[dict], models: list[str]) -> dict:
-    """Mean absolute error so far, on the reports whose realized move is in (display only)."""
+    """Mean absolute error so far, on the reports whose realized move is in (display only).
+
+    Each model is scored on the reports it predicted; "implied" is the options-implied move scored the same
+    way. A mean is None while there is nothing to average. `n_registered` counts every report, `n_scored`
+    those with a realized move."""
     done = [e for e in events if e["realized"] is not None]
     score = {"n_scored": len(done), "n_registered": len(events), "mae": {}}
     for m in models:
@@ -178,6 +211,12 @@ def upcoming(cal: TradingCalendar, today: date, registered: set[tuple[str, str]]
 
 
 def live_section(cal: TradingCalendar, today: date) -> dict:
+    """The `live` section: window progress, the models seen, the running score, one row per registered report
+    and the reports still to come.
+
+    `today` is the New York date. `sessions_done` counts the window's sessions strictly before it, so a session
+    that is under way is not done. A predictions file that is missing or empty gives no models, scores or
+    report rows (the upcoming list is still built)."""
     pred = read_csv(PREDICTIONS)
     pred = dedupe_predictions(pred) if pred is not None and not pred.empty else pd.DataFrame(
         columns=["prediction_id", "created_at_utc", "model", "ticker", "report_date"])
@@ -196,6 +235,10 @@ def live_section(cal: TradingCalendar, today: date) -> dict:
 
 # ------------------------------------------------------------------------------------ results
 def results_section() -> dict:
+    """The `results` section: the validation tables `python -m src.evaluate` wrote, and the figure list.
+
+    Validation only, never the test set. A table whose file is missing or unreadable comes back as an empty
+    list (`selected` as None), so the page can say "no table" instead of failing."""
     reg = read_csv(TABLES / "validation_results.csv")
     clf = read_csv(TABLES / "validation_classification.csv")
     tests = read_csv(TABLES / "validation_hypothesis_tests.csv")
@@ -231,6 +274,11 @@ def market_last() -> date | None:
 
 
 def price_freshness(market_last: date | None) -> dict:
+    """Freshness of the Tiingo price files against the newest market bar `market_last`.
+
+    Returns the number of files, how many end on each date (`by_last_date`, newest first) and `old`, the files
+    that end more than 5 business days before `market_last`, oldest first. The cut-off counts weekdays
+    (pandas BDay), not exchange sessions, so each market holiday in the span makes it a session stricter."""
     lasts = {}
     for p in sorted(PRICES_DIR.glob("*.csv.gz")):
         d = read_csv(p, usecols=["date"])
@@ -249,6 +297,9 @@ def price_freshness(market_last: date | None) -> dict:
 
 
 def av_coverage() -> dict:
+    """The Alpha Vantage histories (`{TICKER}.json`) on disk against the universe: how many are in, which
+    tickers are missing, and the name of the newest calendar file (`calendar_YYYY-MM-DD.csv` sorts by date).
+    Files for tickers outside the universe are ignored."""
     uni = read_csv(CONFIG / "universe.csv")
     tickers = set() if uni is None else set(uni["ticker"])
     have = {p.stem for p in AV_DIR.glob("*.json")} & tickers
@@ -258,6 +309,10 @@ def av_coverage() -> dict:
 
 
 def snapshot_runs(limit: int = 12) -> list[dict]:
+    """The newest `limit` option-snapshot runs, newest first, from the run logs under data/live/options/.
+
+    Each log has one row per ticker: `ok` of `total` is how many chains came back ok. `started_utc` is the
+    run's earliest row. A log that is empty or unreadable is skipped."""
     runs = []
     for log in sorted(OPTIONS_DIR.glob("*/*_log.csv"), reverse=True)[:limit + 4]:
         df = read_csv(log, usecols=["run_id", "trigger", "collected_at_utc", "status"])
@@ -267,11 +322,17 @@ def snapshot_runs(limit: int = 12) -> list[dict]:
                      "started_utc": str(df["collected_at_utc"].min()), "ok": int((df["status"] == "ok").sum()),
                      "total": len(df), "folder": log.parent.name})
     # Folders are ET dates, so a run after 00:00 UTC sits before the day's earlier runs: sort by time.
+    # That is also why the loop above reads 4 more logs than `limit`: the newest paths by name are not
+    # always the newest runs.
     return sorted(runs, key=lambda r: r["started_utc"], reverse=True)[:limit]
 
 
 def bot_runs(days: int = 10) -> dict:
-    """The newest commit of each scheduled job (their commits are the run record)."""
+    """The newest commit of each scheduled job (their commits are the run record).
+
+    Reads the last `days` days of origin/main (the checked-out branch when that gives nothing), newest first, and gives
+    a job the first commit whose subject starts with its BOT_SUBJECTS prefix. A job with no commit in the
+    window is absent from the result."""
     lines = git("log", f"--since={days} days ago", "--format=%h%x09%cI%x09%s", "origin/main").splitlines() \
         or git("log", f"--since={days} days ago", "--format=%h%x09%cI%x09%s").splitlines()
     out = {}
@@ -284,7 +345,10 @@ def bot_runs(days: int = 10) -> dict:
 
 
 def processed_stale() -> list[str]:
-    """Tickers whose Alpha Vantage history arrived after data/processed was built (same rule as the parity test)."""
+    """Tickers whose Alpha Vantage history arrived after data/processed was built (same rule as the parity test).
+
+    A ticker counts when its Alpha Vantage file gives a fiscal-year-end month (`load_fye_months`) but
+    `fiscal_q` is empty on every row of that ticker in model_table.csv, which was built before the file existed."""
     table = read_csv(PROCESSED / "model_table.csv", usecols=["ticker", "fiscal_q"])
     if table is None:
         return []
@@ -295,6 +359,11 @@ def processed_stale() -> list[str]:
 
 
 def health_section() -> dict:
+    """The `health` section: how fresh each input is, so a stale or missing one is visible on the Data page.
+
+    Keys: `events` (counts from events_summary.json), `prices`, `alpha_vantage`, `snapshots` (option-snapshot
+    runs), `jobs` (newest commit per scheduled job), `processed` (whether data/processed needs a rebuild) and
+    `provenance` (the latest retrieval per dataset). A missing summary or provenance file leaves its part empty."""
     summary = {}
     try:
         s = json.loads((PROCESSED / "events_summary.json").read_text())
@@ -319,6 +388,11 @@ def health_section() -> dict:
 
 # ------------------------------------------------------------------------------------ all
 def snapshot(now_utc: datetime | None = None) -> dict:
+    """The whole payload: `meta`, `live`, `results` and `health`. /api/snapshot serves it and
+    `app.api.publish` writes it to the offline copy.
+
+    It reads files and runs `git log`, with no network access, and writes nothing. `now_utc` fixes the clock
+    (tests); `today` is that moment as a New York date. `meta.commit` is None when git gives no answer."""
     now_utc = now_utc or datetime.now(timezone.utc)
     cal = TradingCalendar.from_prices()
     today = now_utc.astimezone(ET).date()

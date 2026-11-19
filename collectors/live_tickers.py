@@ -17,6 +17,7 @@ from datetime import date, timedelta
 
 from .common import CONFIG, RAW, read_csv
 
+# Market proxies: always refreshed because, as ETFs, they have no report date to key on.
 MARKET = ["QQQ", "SPY"]
 
 
@@ -29,6 +30,7 @@ def live_tickers(today: date, back: int, ahead: int) -> list[str]:
     """
     uni_rows = read_csv(CONFIG / "universe.csv")
     universe = {row["ticker"] for row in uni_rows}
+    # Filings carry a CIK, not a ticker. int() drops any zero padding so both files key it alike.
     by_cik: dict[str, set[str]] = {}
     for row in uni_rows:
         if row.get("cik"):
@@ -58,9 +60,13 @@ class _LastPriceDate:
     """Date of the last bar in data/raw/prices/tiingo/{T}.csv.gz (None if no file), cached per ticker."""
 
     def __init__(self) -> None:
+        """Start empty: a price file is read only when its ticker is first asked for."""
         self._cache: dict[str, date | None] = {}
 
     def __call__(self, ticker: str) -> date | None:
+        """Date of the ticker's last stored bar; None if it has no price file, the file is empty
+        or the date cannot be read. Assumes the file is oldest first, so its last row is the
+        newest. A result, None included, is remembered, so each file is read once per run."""
         if ticker not in self._cache:
             path = RAW / "prices" / "tiingo" / f"{ticker}.csv.gz"
             rows = read_csv(path) if path.exists() else []
@@ -82,6 +88,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--back", type=int, default=7)
     parser.add_argument("--ahead", type=int, default=3)
     args = parser.parse_args(argv)
+    # date.today() is the machine's local date, not New York's: on a UTC machine it is already
+    # tomorrow for the last hours of the US evening, which shifts the window by one day.
     print(" ".join(live_tickers(date.today(), args.back, args.ahead)))
 
 

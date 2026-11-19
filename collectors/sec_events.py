@@ -41,8 +41,11 @@ OUT = RAW / "sec" / "item202_filings.csv"
 SUBMISSIONS = "https://data.sec.gov/submissions/{name}"
 FIELDS = ["cik", "tickers", "company", "accession", "form", "filing_date", "report_date",
           "acceptance_utc", "items", "primary_doc", "primary_doc_description", "size"]
+# 8-K/A amendments are kept (flagged by `form`); src/events.py drops them later (B.8).
 FORMS = {"8-K", "8-K/A"}
 
+# YYYY-MM-DDTHH:MM:SS at the start of the string (match() anchors it there). Whatever follows,
+# ".000Z" or nothing, is ignored because acceptance_to_utc keeps only the first 19 characters.
 _UTC_STAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d")
 _limiter = RateLimiter(0.15)   # ~6-7 requests/s, under the SEC's 10/s ceiling
 
@@ -67,6 +70,7 @@ def cached_json(name: str, max_age_hours: float) -> dict:
 def columns_to_rows(block: dict) -> list[dict]:
     """The submissions API stores filings column-wise; turn them into row dicts."""
     keys = list(block)
+    # Every column has one entry per filing, so the accession list gives the row count.
     n = len(block.get("accessionNumber", []))
     return [{k: block[k][i] for k in keys} for i in range(n)]
 
@@ -91,6 +95,8 @@ def item202_rows(cik: int, tickers: str, max_age_hours: float) -> tuple[list[dic
     out, seen = [], set()
     for f in filings:
         items = f.get("items") or ""
+        # `items` is one string naming every item of the filing, so a substring test finds 2.02
+        # inside a multi-item 8-K (B.9).
         if f.get("form") not in FORMS or "2.02" not in items or f["accessionNumber"] in seen:
             continue
         seen.add(f["accessionNumber"])      # the same filing must not appear twice (two pages)
@@ -103,6 +109,7 @@ def item202_rows(cik: int, tickers: str, max_age_hours: float) -> tuple[list[dic
             "primary_doc_description": f.get("primaryDocDescription", ""),
             "size": f.get("size", ""),
         })
+    # Newest first; a filing without an acceptance time ("") sorts last.
     out.sort(key=lambda r: r["acceptance_utc"], reverse=True)
     return out, sub.get("name", "")
 
@@ -153,7 +160,10 @@ def main(argv: list[str] | None = None) -> None:
             none_found.append(tickers)
         rows += found
     if failed and not rows:
+        # No row from this run and none kept from an earlier one: stop rather than write an
+        # empty file.
         raise SystemExit(f"every CIK failed, keeping the existing file: {'; '.join(failed)}")
+    # A fixed order (ticker, then oldest first), so a rerun changes only the lines of new filings.
     rows.sort(key=lambda r: (r["tickers"], r["acceptance_utc"]))
     n = write_csv(OUT, rows, FIELDS)
     notes = (f"{len(ciks)} CIKs; no Item 2.02 8-Ks (foreign/6-K or none): {' '.join(none_found)}"

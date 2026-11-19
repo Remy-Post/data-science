@@ -61,8 +61,12 @@ MATCH_WINDOW = 1      # sessions between the 8-K and Alpha Vantage's reportedDat
 GAP_DAYS = 45         # gap rule: a new event needs 45+ days since the previous one
 RESCUE_DAYS = 80      # an Alpha-Vantage-unmatched 8-K this far from every kept event is kept
 AV_COVERAGE_SLACK = 7  # days either side of Alpha Vantage's first/last report that still count as covered
+# Alpha Vantage's reportTime vocabulary -> ours. It has no intraday value, so AV-only events are
+# never intraday.
 AV_SESSION = {"pre-market": "pre_market", "post-market": "after_close"}
-# Synthetic release times when only Alpha Vantage's date + session are known.
+# Synthetic release times when only Alpha Vantage's date + session are known. The real minute is
+# unknown; these only have to fall on the right side of the session boundaries (< 09:30 and
+# >= 16:00 ET, or the 13:00 early close).
 AV_RELEASE_TIME = {"pre_market": time(8, 0), "after_close": time(16, 5)}
 
 EVENT_COLUMNS = [
@@ -80,11 +84,15 @@ EVENT_COLUMNS = [
 # --------------------------------------------------------------------------- inputs
 def load_universe() -> pd.DataFrame:
     """config/universe.csv with CIK and SIC kept exact (SIC codes can have leading zeros)."""
+    # Nullable Int64 for the CIK: if a row has none, a plain int column cannot hold the gap and
+    # read_csv would fall back to float, turning every CIK into e.g. 1652044.0.
     return pd.read_csv(CONFIG / "universe.csv", dtype={"cik": "Int64", "sic": "string"})
 
 
 def price_ticker(cik: int, tickers: list[str]) -> str:
     """The one ticker whose prices represent this company (GOOGL for Alphabet)."""
+    # Any other CIK with several tickers falls back to the alphabetically first, so the choice
+    # is deterministic rather than dependent on row order.
     return PRICE_TICKER_FOR_CIK.get(int(cik), sorted(tickers)[0])
 
 
@@ -96,10 +104,13 @@ def load_av_quarters(ticker: str) -> pd.DataFrame | None:
     q = pd.DataFrame(json.loads(path.read_text(encoding="utf-8")).get("quarterlyEarnings", []))
     if q.empty or "reportedDate" not in q:
         return None
+    # Alpha Vantage writes the string "None" (not null) for a quarter it has no report date for.
     q = q[q["reportedDate"].notna() & (q["reportedDate"] != "None")].copy()
     q["reportedDate"] = pd.to_datetime(q["reportedDate"]).dt.date
+    # The same "None" strings appear in the EPS fields; coerce turns them into NaN.
     for col in ("reportedEPS", "estimatedEPS", "surprisePercentage"):
         q[col] = pd.to_numeric(q.get(col), errors="coerce")
+    # Unknown or absent reportTime maps to NaN, which make_event reads as "no AV session".
     q["av_session"] = q.get("reportTime", pd.Series(index=q.index, dtype="object")).map(AV_SESSION)
     return q.sort_values("reportedDate").reset_index(drop=True)
 
@@ -121,6 +132,8 @@ def load_filings(cal: TradingCalendar) -> tuple[pd.DataFrame, pd.DataFrame]:
     f["sec_session"] = [s for s, _ in sessions]
     f["non_trading_day"] = [n for _, n in sessions]
     f["sec_reaction_day"] = [cal.reaction_day(x) for x in ets]
+    # ISO-8601 UTC strings sort chronologically, so within a CIK the first row is the earliest
+    # filing, which the "first 2.02 per quarter" rule (B.7) and the gap rule rely on.
     return f.sort_values(["cik", "acceptance_utc"]).reset_index(drop=True), untimed
 
 
@@ -133,7 +146,10 @@ def match_to_av(fil: pd.DataFrame, av: pd.DataFrame, cal: TradingCalendar) -> pd
     av_idx = np.array([sidx(d) for d in av["reportedDate"]])
     out = []
     for d in fil["release_date_et"]:
+        # Distance in sessions, not calendar days, so a Friday report and a Monday filing are 1 apart.
         dist = np.abs(av_idx - sidx(d))
+        # Nearest report date; `av` is sorted by date and argmin returns the first minimum,
+        # so a tie between two report dates goes to the earlier one.
         j = int(np.argmin(dist))
         out.append(j if dist[j] <= MATCH_WINDOW else -1)
     return pd.Series(out, index=fil.index, dtype="int64")      # int dtype even when `fil` is empty
@@ -150,10 +166,15 @@ def gap_rule(fil: pd.DataFrame, already_kept: tuple[date, ...] = (),
     keep: list[int] = []
     reasons: dict[int, str] = {}
     cluster: dict[int, int] = {}
+    # (date, row label) of kept events; label None marks one kept by another rule, which has no
+    # cluster here to count into.
     kept: list[tuple[date, int | None]] = [(d, None) for d in already_kept]
+    # Two passes so every original 8-K is placed before any amendment is considered: an 8-K/A
+    # only survives when no original claims its quarter (B.8).
     for form_pass in ("8-K", "8-K/A"):
         for i, row in fil[fil["form"] == form_pass].iterrows():
             d = row["release_date_et"]
+            # abs(): `already_kept` and the originals kept in pass one can lie after this filing.
             near = [(k, j) for k, j in kept if abs((d - k).days) < gap_days]
             if near:
                 k, j = near[0]
@@ -190,10 +211,16 @@ def build_events(cal: TradingCalendar | None = None) -> tuple[pd.DataFrame, pd.D
         meta = members[members["ticker"] == ticker].iloc[0]
         av = load_av_quarters(ticker)
         grp = grp.copy()
+        # Per-filing defaults, overwritten for the kept filings: av_j = position of the matched
+        # Alpha Vantage quarter (-1 none), n_in_q = filings in its quarter, amended_only = the
+        # quarter has no original 8-K.
         grp["av_j"], grp["n_in_q"], grp["amended_only"] = -1, 1, 0
         method = pd.Series("gap_rule", index=grp.index)
         if av is not None:
             first_av, last_av = av["reportedDate"].min(), av["reportedDate"].max()
+            # "Covered" = within AV_COVERAGE_SLACK days of AV's first..last report date. Outside
+            # that span AV has no quarter to match against, so such filings take the gap rule
+            # instead of being dropped as unmatched.
             covered = grp["release_date_et"].map(
                 lambda d: (d - first_av).days >= -AV_COVERAGE_SLACK
                 and (d - last_av).days <= AV_COVERAGE_SLACK)
@@ -205,6 +232,8 @@ def build_events(cal: TradingCalendar | None = None) -> tuple[pd.DataFrame, pd.D
         av_rows = grp[method == "av_match"]
         for j, qgrp in av_rows[av_rows["av_j"] >= 0].groupby("av_j"):
             originals = qgrp[qgrp["form"] == "8-K"]
+            # Earliest original (rows are in acceptance order); an amendment only when the
+            # quarter has no original, which amended_only records.
             pick = (originals if len(originals) else qgrp).index[0]
             keep_idx.append(pick)
             grp.loc[pick, "n_in_q"] = len(qgrp)
@@ -244,7 +273,9 @@ def build_events(cal: TradingCalendar | None = None) -> tuple[pd.DataFrame, pd.D
 
     ev = pd.DataFrame(events)
     ev = ev.sort_values(["release_ts_et", "ticker"]).reset_index(drop=True)
-    # Two events for one company on one New York date get distinct ids: _b, _c, ...
+    # Two events for one company on one New York date get distinct ids: the second gets the
+    # suffix "b", the third "c", ... appended directly (no underscore), e.g. NVDA_20260826b.
+    # The sort above puts the earlier release first, and it keeps the plain id.
     n_same = ev.groupby("event_id").cumcount()
     ev["event_id"] += n_same.map(lambda k: "" if k == 0 else chr(ord("a") + k))
     drop_df = fil.loc[[i for i, _ in dropped], ["cik", "accession", "form", "items",
@@ -263,6 +294,8 @@ def build_events(cal: TradingCalendar | None = None) -> tuple[pd.DataFrame, pd.D
     summary.update({
         "events": int(len(ev)), "companies": int(ev["cik"].nunique()),
         "dropped_filings": int(len(drop_df)),
+        # The gap-rule reason embeds the kept event's date ("... kept on 2025-08-27"); masking it
+        # lets identical reasons collapse into one count.
         "dropped_by_reason": drop_df["reason"].str.replace(r"on \d{4}-\d\d-\d\d", "on <date>",
                                                            regex=True).value_counts().to_dict(),
         "dedupe_method": ev["dedupe_method"].value_counts().to_dict(),
@@ -271,6 +304,8 @@ def build_events(cal: TradingCalendar | None = None) -> tuple[pd.DataFrame, pd.D
         "timing_conflicts": int(ev["timing_conflict"].sum()),
         "session_counts": ev["session"].value_counts().to_dict(),
         "tech_session_share": ev[ev["tech"] == 1]["session"].value_counts(normalize=True).round(4).to_dict(),
+        # GOOG is excluded: it shares Alphabet's CIK and is represented by GOOGL (B.11), so its
+        # lack of events of its own is expected.
         "no_8k_companies": sorted(set(uni["ticker"]) - set(ev["ticker"]) - {"GOOG"}),
     })
     return ev[EVENT_COLUMNS], drop_df, summary
@@ -282,6 +317,8 @@ def make_event(row: pd.Series, q: pd.Series | None, ticker: str, meta: pd.Series
     sec_rd = row["sec_reaction_day"]
     av_session = q["av_session"] if q is not None and isinstance(q["av_session"], str) else None
     av_rd = cal.reaction_day_from_session(q["reportedDate"], av_session) if av_session else None
+    # None (not 0) when AV gave no session, so an unchecked event is not counted as a conflict
+    # (timing_conflict below is int(agree == 0)).
     agree = None if av_rd is None else int(av_rd == sec_rd)
     # SEC acceptance time is authoritative; Alpha Vantage only feeds the cross-check columns.
     session, release_et, reaction = row["sec_session"], row["release_ts_et"], sec_rd
@@ -330,6 +367,8 @@ def build_av_events(tickers: list[str], cal: TradingCalendar | None = None) -> p
         if av is None:
             continue
         for _, q in av.iterrows():
+            # Assumption: a report with no usable reportTime is treated as after_close. It only
+            # places the reaction day; the event row keeps the raw av_session so the guess is visible.
             s = q["av_session"] if isinstance(q["av_session"], str) else "after_close"
             try:
                 rd = cal.reaction_day_from_session(q["reportedDate"], s)

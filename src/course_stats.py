@@ -119,7 +119,7 @@ def iqr_fences(x, k: float = 1.5) -> Fences:
     Returns:
         Fences(q1, q3, iqr, lower, upper).
     """
-    if not k >= 0:
+    if not k >= 0:                                        # `not >=`, not `<`: NaN is rejected too
         raise ValueError(f"k must be >= 0; got {k!r}.")
     q1, _, q3 = course_quartiles(x)
     iqr = q3 - q1
@@ -172,6 +172,8 @@ def sample_sd(x) -> float:
     Returns:
         The SD as a float, or NaN when fewer than 2 non-missing values remain (n - 1 would be 0).
     """
+    # minimum=0: unlike the quartile functions this one returns NaN for too few values instead of
+    # raising, so it can be applied to every group of a groupby, including one-row groups.
     a = _finite_values(x, minimum=0)
     if len(a) < 2:
         return float("nan")
@@ -238,7 +240,7 @@ def winsorize(values, limits: WinsorLimits):
         The clipped values in the same kind of container (a Series keeps its index); lists
         come back as float arrays.
     """
-    if not hasattr(values, "clip"):
+    if not hasattr(values, "clip"):        # Series, DataFrame and ndarray have .clip; a list does not
         values = np.asarray(values, dtype=float)
     return values.clip(limits.lower, limits.upper)
 
