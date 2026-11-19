@@ -6,8 +6,8 @@
     padding-inline: max(var(--spacing-gutter), env(safe-area-inset-left, 0px)) max(var(--spacing-gutter), env(safe-area-inset-right, 0px));
   }
 
-  /* The one page grid: a centred plate of at most 72rem. The nav, the page and the footer all use it, so the
-     wordmark, the title, the rules, the text and the graphics start on the same left edge. */
+  /* The one page column: a centred plate 45rem wide. The nav, the page and the footer all use it, so the wordmark, the
+     title, the text, the graphics and the footer share its two edges. */
   .frame {
     width: 100%;
     max-width: var(--container-plate);
@@ -22,6 +22,11 @@
     .page-body {
       padding-block-start: var(--spacing-18);
     }
+  }
+
+  /* A figure's title set as a caption (the story's chapters): the sans at 1.0625rem on a tighter line, so three lines of it stay short. The text-17 utility reads --tw-leading. */
+  .figure-caption {
+    --tw-leading: 1.4;
   }
 
   /* Prose: running text held to its measure, from the plate's left edge. More space above a heading than below it. */

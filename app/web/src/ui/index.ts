@@ -2,7 +2,7 @@ export { BreakMark } from "./BreakMark";
 export { Button } from "./Button";
 export { EmptyState } from "./EmptyState";
 export { ErrorState } from "./ErrorState";
-export { Figure } from "./Figure";
+export { Figure, FigureTitleStyleProvider, type FigureTitleStyle } from "./Figure";
 export { Footer } from "./Footer";
 export { Mark, MARK_MEANING, type MarkKind } from "./Mark";
 export { Nav } from "./Nav";

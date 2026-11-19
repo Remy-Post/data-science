@@ -182,7 +182,7 @@ describe("Figure", () => {
         <p>chart body</p>
       </Figure>,
     );
-    expect(screen.getByRole("figure", { name: /In 2 of these 4 reports/ })).toBeInTheDocument();
+    expect(screen.getByRole("figure", { name: /In 2 of these 4\sreports/ })).toBeInTheDocument();
     expect(screen.getByText("Source: design book.").tagName).toBe("FIGCAPTION");
     expect(screen.queryByRole("button", { name: "View as table" })).not.toBeInTheDocument();
   });

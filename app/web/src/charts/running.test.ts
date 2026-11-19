@@ -66,12 +66,9 @@ describe("layoutRunning, one hand-made day at 300px", () => {
     expect(b0.label.x).toBe(l.plot.right + 8);
     expect(b0.label.leader).toEqual({ x1: l.days[0]!.x + 6, y1: b0.points[0]!.y, x2: l.plot.right + 4, y2: b0.label.y });
   });
-  it("shades through the right edge while the common set has not reached twenty reports", () => {
-    expect(l.tooFew).toEqual({ x1: 36, x2: 208 });
-  });
-  it("makes every session a tick and labels the first day with data", () => {
-    expect(l.sessionTicks).toEqual([36, 122, 208]);
+  it("ticks and labels the Mondays and, where it clears them, the first day with data", () => {
     expect(l.xTicks).toEqual([{ text: "Nov 6", x: 122 }, { text: "Nov 9", x: 208 }]);
+    expect("tooFew" in l || "sessionTicks" in l).toBe(false);
   });
 });
 
@@ -167,12 +164,6 @@ describe("layoutRunning on the real payload", () => {
       expect(labels).toContain("Nov 9");
     }
   });
-  it("stops the shaded region where the common set reaches twenty reports when it does", () => {
-    const ranked = FIXTURES.liveEdge["Twenty or more reports (ranked)"];
-    const rl = layoutRunning(ranked.running_error, SESSIONS, 600, true);
-    const crossing = rl.days.find((d) => d.n >= 20)!;
-    expect(rl.tooFew!.x2).toBe(crossing.x);
-  });
   it("recomputes: the running mean on the last day equals the common-set mean (the scoreboard)", () => {
     const last = FIXTURES.live.running_error[FIXTURES.live.running_error.length - 1]!;
     expect(last.n).toBe(FIXTURES.live.scoreboard.common.n);
@@ -193,21 +184,7 @@ describe("layoutRunning, no data", () => {
   it("draws nothing for no days and no shaded region", () => {
     const l = layoutRunning([], SESSIONS, 300, false);
     expect(l.days).toEqual([]);
-    expect(l.tooFew).toBeNull();
-    expect(l.tooFewLabel).toBeNull();
     expect(l.series.every((s) => s.path === "")).toBe(true);
-  });
-});
-
-describe("the \"Too few to rank\" label", () => {
-  it("is written inside the shading, in a spot no line passes within 10px of", () => {
-    const l = layoutRunning(FIXTURES.live.running_error, SESSIONS, 600, true);
-    expect(l.tooFewLabel).not.toBeNull();
-    const { x, y } = l.tooFewLabel!;
-    expect(x).toBeGreaterThanOrEqual(l.tooFew!.x1);
-    expect(y).toBeGreaterThan(l.plot.top);
-    expect(y).toBeLessThan(l.plot.bottom);
-    for (const s of l.series) for (const p of s.points) expect(p.x < x || p.x > x + 104 || Math.abs(p.y - y) > 10).toBe(true);
   });
 });
 

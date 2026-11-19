@@ -27,11 +27,12 @@ export function scoreColumns(): Column<ScoreItem>[] {
   ];
 }
 
-function ScoreNote({ live, className = "mt-4", definitions }: { live: LivePayload; className?: string; definitions?: string }) {
+/** What the average is over: the reports all three called, how many are left out and why, how many have no filing, and the display threshold. */
+function ScoreNoteText({ live, definitions }: { live: LivePayload; definitions?: string }) {
   const { common } = live.scoreboard;
   const left = common.excluded.length;
   return (
-    <p className={`${className} max-w-measure-15 text-15 text-pretty text-ink-2`}>
+    <>
       Averaged over the {common.n} {common.n === 1 ? "report" : "reports"} all three called.{" "}
       {left > 0 ? `${left} ${left === 1 ? "report is" : "reports are"} left out because a predictor made no prediction for ${left === 1 ? "it" : "them"}. ` : ""}
       {common.n_unconfirmed > 0 ? `${common.n_unconfirmed} of the ${common.n} ${common.n_unconfirmed === 1 ? "has" : "have"} no official filing, so the day comes from the earnings calendar. ` : ""}
@@ -42,11 +43,11 @@ function ScoreNote({ live, className = "mt-4", definitions }: { live: LivePayloa
           See <a href={definitions}>How to read this</a> for what each source is.
         </>
       ) : null}
-    </p>
+    </>
   );
 }
 
-function ScoreTable({ live, items, definitions }: { live: LivePayload; items: ScoreItem[]; definitions?: string }) {
+function ScoreTable({ live, items }: { live: LivePayload; items: ScoreItem[] }) {
   const excluded = live.scoreboard.common.excluded;
   const missing: Column<ExcludedRow>[] = [
     { id: "ticker", header: "Ticker", kind: "id", cell: (r) => <TickerLink ticker={r.ticker} /> },
@@ -65,7 +66,6 @@ function ScoreTable({ live, items, definitions }: { live: LivePayload; items: Sc
           <Table caption="Reports left out of the common set" columns={missing} rows={excluded} rowKey={(r) => r.ticker + r.report_date} fit />
         </div>
       ) : null}
-      <ScoreNote live={live} className="mt-0" {...(definitions ? { definitions } : {})} />
     </div>
   );
 }
@@ -91,8 +91,12 @@ export function Scoreboard({ live, headingLevel = 2, definitions }: { live: Live
       title={title}
       headingLevel={headingLevel}
       subtitle="The average miss of each predictor, in percentage points: the shorter the line, the closer. The axis starts at zero."
-      source={sourceNote("Mean absolute error on the reports all three predicted. A report counts once its outcome is measured.")}
-      table={<ScoreTable live={live} items={items} {...(definitions ? { definitions } : {})} />}
+      source={sourceNote(
+        <>
+          Mean absolute error on the reports all three predicted. A report counts once its outcome is measured. <ScoreNoteText live={live} {...(definitions ? { definitions } : {})} />
+        </>,
+      )}
+      table={<ScoreTable live={live} items={items} />}
     >
       <div ref={ref}>
         {label.description}
@@ -137,7 +141,6 @@ export function Scoreboard({ live, headingLevel = 2, definitions }: { live: Live
           ) : null}
         </svg>
       </div>
-      <ScoreNote live={live} {...(definitions ? { definitions } : {})} />
     </Figure>
   );
 }

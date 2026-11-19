@@ -403,7 +403,8 @@ class EventsSummary(Base):
     filings: int | None
     events: int | None
     companies: int | None
-    timing_agree_rate: float | None
+    timing_agree_rate: float | None = Field(description="Share of the events with a report time from both the SEC and Alpha Vantage whose two sources name the same reaction day.")
+    timing_checked: int | None = Field(default=None, description="How many events that share is out of: the events with a report time from both sources.")
     session_counts: dict[str, int] | None
 
 
@@ -462,9 +463,10 @@ class Processed(Base):
 
 class Provenance(Base):
     dataset: str
-    retrieved_at_utc: str
+    retrieved_at_utc: str = Field(description="When the newest pull of the dataset was made.")
     source: str | None
-    rows: int | None
+    files: int = Field(description="Distinct files the dataset is pulled into (one for a dataset in a single file).")
+    rows: int | None = Field(description="Rows in the dataset: the sum, over its files, of the newest pull of each file; null when the ledger gives no count.")
 
 
 class HealthPayload(Base):

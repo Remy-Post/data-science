@@ -204,7 +204,7 @@ const STEPS: readonly { rem: string; px: number; cls: string }[] = [
 
 function LayoutSection() {
   return (
-    <Section title="Spacing and layout" intro="Nine spacing steps. One page grid: a plate of at most 72 rem on every route, with text held to a 34 rem measure from its left edge. Side gutter at least 20 px.">
+    <Section title="Spacing and layout" intro="Nine spacing steps. One page grid: a plate 45 rem wide, centred, on every route, with text held to a 34 rem measure from its left edge. Side gutter at least 20 px.">
       <ul className="border-t border-ink">
         {STEPS.map((s) => (
           <li key={s.rem} className="flex items-center gap-4 border-b border-hair py-3">
@@ -217,7 +217,7 @@ function LayoutSection() {
       </ul>
       <div className="mt-12 space-y-4">
         <div className="max-w-measure border border-control p-3 text-13 text-ink-2">Running text, at most 34&nbsp;rem</div>
-        <div className="border border-control p-3 text-13 text-ink-2">Plate, at most 72&nbsp;rem, no radius</div>
+        <div className="border border-control p-3 text-13 text-ink-2">Plate, 45&nbsp;rem, no radius</div>
       </div>
     </Section>
   );

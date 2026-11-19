@@ -184,11 +184,12 @@ def build_health(now_utc: datetime | None = None, source: str = "live"):
     h = data.health_section()
     as_of = h["prices"].get("market_last")                 # the last trading session with a price bar
     events = {"filings": None, "events": None, "companies": None, "timing_agree_rate": None,
-              "session_counts": None, **(h["events"] or {})}
+              "session_counts": None, **(h["events"] or {}), "timing_checked": sources.events_timing_checked()}
     now = now_utc or datetime.now(data.timezone.utc)
     return HealthPayload.model_validate({
         "generated_at_utc": sources.now_utc_str(now_utc), "source": source, "data_as_of": as_of,
         **{**h, "events": events, "jobs": pipeline.jobs(now),                 # V0's newest-commit-only jobs are replaced
+           "provenance": sources.provenance(),                                # summed per dataset, not the latest row
            "processed": {**h["processed"], "table_present": pipeline.table_present()}}})
 
 

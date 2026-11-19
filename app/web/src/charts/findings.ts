@@ -1,4 +1,4 @@
-import { formatDay, formatDayIn, formatFixed, nbsp } from "../lib/format";
+import { NBSP, formatDay, formatDayIn, formatFixed, nbsp } from "../lib/format";
 import { beatsBaseline, type BaselineRow } from "./baseline";
 import { toPoints } from "./geometry";
 import { MODELS, MODEL_KEYS, RANKING_MINIMUM, type CommonScore, type LiveReport, type ModelKey, type RunningPoint } from "./types";
@@ -233,10 +233,10 @@ export function impliedFinding(s: ImpliedStat, year?: number): string {
 }
 
 /** Chart 4, one report: how far the stock moved on its earnings day, in typical days. `times` is null when the typical day is not known. */
-export function gapFinding(company: string, day: string, move: number | null, times: number | null): string {
+export function gapFinding(company: string, day: string, move: number | null, times: number | null, year?: number): string {
   if (move === null) return `${company} has not closed on its reaction day yet.`;
   const verb = Math.abs(move) < 0.05 ? "was unchanged" : move > 0 ? `rose ${percent(move)}` : `fell ${percent(Math.abs(move))}`;
-  const head = `${company} ${verb} on ${formatDay(day)}`;
+  const head = `${company} ${verb} on ${year === undefined ? formatDay(day) : formatDayIn(day, year)}`;
   if (times === null) return nbsp(`${head}.`);
   if (times < 0.05) return nbsp(`${head}, far less than a typical day.`);
   if (times >= 0.95 && times < 1.05) return nbsp(`${head}, about a typical day.`);
@@ -268,14 +268,28 @@ export function gapsFinding(company: string, sizes: readonly number[], drawn: nu
 /** What the break's title states about the report on show. `move` is the signed move in percent from the price path. */
 export type BreakStat = { company: string; move: number | null; confirmed: boolean; implied: number | null; b0: number | null; v0: number | null };
 
-/** Chart 10. What the stock did on its earnings day, and what each source had said. */
-export function breakFinding(s: BreakStat): string {
+/**
+ * Chart 10, the caption: one report as an example, in plain words. "The latest of 19 scored reports: Applied Materials fell 2.7% on its
+ * earnings day. Options had priced ±7.4%, its own history ±6.5% and the model ±8.0%." Another report is "Report 3 of 19: ...". A source
+ * that made no prediction is left out of the sizes and named. `index` is the report's place, oldest first, among `total`.
+ */
+export function breakFinding(s: BreakStat, index = 0, total = 1): string {
+  const head = total <= 1 ? "The only scored report so far" : index === total - 1 ? `The latest of ${total}${NBSP}scored${NBSP}reports` : `Report ${index + 1} of ${total}`;
   const when = s.confirmed ? "its earnings day" : "what the calendar says was its earnings day";
   const did = s.move === null ? `${s.company} has no close for ${when} yet` : Math.abs(s.move) < 0.05 ? `${s.company} closed unchanged on ${when}` : `${s.company} ${s.move > 0 ? "rose" : "fell"} ${percent(Math.abs(s.move))} on ${when}`;
-  const parts: string[] = [];
-  if (s.b0 !== null) parts.push(`its own history said ${percent(s.b0)}`);
-  if (s.v0 !== null) parts.push(`the model ${percent(s.v0)}`);
-  const said = parts.length === 2 ? `${parts[0]} and ${parts[1]}` : (parts[0] ?? "");
-  if (s.implied === null) return said ? `${did}. There was no options estimate; ${said}.` : `${did}.`;
-  return said ? `${did}. Options had priced ${percent(s.implied)} either way; ${said}.` : `${did}. Options had priced ${percent(s.implied)} either way.`;
+  const size = (v: number): string => `±${percent(v)}`;
+  const said: string[] = [];
+  const left: string[] = [];
+  if (s.implied !== null) said.push(`options had priced ${size(s.implied)}`);
+  else left.push("options made no estimate");
+  if (s.b0 !== null) said.push(`its own history ${size(s.b0)}`);
+  else left.push("its own history made no prediction");
+  if (s.v0 !== null) said.push(`the model ${size(s.v0)}`);
+  else left.push("the model made no prediction");
+  // The first source named carries the verb ("had priced", or "had said" when options made no estimate).
+  if (s.implied === null && said[0]) said[0] = said[0].replace(/^(its own history|the model)/, "$1 had said");
+  const sentences = [`${head}: ${did}.`];
+  if (said.length > 0) sentences.push(`${capitalize(join(said))}.`);
+  if (left.length > 0) sentences.push(`${capitalize(join(left))}.`);
+  return nbsp(sentences.join(" "));
 }

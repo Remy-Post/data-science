@@ -1,10 +1,34 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider, type RouteObject } from "react-router";
 import { createQueryClient } from "./api";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildRoutes, routes } from "./router";
+
+// The story's figures are charts that the chart tests draw; a router test only needs the page around them.
+vi.mock("./story/figures", () => {
+  const stand = (kind: string) => () => Promise.resolve({ default: () => <p>{`The ${kind} figure`}</p> });
+  return { FIGURES: Object.fromEntries(["break", "gap", "events", "heat", "split", "baseline", "tech", "score", "running"].map((k) => [k, stand(k)])) };
+});
+
+// Nothing is "near" in a router test: the story's chapters and figures stay waiting (they load their code when scrolled to).
+beforeEach(() => {
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      observe() {
+        /* never near */
+      }
+      unobserve() {
+        /* never near */
+      }
+      disconnect() {
+        /* never near */
+      }
+    },
+  );
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -14,14 +38,24 @@ function Boom(): never {
   throw new Error("boom");
 }
 
-function renderAtWithUnmount(path: string) {
+/**
+ * Rendered inside an awaited `act`: the story's opening loads a chunk as it renders, and a page that suspends inside a synchronous `act`
+ * never gets its later updates (the footer's) flushed.
+ */
+async function renderAtWithUnmount(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("no network in tests"))));
-  return render(
-    <QueryClientProvider client={createQueryClient()}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  let result: ReturnType<typeof render> | undefined;
+  await act(async () => {
+    result = render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await Promise.resolve();
+  });
+  if (!result) throw new Error("did not render");
+  return result;
 }
 
 function renderAt(path: string, tree: RouteObject[] = routes) {
@@ -37,10 +71,11 @@ function renderAt(path: string, tree: RouteObject[] = routes) {
 }
 
 describe("routes", () => {
-  it.each([["/", "Can free data predict a Nasdaq-100 stock’s earnings-day move?"]])("%s shows its real title and says it is not built yet", async (path, title) => {
-    renderAt(path);
-    expect(await screen.findByRole("heading", { level: 1, name: title })).toBeInTheDocument();
-    expect(screen.getByText(/not built yet/i)).toBeInTheDocument();
+  it("/ is the story: the question as its title and a list of its chapters", async () => {
+    renderAt("/");
+    expect(await screen.findByRole("heading", { level: 1, name: "Can free data predict how far a stock moves on earnings day?" })).toBeInTheDocument();
+    expect(screen.queryByText(/not built yet/i)).not.toBeInTheDocument();
+    expect(within(screen.getByRole("navigation", { name: "Chapters" })).getAllByRole("link")).toHaveLength(8);
   });
 
   it.each([
@@ -105,14 +140,14 @@ describe("routes", () => {
   it("puts the same footer on every page, with the data source line", async () => {
     const texts: string[] = [];
     for (const path of ["/", "/live", "/health", "/runs", "/company/NVDA", "/nowhere"]) {
-      const { unmount } = renderAtWithUnmount(path);
+      const { unmount } = await renderAtWithUnmount(path);
       await screen.findByRole("heading", { level: 1 });
-      expect(await screen.findByText("No data source can be reached.")).toBeInTheDocument();
+      expect(await screen.findByText("No data source can be reached.", undefined, { timeout: 5000 })).toBeInTheDocument();
       texts.push(screen.getByRole("contentinfo").textContent);
       unmount();
     }
     expect(new Set(texts).size).toBe(1);
-  });
+  }, 30000);
 
   it("shows a page that throws as an error state inside the shell, with the nav and a retry", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);

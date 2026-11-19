@@ -15,6 +15,8 @@ no schedule), 12 option snapshot runs are listed (the newest from Nov 14: the da
 histories are in (GOOG is missing) and the processed data needs a rebuild for 78 tickers. The live and meta payloads the page tests
 use are the chart fixtures in `src/charts/__fixtures__/`.
 
+`provenance` and `events` were then replaced by the ones the v1 API gives now (the story's health fixture, `src/story/__fixtures__/health.json`): each dataset's rows summed over its files, with its `files` count, and `events.timing_checked`. Nothing else in the file changed.
+
 `jobs.json` is the shape `/api/jobs` answers (and `/data/jobs.json` carries, with `runs_enabled` false): three of the real job
 entries from `app/api/jobs.py`, no runs. `scripts/smoke.mjs` serves these and the chart fixtures for every `/api/*` and `/data/*`
 request the pages make, so the smoke test needs no API.

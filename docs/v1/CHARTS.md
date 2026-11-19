@@ -11,7 +11,13 @@ Every chart is a React component in `app/web/src/charts/`, a pure function of `(
 SVG at the container's real width (text in CSS pixels), wrapped in the `Figure` primitive:
 
 1. **Title**: the finding, computed from the data by a pure function in `charts/findings.ts` with unit
-   tests for each branch (including the "too few to say" branch).
+   tests for each branch (including the "too few to say" branch). On the story, where each chapter's
+   own finding is its one claim, a figure's title is a caption (`titleStyle="caption"`, set for every
+   figure of the story by `FigureTitleStyleProvider`): the sans at 1.0625rem, medium weight, in ink, at
+   the 34rem measure, still the figure's heading element. Where the chapter's finding and the figure's
+   title would say the same thing, the chapter keeps the finding and the caption says something more
+   specific. Every other page keeps the serif title at 1.5rem. A number stays with its noun ("4.2
+   times", "19 reports") in every title, subtitle and note.
 2. **Subtitle**: one plain sentence on how to read it.
 3. **Marks**: colour and shape by entity (B0 blue circle, v0 vermillion square, options green
    diamond, realized ink bar). The three claim marks have equal area (about 56 square px: circle
@@ -20,7 +26,9 @@ SVG at the container's real width (text in CSS pixels), wrapped in the `Figure` 
    unconfirmed outcome is a 5px-wide hollow bar. Outcome drawn last. A picked mark gets a ring.
 4. **Axes**: magnitude axes start at zero; 3-5 hairline gridlines; tick labels in `--ink-3`, 12px;
    units stated once in the axis title or subtitle, not on every tick.
-5. **Source note**: what was measured, the unit, the as-of date (`data_as_of`), provisional status.
+5. **Source note**: what was measured, the unit, the as-of date (`data_as_of`), provisional status. The
+   order under every figure is: the picture, "View as table", then one note (a chart's own notes about
+   its data are part of it, never a paragraph between the picture and the button).
 6. **Table view**: the same data as a `Table`, one toggle away; the toggle reads "View as chart"
    while the table is open. Dates and numbers never wrap, text columns wrap, nothing is cut, and a
    table that scrolls shows its edge fade.
@@ -125,7 +133,9 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
   ranks only from 20 common reports, a display threshold and not one of the test's rules. From 20
   on: "On the {n} reports all three called, {leader} has the smallest average miss." The scoreboard
   has no readout band: its three rows already carry their values.
-- Always shows n, the excluded reports (count, with names in the table view) and `n_unconfirmed`.
+- Always shows n, the excluded reports (count, with names in the table view) and `n_unconfirmed`. These
+  go in the figure's one note under "View as table" (with the definition of the measure), never in a
+  paragraph between the picture and the button.
 
 ### 3. Running error — "how has that changed as reports came in?"
 - Data: `live.running_error`.
@@ -136,10 +146,12 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
   between days that added a report.
 - Plot at least 240px tall. Below 480px the x axis covers the sessions that have data plus two empty
   ones, and the subtitle says how far the test has run ("9 of 27 sessions"); wider, it covers the
-  whole window. Ticks are sessions; labels are dates on Mondays and on the first data day; the axis
-  title is "Trading sessions".
-- The region before n reaches 20 is shaded no heavier than `--surface`, with "Too few to rank"
-  written inside the shading, clear of the y-axis title.
+  whole window. A tick and a date at each Monday and, where it clears them, at the first data day (a
+  Monday is never dropped for it); the axis title is "Trading sessions".
+- No shading over the plot. Until n reaches 20 the note under the figure says "Too few reports to
+  rank until there are 20."
+- End labels stand 16px from their last mark, clear of the pick's ring, and at least 14px from each
+  other. The pick is the rings on the lines and a 2px tick on the axis, not a line through the plot.
 - With no scores yet: one in-plot sentence ("No scores yet"), no invented axis.
 - A predictor with no score on a day is a gap in its line, never a zero. A scored day outside the
   session list is an error state, not a silent omission.
@@ -147,8 +159,8 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
   shows scores). Under 20 common
   reports the title says what the lines show without ranking anyone, and never repeats the
   scoreboard's sentence: "After {n} reports the three averages are within {gap} points of each
-  other." ({gap} = largest minus smallest cumulative average on the last day; the in-plot label
-  already says "Too few to rank"). From 20 on: "{leader} has had the smallest average miss since {day}." or,
+  other." ({gap} = largest minus smallest cumulative average on the last day; the note says there are
+  too few reports to rank). From 20 on: "{leader} has had the smallest average miss since {day}." or,
   if the leader changed on the last day, "{leader} moved ahead on {day}."
 
 ### 4. Gap path — "what does an earnings day look like on a price chart?"
@@ -184,7 +196,11 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
   within its year by a seeded, deterministic amount.
 - Overlays: the median and 90th percentile per year as two lines labelled at the right; the three
   splits as labelled spans along the top (train to 2021, validation 2022-2023, test 2024-2026).
+- The splits are named "Train", "Validation", "Test" on one baseline at every width; where the full
+  names would touch they shorten ("Valid.", at 320px), never move to a second row.
 - Control: all / tech / non-tech. Marks keep their place; the others fade to 15%.
+- It opens on the newest full calendar year (the data's own year is partial), picked as a thin vertical
+  rule through the plot with a tick on the axis, not a box (a box reads as the span of the test years).
 - Finding: "A typical earnings-day move is {median}%. One report in ten moves more than {p90}%."
 - Phone: years every five on the axis; the canvas uses device pixel ratio up to 2.
   Below 480px the dots are smaller and fainter, and the median and 90th-percentile lines carry a 2px
@@ -193,8 +209,11 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
 ### 6. Tech versus non-tech — "do technology names move more?" (H2)
 - Data: `events`, aggregated in the client.
 - Two rows sharing one x axis (size of move, 0 to the 99th percentile): each a histogram of 1-point
-  bins drawn as thin bars in `--ink-2`, with the median as an ink tick labelled with its value and
-  the 90th percentile as a lighter tick.
+  bins drawn as thin bars in `--bar` (`--ink-2`; in dark a step quieter, `--ink-3`, so they do not
+  outweigh the text), with the median as an ink tick labelled with its value and the 90th percentile
+  as a lighter tick.
+- No bar is picked at rest (a default pick sat on the median tick and read as a bug): the readout band
+  states the two medians and the 90th percentiles. A pick replaces them.
 - Finding: "Technology names move {a}% at the median, non-technology {b}%."
 - Uses train and validation years only if a model claim is attached; as a description of moves it
   uses all years and says so.
@@ -210,6 +229,10 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
 - Mark: a dot at the mean difference with a horizontal 95% interval (`ci95_low`, `ci95_high`). When
   no interval is available, the dot stands alone, the subtitle drops its sentence about the line,
   and a note says "95% interval not available for these models."
+- One decimal convention for the difference everywhere (title, readout, table): two places, "0.03
+  points"; the readout reads "−0.03 points; 95% interval −0.12 to +0.05". The "p (unadjusted)" header is
+  there at every width (on a line of its own under the other headers when the rows are stacked), and the
+  picked row's band is drawn under the gridlines and the zero line, which run through it.
 - Marks are `--ink`; the frozen model's row is labelled "frozen for the live test" on one line.
 - A model counts as beating the baseline only if its interval lies wholly left of zero and its
   Holm-adjusted p-value (`p_holm`) is below 0.05, because seven models are compared at once.
@@ -225,7 +248,11 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
 - Rows: companies in the payload's order, in three labelled groups (reported, reporting soon, the
   rest); columns: sessions. Cell colour: `h_norm` on the five-step sequential ramp
   (`--seq-0`..`--seq-4`, in `palette.json`), thresholds fixed at 2, 4, 6, 9 percent a day and shown
-  in a stepped legend with those numbers.
+  in a stepped legend with those numbers: the ramp on one row (five equal swatches, each with its
+  threshold under it) at every width, and the three special keys (report day, Cboe's theoretical
+  values, no value) on a second. In dark the lowest step is clearly lighter than the ground and
+  clearly not the hatched no-value cell. Column heads are "Nov 4" in full where each has room, and
+  at 320px "Nov 4", "5", "6", "9" with at least 6px clear between neighbours.
 - A cell from Cboe's theoretical values carries a small corner notch; a null cell is hatched with its
   reason in the readout. The session of each company's report is marked with an ink tick on the
   cell's top edge.
@@ -260,36 +287,45 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
   broken there. y: the indexed close; it does not start at zero, and the axis title says
   "Close, day before the report = 100". The y range is symmetric around 100 and tight to the data
   and the brackets.
-- **The outcome is the heaviest thing on the page, and only the outcome is ink.** The price line is
-  ink and runs to day -1, ending in a 5px dot at 100. A hairline at 100 carries on across the gap.
-  At day 0 a 3px ink stroke drops (or climbs) from 100 straight to the landing, where a 6px ink dot
-  starts the line again; it continues in ink through whatever later days exist. Beside the stroke,
-  the signed move in the serif at 2rem ("-2.7%"). Later closes that were never collected are simply
-  absent, and the source note says the price files end at the reaction day for most reports.
+- **The outcome is the heaviest thing on the page, and only the outcome is ink; the landing is the
+  strongest mark.** The price line is ink and runs to day -1, ending in a 5px dot at 100. At day 0 a 4px
+  ink stroke drops (or climbs) from 100 straight to the landing, where a 10px ink dot starts the line
+  again; it continues in ink through whatever later days exist. One ink hairline runs at the landing
+  level from the landing leftwards across the three bracket slots, so a reader sees at a glance
+  whether the price landed inside each bracket. Beside the stroke, the signed move in the serif
+  ("-2.7%"). The faint ticks from the bracket ends are gone. Later closes that were never collected
+  are simply absent, and the source note says the price files end at the reaction day for most
+  reports.
 - **The claims are quieter and never move.** In the gap, three brackets centred on 100 in fixed
-  slots, always B0, v0, options from left to right: a 1.5px line in the entity colour from 100 minus
-  the predicted move to 100 plus it, with the equal-area entity mark at each end. A missing
-  prediction is a dashed empty slot labelled "no prediction". From each bracket end a faint
-  horizontal tick runs across to the landing column, so the reader sees at once which brackets the
-  price landed inside.
-- Labels: each bracket is labelled once, directly above its top mark, name and number only
-  ("Options 7.4"), with a ground halo. No leader lines, no label margin, no "either way" in labels
-  (the subtitle says the brackets are sizes of move, either way).
-- A faint band of one typical day (`sigma20_preclose`) either side of 100 before the report; no
-  caption inside the plot (the subtitle explains it).
-- Readout band: the company, the day the results came with the session, and the lock seal with its
-  time; the plain-word note when the results came on a different day or no filing was found. It does
-  not repeat the three numbers.
-- Finding, computed: "{Company} {rose|fell} {x}% on its earnings day. Options had priced {o}% either
-  way; its own history said {b}% and the model {m}%." (no model clause when it made no prediction;
-  says so when the day is not confirmed).
-- Stepper under the chart: previous and next scored report by reaction day (buttons, arrow keys,
-  swipe), with the company's name and "Report n of N" between them. Opens on the newest scored
-  report.
+  slots, always history, model, options from left to right: a 1.5px line in the entity colour from
+  100 minus the predicted move to 100 plus it, with the equal-area entity mark at each end. A missing
+  prediction is a dashed empty slot labelled "no prediction" (and named in the caption).
+- Labels are words with the sign and unit at every width, directly above the top mark, with a ground
+  halo: "History ±6.5%", "Model ±8.0%", "Options ±7.4%" (never "Opt", never a bare number); on a phone
+  the name over the size. The codes B0 and v0 are introduced in the models chapter, not here.
+- No legend: the labels are direct.
+- A band of one typical day (`sigma20_preclose`) either side of 100 before the report, in `--hair`
+  (the same token in every chart, in both themes); no caption inside the plot.
+- The figure's title is a caption that frames one example: "The latest of {N} scored reports:
+  {Company} {fell|rose} {x}% on its earnings day. Options had priced ±{o}%, its own history ±{h}% and
+  the model ±{m}%." Stepped to another report: "Report {i} of {N}: ...". A source with no prediction
+  is left out of the sizes and named ("The model made no prediction."); the day is said to come from
+  the calendar when no filing confirms it.
+- One how-to-read sentence: "The line stops at the report. Each bracket is the move a source
+  expected, either way; the ink stroke is where the price landed." From 768px it sits under the
+  caption, above the plot; on a phone under the plot.
+- Above the plot, one quiet row: Previous (a text-style button, a 44px target), "{Company}, report {i}
+  of {N}" (the company linked), Next; and under it one line: "Results came {day}, {session}." with the
+  lock seal ("Locked {moment}"). A note for a results day that is not the report's day goes in the
+  figure's note. Buttons and swipe and arrow keys step by reaction day; it opens on the newest. No
+  double hairlines and no reserved empty band above the plot.
+- First screen: at 390 x 844 the landing value's label is wholly on the first screen; at 1440 x 900
+  the whole plot, its x axis included, is (checked in `scripts/shots.mjs`). The plot is 240px tall wide
+  and 230px on a phone.
 - Motion: on first render and on each step the line draws to the release, then the ink stroke falls
   to the landing, once, about 600 ms, then rests. Under reduced motion it appears complete.
-- Phone: 280px plot; days -5 to +3; the line takes about 55% of the width; three narrow slots with
-  short labels above the marks ("B0 6.5").
+- Phone: days -5 to +3; three narrow slots with the name over the size; the room after the landing is
+  the width of this report's own signed move.
 - Table view: the picked report's row as in the ledger table, plus the closes.
 
 ## Not possible yet (needs pipeline output)

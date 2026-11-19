@@ -113,7 +113,8 @@ export function GapPath({ company, days, path, asOf = null, headingLevel = 2 }: 
   const [ref, width] = useChartWidth();
   const phone = !useMinWidth(480);
   const name = plainCompanyName(company) || "This company";
-  const title = series.usable ? gapFinding(name, series.reactionDay, series.move, series.times) : `${name} has no price path for this report.`;
+  const currentYear = useCurrentYear();
+  const title = series.usable ? gapFinding(name, series.reactionDay, series.move, series.times, currentYear) : `${name} has no price path for this report.`;
   const domain = useMemo(() => gapDomain([series]), [series]);
   const geometry = phone ? { gap: GAP_SINGLE.gapPhone, plot: GAP_SINGLE.plotPhone } : { gap: GAP_SINGLE.gap, plot: GAP_SINGLE.plot };
   const plot = useMemo(() => {

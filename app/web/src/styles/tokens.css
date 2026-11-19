@@ -19,6 +19,8 @@
   --ink: #0F192C;
   --ink-2: #455063;
   --ink-3: #646E7F;
+  /* The bars of a histogram: the quiet ink. In dark they are a step quieter, so they do not outweigh the text around them. */
+  --bar: var(--ink-2);
   --gilt: #C09840;
   --gilt-ink: #7F5C15;
   --b0: #006EAE;
@@ -45,6 +47,7 @@
     --ink: #EDF0F6;
     --ink-2: #ACB5C3;
     --ink-3: #7F8A9B;
+    --bar: var(--ink-3);
     --gilt: #DDB45E;
     --gilt-ink: #E4BF72;
     --b0: #61B2F4;
@@ -52,11 +55,11 @@
     --implied: #57D1A8;
     --real: #F8FAFD;
     --alert: #FB8087;
-    --seq-0: #142C23;
-    --seq-1: #1A503E;
-    --seq-2: #227D61;
-    --seq-3: #37B08A;
-    --seq-4: #6CE5BB;
+    --seq-0: #1B4234;
+    --seq-1: #1F6150;
+    --seq-2: #2A8C6E;
+    --seq-3: #4BBE98;
+    --seq-4: #8BEFCB;
     color-scheme: dark;
   }
 }
@@ -72,6 +75,7 @@
   --ink: #EDF0F6;
   --ink-2: #ACB5C3;
   --ink-3: #7F8A9B;
+  --bar: var(--ink-3);
   --gilt: #DDB45E;
   --gilt-ink: #E4BF72;
   --b0: #61B2F4;
@@ -79,10 +83,10 @@
   --implied: #57D1A8;
   --real: #F8FAFD;
   --alert: #FB8087;
-  --seq-0: #142C23;
-  --seq-1: #1A503E;
-  --seq-2: #227D61;
-  --seq-3: #37B08A;
-  --seq-4: #6CE5BB;
+  --seq-0: #1B4234;
+  --seq-1: #1F6150;
+  --seq-2: #2A8C6E;
+  --seq-3: #4BBE98;
+  --seq-4: #8BEFCB;
   color-scheme: dark;
 }

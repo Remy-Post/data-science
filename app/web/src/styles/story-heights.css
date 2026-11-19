@@ -1,0 +1,144 @@
+/*
+ * The room a figure takes once it is drawn, held while its code loads (and, for three blocks of text, while their payload does). The
+ * chapters' words are not here: they are in the page from its first render. A figure keeps its room while it loads, so what follows it
+ * does not move when it arrives (a chart is drawn at its container's measured width, and is briefly another height before that is known);
+ * a figure that fails keeps the room too (its error state sits inside the reserved block, so a slow or dead API cannot drop the page), and only one that shows its table is as tall as it is. Measured on the real payloads with every figure loaded
+ * and the reservations off, at 320, 390, 480, 640 and 768 px (the layout changes at 390, 480, 640 and 768 px, and from 768 px up the heights
+ * do not change). They are reservations in px, not design values. `npm run smoke` measures every drawn figure against them at 390 and
+ * 1440 px and fails when one is more than a line of text off: re-measure when a figure's layout changes.
+ */
+@layer components {
+  .story {
+    --pending-sources: 881px;
+    --pending-limits: 883px;
+    --pending-fit: 245px;
+    --fig-break: 997px;
+    --fig-gap: 724px;
+    --fig-events: 978px;
+    --fig-heat: 1517px;
+    --fig-split: 673px;
+    --fig-baseline: 1055px;
+    --fig-tech: 979px;
+    --fig-score: 690px;
+    --fig-running: 706px;
+  }
+
+  @media (min-width: 390px) {
+    .story {
+      --pending-sources: 770px;
+      --pending-limits: 720px;
+      --pending-fit: 190px;
+      --fig-break: 868px;
+      --fig-gap: 662px;
+      --fig-events: 893px;
+      --fig-heat: 1436px;
+      --fig-split: 607px;
+      --fig-baseline: 970px;
+      --fig-tech: 867px;
+      --fig-score: 651px;
+      --fig-running: 684px;
+    }
+  }
+
+  @media (min-width: 480px) {
+    .story {
+      --pending-sources: 715px;
+      --pending-limits: 557px;
+      --pending-fit: 163px;
+      --fig-break: 802px;
+      --fig-gap: 700px;
+      --fig-events: 851px;
+      --fig-heat: 1366px;
+      --fig-split: 544px;
+      --fig-baseline: 930px;
+      --fig-tech: 825px;
+      --fig-score: 586px;
+      --fig-running: 642px;
+    }
+  }
+
+  @media (min-width: 640px) {
+    .story {
+      --pending-sources: 661px;
+      --pending-limits: 502px;
+      --pending-fit: 136px;
+      --fig-break: 772px;
+      --fig-gap: 676px;
+      --fig-events: 908px;
+      --fig-heat: 1366px;
+      --fig-split: 544px;
+      --fig-baseline: 906px;
+      --fig-tech: 802px;
+      --fig-score: 586px;
+      --fig-running: 642px;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .story {
+      --pending-sources: 661px;
+      --pending-limits: 502px;
+      --pending-fit: 136px;
+      --fig-break: 768px;
+      --fig-gap: 676px;
+      --fig-events: 908px;
+      --fig-heat: 1366px;
+      --fig-split: 544px;
+      --fig-baseline: 788px;
+      --fig-tech: 802px;
+      --fig-score: 586px;
+      --fig-running: 642px;
+    }
+  }
+
+  .story-fig-break:not(:has(table)) {
+    min-height: var(--fig-break);
+  }
+
+  .story-fig-gap:not(:has(table)) {
+    min-height: var(--fig-gap);
+  }
+
+  .story-fig-events:not(:has(table)) {
+    min-height: var(--fig-events);
+  }
+
+  .story-fig-heat:not(:has(table)) {
+    min-height: var(--fig-heat);
+  }
+
+  .story-fig-split:not(:has(table)) {
+    min-height: var(--fig-split);
+  }
+
+  .story-fig-baseline:not(:has(table)) {
+    min-height: var(--fig-baseline);
+  }
+
+  .story-fig-tech:not(:has(table)) {
+    min-height: var(--fig-tech);
+  }
+
+  .story-fig-score:not(:has(table)) {
+    min-height: var(--fig-score);
+  }
+
+  .story-fig-running:not(:has(table)) {
+    min-height: var(--fig-running);
+  }
+
+  /* What waits for a payload inside a chapter that has already loaded: the sources (prose and table) of the data chapter, the paragraph
+     on what each model learns from, and the limits list. The sources block is measured from the figure above it to the link below,
+     margins included. */
+  .story-pending-sources {
+    min-height: calc(var(--pending-sources) - var(--spacing-8) - var(--spacing-6));
+  }
+
+  .story-pending-fit {
+    min-height: var(--pending-fit);
+  }
+
+  .story-pending-limits {
+    min-height: var(--pending-limits);
+  }
+}

@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { formatDay } from "../lib/format";
+import { formatDay, nbDay } from "../lib/format";
 import { ApiError } from "../api";
 import { Button, ErrorState, Figure, Mark } from "../ui";
 import { MODELS, MODEL_KEYS } from "./types";
@@ -94,7 +94,7 @@ export function sourceNote(what: ReactNode, asOf: string | null = null, provisio
   return (
     <>
       {what}
-      {asOf ? <> Data to {formatDay(asOf)}.</> : null}
+      {asOf ? <> Data to {nbDay(formatDay(asOf))}.</> : null}
       {provisional ? " Provisional: the official scoring is not final." : null}
     </>
   );
@@ -145,6 +145,25 @@ export function StableText({ variants, index }: { variants: readonly string[]; i
         ),
       )}
     </span>
+  );
+}
+
+/** The same for blocks: every one is laid out in one cell and only the current one is visible, so the cell is as tall as the tallest and stepping never moves what is below. */
+export function StableNodes({ items, index, live = false }: { items: readonly ReactNode[]; index: number; live?: boolean }) {
+  return (
+    <div className="grid">
+      {items.map((node, i) =>
+        i === index ? (
+          <div key={i} className="col-start-1 row-start-1" {...(live ? { role: "status", "aria-live": "polite" as const } : {})}>
+            {node}
+          </div>
+        ) : (
+          <div key={i} aria-hidden inert className="invisible col-start-1 row-start-1">
+            {node}
+          </div>
+        ),
+      )}
+    </div>
   );
 }
 

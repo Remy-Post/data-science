@@ -14,6 +14,8 @@ export const BASELINE = {
   /** Header line (Better, Same as baseline, Worse, p-value): its baseline, and where the first row starts. */
   headerY: 14,
   top: 34,
+  /** Stacked: the "p (unadjusted)" header has a line of its own under Better, Same as baseline and Worse, which fill the first. */
+  stackedHeader: 18,
   /** Forest: row height, name column, gap between columns, p-value column. */
   row: 40,
   nameCol: 208,
@@ -72,7 +74,8 @@ export function layoutBaseline(rows: readonly BaselineRow[], width: number, fore
   const left = forest ? BASELINE.nameCol + BASELINE.gap : BASELINE.inset;
   const right = Math.max(left + 1, forest ? width - BASELINE.pCol - BASELINE.gap : width - BASELINE.inset);
   const x = linear([-bound, bound], [left, right]);
-  let y: number = BASELINE.top;
+  const top0 = forest ? BASELINE.top : BASELINE.top + BASELINE.stackedHeader;
+  let y: number = top0;
   const out = rows.map((row, index): BaselineRowLayout => {
     const top = y;
     const height = forest ? BASELINE.row : BASELINE.stackedRow + (row.frozen ? BASELINE.frozenExtra : 0);
@@ -101,7 +104,7 @@ export function layoutBaseline(rows: readonly BaselineRow[], width: number, fore
     ticks: divergingTicks(bound),
     x,
     zero: x(0),
-    plot: { left, right, top: BASELINE.top, bottom: y },
+    plot: { left, right, top: top0, bottom: y },
     rows: out,
   };
 }

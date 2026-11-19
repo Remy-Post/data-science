@@ -105,9 +105,11 @@ describe("layoutBaseline, stacked at 300px (below 768px)", () => {
     for (const r of l.rows) expect(r.p).toEqual({ x: 300 - BASELINE.inset, y: r.nameY });
   });
   it("stacks the rows under the top margin and ends with room for the axis", () => {
-    expect(l.rows[0]!.top).toBe(BASELINE.top);
-    expect(l.rows[1]!.top).toBe(BASELINE.top + l.rows[0]!.height);
-    expect(l.height).toBe(BASELINE.top + rows.length * BASELINE.stackedRow + BASELINE.frozenExtra + BASELINE.bottom);
+    // The stacked form has a header line of its own for the p column, so its rows start one line lower.
+    const top = BASELINE.top + BASELINE.stackedHeader;
+    expect(l.rows[0]!.top).toBe(top);
+    expect(l.rows[1]!.top).toBe(top + l.rows[0]!.height);
+    expect(l.height).toBe(top + rows.length * BASELINE.stackedRow + BASELINE.frozenExtra + BASELINE.bottom);
   });
   it("draws the dot alone when there is no interval", () => {
     const rs = baselineRows(FIXTURES.validationEdge["No interval from the API"]);

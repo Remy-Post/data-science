@@ -18,15 +18,18 @@ const STEP_BG: Record<Step, string> = { 0: "bg-seq-0", 1: "bg-seq-1", 2: "bg-seq
 function HeatLegend({ hasTheo, hasNull, hasReport }: { hasTheo: boolean; hasNull: boolean; hasReport: boolean }) {
   return (
     <div className="grid gap-2" data-legend>
-      <ul className="flex flex-wrap items-center gap-x-3 gap-y-1 text-13 text-ink-2">
-        <li className="text-ink-3">Implied move a day, %</li>
-        {STEP_LABELS.map((label, i) => (
-          <li key={label} className="flex items-center gap-1 whitespace-nowrap">
-            <span aria-hidden className={`inline-block h-3 w-4 ${STEP_BG[i as Step]}`} />
-            {label}
-          </li>
-        ))}
-      </ul>
+      {/* The ramp on one row at every width: five equal columns, each a swatch with its threshold under it. */}
+      <div>
+        <p className="text-13 text-ink-3">Implied move a day, %</p>
+        <ul className="mt-1 grid max-w-measure-13 grid-cols-5 text-12 text-ink-2">
+          {STEP_LABELS.map((label, i) => (
+            <li key={label} className="whitespace-nowrap">
+              <span aria-hidden className={`block h-3 ${STEP_BG[i as Step]}`} />
+              <span className="mt-1 block">{label}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
       <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-13 text-ink-2">
         {hasReport ? (
           <li className="flex items-center gap-2 whitespace-nowrap">
@@ -102,16 +105,22 @@ const columns = (): Column<TableRow>[] => [
  * the colour is the implied move per trading day on a five-step ramp. A notch marks a value from Cboe's theoretical values, a
  * hatch a missing value, a tick on a cell's top edge the day of the company's report.
  */
-export function ImpliedHeatmap({ surface, headingLevel = 2 }: { surface: SurfacePayload; headingLevel?: 2 | 3 }) {
+export function ImpliedHeatmap({ surface, headingLevel = 2, collapseRest = false, caption }: { surface: SurfacePayload; headingLevel?: 2 | 3; collapseRest?: boolean; caption?: string }) {
   const all = useMemo(() => heatRows(surface), [surface]);
   const phone = !useMinWidth(HEAT.phoneBelow);
   const [showAll, setShowAll] = useState(false);
-  const rows = useMemo(() => visibleRows(all, phone, showAll), [all, phone, showAll]);
+  // On a phone the grid shows the first two groups until "show all". With `collapseRest` (the story) it does at every width, and the
+  // button says how many companies the rest are: the companies with no report in the window, which the page's finding is not about.
+  const collapsed = phone || collapseRest;
+  const rows = useMemo(() => visibleRows(all, collapsed, showAll), [all, collapsed, showAll]);
+  const rest = all.filter((r) => r.group === "rest").length;
   const sessions = surface.meta.sessions;
   const [ref, width] = useChartWidth();
   const layout = useMemo(() => layoutHeat(rows, sessions, width), [rows, sessions, width]);
   const stat = useMemo(() => heatStat(surface), [surface]);
-  const title = heatmapFinding(stat);
+  // Where a chapter states the finding itself, the figure's title is a caption that says something else: what the grid covers.
+  const finding = heatmapFinding(stat);
+  const title = caption ?? finding;
   const hatch = useId().replace(/[^A-Za-z0-9]/g, "");
   const cols = sessions.length;
   // Opens on the newest company to have reported, at its last session before the report.
@@ -142,7 +151,7 @@ export function ImpliedHeatmap({ surface, headingLevel = 2 }: { surface: Surface
     ];
   }, [all, sessions]);
 
-  if (all.length === 0 || cols === 0) return <Figure wide state={<EmptyState title={title}>The grid fills in as option snapshots are taken after each close.</EmptyState>} />;
+  if (all.length === 0 || cols === 0) return <Figure wide state={<EmptyState title={finding}>The grid fills in as option snapshots are taken after each close.</EmptyState>} />;
 
   const pickedRow = index === null ? null : Math.floor(index / cols);
   const pickedCol = index === null ? null : index % cols;
@@ -236,15 +245,16 @@ export function ImpliedHeatmap({ surface, headingLevel = 2 }: { surface: Surface
             </>
           ) : null}
         </svg>
-        {phone && (hidden > 0 || showAll) ? (
+        {collapsed && (hidden > 0 || showAll) ? (
           <div className="mt-4">
             <Button
+              aria-expanded={showAll}
               onClick={() => {
                 setShowAll(!showAll);
                 setIndex(defaultCell(all, surface));
               }}
             >
-              {showAll ? "Show fewer companies" : `Show all ${all.length} companies`}
+              {showAll ? "Show fewer companies" : collapseRest ? `Show the other ${rest} companies` : `Show all ${all.length} companies`}
             </Button>
           </div>
         ) : null}

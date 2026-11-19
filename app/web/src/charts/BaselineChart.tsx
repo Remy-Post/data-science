@@ -15,10 +15,11 @@ import { useMinWidth } from "./useMinWidth";
 const dash = "–";
 
 /** A signed difference in points with a true minus: "−0.03". */
+/** One decimal convention everywhere (title, readout, table): two places. */
 const signed = (v: number | null, decimals = 2) => (v === null ? dash : `${v > 0 ? "+" : ""}${formatFixed(v, decimals)}`);
 
 /** "−0.115 to +0.049": the 95% interval as one piece of text, or null with none. */
-const intervalText = (r: BaselineRow): string | null => (r.low !== null && r.high !== null ? `${signed(r.low, 3)} to ${signed(r.high, 3)}` : null);
+const intervalText = (r: BaselineRow): string | null => (r.low !== null && r.high !== null ? `${signed(r.low)} to ${signed(r.high)}` : null);
 
 /** What the table says once, under it, because it is the same on every row: the report count and the Holm-adjusted p-value. */
 export function tableShared(rows: readonly BaselineRow[]): { sameN: boolean; sameHolm: boolean; note: string } {
@@ -54,7 +55,7 @@ export function baselineColumns(rows: readonly BaselineRow[], intervalColumn: bo
       strong: true,
       // Below 480px the interval is a second line under the difference: that cell is as wide as the interval.
       wide: !intervalColumn,
-      cell: (r) => (intervalColumn ? signed(r.diff, 3) : <RowHead main={signed(r.diff, 3)} sub={[intervalText(r)]} />),
+      cell: (r) => (intervalColumn ? signed(r.diff) : <RowHead main={signed(r.diff)} sub={[intervalText(r)]} />),
     },
   ];
   if (intervalColumn) cols.push({ id: "interval", header: "95% interval", kind: "num", wide: true, nowrap: true, cell: (r) => intervalText(r) ?? dash });
@@ -90,8 +91,7 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
         <div key={r.model} className="grid gap-1">
           <p className="text-15 font-semibold">{r.label}</p>
           <p className="max-w-measure-13 text-13 text-pretty text-ink-2 tnum">
-            {signed(r.diff, 3)} points against the baseline
-            {intervalText(r) ? `; 95% interval ${intervalText(r)}` : ""}.
+            {signed(r.diff)} points{intervalText(r) ? `; 95% interval ${intervalText(r)}` : ""}.
           </p>
           <p className="max-w-measure-13 text-13 text-pretty text-ink-2 tnum">
             {formatP(r.p)}
@@ -143,11 +143,12 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
               <TickLabel x={plot.right} y={BASELINE.headerY} anchor="end">
                 Worse
               </TickLabel>
-              {layout.forest ? (
-                <TickLabel x={layout.width} y={BASELINE.headerY} anchor="end">
-                  p (unadjusted)
-                </TickLabel>
-              ) : null}
+              {/* The header of the p column at every width: beside the others in the forest form, on a line of its own when stacked. */}
+              <TickLabel x={layout.forest ? layout.width : layout.width - BASELINE.inset} y={layout.forest ? BASELINE.headerY : BASELINE.headerY + BASELINE.stackedHeader} anchor="end">
+                p (unadjusted)
+              </TickLabel>
+              {/* The picked row's band is under everything, so the gridlines and the zero line run through it. */}
+              {layout.rows.map((r) => (picked === r.row ? <rect key={`band${r.row.model}`} x={0} y={r.top} width={layout.width} height={r.height} className="fill-surface" /> : null))}
               {layout.forest ? (
                 <>
                   {/* The forest form: gridlines and the zero line run the full height of the plot. */}
@@ -157,7 +158,6 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
               ) : null}
               {layout.rows.map((r) => (
                 <g key={r.row.model}>
-                  {picked === r.row ? <rect x={0} y={r.top} width={layout.width} height={r.height} className="fill-surface" /> : null}
                   {!layout.forest && r.index > 0 ? <line x1={0} x2={layout.width} y1={r.top + 0.5} y2={r.top + 0.5} className="stroke-hair" strokeWidth={1} /> : null}
                   <text x={layout.forest ? 0 : plot.left - BASELINE.inset} y={r.nameY} dy={layout.forest ? "0.32em" : 0} className={`fill-ink font-sans text-13 ${picked === r.row ? "font-semibold" : "font-medium"}`}>
                     {r.row.label}
@@ -168,7 +168,7 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
                     </text>
                   ) : null}
                   <text x={r.p.x} y={r.p.y} dy={layout.forest ? "0.32em" : 0} textAnchor="end" className="fill-ink-2 font-sans text-12 tnum">
-                    {layout.forest ? pNumberOrDash(r.row.p) : formatP(r.row.p)}
+                    {pNumberOrDash(r.row.p)}
                   </text>
                   {!layout.forest ? (
                     <>

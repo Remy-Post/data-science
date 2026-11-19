@@ -6,7 +6,7 @@ import { GapPathsSkeleton } from "../charts/skeletons";
 import { useCurrentYear, useMinuteClock } from "../lib/clock";
 import { companyName, plainCompanyName } from "../lib/companyName";
 import { companyLede, liveTestView, neighbours, possessive } from "../lib/companyView";
-import { asOfPrefix } from "../lib/format";
+import { asOfPrefix, formatDayYear } from "../lib/format";
 import { Page, TextSkeleton, companyPath } from "../ui";
 import { NotFound } from "./NotFound";
 import { LiveTest } from "./company/LiveTest";
@@ -16,7 +16,7 @@ import { PastReports } from "./company/PastReports";
 const TICKER = /^[A-Za-z]{1,5}([.-][A-Za-z])?$/;
 
 /** A lede of the usual length, for the skeleton: it wraps onto as many lines as the real one will. */
-const SKELETON_LEDE = "Cisco Systems has 88 earnings reports on file since 2004. The largest moved the stock −12.3% on Thu, Feb 12, 2021.";
+const SKELETON_LEDE = `Cisco Systems has 88 earnings reports on file since 2004. The largest moved the stock −12.3% on ${formatDayYear("2021-02-12")}.`;
 
 /**
  * The company's name as the page title, with its ticker beside it in the mono face at body size (a ticker is not the title). The

@@ -190,12 +190,16 @@ describe("/health on the real payload", () => {
     stubViewport(1440);
     renderApp("/health");
     const table = within(await section("Sources")).getByRole("table");
-    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Source", "Rows", "Last retrieved"]);
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Source", "Rows on file", "Files", "Last retrieved"]);
     expect(rowsOf(table)).toHaveLength(health.provenance.length);
     const first = within(rowsOf(table)[0]!).getByRole("rowheader");
     expect(first.firstElementChild?.firstElementChild).toHaveTextContent("Tiingo EOD API");
     expect(first.querySelector(".sub-line")).toHaveTextContent("prices_tiingo");
-    expect(rowsOf(table)[0]).toHaveTextContent("6,006");
+    // The dataset's total over its files, not the last file written: 534,602 rows in 112 files; every row has all three cells (one file is "1").
+    const cells = (row: HTMLElement) => within(row).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells(rowsOf(table)[0]!).slice(0, 2)).toEqual(["534,602", "112"]);
+    expect(rowsOf(table)[0]).not.toHaveTextContent("6,006");
+    expect(cells(rowsOf(table)[1]!).slice(0, 2)).toEqual(["9,316", "1"]);
     expect(rowsOf(table)[0]).toHaveTextContent("Nov 14, 03:43 UTC");
   });
 
@@ -230,7 +234,7 @@ describe("/health on the real payload", () => {
     const snapshots = within(screen.getByRole("heading", { level: 2, name: "Option snapshots" }).closest("section")!).getAllByRole("table", { hidden: true })[0]!;
     expect(within(snapshots).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Started", "Collected"]);
     const sources = within(screen.getByRole("heading", { level: 2, name: "Sources" }).closest("section")!).getByRole("table");
-    expect(within(sources).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Source", "Rows"]);
+    expect(within(sources).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Source", "Rows on file", "Files"]);
     expect(sources).toHaveTextContent("Retrieved Nov 14, 03:43 UTC");
   });
 });

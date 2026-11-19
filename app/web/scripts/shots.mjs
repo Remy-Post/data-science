@@ -120,6 +120,17 @@ function audit({ scalePx, families }) {
     const inScroller = el.closest(".table-scroll");
     if (!inScroller && rect.right > vw + 1) problems.push(`text sticks out of the viewport: "${node.textContent.trim().slice(0, 40)}" (right edge ${Math.round(rect.right)} > ${vw})`);
     if (rect.left < -1) problems.push(`text starts left of the viewport: "${node.textContent.trim().slice(0, 40)}"`);
+    // A day ("Thu, Aug 27", with its year when it has one) never breaks across lines: weekday, month, date and year are one unit.
+    if (!el.closest("svg")) {
+      const days = /\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s\d{1,2}(?:,\s\d{4})?/g;
+      for (const m of node.textContent.matchAll(days)) {
+        const range = document.createRange();
+        range.setStart(node, m.index);
+        range.setEnd(node, m.index + m[0].length);
+        const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top / 4)));
+        if (lines.size > 1) problems.push(`a date breaks across lines: "${m[0].replaceAll("\u00A0", " ")}" in "${node.textContent.trim().slice(0, 50)}"`);
+      }
+    }
   }
   // Column heads must not run into one another: the text of two neighbouring heads is at least 12px apart.
   for (const row of document.querySelectorAll("table thead tr")) {
@@ -214,6 +225,24 @@ async function focusRingProblems(page, table, context) {
 
 // The footer reads /api/v1/meta on every route. `vite preview` never finishes its 404 for a proxied API that is
 // not running, so "network idle" cannot be used: wait for the footer to say where its data came from instead.
+// The story's chapters and figures load as they come near. Scroll through it, as a reader does and at a reader's pace, until nothing
+// is waiting, then back to the top: the audit and the pictures below see the whole page, and the layout shift counted includes the
+// parts arriving.
+async function scrollThroughStory(page) {
+  for (let round = 0; round < 8; round += 1) {
+    const height = await page.evaluate(() => document.documentElement.scrollHeight);
+    for (let y = 0; y < height; y += 400) {
+      await page.evaluate((top) => window.scrollTo(0, top), y);
+      await page.waitForTimeout(120);
+    }
+    await page.waitForTimeout(700);
+    const waiting = await page.evaluate(() => document.querySelectorAll('[aria-busy="true"], .chapter-finding [role=status]').length);
+    if (waiting === 0) break;
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(400);
+}
+
 async function settle(page) {
   await page.waitForFunction(() => /Data to |Checked |Offline copy|Last live data|No data source can be reached/.test(document.querySelector("footer")?.textContent ?? ""), null, { timeout: 15000 });
 }
@@ -555,6 +584,64 @@ const BREAK_REPORTS = [
   ["MELI", ["Home", "ArrowRight", "ArrowRight"]],
   ["APP", ["Home"]],
 ];
+// What the first screen of the story must hold (docs/v1/CHARTS.md chart 10): on a phone (390 x 844) the landing value's label, whole; at 1440 x 900
+// the whole plot of the break, its x axis included. Measured before anything is scrolled.
+async function firstScreen(page, width) {
+  if (width !== 390 && width !== 1440) return [];
+  try {
+    await page.waitForSelector(".story-fig-break svg[role=group]", { timeout: 15000 });
+  } catch {
+    return ["the break did not draw on the first screen"];
+  }
+  await page.waitForTimeout(300);
+  const m = await page.evaluate(() => {
+    const svg = document.querySelector(".story-fig-break svg[role=group]");
+    const land = svg?.querySelector("text.font-serif");
+    return { vh: window.innerHeight, scroll: window.scrollY, svgBottom: svg?.getBoundingClientRect().bottom ?? null, landBottom: land?.getBoundingClientRect().bottom ?? null };
+  });
+  if (width === 390 && (m.landBottom === null || m.landBottom > m.vh)) return [`the landing value of the break ends at ${Math.round(m.landBottom ?? 0)}px, below the first screen (${m.vh}px)`];
+  if (width === 1440 && (m.svgBottom === null || m.svgBottom > m.vh)) return [`the break's plot (with its x axis) ends at ${Math.round(m.svgBottom ?? 0)}px, below the first screen (${m.vh}px)`];
+  console.log(`      first screen at ${width}: landing ends ${Math.round(m.landBottom ?? 0)}px, plot ends ${Math.round(m.svgBottom ?? 0)}px of ${m.vh}px`);
+  return [];
+}
+
+// Rhythm: between the blocks of a chapter and between the parts of a figure the space is a value of the spacing scale (0.25 to 7rem) and
+// nothing else.
+async function rhythm(page) {
+  return page.evaluate(() => {
+    const scale = [0, 4, 8, 12, 16, 24, 32, 48, 72, 112];
+    const problems = [];
+    const name = (el) => `${el.tagName.toLowerCase()}${el.className && typeof el.className === "string" ? "." + el.className.split(" ")[0] : ""}`;
+    const parts = [...document.querySelectorAll(".story section.chapter, .story section.opening, .story figure:not([aria-busy])")];
+    for (const box of parts) {
+      let prev = null;
+      for (const el of box.children) {
+        const cs = getComputedStyle(el);
+        if (cs.display === "none" || cs.position === "absolute" || cs.position === "fixed" || el.hasAttribute("aria-hidden") || el.tagName === "SCRIPT") continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.height === 0) continue;
+        if (prev) {
+          const gap = Math.round((rect.top - prev.rect.bottom) * 10) / 10;
+          if (gap > 0 && !scale.some((v) => Math.abs(v - gap) <= 1)) problems.push(`${Math.round(gap)}px between ${name(prev.el)} and ${name(el)} in ${box.id || name(box)} is not a step of the spacing scale`);
+        }
+        prev = { el, rect };
+      }
+    }
+    return [...new Set(problems)].slice(0, 8);
+  });
+}
+
+// A page is judged and photographed once its data regions have finished loading (or failed): a skeleton's stand-in text is not the page. A region
+// that is still loading after the timeout is its own problem, not a screenshot of a skeleton.
+async function waitLoaded(page, problems, ms = 20000) {
+  const loading = () => document.querySelectorAll('[aria-busy="true"], .skeleton-bar').length;
+  try {
+    await page.waitForFunction(() => document.querySelectorAll('[aria-busy="true"], .skeleton-bar').length === 0, null, { timeout: ms });
+  } catch {
+    problems.push(`still loading after ${ms / 1000}s: ${await page.evaluate(loading)} region(s) still show a skeleton`);
+  }
+  await page.waitForTimeout(150);
+}
 async function breakReports(browser, origin, scheme, width) {
   const problems = [];
   const touch = width <= TOUCH_WIDTH;
@@ -587,7 +674,8 @@ async function breakReports(browser, origin, scheme, width) {
   return problems;
 }
 
-const browser = await chromium.launch();
+// Fractional glyph advances on every platform, as on a Mac (see smoke.mjs): the same wrapping, so the same heights.
+const browser = await chromium.launch({ args: ["--font-render-hinting=none"] });
 const failures = [];
 let captured = 0;
 
@@ -621,6 +709,10 @@ try {
         await settle(page);
         await page.evaluate(() => document.fonts.ready);
         await page.waitForTimeout(400);
+        if (route === "/") problems.push(...(await firstScreen(page, width)));
+        if (route === "/") await scrollThroughStory(page);
+        await waitLoaded(page, problems);
+        if (route === "/") problems.push(...(await rhythm(page)));
         const title = await page.title();
         if (!title || title === "Earnings" && route !== "/") problems.push(`tab title was not set (got "${title}")`);
         problems.push(...(await page.evaluate(audit, { scalePx: SCALE_PX, families: FAMILIES })));

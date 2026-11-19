@@ -2437,3 +2437,67 @@ def test_v0_snapshot_endpoint_keeps_its_shape(client):
     assert client.get("/api/health").json()["ok"] is True
     assert client.get("/api/jobs").status_code == 200
     assert client.post("/api/auth").status_code in (401, 403)           # the runs endpoints still need the token
+
+
+# ---------------------------------------------------------------------------------------------- provenance
+def _ledger_by_file(dataset: str) -> dict[str, int]:
+    """The newest ledger row of each file of a dataset, computed with the csv module (not the code under test)."""
+    import csv
+    newest: dict[str, tuple[str, int]] = {}
+    with open(data.PROVENANCE, newline="") as f:
+        for row in csv.DictReader(f):
+            if row["dataset"] != dataset or not row["rows"]:
+                continue
+            at = row["retrieved_at_utc"]
+            if row["path"] not in newest or at >= newest[row["path"]][0]:
+                newest[row["path"]] = (at, int(float(row["rows"])))
+    return {path: rows for path, (_, rows) in newest.items()}
+
+
+@web
+def test_provenance_sums_a_dataset_over_its_files_not_the_last_file_written(bodies):
+    health = json.loads(bodies["health"])
+    by_name = {p["dataset"]: p for p in health["provenance"]}
+    for dataset in ("prices_tiingo", "av_earnings", "prices_cboe"):
+        per_file = _ledger_by_file(dataset)
+        assert len(per_file) > 1                                    # a dataset pulled file by file
+        assert by_name[dataset]["files"] == len(per_file)
+        assert by_name[dataset]["rows"] == sum(per_file.values())
+    # The old reading was the last row written: one file's length. It is not the dataset's.
+    last = data.read_csv(data.PROVENANCE).sort_values("retrieved_at_utc").drop_duplicates("dataset", keep="last").set_index("dataset")
+    assert int(last.loc["prices_tiingo", "rows"]) != by_name["prices_tiingo"]["rows"]
+    assert int(last.loc["av_earnings", "rows"]) != by_name["av_earnings"]["rows"]
+    # A single-file dataset is its one file.
+    assert by_name["sec_item202_filings"]["files"] == 1
+    assert by_name["universe"]["files"] == 1
+    assert [p["retrieved_at_utc"] for p in health["provenance"]] == sorted((p["retrieved_at_utc"] for p in health["provenance"]), reverse=True)
+
+
+def test_provenance_takes_the_newest_row_of_each_path_and_leaves_a_missing_count_null(tmp_path):
+    ledger = tmp_path / "_provenance.csv"
+    ledger.write_text(
+        "retrieved_at_utc,dataset,source,rows,path,notes\n"
+        "2026-11-01T00:00:00Z,prices,Src,10,a.csv,\n"
+        "2026-11-02T00:00:00Z,prices,Src,20,b.csv,\n"
+        "2026-11-03T00:00:00Z,prices,Src,15,a.csv,refreshed\n"      # a.csv pulled again: 15 replaces 10
+        "2026-11-02T00:00:00Z,single,One,7,one.csv,\n"
+        "2026-11-04T00:00:00Z,nocount,Src,,x.csv,\n"
+        "2026-11-04T00:00:00Z,nopath,Src,5,,\n")
+    got = {p["dataset"]: p for p in sources.provenance(ledger)}
+    assert got["prices"] == {"dataset": "prices", "retrieved_at_utc": "2026-11-03T00:00:00Z", "source": "Src", "files": 2, "rows": 35}
+    assert got["single"]["files"] == 1 and got["single"]["rows"] == 7
+    assert got["nocount"]["rows"] is None and got["nocount"]["files"] == 1
+    assert got["nopath"]["files"] == 1 and got["nopath"]["rows"] == 5
+    assert sources.provenance(tmp_path / "missing.csv") == []
+
+
+def test_v0_health_provenance_is_unchanged():
+    latest = {r["dataset"]: r for r in data.health_section()["provenance"]}
+    assert set(next(iter(latest.values()))) == {"dataset", "retrieved_at_utc", "source", "rows"}   # no `files`: V0 keeps its shape
+
+
+@web
+def test_health_says_how_many_events_the_timing_agreement_is_out_of(bodies):
+    summary = json.loads((PROCESSED / "events_summary.json").read_text())
+    assert json.loads(bodies["health"])["events"]["timing_checked"] == summary["timing_checked"] == 1257
+    assert sources.events_timing_checked(Path("/nonexistent")) is None

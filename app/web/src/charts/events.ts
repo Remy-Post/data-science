@@ -61,6 +61,16 @@ export function moveStats(rows: readonly EventRow[]): MoveStats {
 export type YearStat = { year: number; n: number; median: number; p90: number; max: number };
 
 /** The median, the 90th percentile and the largest move of each year that has reports, oldest first. */
+/**
+ * The year the field opens on: the newest full calendar year, which is the newest year before the one the data ends in (the data's own
+ * year is partial: a median over some months says less than one over twelve). With no earlier year, the newest there is.
+ */
+export function defaultYear(years: readonly number[], asOf: string | null): number {
+  const current = asOf === null ? Number.POSITIVE_INFINITY : Number(asOf.slice(0, 4));
+  const full = years.filter((y) => y < current);
+  return full[full.length - 1] ?? years[years.length - 1] ?? 0;
+}
+
 export function yearStats(rows: readonly EventRow[]): YearStat[] {
   const byYear = new Map<number, number[]>();
   for (const r of rows) byYear.set(r.year, [...(byYear.get(r.year) ?? []), r.move]);
@@ -121,21 +131,38 @@ export const FIELD = {
 
 export type SpanLabel = { split: Split; text: string; x1: number; x2: number; row: number; lx: number; anchor: "start" | "middle" | "end"; w: number };
 
+/** The shorter names, for a plot too narrow to hold the full ones side by side ("Valid." at 320px). */
+const SPLIT_SHORT: Record<Split, string> = { train: "Train", val: "Valid.", test: "Test" };
+
 /**
- * Names the splits along the top: each label centred on its span, in the first row where it clears the labels already
- * placed (8px apart), else in the next. Always inside [left, right].
+ * Names the splits along the top, all on one baseline: each label centred on its span (kept inside [left, right]) and at least 8px
+ * from the next. Where the full names would touch, the names are shortened ("Valid.") rather than moved to another row; if even those
+ * touch, the later one is pushed along, so the three always stand on one line.
  */
 export function placeSpanLabels(spans: readonly { split: Split; x1: number; x2: number }[], left: number, right: number, measure: (t: string) => number = (t) => textWidth(t, FONT.sans(600, 12))): SpanLabel[] {
-  const placed: SpanLabel[] = [];
-  for (const s of spans) {
-    const text = SPLIT_LABEL[s.split];
-    const w = measure(text);
-    const centre = Math.min(right - w / 2, Math.max(left + w / 2, (s.x1 + s.x2) / 2));
-    let row = 0;
-    while (placed.some((p) => p.row === row && Math.abs(p.lx - centre) < (p.w + w) / 2 + 8)) row += 1;
-    placed.push({ split: s.split, text, x1: s.x1, x2: s.x2, row, lx: centre, anchor: "middle", w });
+  const place = (names: Record<Split, string>): SpanLabel[] => {
+    const placed: SpanLabel[] = [];
+    for (const s of spans) {
+      const text = names[s.split];
+      const w = measure(text);
+      const centre = Math.min(right - w / 2, Math.max(left + w / 2, (s.x1 + s.x2) / 2));
+      placed.push({ split: s.split, text, x1: s.x1, x2: s.x2, row: 0, lx: centre, anchor: "middle", w });
+    }
+    return placed;
+  };
+  const clashes = (labels: readonly SpanLabel[]): boolean => labels.some((p, i) => i > 0 && Math.abs((labels[i - 1]?.lx ?? 0) - p.lx) < ((labels[i - 1]?.w ?? 0) + p.w) / 2 + 8);
+  const full = place(SPLIT_LABEL);
+  if (!clashes(full)) return full;
+  const short = place(SPLIT_SHORT);
+  // Still touching: each later label is pushed right of the one before it (and the last kept inside the plot).
+  for (let i = 1; i < short.length; i += 1) {
+    const prev = short[i - 1];
+    const here = short[i];
+    if (!prev || !here) continue;
+    const least = prev.lx + (prev.w + here.w) / 2 + 8;
+    if (here.lx < least) here.lx = Math.min(least, right - here.w / 2);
   }
-  return placed;
+  return short;
 }
 
 export type FieldLayout = {

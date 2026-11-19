@@ -110,17 +110,20 @@ describe("placeSpanLabels", () => {
       ["Validation", 0, 282],
     ]);
   });
-  it("moves a label to the next row when it would touch one already placed", () => {
+  it("keeps every label on one row: where the full names would touch they are shortened", () => {
     const labels = placeSpanLabels(
       [
-        { split: "val", x1: 100, x2: 124 },
-        { split: "test", x1: 124, x2: 160 },
+        { split: "train", x1: 32, x2: 200 },
+        { split: "val", x1: 200, x2: 226 },
+        { split: "test", x1: 226, x2: 266 },
       ],
       32,
       400,
       measure,
     );
-    expect(labels.map((l) => l.row)).toEqual([0, 1]);
+    expect(labels.every((l) => l.row === 0)).toBe(true);
+    expect(labels.map((l) => l.text)).toEqual(["Train", "Valid.", "Test"]);
+    for (let i = 1; i < labels.length; i += 1) expect(Math.abs((labels[i]?.lx ?? 0) - (labels[i - 1]?.lx ?? 0))).toBeGreaterThanOrEqual(((labels[i]?.w ?? 0) + (labels[i - 1]?.w ?? 0)) / 2 + 8);
   });
   it("keeps a label inside the plot", () => {
     const [label] = placeSpanLabels([{ split: "test", x1: 380, x2: 400 }], 32, 400, measure);
