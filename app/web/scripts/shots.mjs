@@ -339,12 +339,12 @@ async function footerWithData(browser, origin, route, scheme, width) {
 // A wide chart (the event field, the heatmap, the break) uses the plate; every other one is held to 45rem. `still` charts open on a
 // default pick, so their band shows a real readout at rest and never a hint; `motion` charts play an animation when they appear.
 const CHARTS = [
-  // The ledger, the running error and the baseline open on a default pick (a real row, never an instruction); the scoreboard has no readout band.
+  // The ledger, the running error and the baseline open on a default pick (a real row, never an instruction); the scoreboard and the break (its stepper and facts say which report it shows) have no readout band.
   { id: "ledger", still: true },
   { id: "scoreboard", noBand: true },
   { id: "running", still: true },
   { id: "baseline", still: true },
-  { id: "break", wide: true, still: true, motion: true },
+  { id: "break", wide: true, noBand: true, motion: true },
   { id: "gap", still: true },
   { id: "gap-cisco", still: true },
   { id: "gaps", still: true },
@@ -384,7 +384,7 @@ async function chartStates(browser, origin, scheme, width) {
     await demo.scrollIntoViewIfNeeded();
     const svg = demo.locator("svg[role=group], svg[role=img]").first();
     if (chart.noBand) {
-      if ((await demo.locator("[data-readout]").count()) > 0) problems.push(`${id}: the scoreboard has a readout band`);
+      if ((await demo.locator("[data-readout]").count()) > 0) problems.push(`${id}: has a readout band, which it should not`);
       await snap(page, demo, join(outDir, `charts-${id}-${width}-${scheme}-rest.png`));
       const noBox = await svg.boundingBox();
       if (noBox && noBox.width > width + 1) problems.push(`${id}: the chart is wider than the screen (${Math.round(noBox.width)} > ${width})`);
@@ -616,7 +616,9 @@ async function firstScreen(page, width) {
 // nothing else. It runs on every route: the story's chapters and figures, and on the other pages the page body, each section and each figure.
 async function rhythm(page) {
   return page.evaluate(() => {
-    const scale = [0, 4, 8, 12, 16, 24, 32, 48, 72, 112];
+    // The steps in px at the page scale (base.css grows the root past 1440 x 900).
+    const pageScale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+    const scale = [0, 4, 8, 12, 16, 24, 32, 48, 72, 112].map((v) => v * pageScale);
     const problems = [];
     const name = (el) => `${el.tagName.toLowerCase()}${el.className && typeof el.className === "string" ? "." + el.className.split(" ")[0] : ""}`;
     const parts = [...document.querySelectorAll("main .page-body, main section, main .story section.chapter, main .story section.opening, main figure:not([aria-busy])")];
