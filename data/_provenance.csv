@@ -484,3 +484,12 @@ retrieved_at_utc,dataset,source,rows,path,notes
 2026-11-19T04:41:14Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6009,data/raw/prices/tiingo/QQQ.csv.gz,2003-01-02..2026-11-18; update
 2026-11-19T04:42:29Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6009,data/raw/prices/tiingo/SPY.csv.gz,2003-01-02..2026-11-18; update
 2026-11-19T04:42:29Z,market_vix,Cboe VIX_History.csv (cdn.cboe.com),9319,data/raw/market/vix.csv,1990-01-02..2026-11-18
+2026-11-20T04:20:07Z,sec_item202_filings,SEC EDGAR submissions API,7634,data/raw/sec/item202_filings.csv,109 CIKs; no Item 2.02 8-Ks (foreign/6-K or none): ARM ASML AZN CCEP FER NBIS PDD TRI
+2026-11-20T04:20:23Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6010,data/raw/prices/tiingo/CPRT.csv.gz,2003-01-02..2026-11-19; update
+2026-11-20T04:21:38Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6010,data/raw/prices/tiingo/INTU.csv.gz,2003-01-02..2026-11-19; update
+2026-11-20T04:22:53Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",3605,data/raw/prices/tiingo/PANW.csv.gz,2012-07-20..2026-11-19; update
+2026-11-20T04:24:08Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6010,data/raw/prices/tiingo/ROST.csv.gz,2003-01-02..2026-11-19; update
+2026-11-20T04:25:23Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6010,data/raw/prices/tiingo/WMT.csv.gz,2003-01-02..2026-11-19; update
+2026-11-20T04:26:38Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6010,data/raw/prices/tiingo/QQQ.csv.gz,2003-01-02..2026-11-19; update
+2026-11-20T04:27:53Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6010,data/raw/prices/tiingo/SPY.csv.gz,2003-01-02..2026-11-19; update
+2026-11-20T04:27:54Z,market_vix,Cboe VIX_History.csv (cdn.cboe.com),9320,data/raw/market/vix.csv,1990-01-02..2026-11-19
