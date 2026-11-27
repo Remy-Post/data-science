@@ -84,7 +84,6 @@ export interface RegressionRow {
   feature_set: string;
   n: number;
   mae: number | null;
-  rmse: number | null;
   r2: number | null;
   /** Percent (already x100): -0.99 means 1.0% lower MAE than B0. */
   pct_mae_vs_b0: number | null;
@@ -102,7 +101,6 @@ export interface ClassificationRow {
   accuracy: number | null;
   precision: number | null;
   recall: number | null;
-  f1: number | null;
   roc_auc: number | null;
 }
 
@@ -113,9 +111,6 @@ export interface TestRow {
   n: number | null;
   mean_diff: number | null;
   p_value: number | null;
-  p_holm: number | null;
-  effect_size_name: string | null;
-  effect_size: number | null;
   note: string | null;
 }
 

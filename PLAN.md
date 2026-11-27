@@ -21,7 +21,7 @@ Mean/max |move| over the last 4/8 events · σ20, σ60 · 20-day run-up · 250-d
 Baseline (mean of last 8 |moves|) · linear regression · kNN · logistic regression · k-means profiles · later if taught: MLP, naive Bayes, PCA. Code kNN and least squares by hand once and match sklearn.
 
 ## Validation
-Train ≤2021, val 2022–23, test 2024–26; no shuffling; `Pipeline` fit on train only. MAE, RMSE, R²; confusion matrix, precision/recall, AUC; paired t-test vs the baseline. Live (~35 reports, Nov 5–Dec 11): commit each prediction before its release (baseline until a model is frozen; see details §7) and report hypothetical straddle P&L (no real trades).
+Train ≤2021, val 2022–23, test 2024–26; no shuffling; `Pipeline` fit on train only. MAE, R²; confusion matrix, accuracy, precision/recall, ROC-AUC; paired t-test vs the baseline. Live (~35 reports, Nov 5–Dec 11): commit each prediction before its release (baseline until a model is frozen; see details §7) and report hypothetical straddle P&L (no real trades).
 
 ## Must-handle (full list in EDGE_CASES.md)
 UTC→ET via `zoneinfo` · session → reaction day, holidays · duplicate, late and amended 2.02s · 6-K filers excluded · GOOG/GOOGL by CIK · adjusted vs raw prices · leakage · course IQR · options quality · API limits.

@@ -31,14 +31,14 @@ Companion to [PLAN.md](../PLAN.md) and [PLAN_DETAILS.md](PLAN_DETAILS.md).
 21. Fundamentals: use XBRL facts by **filed** date < release, never by period end (the current quarter's numbers come out *at* the event).
 22. Move-history features use only prior events.
 23. Current-quarter EX-99.1 text is ex-post: allowed in explanatory analysis, never as a predictor. Use prior-quarter text for prediction.
-24. Imputers, scalers and feature selection live inside `Pipeline`s fit on training folds only.
+24. Imputers, scalers and feature selection live inside `Pipeline`s fit on the training rows only.
 25. Chronological splits only; test set used once. Choose hyperparameters (e.g. k) on validation.
 
 ## E. Targets and statistics
-26. Heavy tails: IQR fences with the course's **median-of-halves** quartiles (see Python How-To Guide §2.5), not NumPy's default interpolation. Winsorize the training target at 1%/99%; report raw and winsorized results. Consider `log1p(abs_move)` as an alternative target.
+26. Heavy tails: IQR fences with the course's **median-of-halves** quartiles (see Python How-To Guide §2.5), not NumPy's default interpolation. Winsorize the training target at 1%/99%; report raw and winsorized results.
 27. Sample statistics use `ddof=1` (course convention). Note that `StandardScaler` uses population SD.
-28. Check the `big_move` class balance per split; use stratification within folds and `class_weight` if imbalanced.
-29. Many features tested → treat significance as exploratory; mention multiple comparisons.
+28. Check the `big_move` class balance per split and report it; `big_move` is close to balanced (about 52% positive in train), so no class weighting is used.
+29. Many features tested → treat significance as exploratory: p-values are raw (unadjusted) and the events are not independent.
 
 ## F. Options snapshots (live)
 30. Expiry = first expiration **on or after** reaction_day. A same-day weekly expiry still contains the move, because it expires at that day's close.

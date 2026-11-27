@@ -254,12 +254,11 @@ def results_section() -> dict:
     return {
         "split": "validation (2022-2023); the test set is never read here",
         "regression": [] if reg is None else records(
-            reg, ["model", "family", "feature_set", "n", "mae", "rmse", "r2", "pct_mae_vs_b0", "share_beats_b0", "t_p"]),
+            reg, ["model", "family", "feature_set", "n", "mae", "r2", "pct_mae_vs_b0", "share_beats_b0", "t_p"]),
         "classification": [] if clf is None else records(
-            clf, ["model", "family", "feature_set", "n", "accuracy", "precision", "recall", "f1", "roc_auc"]),
+            clf, ["model", "family", "feature_set", "n", "accuracy", "precision", "recall", "roc_auc"]),
         "tests": [] if tests is None else records(
-            tests, ["family", "test", "comparison", "n", "mean_diff", "p_value", "p_holm", "effect_size_name",
-                    "effect_size", "note"]),
+            tests, ["family", "test", "comparison", "n", "mean_diff", "p_value", "note"]),
         "class_balance": [] if balance is None else records(balance),
         "selected": specs,
         "figures": figures,

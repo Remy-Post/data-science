@@ -65,7 +65,6 @@ Feature dictionary (every column of model_table.csv, in file order)
   Targets (from labels.csv; ex-post, never features)
     move              adj_close(reaction_day) / adj_close(pre_close_day) - 1
     abs_move          |move|
-    log1p_abs_move    log(1 + abs_move), the alternative regression target (EDGE_CASES E.26)
     big_move          1 if abs_move > 2 * sigma20, else 0
     abnormal_move     move - beta250 * (QQQ return over the same interval)
     abs_abnormal_move |abnormal_move|
@@ -166,7 +165,7 @@ SHARES_RANGE = (1e6, 5e10)             # plausible raw share count of a Nasdaq-1
 # --------------------------------------------------------------------------- columns
 ID_COLUMNS = ["event_id", "ticker", "cik", "release_ts_et", "release_date_et", "reaction_day",
               "pre_close_day", "session", "intraday", "timing_conflict", "label_status", "split"]
-TARGET_COLUMNS = ["move", "abs_move", "log1p_abs_move", "big_move", "abnormal_move",
+TARGET_COLUMNS = ["move", "abs_move", "big_move", "abnormal_move",
                   "abs_abnormal_move"]
 HISTORY_FEATURES = ["hist_mean4", "hist_max4", "hist_mean8", "hist_max8", "n_prior_events",
                     "hist_mean_abn8", "days_since_prev_event"]
@@ -607,7 +606,6 @@ def build_model_table(events: pd.DataFrame, labels: pd.DataFrame,
     t["fiscal_q"] = [fiscal_quarter(fye_months.get(tk), pe, rd)
                      for tk, pe, rd in zip(t["ticker"], t["fiscal_period_end"], t["release_date_et"])]
     t["sic2"] = t["sic"] // 100          # 4-digit SIC code -> its 2-digit industry group
-    t["log1p_abs_move"] = np.log1p(t["abs_move"])
     t["split"] = assign_split(t["release_date_et"])
 
     # Latest date any feature of the row used (price features all end at pre_close_day).

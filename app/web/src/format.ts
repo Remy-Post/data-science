@@ -35,14 +35,6 @@ export function pvalue(p: number | null | undefined): string {
   return p.toPrecision(2);
 }
 
-/** Signed effect size / difference with a real minus sign. */
-export function signed(x: number | null | undefined, digits = 3): string {
-  if (x === null || x === undefined || !Number.isFinite(x)) return DASH;
-  const s = Math.abs(x).toFixed(digits);
-  if (Number(s) === 0) return (0).toFixed(digits);
-  return `${x < 0 ? MINUS : ""}${s}`;
-}
-
 /** Thousands separators, always "en-US" so the output does not change with the viewer's locale. */
 export function int(x: number | null | undefined): string {
   if (x === null || x === undefined || !Number.isFinite(x)) return DASH;

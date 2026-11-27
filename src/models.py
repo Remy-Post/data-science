@@ -12,8 +12,8 @@ Models (course methods first, later-week methods behind the same interface)
              a function (`b0_predict`), not a Pipeline.
   linear     LinearRegression (least squares; src.by_hand.ols_fit is the by-hand twin).
   knn        KNeighborsRegressor, k in {3, 5, 7, 9, 15, 25} x weights uniform / distance.
-  mlp        MLPRegressor, one small hidden layer, early stopping, seed 42 (week 10).
-  logistic   LogisticRegression for big_move, C in {0.01, 0.1, 1, 10} x class_weight None / balanced.
+  mlp        MLPRegressor, small hidden layers (sizes tuned), seed 42 (week 10).
+  logistic   LogisticRegression for big_move, scikit-learn defaults (week 4).
   knn_clf    KNeighborsClassifier for big_move.
   gnb        GaussianNB for big_move (week 11).
   kmeans     k-means on standardised per-company profiles, k chosen by the elbow (unsupervised).
@@ -26,8 +26,7 @@ Leakage rules enforced here (EDGE_CASES D.24-D.25, B.13)
     else. `fit_spec` is the only function that fits a pipeline and it only ever receives the
     rows the caller chose; `tune` hands it training rows only.
   * Training rows exclude `short_history == 1` events (fewer than 4 earlier events, B.13).
-  * Hyperparameters are chosen on the validation rows only. Year-blocked cross-validation inside
-    the training rows is reported next to them as a stability check.
+  * Hyperparameters are chosen on the validation rows only (the course's validation-set method).
   * `load_table` drops the test split unless `include_test=True`, and it re-derives the split from
     `release_date_et` so a stale or hand-edited `split` column cannot let test rows through. The
     test set is scored only by `src.evaluate.evaluate_test` / `python -m src.evaluate --final`.
@@ -60,7 +59,6 @@ import warnings
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Iterator
 
 import joblib
 import numpy as np
@@ -74,7 +72,7 @@ from sklearn.compose import ColumnTransformer, TransformedTargetRegressor
 from sklearn.decomposition import PCA
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LinearRegression, LogisticRegression
-from sklearn.metrics import mean_absolute_error, roc_auc_score, silhouette_score
+from sklearn.metrics import mean_absolute_error, roc_auc_score
 from sklearn.naive_bayes import GaussianNB
 from sklearn.neighbors import KNeighborsClassifier, KNeighborsRegressor
 from sklearn.neural_network import MLPRegressor
@@ -156,18 +154,17 @@ FEATURE_SETS: dict[str, list[str]] = {
 CATEGORICAL_FEATURES = ["weekday", "fiscal_q", "month"]    # codes, not quantities: one-hot them
 TARGETS = ("abs_move", "abs_abnormal_move", "big_move")
 
-# Hyperparameter grids searched by `tune`; the kNN k values are PLAN_DETAILS 5's list.
+# Hyperparameter grids searched by `tune`, limited to the settings the course tunes: k and the
+# average vs weighted average for kNN (week 4), the hidden-layer sizes for the MLP (week 10). The
+# other estimators use scikit-learn's defaults, as in the class examples.
 KNN_K = (3, 5, 7, 9, 15, 25)
 KNN_WEIGHTS = ("uniform", "distance")
-LOGIT_C = (0.01, 0.1, 1, 10)
-CLASS_WEIGHTS = (None, "balanced")
 MLP_HIDDEN = ((8,), (16,), (32, 16))
-MLP_ALPHA = (0.001, 0.1)
 GRIDS: dict[str, list[dict]] = {
     "linear": [{}],
     "knn": [{"n_neighbors": k, "weights": w} for k in KNN_K for w in KNN_WEIGHTS],
-    "mlp": [{"hidden_layer_sizes": h, "alpha": a} for h in MLP_HIDDEN for a in MLP_ALPHA],
-    "logistic": [{"C": c, "class_weight": cw} for c in LOGIT_C for cw in CLASS_WEIGHTS],
+    "mlp": [{"hidden_layer_sizes": h} for h in MLP_HIDDEN],
+    "logistic": [{}],
     "knn_clf": [{"n_neighbors": k, "weights": w} for k in KNN_K for w in KNN_WEIGHTS],
     "gnb": [{}],
 }
@@ -431,7 +428,6 @@ class ModelSpec:
     params         estimator hyperparameters, e.g. {'n_neighbors': 7, 'weights': 'distance'}
     target         abs_move, abs_abnormal_move (regression) or big_move (classification)
     winsorize      clip the TRAINING target at its 1st / 99th percentile (regression only)
-    log_target     fit log1p(target) and predict expm1 of the output (regression only)
     pca            None, or PCA n_components (int, or a float = share of variance to keep)
     """
 
@@ -440,15 +436,14 @@ class ModelSpec:
     params: dict = field(default_factory=dict)
     target: str = "abs_move"
     winsorize: bool = False
-    log_target: bool = False
     pca: float | int | None = None
 
     def __post_init__(self):
         """Reject an impossible spec at construction, so a bad one can never reach `fit_spec`.
 
         Checks the family and feature set names, that the target suits the family (big_move exactly
-        for the classifiers, and every target one of TARGETS) and that winsorize / log_target are
-        only used for regression targets. The dataclass is frozen, so a valid spec stays valid.
+        for the classifiers, and every target one of TARGETS) and that winsorize is only used for
+        regression targets. The dataclass is frozen, so a valid spec stays valid.
         """
         if self.family not in REGRESSOR_FAMILIES + CLASSIFIER_FAMILIES:
             raise ValueError(f"unknown model family {self.family!r}")
@@ -457,8 +452,8 @@ class ModelSpec:
         is_clf = self.family in CLASSIFIER_FAMILIES
         if is_clf != (self.target == "big_move") or self.target not in TARGETS:
             raise ValueError(f"target {self.target!r} does not fit family {self.family!r}")
-        if is_clf and (self.winsorize or self.log_target):
-            raise ValueError("winsorize / log_target apply to regression targets only")
+        if is_clf and self.winsorize:
+            raise ValueError("winsorize applies to regression targets only")
 
     @property
     def is_classifier(self) -> bool:
@@ -473,8 +468,7 @@ class ModelSpec:
     @property
     def label(self) -> str:
         """Short unique name for tables, e.g. 'linear_full' or 'linear_full+pca'."""
-        tags = [t for t, on in (("pca", self.pca is not None), ("winsor", self.winsorize),
-                                ("log1p", self.log_target)) if on]
+        tags = [t for t, on in (("pca", self.pca is not None), ("winsor", self.winsorize)) if on]
         return "_".join([self.family, self.feature_set]) + "".join(f"+{t}" for t in tags)
 
     def to_dict(self) -> dict:
@@ -483,8 +477,13 @@ class ModelSpec:
 
     @classmethod
     def from_dict(cls, d: dict) -> "ModelSpec":
-        """Inverse of `to_dict` (JSON lists in hidden_layer_sizes become tuples again)."""
+        """Inverse of `to_dict` (JSON lists in hidden_layer_sizes become tuples again).
+
+        Specs saved before the method trim carry a `log_target` field (always false); it is dropped.
+        """
         d = dict(d)
+        if d.pop("log_target", False):
+            raise ValueError("log-target specs are no longer supported")
         params = dict(d.pop("params", {}))
         if "hidden_layer_sizes" in params:
             params["hidden_layer_sizes"] = tuple(params["hidden_layer_sizes"])
@@ -507,16 +506,15 @@ def _estimator(spec: ModelSpec):
                 weighted by 1/d ('distance', so nearer events count more). fit only stores the training
                 rows (and a search tree); predict does the search. Features are standardised first,
                 otherwise the column with the biggest units would decide every distance.
-      mlp       MLPRegressor, a small feed-forward network: hidden layers with ReLU units, one linear
-                output, weights found by the Adam optimiser on (1/2n) sum (y - yhat)^2 +
-                (alpha / 2n) ||W||^2 (alpha = L2 penalty). early_stopping holds out 15% of the TRAINING
-                rows and stops once their score has not improved for 10 epochs. The target is
-                standardised (see make_pipeline), seed 42.
-      logistic  LogisticRegression for big_move. z = b0 + sum_j b_j x_j, p = sigma(z) = 1 / (1 + e^-z),
-                predicted class 1 when p >= 0.5. b minimises the log-loss
-                -sum [y ln p + (1 - y) ln(1 - p)] plus the L2 penalty (1 / 2C) ||b||^2 with lbfgs (a
-                quasi-Newton method); small C = strong shrinkage. class_weight='balanced' multiplies the
-                loss of class c by n / (2 n_c) so a rare class is not ignored.
+      mlp       MLPRegressor (week 10), a small feed-forward network: hidden layers with ReLU units, one
+                linear output, weights found by gradient descent (scikit-learn's Adam variant, week 9)
+                on the squared error (1/2n) sum (y - yhat)^2, for at most 1000 passes over the data.
+                The target is standardised (see make_pipeline), seed 42. Other settings are
+                scikit-learn's defaults, as in the class examples.
+      logistic  LogisticRegression for big_move (week 4). z = b0 + sum_j b_j x_j,
+                p = sigma(z) = 1 / (1 + e^-z), predicted class 1 when p >= 0.5. b is found by
+                minimising the log-loss -sum [y ln p + (1 - y) ln(1 - p)]; scikit-learn's default
+                settings, as in the class examples.
       knn_clf   KNeighborsClassifier. p(x) = share (1/d-weighted if 'distance') of the k nearest
                 training events with y = 1.
       gnb       GaussianNB. Treats features as independent given the class, each normal with the
@@ -532,10 +530,8 @@ def _estimator(spec: ModelSpec):
     if spec.family == "knn":
         return KNeighborsRegressor(**p)
     if spec.family == "mlp":
-        # Early stopping holds out 15% of the training rows (random, inside train) and stops after
-        # 10 epochs without improvement, so the network cannot overfit for ever.
-        return MLPRegressor(early_stopping=True, validation_fraction=0.15, n_iter_no_change=10,
-                            max_iter=1000, random_state=SEED, **p)
+        # max_iter is raised above the default of 200 so gradient descent has room to converge.
+        return MLPRegressor(max_iter=1000, random_state=SEED, **p)
     if spec.family == "logistic":
         # max_iter is raised above scikit-learn's default of 100 to give lbfgs room to converge.
         return LogisticRegression(max_iter=1000, random_state=SEED, **p)
@@ -549,9 +545,9 @@ def make_pipeline(spec: ModelSpec) -> Pipeline:
 
     Steps: history_fallback -> prep (clip, impute, scale, one-hot) -> [pca] -> model. For
     regression the model step is wrapped from the inside out: MLP gets its target standardised
-    (adam works on a unit scale, abs_move is about 0.07); `winsorize` clips the training target;
-    `log_target` fits log1p(y) and returns expm1 of the prediction, so predictions are always on the
-    scale of the raw target. Everything that learns from data sits inside the Pipeline, so
+    (gradient descent works on a unit scale, abs_move is about 0.07) and predictions are turned back
+    to the raw scale; `winsorize` clips the training target. Predictions are always on the scale of
+    the raw target. Everything that learns from data sits inside the Pipeline, so
     `pipeline.fit(X_train, y_train)` is the only place any statistic is computed (EDGE_CASES D.24).
 
     The optional PCA step (week 12) is `PCA(n_components, svd_solver='full')`: it centres the
@@ -572,11 +568,6 @@ def make_pipeline(spec: ModelSpec) -> Pipeline:
             model = TransformedTargetRegressor(regressor=model, transformer=StandardScaler())
         if spec.winsorize:
             model = WinsorizedTargetRegressor(model)
-        if spec.log_target:
-            # log1p / expm1 are exact inverses for the non-negative targets, so scikit-learn's
-            # round-trip check (check_inverse) is not needed.
-            model = TransformedTargetRegressor(regressor=model, func=np.log1p,
-                                               inverse_func=np.expm1, check_inverse=False)
     steps.append(("model", model))
     return Pipeline(steps)
 
@@ -604,7 +595,8 @@ def selection_score(spec: ModelSpec, y, pred) -> float:
 
     MAE = (1/n) sum |y_i - yhat_i|. ROC-AUC = P(score of a random positive > score of a random
     negative), 0.5 for ties; it ranks events by predicted probability without a threshold, so it
-    does not depend on class_weight's effect on the 0.5 cut-off. NaN if y has a single class.
+    does not depend on the 0.5 cut-off. ROC-AUC is the project's one metric beyond the course
+    material (see src.evaluate.classification_metrics). NaN if y has a single class.
     """
     y = np.asarray(y, dtype=float)
     if spec.is_classifier:
@@ -613,47 +605,15 @@ def selection_score(spec: ModelSpec, y, pred) -> float:
 
 
 # ---------------------------------------------------------------------------------------
-# Hyperparameter search (validation set) and blocked year cross-validation (inside train)
+# Hyperparameter search on the validation set
 # ---------------------------------------------------------------------------------------
-def year_blocked_folds(years, min_train_years: int = 5) -> Iterator[tuple[np.ndarray, np.ndarray]]:
-    """Expanding-window folds by calendar year: train on all earlier years, test on one year.
-
-    For the sorted distinct years y_1 < y_2 < ..., fold j trains on rows with year < y_j and tests
-    on rows with year = y_j, starting at j = min_train_years + 1 so every fit has some history.
-    Nothing is shuffled and a test year is never used to train an earlier fold (the blocked
-    k-fold of PLAN_DETAILS 6; sklearn's TimeSeriesSplit does the same with equal-size blocks).
-    Yields (train_positions, test_positions) as integer positions into `years`.
-    """
-    years = np.asarray(years)
-    for y in np.unique(years)[min_train_years:]:
-        yield np.flatnonzero(years < y), np.flatnonzero(years == y)
-
-
-def blocked_year_cv(spec: ModelSpec, train: pd.DataFrame, min_train_years: int = 5) -> float:
-    """Pooled out-of-fold `selection_score` over year-blocked folds inside the training rows.
-
-    Each training event is predicted once, by a model fit on strictly earlier years; the score is
-    computed on all those predictions together. NaN if there are not enough years.
-    """
-    rows = fit_rows(train, spec.target).reset_index(drop=True)
-    ys, preds = [], []
-    for tr, te in year_blocked_folds(rows["year"], min_train_years):
-        pipe = fit_spec(spec, rows.iloc[tr])
-        preds.append(predict_spec(spec, pipe, rows.iloc[te]))
-        ys.append(rows.iloc[te][spec.target].to_numpy(float))
-    if not ys:
-        return float("nan")
-    return selection_score(spec, np.concatenate(ys), np.concatenate(preds))
-
-
 def tune(family: str, feature_set: str, train: pd.DataFrame, val: pd.DataFrame,
-         grid: list[dict] | None = None, with_cv: bool = False, **spec_kwargs) -> pd.DataFrame:
+         grid: list[dict] | None = None, **spec_kwargs) -> pd.DataFrame:
     """Try every hyperparameter combination: fit on TRAIN rows, score on VALIDATION rows.
 
-    Selection uses the validation score only (EDGE_CASES D.25): MAE for regression, ROC-AUC for the
-    classifiers. With `with_cv=True` the year-blocked CV score inside train is added as `cv_score`
-    for comparison, but it does not decide. Returns one row per combination with columns model,
-    feature_set, params, metric, val_score, cv_score, n_fit, n_val, spec_json and `selected`
+    Selection uses the validation score only (EDGE_CASES D.25), the validation-set method of week 4:
+    MAE for regression, ROC-AUC for the classifiers. Returns one row per combination with columns
+    model, feature_set, params, metric, val_score, n_fit, n_val, spec_json and `selected`
     (True on the best row; ties go to the first combination in grid order).
     """
     rows = []
@@ -665,7 +625,6 @@ def tune(family: str, feature_set: str, train: pd.DataFrame, val: pd.DataFrame,
         rows.append({"model": spec.label, "feature_set": feature_set,
                      "params": json.dumps(spec.to_dict()["params"], sort_keys=True),
                      "metric": "roc_auc" if spec.is_classifier else "mae", "val_score": score,
-                     "cv_score": blocked_year_cv(spec, train) if with_cv else float("nan"),
                      "n_fit": len(fit), "n_val": len(ev), "spec_json": json.dumps(spec.to_dict())})
     out = pd.DataFrame(rows)
     scores = out["val_score"].to_numpy(float)
@@ -727,11 +686,9 @@ def kmeans_pipeline(k: int) -> Pipeline:
 
 
 def kmeans_curve(profiles: pd.DataFrame, k_values=range(2, 9)) -> pd.DataFrame:
-    """Inertia (and silhouette) for each k: the data of the elbow plot.
+    """Inertia (within-cluster sum of squares) for each k: the data of the elbow plot.
 
-    Silhouette s(i) = (b - a) / max(a, b), with a the mean distance to the own cluster and b the mean
-    distance to the nearest other cluster, averaged over points (sklearn.metrics.silhouette_score);
-    near 1 means well separated. k is limited to at most n - 1 clusters.
+    k is limited to at most n - 1 clusters.
     """
     X = profiles[PROFILE_COLUMNS].to_numpy(float)
     rows = []
@@ -739,10 +696,8 @@ def kmeans_curve(profiles: pd.DataFrame, k_values=range(2, 9)) -> pd.DataFrame:
         if k >= len(X):
             break
         pipe = kmeans_pipeline(k).fit(X)
-        km = pipe.named_steps["kmeans"]
-        sil = silhouette_score(pipe.named_steps["scale"].transform(X), km.labels_)
-        rows.append({"k": k, "inertia": float(km.inertia_), "silhouette": float(sil)})
-    return pd.DataFrame(rows, columns=["k", "inertia", "silhouette"])
+        rows.append({"k": k, "inertia": float(pipe.named_steps["kmeans"].inertia_)})
+    return pd.DataFrame(rows, columns=["k", "inertia"])
 
 
 def elbow_k(curve: pd.DataFrame) -> int:

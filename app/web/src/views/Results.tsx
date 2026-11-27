@@ -3,7 +3,7 @@
 import { ExternalLink } from "lucide-react";
 import { useMemo } from "react";
 import { figureUrl } from "../api";
-import { DASH, frac, modelName, pct, pvalue, signed, signedPercent } from "../format";
+import { DASH, frac, modelName, pct, pvalue, signedPercent } from "../format";
 import type { ResultsSection } from "../types";
 
 /**
@@ -75,7 +75,7 @@ function Classification({ results }: { results: ResultsSection }) {
         <p className="empty">No classification table.</p>
       ) : (
         <div className="scroll">
-          <table className="stack cols-5">
+          <table className="stack cols-4">
             <caption className="sr-only">Validation classification results</caption>
             <thead>
               <tr>
@@ -83,7 +83,6 @@ function Classification({ results }: { results: ResultsSection }) {
                 <th scope="col" className="num">Accuracy</th>
                 <th scope="col" className="num">Precision</th>
                 <th scope="col" className="num">Recall</th>
-                <th scope="col" className="num">F1</th>
                 <th scope="col" className="num">ROC AUC</th>
               </tr>
             </thead>
@@ -94,7 +93,6 @@ function Classification({ results }: { results: ResultsSection }) {
                   <td className="num" data-label="Accuracy">{frac(r.accuracy)}</td>
                   <td className="num" data-label="Precision">{frac(r.precision)}</td>
                   <td className="num" data-label="Recall">{frac(r.recall)}</td>
-                  <td className="num" data-label="F1">{frac(r.f1)}</td>
                   <td className="num" data-label="ROC AUC">{frac(r.roc_auc)}</td>
                 </tr>
               ))}
@@ -107,29 +105,18 @@ function Classification({ results }: { results: ResultsSection }) {
 }
 
 /**
- * Hypothesis tests on the validation split, collapsed by default. The summary names the smallest Holm-adjusted
- * p-value (Holm corrects for the number of tests run). The distinct `note`s the tests carry are shown once
- * under the table instead of on every row.
+ * Hypothesis tests on the validation split (paired and two-sample t-tests, two-sided), collapsed by default. The
+ * distinct `note`s the tests carry are shown once under the table instead of on every row.
  */
 function Tests({ results }: { results: ResultsSection }) {
   const rows = results.tests;
   const notes = [...new Set(rows.map((t) => t.note).filter((n): n is string => !!n))];
-  let smallest: { p: number; family: string } | null = null;
-  for (const t of rows) {
-    if (t.p_holm !== null && (smallest === null || t.p_holm < smallest.p)) smallest = { p: t.p_holm, family: t.family };
-  }
   return (
     <section className="panel panel-tests" aria-labelledby="h-tests">
       <details>
         <summary>
           <h2 id="h-tests">Hypothesis tests</h2>
           <span className="muted"> {rows.length} tests</span>
-          {smallest && (
-            <span className="muted tests-headline">
-              {" "}
-              smallest Holm p <span className="mono">{pvalue(smallest.p)}</span> ({smallest.family})
-            </span>
-          )}
         </summary>
         {rows.length === 0 ? (
           <p className="empty">No tests recorded.</p>
@@ -137,16 +124,13 @@ function Tests({ results }: { results: ResultsSection }) {
           <>
             <div className="scroll">
               <table className="stack cols-4 tests-table">
-                <caption className="sr-only">Hypothesis tests on validation, with Holm-adjusted p-values</caption>
+                <caption className="sr-only">Hypothesis tests on validation (t-tests, two-sided p-values)</caption>
                 <thead>
                   <tr>
                     <th scope="col">Family</th>
                     <th scope="col">Comparison</th>
                     <th scope="col">Test</th>
                     <th scope="col" className="num">p</th>
-                    <th scope="col" className="num">Holm p</th>
-                    <th scope="col" className="num">Effect</th>
-                    <th scope="col" className="c-measure">Measure</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -156,11 +140,6 @@ function Tests({ results }: { results: ResultsSection }) {
                       <td className="lead half" data-label="Comparison">{t.comparison}</td>
                       <td className="lead muted" data-label="Test">{t.test}</td>
                       <td className="num" data-label="p">{pvalue(t.p_value)}</td>
-                      <td className="num" data-label="Holm p">{pvalue(t.p_holm)}</td>
-                      <td className="num effect" data-label="Effect">{signed(t.effect_size)}</td>
-                      <td className="muted c-measure" data-label="Measure">
-                        {t.effect_size_name ? t.effect_size_name.replace(/_/g, " ") : DASH}
-                      </td>
                     </tr>
                   ))}
                 </tbody>

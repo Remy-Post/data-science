@@ -19,6 +19,26 @@
 | Dec 10 | live table + plots | |
 | Dec 13 | report done; zip passes a fresh-clone run | |
 
+## 2026-11-27 (Fri): methods trimmed to course topics
+The project now uses only methods covered in COMP-4112, plus one deliberate exception (ROC-AUC).
+- **Removed:** RMSE and F1; the Wilcoxon signed-rank test and its rank-biserial effect size; the Welch t-test
+  (H2 uses the ordinary independent two-sample t-test, equal variances, `scipy.stats.ttest_ind` default);
+  Holm/Bonferroni adjustment (`p_holm`), Cohen's d / d_z, t-test confidence intervals and one-sided p-values
+  (`t_p_model_better`); the silhouette score (k for k-means comes from the inertia elbow plot only);
+  year-blocked / expanding-window cross-validation inside train (`cv_score`, `--no-cv`); the log1p target
+  variant (`log_target`, `log1p_abs_move`); the regularisation grids (logistic `C` and `class_weight`, MLP
+  `alpha`) and MLP early stopping.
+- **Now:** logistic regression uses scikit-learn defaults; the MLP tunes only `hidden_layer_sizes`; kNN tunes `k`
+  and uniform vs distance weights; hyperparameters are chosen on the validation split.
+- **Kept:** MAE, R², accuracy, precision, recall, confusion matrix and ROC-AUC (kept on purpose as the one method
+  beyond the course); the two-sided paired t-test and the independent t-test; 1/99 percentile feature clipping
+  and the winsorized-target robustness variant; median imputation; one-hot encoding; the chronological
+  train/validation/test split; PCA; the k-means elbow; the options-implied move baseline; the by-hand OLS and kNN.
+- Docs (PLAN, PLAN_DETAILS, EDGE_CASES, RESOURCES, report), the API's results column lists (`app/api/data.py`)
+  and the web Results page (no RMSE, F1, Holm-p or effect-size columns) follow. The committed validation tables
+  and figures under `reports/tables` and `reports/figures` still carry the old columns until
+  `python -m src.evaluate` is re-run.
+
 ## 2026-11-05 (Thu): web app
 - Health-check fixes merged (PR #1, CI green on 3.13/3.14/3.15) before the 19:37 UTC snapshot.
 - Dashboard live at https://earnings.remypost.me (app/api FastAPI + app/web React/TS; deploy/README.md).
@@ -49,10 +69,9 @@
   reports), SEC/AV timing agreement 92.6% -> 95.2%; validation unchanged (B0 0.0335, linear_v0
   0.0332, p = 0.44; AUC 0.685 vs 0.682). Rebuild deferred until every AV ticker is in (~Nov 8);
   until then the real-data parity test is an expected failure (xfail) with a "rebuild" message.
-- Open (models audit, no bugs found): hyperparameters and the best model are picked on validation,
-  not by year-blocked CV in train as PLAN_DETAILS 6 says (validation is then a selection set); the
-  CV folds need a purge at the year boundary; `big_move` is the majority class (52%), so lead
-  with AUC/accuracy, not F1; no live scorer yet (MAE vs implied, straddle P&L, H3) before Dec 10;
+- Open (models audit, no bugs found): hyperparameters and the best model are picked on validation
+  (validation is then a selection set; PLAN_DETAILS 6 now says so too); `big_move` is the majority
+  class (52%), so lead with AUC/accuracy; no live scorer yet (MAE vs implied, straddle P&L, H3) before Dec 10;
   PLAN says implied move = straddle / spot, the code uses / forward (EDGE_CASES F.30-F.34).
 
 ## 2026-11-04 (Wed), evening

@@ -75,7 +75,7 @@ the college network blocking sec.gov, UTC timestamps that look like local time).
 TODO: for each method, the formula, what the scikit-learn function does and how it is tuned.
 Baseline B0; linear regression (with a by-hand normal-equation check); k-nearest neighbours
 (by-hand check); logistic regression for big moves; k-means company profiles; chronological
-train/validation/test split; paired t-test and Wilcoxon test against B0; Welch t-test for H2.
+train/validation/test split; paired t-test (two-sided) against B0; independent two-sample t-test (equal variances) for H2.
 
 ## 5. Code
 

@@ -381,9 +381,6 @@ thead .num {
   padding: 0.65rem 0;
   border-bottom: var(--stroke) solid var(--rule);
 }
-.stack.cols-5 tr {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-}
 .stack th,
 .stack td {
   display: block;
@@ -622,13 +619,6 @@ thead .num {
 }
 .panel-tests details[open] summary {
   margin-bottom: 0.6rem;
-}
-.effect,
-.c-measure {
-  white-space: nowrap;
-}
-.tests-headline {
-  font-size: 0.85rem;
 }
 .results-tables {
   display: contents;

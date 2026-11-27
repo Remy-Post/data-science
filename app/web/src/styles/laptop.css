@@ -276,9 +276,6 @@
   .results-tables thead th {
     top: 0;
   }
-  .panel-tests .c-measure {
-    padding-right: 0;
-  }
   .panel-figures {
     grid-area: figs;
     padding-left: 1.5rem;
