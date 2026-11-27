@@ -1,0 +1,2 @@
+run_at_utc,n_fit_rows,n_test_rows,best_regression,mae_b0,mae_best,scikit_learn
+2026-11-27T16:37:42+00:00,5497,1119,linear_v0,0.0403632,0.0392431,1.9.1
