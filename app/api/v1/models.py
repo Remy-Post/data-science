@@ -345,6 +345,132 @@ class ValidationPayload(Base):
     per_report_predictions_available: bool = Field(description="False: src.evaluate writes summary tables only, so no per-report validation predictions exist to show.")
 
 
+# ------------------------------------------------------------------------------------ report
+class TestRun(Base):
+    run_at_utc: str = Field(description="When the one final test run was made (UTC ISO).")
+    n_fit_rows: int = Field(description="Train + validation rows the models were refit on before scoring the test set.")
+    n_test_rows: int
+    best_regression: str = Field(description="The regression model with the best VALIDATION score; the test score never selects.")
+    scikit_learn: str
+
+
+class ReportRegressionRow(RegressionRow):
+    n_fit: int = Field(description="Rows the model was fitted on (0 for the baseline, which is computed from each stock's own history).")
+    t_stat: float | None = Field(description="Paired t statistic of |error| against B0.")
+    delta_mae_vs_b0: float | None = Field(description="MAE minus B0's MAE; fraction of price (negative = better).")
+
+
+class ReportClassificationRow(ClassificationRow):
+    n_fit: int
+    threshold: float = Field(description="Decision threshold (probability, or the B0 rule's multiple).")
+    n_positive: int
+    tn: int
+    fp: int
+    fn: int
+    tp: int
+
+
+class ReportHypothesisTest(HypothesisTest):
+    n2: int | None = Field(description="Second group's size (two-sample tests only).")
+    statistic: float | None
+    df: int | None
+
+
+class RobustnessRow(Base):
+    variant: str
+    model: str
+    n_fit: int
+    n: int
+    mae: float | None
+    mae_b0: float | None
+    pct_mae_vs_b0: float | None
+    r2: float | None
+    share_beats_b0: float | None
+    t_p: float | None
+
+
+class SplitResults(Base):
+    years: str = Field(description="'2022-2023' (validation) or '2024-2026' (test).")
+    n: int = Field(description="Events every model is scored on (the baseline's row).")
+    regression: list[ReportRegressionRow]
+    classification: list[ReportClassificationRow]
+    tests: list[ReportHypothesisTest]
+    robustness: list[RobustnessRow]
+
+
+class ReportSplits(Base):
+    validation: SplitResults
+    test: SplitResults | None = Field(description="Null until the one final test run (`python -m src.evaluate --final`) has written its tables.")
+
+
+class GridRow(Base):
+    task: Literal["regression", "classification"]
+    model: str
+    feature_set: str
+    params: dict[str, Any]
+    metric: str
+    val_score: float
+    n_fit: int
+    n_val: int
+    selected: bool
+
+
+class KMeansCluster(Base):
+    cluster: int
+    n_companies: int
+    tech_share: float
+    mean_abs_move: float
+    sd_abs_move: float
+    mean_sigma20: float
+    tickers: list[str]
+
+
+class KMeansElbow(Base):
+    k: int
+    inertia: float
+    chosen: bool
+
+
+class KMeansCompany(Base):
+    ticker: str
+    cluster: int
+    tech: int
+    n_events: int
+    mean_abs_move: float
+    sd_abs_move: float
+    mean_sigma20: float
+
+
+class KMeans(Base):
+    clusters: list[KMeansCluster]
+    elbow: list[KMeansElbow]
+    companies: list[KMeansCompany]
+
+
+class FeatureRow(Base):
+    feature: str
+    group: str
+    in_v0: bool
+    in_full: bool
+    categorical: bool
+    reason: str
+
+
+class ReportPayload(Base):
+    """Everything the report site shows: validation AND the one final test run, the tuning grid, k-means
+    and the feature sets, read from `reports/tables`. Unlike /validation, this payload includes the test
+    set once `src.evaluate --final` has been run; the test scores never select a model."""
+    generated_at_utc: str
+    source: Source
+    data_as_of: date | None = Field(description="Last trading session (New York date) the scored events cover: the newest reaction day of the test split when the test tables exist, else of the validation split.")
+    run: TestRun | None = Field(description="The latest row of test_run_log.csv; null before the final test run.")
+    splits: ReportSplits
+    grid: list[GridRow]
+    kmeans: KMeans
+    feature_sets: list[FeatureRow]
+    selected: SelectedSpecs | None
+
+
 # ------------------------------------------------------------------------------------ surface
 class SurfaceMeta(Base):
     height: str

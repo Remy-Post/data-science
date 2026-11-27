@@ -527,20 +527,22 @@ def fake_v1(monkeypatch, clock):
     monkeypatch.setattr(router.tables, "build_meta", fake("meta"))
     monkeypatch.setattr(router.tables, "build_events", fake("events_payload"))
     monkeypatch.setattr(router.tables, "build_validation", fake("validation"))
+    monkeypatch.setattr(router.tables, "build_report", fake("report"))
     monkeypatch.setattr(router.tables, "build_health", fake("health"))
     v1 = router.V1()
     v1.test_state, v1.test_counts, v1.test_live_rebuilt = state, counts, live_rebuilt
     return v1
 
 
-ALL = {"events", "shared", "tickers", "live", "meta", "companies", "events_payload", "validation", "health", "surface"}
+ALL = {"events", "shared", "tickers", "live", "meta", "companies", "events_payload", "validation", "report", "health",
+       "surface"}
 
 
 @web
 def test_the_first_round_builds_every_payload_once_and_later_rounds_only_what_changed(fake_v1, clock):
     v1, counts, state = fake_v1, fake_v1.test_counts, fake_v1.test_state
     assert v1.tick() == 0
-    assert {k: counts[k] for k in ALL} == {k: 1 for k in ALL}            # warm-up: each of the ten payloads, once
+    assert {k: counts[k] for k in ALL} == {k: 1 for k in ALL}            # warm-up: each of the eleven payloads, once
     clock.advance(31)
     v1.tick()
     assert {k: counts[k] for k in ALL} == {k: 1 for k in ALL}            # nothing changed: nothing rebuilt

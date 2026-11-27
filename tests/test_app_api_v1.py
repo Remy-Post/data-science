@@ -39,7 +39,8 @@ def _locked_counts(path=None):
 HAVE_WEB = all(importlib.util.find_spec(m) for m in ("pydantic", "fastapi", "httpx"))
 web = pytest.mark.skipif(not HAVE_WEB, reason="fastapi/pydantic/httpx not installed (CI installs requirements.txt only)")
 ENDPOINT_MODELS = {"meta": "Meta", "live": "LivePayload", "companies": "CompaniesPayload", "events": "EventsPayload",
-                   "validation": "ValidationPayload", "surface": "SurfacePayload", "health": "HealthPayload"}
+                   "validation": "ValidationPayload", "report": "ReportPayload", "surface": "SurfacePayload",
+                   "health": "HealthPayload"}
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -2350,9 +2351,11 @@ def test_openapi_describes_every_endpoint_the_errors_and_nullability_exactly():
     from app.api.v1 import schema
     doc = schema.build_openapi()
     assert set(doc["paths"]) == {f"/api/v1/{p}" for p in
-                                 ("meta", "live", "companies", "companies/{ticker}", "events", "validation", "surface", "health")}
+                                 ("meta", "live", "companies", "companies/{ticker}", "events", "validation", "report", "surface",
+                                  "health")}
     ids = {op["operationId"] for p in doc["paths"].values() for op in p.values()}
-    assert ids == {"getMeta", "getLive", "getCompanies", "getCompany", "getEvents", "getValidation", "getSurface", "getHealth"}
+    assert ids == {"getMeta", "getLive", "getCompanies", "getCompany", "getEvents", "getValidation", "getReport", "getSurface",
+                   "getHealth"}
     schemas = doc["components"]["schemas"]
     err = {"$ref": "#/components/schemas/ErrorBody"}
     for path, op in ((p, o["get"]) for p, o in doc["paths"].items()):
@@ -2494,3 +2497,40 @@ def test_health_says_how_many_events_the_timing_agreement_is_out_of(bodies):
     summary = json.loads((PROCESSED / "events_summary.json").read_text())
     assert json.loads(bodies["health"])["events"]["timing_checked"] == summary["timing_checked"] == 1257
     assert sources.events_timing_checked(Path("/nonexistent")) is None
+
+
+# ------------------------------------------------------------------------------------ report
+@web
+def test_report_serves_validation_and_the_final_test_run_from_the_tables(bodies, models):
+    import pandas as pd
+    r = models.ReportPayload.model_validate_json(bodies["report"])
+    tables = ROOT / "reports" / "tables"
+    test_csv = pd.read_csv(tables / "test_results.csv")
+    assert r.splits.validation.years == "2022-2023" and r.splits.test is not None and r.splits.test.years == "2024-2026"
+    assert r.splits.test.n == int(test_csv.loc[test_csv["model"] == "b0", "n"].iloc[0])
+    got = {x.model: x.mae for x in r.splits.test.regression}
+    assert got == pytest.approx(dict(zip(test_csv["model"], test_csv["mae"])))
+    log = pd.read_csv(tables / "test_run_log.csv")
+    assert r.run is not None and r.run.run_at_utc == log["run_at_utc"].iloc[-1]
+    assert r.run.best_regression == r.selected.best_regression          # chosen on validation, never on test
+    assert [x.model for x in r.splits.test.regression if x.frozen_for_live_test] == ["linear_v0"]
+    t = next(x for x in r.splits.test.tests if x.comparison.startswith("linear_v0 vs b0"))
+    assert t.ci95_low is not None and t.ci95_low < t.mean_diff < t.ci95_high and t.df == t.n - 1
+    assert any(g.selected for g in r.grid) and all(isinstance(g.params, dict) for g in r.grid)
+    assert sum(e.chosen for e in r.kmeans.elbow) == 1
+    assert sum(c.n_companies for c in r.kmeans.clusters) == len(r.kmeans.companies)
+    assert {f.feature for f in r.feature_sets if f.in_v0} <= {f.feature for f in r.feature_sets if f.in_full}
+    assert r.data_as_of is not None and r.data_as_of >= date(2024, 1, 1)
+
+
+@web
+def test_report_before_the_final_run_has_no_test_split(tmp_path):
+    import shutil
+    from app.api.v1 import tables as tb
+    src = ROOT / "reports" / "tables"
+    for p in src.iterdir():
+        if p.is_file() and not p.name.startswith("test_"):
+            shutil.copy(p, tmp_path / p.name)
+    r = tb.build_report(tables_dir=tmp_path, events=sources.event_table()[0])
+    assert r.splits.test is None and r.run is None and r.splits.validation.n > 0
+    assert r.data_as_of is not None and r.data_as_of < date(2024, 1, 1)

@@ -105,6 +105,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The final report: validation and the one final test run, grid, k-means, feature sets */
+        get: operations["getReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/surface": {
         parameters: {
             query?: never;
@@ -456,6 +473,21 @@ export interface components {
              */
             missing: string[];
         };
+        /** FeatureRow */
+        FeatureRow: {
+            /** Feature */
+            feature: string;
+            /** Group */
+            group: string;
+            /** In V0 */
+            in_v0: boolean;
+            /** In Full */
+            in_full: boolean;
+            /** Categorical */
+            categorical: boolean;
+            /** Reason */
+            reason: string;
+        };
         /** Figure */
         Figure: {
             /** Name */
@@ -467,6 +499,32 @@ export interface components {
              * @description File name; served at /api/figures/{name}.png.
              */
             file: string;
+        };
+        /** GridRow */
+        GridRow: {
+            /**
+             * Task
+             * @enum {string}
+             */
+            task: "regression" | "classification";
+            /** Model */
+            model: string;
+            /** Feature Set */
+            feature_set: string;
+            /** Params */
+            params: {
+                [key: string]: unknown;
+            };
+            /** Metric */
+            metric: string;
+            /** Val Score */
+            val_score: number;
+            /** N Fit */
+            n_fit: number;
+            /** N Val */
+            n_val: number;
+            /** Selected */
+            selected: boolean;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -612,6 +670,58 @@ export interface components {
              * @description What started the run, read from the commit subject: 'schedule', 'push' or 'workflow_dispatch'; null when the subject does not say (the daily-data and sec-collect jobs do not write it).
              */
             trigger: ("schedule" | "push" | "workflow_dispatch") | null;
+        };
+        /** KMeans */
+        KMeans: {
+            /** Clusters */
+            clusters: components["schemas"]["KMeansCluster"][];
+            /** Elbow */
+            elbow: components["schemas"]["KMeansElbow"][];
+            /** Companies */
+            companies: components["schemas"]["KMeansCompany"][];
+        };
+        /** KMeansCluster */
+        KMeansCluster: {
+            /** Cluster */
+            cluster: number;
+            /** N Companies */
+            n_companies: number;
+            /** Tech Share */
+            tech_share: number;
+            /** Mean Abs Move */
+            mean_abs_move: number;
+            /** Sd Abs Move */
+            sd_abs_move: number;
+            /** Mean Sigma20 */
+            mean_sigma20: number;
+            /** Tickers */
+            tickers: string[];
+        };
+        /** KMeansCompany */
+        KMeansCompany: {
+            /** Ticker */
+            ticker: string;
+            /** Cluster */
+            cluster: number;
+            /** Tech */
+            tech: number;
+            /** N Events */
+            n_events: number;
+            /** Mean Abs Move */
+            mean_abs_move: number;
+            /** Sd Abs Move */
+            sd_abs_move: number;
+            /** Mean Sigma20 */
+            mean_sigma20: number;
+        };
+        /** KMeansElbow */
+        KMeansElbow: {
+            /** K */
+            k: number;
+            /** Inertia */
+            inertia: number;
+            /** Chosen */
+            chosen: boolean;
         };
         /** LivePayload */
         LivePayload: {
@@ -1134,6 +1244,189 @@ export interface components {
              */
             frozen_for_live_test: boolean;
         };
+        /** ReportClassificationRow */
+        ReportClassificationRow: {
+            /** Model */
+            model: string;
+            /** Family */
+            family: string;
+            /** Feature Set */
+            feature_set: string;
+            /** N */
+            n: number;
+            /** Accuracy */
+            accuracy: number | null;
+            /** Precision */
+            precision: number | null;
+            /** Recall */
+            recall: number | null;
+            /** Roc Auc */
+            roc_auc: number | null;
+            /** N Fit */
+            n_fit: number;
+            /**
+             * Threshold
+             * @description Decision threshold (probability, or the B0 rule's multiple).
+             */
+            threshold: number;
+            /** N Positive */
+            n_positive: number;
+            /** Tn */
+            tn: number;
+            /** Fp */
+            fp: number;
+            /** Fn */
+            fn: number;
+            /** Tp */
+            tp: number;
+        };
+        /** ReportHypothesisTest */
+        ReportHypothesisTest: {
+            /** Family */
+            family: string;
+            /** Test */
+            test: string;
+            /** Comparison */
+            comparison: string;
+            /** N */
+            n: number | null;
+            /** Mean Diff */
+            mean_diff: number | null;
+            /** P Value */
+            p_value: number | null;
+            /** Note */
+            note: string | null;
+            /**
+             * Ci95 Low
+             * @description Lower end of the 95 % confidence interval of `mean_diff` (paired t-tests only; fraction of price). Derived from mean_diff, p_value and n with Student t on n-1 degrees of freedom; null where it cannot be derived.
+             */
+            ci95_low: number | null;
+            /**
+             * Ci95 High
+             * @description Upper end of that interval; null with ci95_low.
+             */
+            ci95_high: number | null;
+            /**
+             * N2
+             * @description Second group's size (two-sample tests only).
+             */
+            n2: number | null;
+            /** Statistic */
+            statistic: number | null;
+            /** Df */
+            df: number | null;
+        };
+        /**
+         * ReportPayload
+         * @description Everything the report site shows: validation AND the one final test run, the tuning grid, k-means
+         *     and the feature sets, read from `reports/tables`. Unlike /validation, this payload includes the test
+         *     set once `src.evaluate --final` has been run; the test scores never select a model.
+         */
+        ReportPayload: {
+            /** Generated At Utc */
+            generated_at_utc: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "live" | "static";
+            /**
+             * Data As Of
+             * @description Last trading session (New York date) the scored events cover: the newest reaction day of the test split when the test tables exist, else of the validation split.
+             */
+            data_as_of: string | null;
+            /** @description The latest row of test_run_log.csv; null before the final test run. */
+            run: components["schemas"]["TestRun"] | null;
+            splits: components["schemas"]["ReportSplits"];
+            /** Grid */
+            grid: components["schemas"]["GridRow"][];
+            kmeans: components["schemas"]["KMeans"];
+            /** Feature Sets */
+            feature_sets: components["schemas"]["FeatureRow"][];
+            selected: components["schemas"]["SelectedSpecs"] | null;
+        };
+        /** ReportRegressionRow */
+        ReportRegressionRow: {
+            /** Model */
+            model: string;
+            /** Family */
+            family: string;
+            /** Feature Set */
+            feature_set: string;
+            /** N */
+            n: number;
+            /**
+             * Mae
+             * @description Mean absolute error on the validation split (2022-2023); fraction of price.
+             */
+            mae: number | null;
+            /** R2 */
+            r2: number | null;
+            /**
+             * Pct Mae Vs B0
+             * @description Percentage change of MAE against the baseline B0 (negative = better).
+             */
+            pct_mae_vs_b0: number | null;
+            /**
+             * Share Beats B0
+             * @description Share of events where this model's error is below B0's, 0 to 1.
+             */
+            share_beats_b0: number | null;
+            /**
+             * T P
+             * @description p-value of the paired t-test against B0.
+             */
+            t_p: number | null;
+            /**
+             * Frozen For Live Test
+             * @description True for the row of the model that was frozen for the live test (derived from `models/<version>.json` and `selected_specs.json`; see `ValidationPayload.live_model_rows`). False for every other row, and for all rows when the frozen model's row cannot be derived.
+             */
+            frozen_for_live_test: boolean;
+            /**
+             * N Fit
+             * @description Rows the model was fitted on (0 for the baseline, which is computed from each stock's own history).
+             */
+            n_fit: number;
+            /**
+             * T Stat
+             * @description Paired t statistic of |error| against B0.
+             */
+            t_stat: number | null;
+            /**
+             * Delta Mae Vs B0
+             * @description MAE minus B0's MAE; fraction of price (negative = better).
+             */
+            delta_mae_vs_b0: number | null;
+        };
+        /** ReportSplits */
+        ReportSplits: {
+            validation: components["schemas"]["SplitResults"];
+            /** @description Null until the one final test run (`python -m src.evaluate --final`) has written its tables. */
+            test: components["schemas"]["SplitResults"] | null;
+        };
+        /** RobustnessRow */
+        RobustnessRow: {
+            /** Variant */
+            variant: string;
+            /** Model */
+            model: string;
+            /** N Fit */
+            n_fit: number;
+            /** N */
+            n: number;
+            /** Mae */
+            mae: number | null;
+            /** Mae B0 */
+            mae_b0: number | null;
+            /** Pct Mae Vs B0 */
+            pct_mae_vs_b0: number | null;
+            /** R2 */
+            r2: number | null;
+            /** Share Beats B0 */
+            share_beats_b0: number | null;
+            /** T P */
+            t_p: number | null;
+        };
         /** RunningPoint */
         RunningPoint: {
             /**
@@ -1220,6 +1513,27 @@ export interface components {
             total: number;
             /** Folder */
             folder: string;
+        };
+        /** SplitResults */
+        SplitResults: {
+            /**
+             * Years
+             * @description '2022-2023' (validation) or '2024-2026' (test).
+             */
+            years: string;
+            /**
+             * N
+             * @description Events every model is scored on (the baseline's row).
+             */
+            n: number;
+            /** Regression */
+            regression: components["schemas"]["ReportRegressionRow"][];
+            /** Classification */
+            classification: components["schemas"]["ReportClassificationRow"][];
+            /** Tests */
+            tests: components["schemas"]["ReportHypothesisTest"][];
+            /** Robustness */
+            robustness: components["schemas"]["RobustnessRow"][];
         };
         /** SurfaceMeta */
         SurfaceMeta: {
@@ -1349,6 +1663,28 @@ export interface components {
             snapshot: (string | null)[];
             /** Null Reason */
             null_reason: (string | null)[];
+        };
+        /** TestRun */
+        TestRun: {
+            /**
+             * Run At Utc
+             * @description When the one final test run was made (UTC ISO).
+             */
+            run_at_utc: string;
+            /**
+             * N Fit Rows
+             * @description Train + validation rows the models were refit on before scoring the test set.
+             */
+            n_fit_rows: number;
+            /** N Test Rows */
+            n_test_rows: number;
+            /**
+             * Best Regression
+             * @description The regression model with the best VALIDATION score; the test score never selects.
+             */
+            best_regression: string;
+            /** Scikit Learn */
+            scikit_learn: string;
         };
         /** UpcomingReport */
         UpcomingReport: {
@@ -1630,6 +1966,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationPayload"];
+                };
+            };
+            /** @description The data could not be read and no earlier payload is cached. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportPayload"];
                 };
             };
             /** @description The data could not be read and no earlier payload is cached. */

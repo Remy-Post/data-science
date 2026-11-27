@@ -26,7 +26,7 @@ from .. import data
 from . import companies, live, sources, surface, tables
 from .cache import MAX_AGE, Cached, CachedByKey, Fingerprint
 from .models import (CompaniesPayload, CompanyPayload, ErrorBody, EventsPayload, HealthPayload, LivePayload,
-                     Meta, SurfacePayload, ValidationPayload)
+                     Meta, ReportPayload, SurfacePayload, ValidationPayload)
 
 log = logging.getLogger(__name__)
 TTL = 30.0              # how often the ticker wakes, and how long a request trusts what a cache last found
@@ -86,6 +86,8 @@ class V1:
         self.validation = kept(lambda: render(tables.build_validation(events=self.events.get()[0])), "validation",
                                deps=(self.events,))
         self.health = kept(lambda: render(tables.build_health()), "health")
+        self.report = kept(lambda: render(tables.build_report(events=self.events.get()[0])), "report",
+                           deps=(self.events,))
         self.tickers = kept(lambda: frozenset(sources.universe()["ticker"]), "tickers")
         self.warmed = threading.Event()         # set once the first round has finished
         self.thread: threading.Thread | None = None
@@ -100,7 +102,7 @@ class V1:
     def caches(self) -> list[Cached]:
         """Every kept payload, what others are built from first and the slow surface last."""
         return [self.events, self.shared, self.tickers, self.live, self.meta, self.companies, self.events_payload,
-                self.validation, self.health, self.surface]
+                self.validation, self.report, self.health, self.surface]
 
     def invalidate(self) -> None:
         for c in (*self.caches(), self.company):
@@ -200,6 +202,11 @@ def create_router(v1: V1 | None = None) -> APIRouter:
                 summary="Validation-split tables (the test set is never read)")
     def get_validation():
         return serve(v1.validation.get)
+
+    @router.get("/report", response_model=ReportPayload, operation_id="getReport", responses=UNAVAILABLE,
+                summary="The final report: validation and the one final test run, grid, k-means, feature sets")
+    def get_report():
+        return serve(v1.report.get)
 
     @router.get("/surface", response_model=SurfacePayload, operation_id="getSurface", responses=UNAVAILABLE, summary="Implied-move grid, tickers x sessions")
     def get_surface():
