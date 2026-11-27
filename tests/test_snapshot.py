@@ -381,6 +381,7 @@ def test_snapshot_in_github_actions_skips_the_provenance_file():
 def test_dry_run_fetches_but_writes_nothing():
     good = json.dumps(payload([option(occ("NVDA", date(2026, 11, 20), "C", 100))])).encode()
     with tempfile.TemporaryDirectory() as tmp, mock.patch.object(snap, "http_get", lambda *a, **k: good), \
+            mock.patch.object(snap, "now_utc", lambda: COLLECTED), \
             mock.patch.object(snap, "log_provenance", lambda *a, **k: _t.fail("dry run must not log")):
         totals = snap.snapshot(["NVDA"], Path(tmp), dry_run=True)
         assert totals["ok"] == 1 and "path" not in totals and list(Path(tmp).iterdir()) == []
