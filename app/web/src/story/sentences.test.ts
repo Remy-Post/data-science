@@ -293,8 +293,8 @@ describe("heldUpLede", () => {
     expect(read(heldUpLede({ ...validation, regression: validation.regression.filter((r) => r.model === "b0") }, YEARS))).toBe("Across 2004 to 2023, technology stocks moved more than the rest.");
     expect(heldUpLede(null)).toBeNull();
   });
-  it("says no clear difference when the adjusted p-value does not clear 0.05, and less when the difference is negative", () => {
-    const h2 = (diff: number, holm: number): ValidationPayload => ({ ...validation, tests: validation.tests.map((t) => (t.family === "H2" && t.comparison.startsWith("abs_move") ? { ...t, mean_diff: diff, p_holm: holm } : t)) });
+  it("says no clear difference when the p-value does not clear 0.05, and less when the difference is negative", () => {
+    const h2 = (diff: number, p: number): ValidationPayload => ({ ...validation, tests: validation.tests.map((t) => (t.family === "H2" && t.comparison.startsWith("abs_move") ? { ...t, mean_diff: diff, p_value: p } : t)) });
     expect(read(heldUpLede(h2(0.01, 0.4), YEARS))).toBe("On the validation years, no model beat a stock’s own history. Across 2004 to 2023, technology stocks did not clearly move more or less than the rest.");
     expect(read(heldUpLede(h2(-0.01, 0.001), YEARS))).toBe("On the validation years, no model beat a stock’s own history. Across 2004 to 2023, technology stocks moved less than the rest.");
   });

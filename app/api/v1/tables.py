@@ -76,11 +76,16 @@ def paired_ci95(mean_diff, p_value, n) -> tuple[float, float] | tuple[None, None
 
 
 MODELS_DIR = ROOT / "models"            # the frozen artifacts: <version>.json beside <version>.joblib
-SPEC_KEYS = ("family", "feature_set", "params", "target", "winsorize", "log_target", "pca")
+SPEC_KEYS = ("family", "feature_set", "params", "target", "winsorize", "pca")
 
 
 def _same_spec(chosen: dict, frozen: dict) -> bool:
-    """True when every key of the frozen model's spec has the same value in the selected spec."""
+    """True when every key of the frozen model's spec has the same value in the selected spec.
+
+    The frozen artifact predates the method trim and carries `log_target: false`; the trimmed specs no
+    longer have that key, and false is what they mean, so a false `log_target` is ignored (a true one,
+    which no trimmed spec can match, still fails)."""
+    frozen = {k: v for k, v in frozen.items() if not (k == "log_target" and v is False)}
     return all(k in chosen and chosen[k] == v for k, v in frozen.items())
 
 

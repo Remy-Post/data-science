@@ -1,8 +1,8 @@
-k,inertia,silhouette,chosen
-2,205.814,0.394598,False
-3,138.489,0.446439,False
-4,106.197,0.467558,True
-5,89.1491,0.440066,False
-6,71.1807,0.460379,False
-7,57.2835,0.407135,False
-8,48.8413,0.421231,False
+k,inertia,chosen
+2,205.814,False
+3,138.489,False
+4,106.197,True
+5,89.1491,False
+6,71.1807,False
+7,57.2835,False
+8,48.8413,False

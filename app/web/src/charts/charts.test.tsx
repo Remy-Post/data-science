@@ -499,8 +499,9 @@ describe("BaselineChart", () => {
     await user.keyboard("{ArrowDown}{ArrowUp}");
     expect(screen.getByRole("status")).toHaveTextContent("frozen for the live test");
     expect(screen.getByRole("status")).toHaveTextContent(/95% interval/);
-    // Both p-values go through formatP: 0.43 unadjusted, 1.00 adjusted.
-    expect(screen.getByRole("status")).toHaveTextContent("p = 0.43; Holm\u2011adjusted p = 1.00");
+    // The p-value goes through formatP, and no adjusted p-value is shown (the trimmed tables have none).
+    expect(screen.getByRole("status")).toHaveTextContent("p = 0.43; 735 reports");
+    expect(screen.getByRole("status")).not.toHaveTextContent(/Holm|adjusted/);
   });
   describe("the forest form from 768px", () => {
     const forest = () => {
@@ -772,8 +773,8 @@ describe("the table views follow the table-view rules", () => {
     expect(heads.filter((h) => h.textContent.includes("frozen for the live test"))).toHaveLength(1);
     expect(heads.filter((h) => h.querySelectorAll(".sub-line").length > 0)).toHaveLength(1);
     expect(heads[0]).toHaveTextContent("Linear, v0 featuresfrozen for the live test");
-    // 735 reports and the Holm-adjusted p of 1.00 are identical on every row: said once, under the table.
-    expect(screen.getByText(/Every model is scored on the same 735 reports\. The Holm\u2011adjusted p\u2011value is 1\.00 for every model\./)).toBeInTheDocument();
+    // 735 reports is identical on every row: said once, under the table.
+    expect(screen.getByText(/^Every model is scored on the same 735 reports\.$/)).toBeInTheDocument();
     expect(within(table).queryByText("735")).not.toBeInTheDocument();
   });
   it("baseline, on a phone: the interval is a second line in the difference cell", async () => {
@@ -784,18 +785,16 @@ describe("the table views follow the table-view rules", () => {
     expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Model", "Difference, points", "p\u2011value (unadjusted)"]);
     expect(within(table).getAllByRole("cell")[0]).toHaveTextContent("−0.03−0.12 to +0.05");
   });
-  it("baseline: a count or a Holm-adjusted p that differs between rows becomes a sub-line instead of a note", async () => {
+  it("baseline: a count that differs between rows becomes a sub-line instead of a note", async () => {
     const user = userEvent.setup();
     const varied = structuredClone(validation);
     const t = varied.tests.find((x) => x.comparison.startsWith("linear_v0 vs b0"))!;
-    t.p_holm = 0.049;
     t.n = 700;
     render(<BaselineChart validation={varied} />);
     await user.click(screen.getByRole("button", { name: "View as table" }));
     const table = screen.getByRole("table");
     expect(screen.queryByText(/Every model is scored on the same/)).not.toBeInTheDocument();
     expect(within(table).getAllByRole("rowheader")[0]).toHaveTextContent("700 reports");
-    expect(within(table).getAllByRole("cell")[1]).toHaveTextContent("adjusted 0.049");
   });
   it("scoreboard: the left-out table has its own heading and Ticker, Report, No prediction from", async () => {
     const user = userEvent.setup();

@@ -10,7 +10,6 @@
    "feature_set": "history",
    "n": 735,
    "mae": 0.0336,
-   "rmse": 0.05,
    "r2": 0.1,
    "pct_mae_vs_b0": 0.0,
    "share_beats_b0": 0.5,
@@ -27,7 +26,6 @@
    "accuracy": 0.529252,
    "precision": 0.529252,
    "recall": 1.0,
-   "f1": 0.692171,
    "roc_auc": 0.5
   },
   {
@@ -38,7 +36,6 @@
    "accuracy": 0.642177,
    "precision": 0.647196,
    "recall": 0.712082,
-   "f1": 0.678091,
    "roc_auc": 0.681643
   },
   {
@@ -49,7 +46,6 @@
    "accuracy": 0.632653,
    "precision": 0.703072,
    "recall": 0.529563,
-   "f1": 0.604106,
    "roc_auc": 0.685075
   },
   {
@@ -60,7 +56,6 @@
    "accuracy": 0.619048,
    "precision": 0.69258,
    "recall": 0.503856,
-   "f1": 0.583333,
    "roc_auc": 0.675795
   },
   {
@@ -71,7 +66,6 @@
    "accuracy": 0.591837,
    "precision": 0.616798,
    "recall": 0.604113,
-   "f1": 0.61039,
    "roc_auc": 0.629946
   },
   {
@@ -82,7 +76,6 @@
    "accuracy": 0.565986,
    "precision": 0.586207,
    "recall": 0.611825,
-   "f1": 0.598742,
    "roc_auc": 0.576415
   },
   {
@@ -93,7 +86,6 @@
    "accuracy": 0.605442,
    "precision": 0.629921,
    "recall": 0.616967,
-   "f1": 0.623377,
    "roc_auc": 0.643112
   },
   {
@@ -104,7 +96,6 @@
    "accuracy": 0.579592,
    "precision": 0.606952,
    "recall": 0.583548,
-   "f1": 0.59502,
    "roc_auc": 0.610027
   }
  ],
@@ -155,7 +146,6 @@
     "params": {},
     "target": "abs_move",
     "winsorize": false,
-    "log_target": false,
     "pca": null
    },
    "linear_full": {
@@ -164,7 +154,6 @@
     "params": {},
     "target": "abs_move",
     "winsorize": false,
-    "log_target": false,
     "pca": null
    },
    "linear_full+pca": {
@@ -173,7 +162,6 @@
     "params": {},
     "target": "abs_move",
     "winsorize": false,
-    "log_target": false,
     "pca": 0.9
    },
    "knn_v0": {
@@ -185,7 +173,6 @@
     },
     "target": "abs_move",
     "winsorize": false,
-    "log_target": false,
     "pca": null
    },
    "knn_full": {
@@ -197,7 +184,6 @@
     },
     "target": "abs_move",
     "winsorize": false,
-    "log_target": false,
     "pca": null
    },
    "mlp_v0": {
@@ -212,7 +198,6 @@
     },
     "target": "abs_move",
     "winsorize": false,
-    "log_target": false,
     "pca": null
    },
    "mlp_full": {
@@ -226,7 +211,6 @@
     },
     "target": "abs_move",
     "winsorize": false,
-    "log_target": false,
     "pca": null
    }
   },
@@ -240,7 +224,6 @@
     },
     "target": "big_move",
     "winsorize": false,
-    "log_target": false,
     "pca": null
    },
    "logistic_full": {
@@ -252,7 +235,6 @@
     },
     "target": "big_move",
     "winsorize": false,
-    "log_target": false,
     "pca": null
    },
    "knn_clf_v0": {
@@ -264,7 +246,6 @@
     },
     "target": "big_move",
     "winsorize": false,
-    "log_target": false,
     "pca": null
    },
    "knn_clf_full": {
@@ -276,7 +257,6 @@
     },
     "target": "big_move",
     "winsorize": false,
-    "log_target": false,
     "pca": null
    },
    "gnb_v0": {
@@ -285,7 +265,6 @@
     "params": {},
     "target": "big_move",
     "winsorize": false,
-    "log_target": false,
     "pca": null
    },
    "gnb_full": {
@@ -294,7 +273,6 @@
     "params": {},
     "target": "big_move",
     "winsorize": false,
-    "log_target": false,
     "pca": null
    }
   },

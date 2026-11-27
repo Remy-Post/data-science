@@ -155,9 +155,9 @@ describe("runningFinding", () => {
 
 describe("baselineFinding", () => {
   const row = (over: Partial<BaselineRow> = {}): BaselineRow => ({
-    model: "m", label: "Linear, v0 features", words: "the linear model on v0 features", family: "Linear", features: "v0 features", diff: -0.033, low: -0.1, high: 0.04, p: 0.43, pHolm: 1, n: 735, mae: 3.3, pctVsB0: -0.99, frozen: false, ...over,
+    model: "m", label: "Linear, v0 features", words: "the linear model on v0 features", family: "Linear", features: "v0 features", diff: -0.033, low: -0.1, high: 0.04, p: 0.43, n: 735, mae: 3.3, pctVsB0: -0.99, frozen: false, ...over,
   });
-  const good = (over: Partial<BaselineRow> = {}) => row({ high: -0.01, low: -0.2, p: 0.01, pHolm: 0.04, ...over });
+  const good = (over: Partial<BaselineRow> = {}) => row({ high: -0.01, low: -0.2, p: 0.01, ...over });
   it("has a branch for no models", () => {
     expect(baselineFinding([])).toBe("No model has been validated against the baseline yet.");
   });
@@ -201,16 +201,16 @@ describe("baselineFinding", () => {
   it("writes a tiny p-value as less than 0.001", () => {
     expect(baselineFinding([row({ p: 0.0004 })])).toContain("(p\u00A0<\u00A00.001)");
   });
-  it("a model beats the baseline only with its interval left of zero and an adjusted p under 0.05", () => {
+  it("a model beats the baseline only with its interval left of zero and a p-value under 0.05", () => {
     expect(beatsBaseline(good())).toBe(true);
-    expect(beatsBaseline(good({ pHolm: 0.05 }))).toBe(false);
-    expect(beatsBaseline(good({ pHolm: null }))).toBe(false);
+    expect(beatsBaseline(good({ p: 0.05 }))).toBe(false);
+    expect(beatsBaseline(good({ p: null }))).toBe(false);
     expect(beatsBaseline(good({ high: 0.01 }))).toBe(false);
     expect(beatsBaseline(good({ high: null, low: null }))).toBe(false);
     expect(beatsBaseline(good({ diff: 0.02 }))).toBe(false);
   });
-  it("a small raw p-value with an unadjusted interval does not count, because seven models are compared", () => {
-    expect(baselineFinding([row({ high: -0.01, low: -0.2, p: 0.01, pHolm: 0.07 })])).toContain("No model beats the baseline");
+  it("an interval left of zero does not count without a p-value under 0.05", () => {
+    expect(baselineFinding([row({ high: -0.01, low: -0.2, p: 0.07 })])).toContain("No model beats the baseline");
   });
   it("names the one model that beats it", () => {
     expect(baselineFinding([good()])).toBe(

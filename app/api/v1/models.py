@@ -269,7 +269,6 @@ class RegressionRow(Base):
     feature_set: str
     n: int
     mae: float | None = Field(description="Mean absolute error on the validation split (2022-2023); fraction of price.")
-    rmse: float | None = Field(description="Fraction of price.")
     r2: float | None
     pct_mae_vs_b0: float | None = Field(description="Percentage change of MAE against the baseline B0 (negative = better).")
     share_beats_b0: float | None = Field(description="Share of events where this model's error is below B0's, 0 to 1.")
@@ -285,7 +284,6 @@ class ClassificationRow(Base):
     accuracy: float | None
     precision: float | None
     recall: float | None
-    f1: float | None
     roc_auc: float | None
 
 
@@ -296,9 +294,6 @@ class HypothesisTest(Base):
     n: int | None
     mean_diff: float | None
     p_value: float | None
-    p_holm: float | None
-    effect_size_name: str | None
-    effect_size: float | None
     note: str | None
     ci95_low: float | None = Field(description="Lower end of the 95 % confidence interval of `mean_diff` (paired t-tests only; fraction of price). Derived from mean_diff, p_value and n with Student t on n-1 degrees of freedom; null where it cannot be derived.")
     ci95_high: float | None = Field(description="Upper end of that interval; null with ci95_low.")
@@ -317,7 +312,6 @@ class SelectedSpec(Base):
     params: dict[str, Any]
     target: str
     winsorize: bool
-    log_target: bool
     pca: float | None
 
 

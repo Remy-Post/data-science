@@ -181,8 +181,6 @@ export interface components {
             precision: number | null;
             /** Recall */
             recall: number | null;
-            /** F1 */
-            f1: number | null;
             /** Roc Auc */
             roc_auc: number | null;
         };
@@ -519,12 +517,6 @@ export interface components {
             mean_diff: number | null;
             /** P Value */
             p_value: number | null;
-            /** P Holm */
-            p_holm: number | null;
-            /** Effect Size Name */
-            effect_size_name: string | null;
-            /** Effect Size */
-            effect_size: number | null;
             /** Note */
             note: string | null;
             /**
@@ -1119,11 +1111,6 @@ export interface components {
              * @description Mean absolute error on the validation split (2022-2023); fraction of price.
              */
             mae: number | null;
-            /**
-             * Rmse
-             * @description Fraction of price.
-             */
-            rmse: number | null;
             /** R2 */
             r2: number | null;
             /**
@@ -1197,8 +1184,6 @@ export interface components {
             target: string;
             /** Winsorize */
             winsorize: boolean;
-            /** Log Target */
-            log_target: boolean;
             /** Pca */
             pca: number | null;
         };

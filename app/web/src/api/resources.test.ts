@@ -49,7 +49,7 @@ describe("isPayload, the nested fields the charts read", () => {
     ["a live window whose session count disagrees with its list", "meta", ["live_window", "sessions"], 26],
     ["a live window with a fractional number of sessions done", "meta", ["live_window", "sessions_done"], 1.5],
     ["a live window with a negative number of sessions done", "meta", ["live_window", "sessions_done"], -1],
-    ["a test whose Holm-adjusted p-value is a string", "validation", ["tests", 0, "p_holm"], "1.0"],
+    ["a test whose p-value is a string", "validation", ["tests", 0, "p_value"], "1.0"],
     ["a test without its report count", "validation", ["tests", 0, "n"], GONE],
     ["a test whose mean difference is a string", "validation", ["tests", 0, "mean_diff"], "0.1"],
     ["a live window with more sessions done than sessions", "meta", ["live_window", "sessions_done"], 28],

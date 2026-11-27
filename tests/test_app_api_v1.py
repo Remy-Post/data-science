@@ -1724,7 +1724,10 @@ def test_validation_flags_the_frozen_row_and_maps_the_live_models_to_their_rows(
     assert set(v.live_model_rows.values()) <= {r.model for r in v.regression}
     artifact = json.loads((ROOT / "models" / "v0-2026-11-04.json").read_text())
     assert artifact["label"] == "linear_v0"                       # what the mapping rests on
-    assert v.selected.regression["linear_v0"].model_dump() == artifact["spec"]
+    # the artifact predates the method trim: its `log_target: false` is the trimmed specs' meaning
+    assert v.selected.regression["linear_v0"].model_dump() == {k: x for k, x in artifact["spec"].items()
+                                                               if k != "log_target"}
+    assert artifact["spec"].get("log_target", False) is False
 
 
 @web

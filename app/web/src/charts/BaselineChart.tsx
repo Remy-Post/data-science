@@ -21,26 +21,21 @@ const signed = (v: number | null, decimals = 2) => (v === null ? dash : `${v > 0
 /** "−0.115 to +0.049": the 95% interval as one piece of text, or null with none. */
 const intervalText = (r: BaselineRow): string | null => (r.low !== null && r.high !== null ? `${signed(r.low)} to ${signed(r.high)}` : null);
 
-/** What the table says once, under it, because it is the same on every row: the report count and the Holm-adjusted p-value. */
-export function tableShared(rows: readonly BaselineRow[]): { sameN: boolean; sameHolm: boolean; note: string } {
+/** What the table says once, under it, because it is the same on every row: the report count. */
+export function tableShared(rows: readonly BaselineRow[]): { sameN: boolean; note: string } {
   const first = rows[0];
   const sameN = first !== undefined && rows.every((r) => r.n === first.n);
-  const sameHolm = first?.pHolm != null && rows.every((r) => r.pHolm === first.pHolm);
-  const parts: string[] = [];
-  if (sameN) parts.push(`Every model is scored on the same ${formatCount(first.n)} reports.`);
-  const holm = first?.pHolm;
-  if (sameHolm && holm !== null && holm !== undefined) parts.push(`The Holm\u2011adjusted p\u2011value is ${pNumber(holm)} for every model.`);
-  return { sameN, sameHolm, note: parts.join(" ") };
+  return { sameN, note: sameN ? `Every model is scored on the same ${formatCount(first.n)} reports.` : "" };
 }
 
 /**
  * The baseline's table view. It never scrolls sideways. Essential columns: model, difference, interval (one column),
  * p (unadjusted); below 480px the interval is a second line in the difference cell. Under the model's name a 12px line
- * carries the flag ("frozen for the live test", and the report count if it differs); a Holm-adjusted p that differs
- * between rows is a sub-line in the p cell, and one that is the same on every row is in the note under the table.
+ * carries the flag ("frozen for the live test", and the report count if it differs); a count that is the same on every
+ * row is in the note under the table.
  */
 export function baselineColumns(rows: readonly BaselineRow[], intervalColumn: boolean): Column<BaselineRow>[] {
-  const { sameN, sameHolm } = tableShared(rows);
+  const { sameN } = tableShared(rows);
   const cols: Column<BaselineRow>[] = [
     {
       id: "model",
@@ -64,7 +59,7 @@ export function baselineColumns(rows: readonly BaselineRow[], intervalColumn: bo
     // Two lines, "p-value" and "(unadjusted)", never a lone "p" (the hyphen does not break).
     header: "p\u2011value (unadjusted)",
     kind: "num",
-    cell: (r) => (sameHolm ? pNumberOrDash(r.p) : <RowHead main={pNumberOrDash(r.p)} sub={[r.pHolm === null ? null : `adjusted ${pNumber(r.pHolm)}`]} />),
+    cell: (r) => pNumberOrDash(r.p),
   });
   return cols;
 }
@@ -94,8 +89,7 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
             {signed(r.diff)} points{intervalText(r) ? `; 95% interval ${intervalText(r)}` : ""}.
           </p>
           <p className="max-w-measure-13 text-13 text-pretty text-ink-2 tnum">
-            {formatP(r.p)}
-            {r.pHolm === null ? "" : `; Holm\u2011adjusted ${formatP(r.pHolm)}`}; {formatCount(r.n)} reports{r.frozen ? "; frozen for the live test" : ""}.
+            {formatP(r.p)}; {formatCount(r.n)} reports{r.frozen ? "; frozen for the live test" : ""}.
           </p>
         </div>
       )),
@@ -120,7 +114,7 @@ export function BaselineChart({ validation, headingLevel = 2 }: { validation: Va
       title={title}
       headingLevel={headingLevel}
       subtitle={subtitle}
-      source={sourceNote(`Mean absolute error on the validation years, 2022 to 2023; the test years are never read here. Paired t\u2011test against the baseline, exploratory; ${nModels} models are compared at once, so a model beats the baseline only if its interval is left of zero and its Holm\u2011adjusted p\u2011value is under 0.05.`, null, false)}
+      source={sourceNote(`Mean absolute error on the validation years, 2022 to 2023; the test years are never read here. Paired t\u2011test against the baseline, exploratory; ${nModels} models are compared at once, so a model beats the baseline only if its interval is left of zero and its p\u2011value is under 0.05, and even then the p\u2011values are not adjusted for the comparisons.`, null, false)}
       table={
         <>
           <Table caption="Each model’s average miss minus the baseline’s, with its 95% interval, in percentage points" columns={baselineColumns(rows, intervalColumn)} rows={rows} rowKey={(r) => r.model} fit numCol="l" />

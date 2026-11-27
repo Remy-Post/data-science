@@ -15,8 +15,8 @@ import numpy as np
 import pandas as pd
 import pytest
 from scipy import stats
-from sklearn.metrics import (accuracy_score, confusion_matrix, f1_score, precision_score,
-                             recall_score, roc_auc_score)
+from sklearn.metrics import (accuracy_score, confusion_matrix, precision_score, recall_score,
+                             roc_auc_score)
 
 from src import evaluate as E
 from src import models as M
@@ -37,7 +37,6 @@ def test_regression_metrics_match_hand_computation():
     e = y - pred
     m = E.regression_metrics(y, pred, base)
     assert m["n"] == 4 and m["mae"] == pytest.approx(np.abs(e).mean())
-    assert m["rmse"] == pytest.approx(np.sqrt((e ** 2).mean()))
     assert m["r2"] == pytest.approx(1 - (e ** 2).sum() / ((y - y.mean()) ** 2).sum())
     assert m["mae_b0"] == pytest.approx(np.abs(y - base).mean())
     # |e_model| = .02 .05 .03 .10 ; |e_b0| = .10 .00 .10 .20 -> the model wins events 1, 3, 4
@@ -63,20 +62,20 @@ def test_classification_metrics_match_hand_counts_and_sklearn():
     # predicted (score > .5): 1 1 0 1 0 0 0 1  -> TP 3, FN 1, FP 1, TN 3
     assert (m["tp"], m["fn"], m["fp"], m["tn"]) == (3, 1, 1, 3)
     assert m["accuracy"] == pytest.approx(6 / 8) and m["precision"] == pytest.approx(3 / 4)
-    assert m["recall"] == pytest.approx(3 / 4) and m["f1"] == pytest.approx(0.75)
+    assert m["recall"] == pytest.approx(3 / 4)
     pos, neg = score[y == 1], score[y == 0]
     wins = sum((p > n) + 0.5 * (p == n) for p in pos for n in neg)        # AUC by counting pairs
     assert m["roc_auc"] == pytest.approx(wins / (len(pos) * len(neg)))
     pred = (score > 0.5).astype(int)
     assert m["accuracy"] == accuracy_score(y, pred) and m["precision"] == precision_score(y, pred)
-    assert m["recall"] == recall_score(y, pred) and m["f1"] == pytest.approx(f1_score(y, pred))
+    assert m["recall"] == recall_score(y, pred)
     assert m["roc_auc"] == pytest.approx(roc_auc_score(y, score))
     assert confusion_matrix(y, pred).ravel().tolist() == [m["tn"], m["fp"], m["fn"], m["tp"]]
 
 
 def test_classification_metrics_zero_division_threshold_and_single_class():
     m = E.classification_metrics([1, 0, 1], [0.1, 0.2, 0.3])               # never predicts a big move
-    assert m["precision"] == 0.0 and m["recall"] == 0.0 and m["f1"] == 0.0 and m["tp"] == 0
+    assert m["precision"] == 0.0 and m["recall"] == 0.0 and m["tp"] == 0
     assert E.classification_metrics([1, 0], [2.5, 1.5], threshold=2.0)["tp"] == 1
     assert np.isnan(E.classification_metrics([1, 1], [0.2, 0.9])["roc_auc"])
 
@@ -95,72 +94,42 @@ def test_paired_error_tests_match_manual_formulae():
     assert res["sd_diff"] == pytest.approx(d.std(ddof=1))
     assert res["t_stat"] == pytest.approx(t) and res["t_df"] == n - 1
     assert res["t_p"] == pytest.approx(2 * stats.t.sf(abs(t), n - 1))
-    assert res["t_p_model_better"] == pytest.approx(stats.t.cdf(t, n - 1))
-    half = stats.t.ppf(0.975, n - 1) * d.std(ddof=1) / np.sqrt(n)
-    assert (res["ci_low"], res["ci_high"]) == pytest.approx((d.mean() - half, d.mean() + half))
-    assert res["cohens_dz"] == pytest.approx(d.mean() / d.std(ddof=1))
     assert res["share_model_better"] == pytest.approx(np.mean(d < 0))
-    ranks = np.empty(n)                                  # continuous data: no ties, rank by sorting
-    ranks[np.argsort(np.abs(d))] = np.arange(1, n + 1)
-    w_plus, w_minus = ranks[d > 0].sum(), ranks[d < 0].sum()
-    assert res["w_stat"] == pytest.approx(min(w_plus, w_minus))
-    assert res["rank_biserial"] == pytest.approx((w_plus - w_minus) / (w_plus + w_minus))
-    assert res["w_p"] == pytest.approx(stats.wilcoxon(np.abs(y - pred), np.abs(y - base)).pvalue)
 
 
 def test_paired_tests_sign_convention_negative_means_model_better():
     y = np.array([0.1, 0.2, 0.3, 0.4, 0.5])
     good, bad = y + 0.001 * np.arange(1, 6), y + 0.1
     res = E.paired_error_tests(y, good, bad)
-    assert res["mean_diff"] < 0 and res["t_stat"] < 0 and res["rank_biserial"] == -1.0
-    assert res["t_p_model_better"] < res["t_p"] / 2 + 1e-12
+    assert res["mean_diff"] < 0 and res["t_stat"] < 0
 
 
 def test_paired_tests_degenerate_inputs_give_nan_not_errors():
     same = E.paired_error_tests([1.0, 2.0, 3.0], [1.5, 2.5, 3.5], [1.5, 2.5, 3.5])
-    assert same["mean_diff"] == 0 and np.isnan(same["t_stat"]) and np.isnan(same["w_stat"])
+    assert same["mean_diff"] == 0 and np.isnan(same["t_stat"]) and np.isnan(same["t_p"])
     one = E.paired_error_tests([1.0], [1.5], [2.0])
     assert one["n"] == 1 and np.isnan(one["t_stat"]) and np.isfinite(one["mean_diff"])
     assert E.paired_error_tests([], [], [])["n"] == 0
 
 
-def test_welch_matches_manual_formula():
+def test_two_sample_test_matches_the_pooled_variance_formula():
+    # Unequal group sizes AND variances, so the pooled test visibly differs from Welch's.
     rng = np.random.default_rng(4)
     a, b = rng.normal(0.08, 0.05, 50), rng.normal(0.06, 0.02, 80)
     n1, n2, v1, v2 = len(a), len(b), a.var(ddof=1), b.var(ddof=1)
-    se = np.sqrt(v1 / n1 + v2 / n2)
-    t = (a.mean() - b.mean()) / se
-    df = (v1 / n1 + v2 / n2) ** 2 / ((v1 / n1) ** 2 / (n1 - 1) + (v2 / n2) ** 2 / (n2 - 1))
-    pooled = np.sqrt(((n1 - 1) * v1 + (n2 - 1) * v2) / (n1 + n2 - 2))
-    res = E.welch_test(a, b)
-    assert res["statistic"] == pytest.approx(t) and res["df"] == pytest.approx(df)
-    assert res["p_value"] == pytest.approx(2 * stats.t.sf(abs(t), df))
-    assert res["cohens_d"] == pytest.approx((a.mean() - b.mean()) / pooled)
-    assert (res["ci_low"], res["ci_high"]) == pytest.approx(
-        (a.mean() - b.mean() - stats.t.ppf(0.975, df) * se, a.mean() - b.mean() + stats.t.ppf(0.975, df) * se))
+    sp = np.sqrt(((n1 - 1) * v1 + (n2 - 1) * v2) / (n1 + n2 - 2))
+    t = (a.mean() - b.mean()) / (sp * np.sqrt(1 / n1 + 1 / n2))
+    res = E.two_sample_test(a, b)
+    assert res["statistic"] == pytest.approx(t) and res["df"] == n1 + n2 - 2
+    assert res["p_value"] == pytest.approx(2 * stats.t.sf(abs(t), n1 + n2 - 2))
+    assert res["mean_diff"] == pytest.approx(a.mean() - b.mean())
     assert (res["n"], res["n2"]) == (50, 80)
 
 
-def test_welch_drops_nan_and_handles_tiny_groups():
-    res = E.welch_test([1.0, 2.0, np.nan, 3.0], [2.0, 4.0, 6.0])
-    assert res["n"] == 3 and np.isfinite(res["p_value"])
-    assert np.isnan(E.welch_test([1.0], [2.0, 3.0])["p_value"])
-
-
-def test_holm_adjustment_matches_hand_example():
-    p = [0.01, 0.04, 0.03, 0.005]
-    # sorted .005 .01 .03 .04 -> x4 = .02, x3 = .03, x2 = .06, x1 = .04 -> running max .02 .03 .06 .06
-    assert E.holm_adjust(p) == pytest.approx([0.03, 0.06, 0.06, 0.02])
-
-
-def test_holm_adjustment_properties():
-    rng = np.random.default_rng(5)
-    p = rng.uniform(0, 1, 20)
-    adj = E.holm_adjust(p)
-    assert (adj >= p).all() and (adj <= 1).all()
-    assert (np.diff(adj[np.argsort(p)]) >= 0).all()             # order of the p-values is preserved
-    with_nan = E.holm_adjust([0.01, np.nan, 0.02])
-    assert np.isnan(with_nan[1]) and with_nan[0] == pytest.approx(0.02)   # m = 2, not 3
+def test_two_sample_test_drops_nan_and_handles_tiny_groups():
+    res = E.two_sample_test([1.0, 2.0, np.nan, 3.0], [2.0, 4.0, 6.0])
+    assert res["n"] == 3 and np.isfinite(res["p_value"]) and res["df"] == 3 + 3 - 2
+    assert np.isnan(E.two_sample_test([1.0], [2.0, 3.0])["p_value"])
 
 
 # ---------------------------------------------------------------------- evaluation helpers
@@ -204,7 +173,6 @@ def test_evaluate_models_tests_use_the_same_events_in_the_same_order(table):
         e_model, e_b0 = (preds["y"] - preds[label]).abs(), (preds["y"] - preds["b0"]).abs()
         row = res.set_index("model").loc[label]
         assert row["t_p"] == pytest.approx(stats.ttest_rel(e_model, e_b0).pvalue)
-        assert row["w_p"] == pytest.approx(stats.wilcoxon(e_model, e_b0).pvalue)
         assert row["share_beats_b0"] == pytest.approx((e_model < e_b0).mean())
     assert preds["event_id"].is_unique and (preds["release_date_et"].diff().dropna() >= pd.Timedelta(0)).all()
 
@@ -242,14 +210,12 @@ def test_evaluate_models_reports_a_model_that_cannot_be_fitted(table):
     assert np.isfinite(res.set_index("model").loc["linear_v0", "mae"])
 
 
-def test_log_and_winsor_overrides_keep_predictions_on_the_abs_move_scale(table):
+def test_winsor_override_keeps_predictions_on_the_abs_move_scale(table):
     train, val = M.split_rows(table, "train"), M.split_rows(table, "val")
     raw, _ = E.evaluate_models(SPECS, train, val)
-    log, p = E.evaluate_models(SPECS, train, val, log_target=True)
     win, _ = E.evaluate_models(SPECS, train, val, winsorize=True)
-    assert (p["linear_v0"] > 0).all()
-    assert abs(log.set_index("model").loc["linear_v0", "mae"] - raw.set_index("model").loc["linear_v0", "mae"]) < 0.02
-    assert raw.iloc[0]["mae"] == log.iloc[0]["mae"] == win.iloc[0]["mae"]    # B0 never changes
+    assert abs(win.set_index("model").loc["linear_v0", "mae"] - raw.set_index("model").loc["linear_v0", "mae"]) < 0.02
+    assert raw.iloc[0]["mae"] == win.iloc[0]["mae"]                          # B0 never changes
 
 
 def test_robustness_table_has_every_variant_and_filters_both_fit_and_eval_rows(table):
@@ -269,20 +235,21 @@ def test_robustness_table_has_every_variant_and_filters_both_fit_and_eval_rows(t
     assert n_eval["abs_abnormal_move_target"] <= n_eval["raw_target"]       # also needs hist_mean_abn8
 
 
-def test_hypothesis_table_structure_and_holm_column(table):
+def test_hypothesis_table_structure(table):
     train, val = M.split_rows(table, "train"), M.split_rows(table, "val")
     res, preds = E.evaluate_models(SPECS, train, val)
     hyp = E.hypothesis_table(res, preds, pd.concat([train, val]))
     assert set(hyp["family"]) == {"H1", "H2"}
     h1 = hyp[hyp["family"] == "H1"]
-    assert len(h1) == 4 and h1["test"].str.contains("paired t-test|Wilcoxon").all()
-    welch = hyp[hyp["test"].str.startswith("Welch")]
-    assert welch["comparison"].str.contains("abs_move: tech minus non-tech").any()
-    assert len(welch) == 3                                                   # abs_move, |error| of b0 and best
-    assert (hyp["p_holm"] >= hyp["p_value"] - 1e-12).all()
-    tt = welch[welch["comparison"].str.startswith("abs_move")].iloc[0]
+    assert len(h1) == 2 and h1["test"].str.contains("paired t-test").all()   # one per model against b0
+    h2 = hyp[hyp["test"].str.startswith("two-sample")]
+    assert h2["comparison"].str.contains("abs_move: tech minus non-tech").any()
+    assert len(h2) == 3                                                      # abs_move, |error| of b0 and best
+    assert (h2["family"] == "H2").all()
+    tt = h2[h2["comparison"].str.startswith("abs_move")].iloc[0]
     g = pd.concat([train, val])
     assert tt["n"] == (g["tech"] == 1).sum() and tt["n2"] == (g["tech"] == 0).sum()
+    assert tt["df"] == tt["n"] + tt["n2"] - 2                                # pooled-variance df
 
 
 def test_hypothesis_table_uses_the_given_best_model_not_the_lowest_mae_one(table):
@@ -359,7 +326,7 @@ def test_validation_results_table_contents(table, validation_run):
     res = pd.read_csv(validation_run["tables"] / "validation_results.csv")
     assert res["model"].iloc[0] == "b0" and {"linear_v0", "linear_full", "knn_v0", "knn_full", "mlp_v0",
                                               "mlp_full", "linear_full+pca"} <= set(res["model"])
-    assert {"mae", "rmse", "r2", "share_beats_b0", "t_p", "w_p", "n"} <= set(res.columns)
+    assert {"mae", "r2", "share_beats_b0", "t_p", "n"} <= set(res.columns)
     val = M.score_rows(M.split_rows(table, "val"), "abs_move")
     assert res.loc[0, "mae"] == pytest.approx(np.abs(val["abs_move"] - M.b0_predict(val)).mean(), rel=1e-5)
     assert (res["n"] == len(val)).all()
@@ -371,7 +338,7 @@ def test_selected_specs_json_can_rebuild_every_model(validation_run):
     assert specs["knn_v0"].params["n_neighbors"] in (3, 5, 7, 9, 15, 25)
     assert sel["best_regression"] in sel["regression"] and sel["best_classification"] in sel["classification"]
     grid = pd.read_csv(validation_run["tables"] / "validation_grid.csv")
-    assert grid["selected"].sum() == len(specs) and grid["cv_score"].notna().any()
+    assert grid["selected"].sum() == len(specs)
 
 
 def test_figures_are_written_as_png_files(validation_run):
@@ -402,7 +369,7 @@ def test_evaluate_test_needs_test_rows(table, tmp_path):
 
 def test_final_run_fits_on_train_plus_val_and_scores_test_once(table, tmp_path, monkeypatch):
     fits, preds = _install_spies(monkeypatch)
-    out = E.evaluate_test(table, final=True, tables_dir=tmp_path, make_figures=False, with_cv=False)
+    out = E.evaluate_test(table, final=True, tables_dir=tmp_path, make_figures=False)
     ids = {s: set(table.loc[table["split"] == s, "event_id"]) for s in ("train", "val", "test")}
     assert all(f <= ids["train"] | ids["val"] for f in fits)                   # no test row is ever fitted
     assert any(f & ids["val"] for f in fits)                                    # the final refit includes val
@@ -415,20 +382,20 @@ def test_final_run_fits_on_train_plus_val_and_scores_test_once(table, tmp_path, 
     for name in ("test_classification.csv", "test_hypothesis_tests.csv", "test_robustness.csv", "test_run_log.csv"):
         assert (tmp_path / name).exists()
     assert out["best_regression"] in set(res["model"])
-    E.evaluate_test(table, final=True, tables_dir=tmp_path, make_figures=False, with_cv=False)
+    E.evaluate_test(table, final=True, tables_dir=tmp_path, make_figures=False)
     log = pd.read_csv(tmp_path / "test_run_log.csv")
     assert len(log) == 2 and log["n_test_rows"].eq(len(test_rows)).all()       # every peek is logged
 
 
 def test_test_run_presents_the_validation_chosen_model_not_the_test_winner(table, tmp_path, monkeypatch):
     """The test score must never choose which model is plotted, logged or tested (EDGE_CASES D.25)."""
-    first = E.evaluate_test(table, final=True, tables_dir=tmp_path / "a", make_figures=False, with_cv=False)
+    first = E.evaluate_test(table, final=True, tables_dir=tmp_path / "a", make_figures=False)
     reg = first["results"].set_index("model").drop(index="b0")
     clf = first["classification"].set_index("model").drop(index=["majority", "b0_rule"])
     worst_reg, worst_clf = reg["mae"].idxmax(), clf["roc_auc"].idxmin()           # the test LOSERS
     assert worst_reg != reg["mae"].idxmin() and worst_clf != clf["roc_auc"].idxmax()
     monkeypatch.setattr(E, "best_by_validation", lambda grid: (worst_reg, worst_clf))
-    out = E.evaluate_test(table, final=True, tables_dir=tmp_path / "b", make_figures=False, with_cv=False)
+    out = E.evaluate_test(table, final=True, tables_dir=tmp_path / "b", make_figures=False)
     assert out["best_regression"] == worst_reg and out["best_classification"] == worst_clf
     assert pd.read_csv(tmp_path / "b" / "test_run_log.csv")["best_regression"].iat[0] == worst_reg
     hyp = pd.read_csv(tmp_path / "b" / "test_hypothesis_tests.csv")
@@ -446,10 +413,10 @@ def test_fit_rows_are_purged_at_the_split_boundaries(monkeypatch, tmp_path):
     assert t.loc[t["event_id"] == train_id, "split"].iat[0] == "train"
     assert t.loc[t["event_id"] == val_id, "split"].iat[0] == "val"
     fits, _ = _install_spies(monkeypatch)
-    E.run_validation(t, tables_dir=tmp_path / "v", make_figures=False, with_cv=False)
+    E.run_validation(t, tables_dir=tmp_path / "v", make_figures=False)
     assert fits and not any(train_id in f for f in fits)               # outcome 2022-01-03 is after train ends
     fits.clear()
-    E.evaluate_test(t, final=True, tables_dir=tmp_path / "t", make_figures=False, with_cv=False)
+    E.evaluate_test(t, final=True, tables_dir=tmp_path / "t", make_figures=False)
     assert fits and not any(val_id in f for f in fits)                 # outcome 2024-01-02 is after val ends
     assert any(train_id in f for f in fits)                            # known by 2023-12-31: the final refit may use it
 
@@ -481,7 +448,7 @@ def test_main_without_final_loads_no_test_rows_and_skips_the_test_set(table, tmp
 
     monkeypatch.setattr(M, "load_table", spy_load)
     monkeypatch.setattr(E, "evaluate_test", forbidden)
-    code = E.main(["--table", str(csv), "--tables-dir", str(tmp_path / "t"), "--no-cv", "--no-figures"])
+    code = E.main(["--table", str(csv), "--tables-dir", str(tmp_path / "t"), "--no-figures"])
     assert code == 0 and loaded == {"include_test": False, "splits": {"train", "val"}}
     assert not (tmp_path / "t" / "test_results.csv").exists()
 
@@ -497,15 +464,15 @@ def test_main_with_final_runs_validation_then_the_test_set(tmp_path, monkeypatch
         return real(table, final=final, **kw)
 
     monkeypatch.setattr(E, "evaluate_test", spy)
-    E.main(["--final", "--table", str(csv), "--tables-dir", str(tmp_path / "t"), "--no-cv", "--no-figures"])
+    E.main(["--final", "--table", str(csv), "--tables-dir", str(tmp_path / "t"), "--no-figures"])
     assert calls == [True] and (tmp_path / "t" / "test_results.csv").exists()
     assert (tmp_path / "t" / "validation_results.csv").exists()
 
 
 def test_two_runs_give_identical_tables(tmp_path):
     t = M.prepare_table(synthetic_table(n_companies=4), include_test=False)
-    a = E.run_validation(t, tables_dir=tmp_path / "a", make_figures=False, with_cv=False)
-    b = E.run_validation(t, tables_dir=tmp_path / "b", make_figures=False, with_cv=False)
+    a = E.run_validation(t, tables_dir=tmp_path / "a", make_figures=False)
+    b = E.run_validation(t, tables_dir=tmp_path / "b", make_figures=False)
     for key in ("results", "classification", "hypothesis", "robustness", "grid", "clusters", "elbow"):
         pd.testing.assert_frame_equal(a[key], b[key])
     assert (tmp_path / "a" / "selected_specs.json").read_text() == (tmp_path / "b" / "selected_specs.json").read_text()
@@ -541,8 +508,7 @@ def test_plotting_leaves_no_pyplot_figures_open(tmp_path):
     import matplotlib.pyplot as plt
     before = plt.get_fignums()
     E.plot_confusion({"tn": 8, "fp": 2, "fn": 3, "tp": 7}, tmp_path / "cm.png", "x")
-    E.plot_elbow(pd.DataFrame({"k": [2, 3, 4], "inertia": [3.0, 2.0, 1.5], "silhouette": [.3, .4, .2]}), 3,
-                 tmp_path / "elbow.png")
+    E.plot_elbow(pd.DataFrame({"k": [2, 3, 4], "inertia": [3.0, 2.0, 1.5]}), 3, tmp_path / "elbow.png")
     assert plt.get_fignums() == before and (tmp_path / "cm.png").stat().st_size > 1000
 
 

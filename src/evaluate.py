@@ -28,7 +28,7 @@ Tables written (validation_* ; the test_* twins are written by --final)
   validation_classification.csv, validation_hypothesis_tests.csv, validation_robustness.csv,
   kmeans_elbow.csv, kmeans_clusters.csv, kmeans_companies.csv, selected_specs.json
 
-Run:  python -m src.evaluate [--final] [--table PATH] [--no-cv] [--no-figures]
+Run:  python -m src.evaluate [--final] [--table PATH] [--no-figures]
 """
 from __future__ import annotations
 
@@ -45,8 +45,7 @@ import seaborn as sns
 import sklearn
 from matplotlib.figure import Figure
 from scipy import stats
-from sklearn.metrics import (mean_absolute_error, r2_score, roc_auc_score, roc_curve,
-                             root_mean_squared_error)
+from sklearn.metrics import mean_absolute_error, r2_score, roc_auc_score, roc_curve
 
 from . import models as M
 from .config import FIGURES, OKABE_ITO, ROOT, TRAIN_END, VAL_END
@@ -66,7 +65,6 @@ CLASSIFICATION_CANDIDATES = (("logistic", "v0"), ("logistic", "full"), ("knn_clf
 ROBUSTNESS_VARIANTS = (
     ("raw_target", {}, None),
     ("winsorized_target", {"winsorize": True}, None),
-    ("log1p_target", {"log_target": True}, None),
     ("abs_abnormal_move_target", {"target": "abs_abnormal_move"}, None),
     ("excluding_intraday", {}, lambda d: d["intraday"] == 0),
     ("excluding_2020", {}, lambda d: d["year"] != 2020),
@@ -82,22 +80,19 @@ FLOAT_FORMAT = "%.6g"
 # Metrics
 # ---------------------------------------------------------------------------------------
 def regression_metrics(y, pred, base=None) -> dict:
-    """MAE, RMSE, R^2 and (given the baseline B0) the share of events where the model beats B0.
+    """MAE, R^2 and (given the baseline B0) the share of events where the model beats B0.
 
     With errors e_i = y_i - yhat_i over n events (Detailed Notes 4, Formula Sheet):
         MAE  = (1/n) sum |e_i|               sklearn.metrics.mean_absolute_error (a plain mean of |e|)
-        RMSE = sqrt( (1/n) sum e_i^2 )       sklearn.metrics.root_mean_squared_error
         R^2  = 1 - sum e_i^2 / sum (y_i - ybar)^2    sklearn.metrics.r2_score, with ybar the mean of
                the EVALUATION y, so R^2 < 0 means worse than always predicting that mean
         share_beats_b0 = (1/n) sum 1[ |y_i - yhat_i| < |y_i - b_i| ]   (ties do not count as wins)
-    where b_i is the baseline prediction. MAE is the headline metric (robust to the heavy tail);
-    RMSE punishes large misses. Returns n, mae, rmse, r2 and, if `base` is given, mae_b0 and
-    share_beats_b0.
+    where b_i is the baseline prediction. MAE is the headline metric (robust to the heavy tail).
+    Returns n, mae, r2 and, if `base` is given, mae_b0 and share_beats_b0.
     """
     y, pred = np.asarray(y, dtype=float), np.asarray(pred, dtype=float)
     # R^2 divides by sum (y - ybar)^2, which is 0 for a single event or a constant y: NaN then.
     out = {"n": int(len(y)), "mae": float(mean_absolute_error(y, pred)),
-           "rmse": float(root_mean_squared_error(y, pred)),
            "r2": float(r2_score(y, pred)) if len(y) > 1 and np.ptp(y) > 0 else float("nan")}
     if base is not None:
         base = np.asarray(base, dtype=float)
@@ -107,18 +102,20 @@ def regression_metrics(y, pred, base=None) -> dict:
 
 
 def classification_metrics(y, score, threshold: float = 0.5) -> dict:
-    """Confusion matrix, accuracy, precision, recall, F1 and ROC-AUC for a binary label.
+    """Confusion matrix, accuracy, precision, recall and ROC-AUC for a binary label.
 
     The predicted class is 1 when score > threshold (sklearn's predict_proba rule, ties go to 0).
     From the confusion counts TN, FP, FN, TP (rows = true class, columns = predicted class, the
     orientation of sklearn.metrics.confusion_matrix):
         accuracy  = (TP + TN) / n            precision = TP / (TP + FP)
-        recall    = TP / (TP + FN)           F1 = 2 * precision * recall / (precision + recall)
+        recall    = TP / (TP + FN)
     A ratio with a zero denominator is reported as 0 (sklearn's zero_division=0 convention).
     ROC-AUC = P(score of a random positive > score of a random negative) + 0.5 * P(tie), the area
     under the curve of recall against false-positive rate as the threshold sweeps
     (sklearn.metrics.roc_auc_score integrates the ROC curve by the trapezoid rule, which equals this
-    rank statistic); NaN when y has only one class. 0.5 is chance.
+    rank statistic); NaN when y has only one class. 0.5 is chance. ROC-AUC is the one method of the
+    project that goes beyond the course material: accuracy needs a cut-off (0.5), AUC scores how
+    well the model RANKS big moves above small ones at every cut-off.
     """
     y = np.asarray(y, dtype=int)
     score = np.asarray(score, dtype=float)
@@ -135,7 +132,6 @@ def classification_metrics(y, score, threshold: float = 0.5) -> dict:
     precision, recall = ratio(tp, tp + fp), ratio(tp, tp + fn)
     return {"n": int(len(y)), "n_positive": int(y.sum()), "tn": tn, "fp": fp, "fn": fn, "tp": tp,
             "accuracy": ratio(tp + tn, len(y)), "precision": precision, "recall": recall,
-            "f1": ratio(2 * precision * recall, precision + recall),
             "roc_auc": float(roc_auc_score(y, score)) if len(np.unique(y)) == 2 else float("nan")}
 
 
@@ -143,24 +139,17 @@ def classification_metrics(y, score, threshold: float = 0.5) -> dict:
 # Hypothesis tests (course week 8)
 # ---------------------------------------------------------------------------------------
 def paired_error_tests(y, pred, base) -> dict:
-    """Paired t-test and Wilcoxon signed-rank test on |error| of a model against B0.
+    """Paired t-test (week 8) on |error| of a model against B0.
 
     For each event i let d_i = |y_i - yhat_i| - |y_i - b_i| (model error minus B0 error; NEGATIVE
     means the model is better), n events, mean dbar and sample SD s_d (ddof=1).
       Paired t-test (H0: mean d = 0):  t = dbar / (s_d / sqrt(n)),  df = n - 1.
         scipy.stats.ttest_rel computes the differences, then a one-sample t-test against 0, and the
-        two-sided p-value from the t distribution. We also report the one-sided p for 'model better'
-        (alternative='less'), the 95% CI dbar +- t_(0.975, n-1) s_d / sqrt(n), and the effect size
-        Cohen's d_z = dbar / s_d (the mean difference in SD units of the differences).
-      Wilcoxon signed-rank test (no normality assumption): drop d_i = 0, rank |d_i|, then
-        W+ = sum of ranks with d_i > 0 and W- = sum of ranks with d_i < 0.
-        scipy.stats.wilcoxon reports min(W+, W-) for the two-sided test and takes the p-value from the
-        exact distribution for small n without ties, else a normal approximation. Effect size: the
-        matched-pairs rank-biserial correlation r = (W+ - W-) / (W+ + W-) in [-1, 1].
+        two-sided p-value from the t distribution.
     Caveats: the errors of different events of one company, or of events on the same day, are not
     independent, so the p-values are optimistic; and many models are compared, so treat them as
-    exploratory (EDGE_CASES E.29; see `holm_adjust`).
-    Returns a dict (NaN where a statistic is undefined, e.g. n < 2 or all d_i = 0).
+    exploratory (EDGE_CASES E.29).
+    Returns a dict (NaN where a statistic is undefined, e.g. n < 2 or all d_i equal).
     """
     y, pred, base = (np.asarray(a, dtype=float) for a in (y, pred, base))
     e_model, e_base = np.abs(y - pred), np.abs(y - base)
@@ -170,80 +159,37 @@ def paired_error_tests(y, pred, base) -> dict:
     out = {"n": n, "mean_diff": float(d.mean()) if n else nan,
            "sd_diff": float(d.std(ddof=1)) if n > 1 else nan,
            "share_model_better": float(np.mean(e_model < e_base)) if n else nan,
-           "t_stat": nan, "t_df": nan, "t_p": nan, "t_p_model_better": nan, "ci_low": nan,
-           "ci_high": nan, "cohens_dz": nan, "w_stat": nan, "w_p": nan, "rank_biserial": nan}
+           "t_stat": nan, "t_df": nan, "t_p": nan}
     # t = dbar / (s_d / sqrt(n)) is undefined with one pair or when all differences are equal (s_d = 0).
     if n >= 2 and out["sd_diff"] > 0:
-        two = stats.ttest_rel(e_model, e_base)
-        one = stats.ttest_rel(e_model, e_base, alternative="less")
-        ci = two.confidence_interval()
-        out.update(t_stat=float(two.statistic), t_df=float(n - 1), t_p=float(two.pvalue),
-                   t_p_model_better=float(one.pvalue), ci_low=float(ci.low),
-                   ci_high=float(ci.high), cohens_dz=out["mean_diff"] / out["sd_diff"])
-    # scipy's wilcoxon drops the zero differences itself; `nz` repeats that so that W+ and W- can
-    # be rebuilt below for the rank-biserial effect size, which scipy does not report.
-    nz = d[d != 0]
-    if len(nz) >= 1:
-        w = stats.wilcoxon(e_model, e_base)
-        ranks = stats.rankdata(np.abs(nz))             # tied |d| get the average of their ranks
-        w_plus, w_minus = ranks[nz > 0].sum(), ranks[nz < 0].sum()
-        out.update(w_stat=float(w.statistic), w_p=float(w.pvalue),
-                   rank_biserial=float((w_plus - w_minus) / (w_plus + w_minus)))
+        res = stats.ttest_rel(e_model, e_base)
+        out.update(t_stat=float(res.statistic), t_df=float(n - 1), t_p=float(res.pvalue))
     return out
 
 
-def welch_test(a, b) -> dict:
-    """Welch's two-sample t-test (unequal variances) for the difference of two group means.
+def two_sample_test(a, b) -> dict:
+    """Independent two-sample t-test (week 8) for the difference of two group means.
 
-    Groups a and b with sizes n1, n2, means m1, m2 and sample variances s1^2, s2^2 (ddof=1):
-        t = (m1 - m2) / sqrt(s1^2/n1 + s2^2/n2)
-        df = (s1^2/n1 + s2^2/n2)^2 / [ (s1^2/n1)^2/(n1 - 1) + (s2^2/n2)^2/(n2 - 1) ]   (Welch-Satterthwaite)
-    scipy.stats.ttest_ind(equal_var=False) computes this and the two-sided p-value from the t
-    distribution with df degrees of freedom; its confidence_interval gives the 95% CI of m1 - m2.
-    Effect size: Cohen's d = (m1 - m2) / s_p with the pooled SD s_p = sqrt(((n1-1) s1^2 + (n2-1) s2^2) /
-    (n1 + n2 - 2)). NaN values are dropped first. Used for H2 (tech vs non-tech abs_move, and tech vs
-    non-tech |error|); events of one company are not independent, so the p-value is optimistic.
+    Groups a and b with sizes n1, n2, means m1, m2 and sample variances s1^2, s2^2 (ddof=1), pooled
+    variance s_p^2 = ((n1 - 1) s1^2 + (n2 - 1) s2^2) / (n1 + n2 - 2):
+        t = (m1 - m2) / (s_p * sqrt(1/n1 + 1/n2)),   df = n1 + n2 - 2
+    scipy.stats.ttest_ind (its default equal_var=True) computes this and the two-sided p-value from
+    the t distribution. NaN values are dropped first. Used for H2 (tech vs non-tech abs_move, and tech
+    vs non-tech |error|); events of one company are not independent, so the p-value is optimistic.
     """
     a, b = (np.asarray(x, dtype=float) for x in (a, b))
     a, b = a[~np.isnan(a)], b[~np.isnan(b)]
     nan = float("nan")
     out = {"n": len(a), "n2": len(b), "mean1": float(a.mean()) if len(a) else nan,
            "mean2": float(b.mean()) if len(b) else nan, "statistic": nan, "df": nan, "p_value": nan,
-           "mean_diff": nan, "ci_low": nan, "ci_high": nan, "cohens_d": nan}
+           "mean_diff": nan}
     if len(a) < 2 or len(b) < 2:
         return out
     out["mean_diff"] = out["mean1"] - out["mean2"]
-    pooled = np.sqrt(((len(a) - 1) * a.var(ddof=1) + (len(b) - 1) * b.var(ddof=1))
-                     / (len(a) + len(b) - 2))
-    if pooled > 0:                       # both groups constant: t and Cohen's d are undefined
-        res = stats.ttest_ind(a, b, equal_var=False)
-        ci = res.confidence_interval()
-        out.update(statistic=float(res.statistic), df=float(res.df), p_value=float(res.pvalue),
-                   ci_low=float(ci.low), ci_high=float(ci.high),
-                   cohens_d=out["mean_diff"] / float(pooled))
-    return out
-
-
-def holm_adjust(p_values) -> np.ndarray:
-    """Holm-Bonferroni step-down adjustment for m tests (EDGE_CASES E.29: multiple comparisons).
-
-    Sort the p-values ascending, p_(1) <= ... <= p_(m). The adjusted value is
-        p_adj_(i) = min(1, max_{j <= i} (m - j + 1) * p_(j)),
-    so the smallest p is multiplied by m (plain Bonferroni), the next by m - 1, and so on, with the
-    running maximum keeping the order. Rejecting every test with p_adj < 0.05 controls the chance of
-    ANY false positive at 5% and is never less powerful than Bonferroni. NaN p-values stay NaN and
-    are not counted in m.
-    """
-    p = np.asarray(p_values, dtype=float)
-    out = np.full(p.shape, np.nan)
-    ok = np.flatnonzero(~np.isnan(p))
-    order = ok[np.argsort(p[ok], kind="stable")]
-    m = len(order)
-    running = 0.0
-    for rank, i in enumerate(order):
-        # rank is 0-based here, so m - rank is the formula's m - j + 1 for the 1-based j.
-        running = max(running, (m - rank) * p[i])
-        out[i] = min(1.0, running)
+    if a.var(ddof=1) + b.var(ddof=1) > 0:      # both groups constant: t is undefined
+        res = stats.ttest_ind(a, b)
+        out.update(statistic=float(res.statistic), df=float(len(a) + len(b) - 2),
+                   p_value=float(res.pvalue))
     return out
 
 
@@ -251,9 +197,8 @@ def class_balance(table: pd.DataFrame) -> pd.DataFrame:
     """Share of big_move = 1 per split and group (EDGE_CASES E.28), to judge class_weight.
 
     Counts the events the models see (short_history events are never fitted or scored). The folds
-    are chronological, so stratified shuffling is not an option (it would mix years); imbalance is
-    handled instead by the class_weight grid of the logistic regression, by choosing on ROC-AUC (which
-    ignores the class ratio) and by reporting precision and recall next to accuracy and two baselines.
+    are chronological, so stratified shuffling is not an option (it would mix years); the classes are
+    close to balanced, and precision and recall are reported next to accuracy and two baselines.
     """
     rows = []
     table = table[table["short_history"] == 0]
@@ -271,22 +216,21 @@ def class_balance(table: pd.DataFrame) -> pd.DataFrame:
 # ---------------------------------------------------------------------------------------
 # Scoring one set of specs on one fit / evaluation pair
 # ---------------------------------------------------------------------------------------
-def select_specs(train: pd.DataFrame, val: pd.DataFrame, with_cv: bool = True
+def select_specs(train: pd.DataFrame, val: pd.DataFrame
                  ) -> tuple[dict[str, M.ModelSpec], dict[str, M.ModelSpec], pd.DataFrame]:
     """Choose every candidate's hyperparameters on the validation rows (fit on TRAIN only).
 
-    Returns (regression specs, classification specs, grid table). Year-blocked CV inside train is
-    computed for the grid table unless `with_cv` is False; the MLP is skipped there because its
-    fits are slow and stochastic. The choice itself never looks at the CV score or the test rows.
+    Returns (regression specs, classification specs, grid table). The choice never looks at the
+    test rows.
     """
     reg, clf, grids = {}, {}, []
     for family, feature_set, extra in REGRESSION_CANDIDATES:
-        g = M.tune(family, feature_set, train, val, with_cv=with_cv and family != "mlp", **extra)
+        g = M.tune(family, feature_set, train, val, **extra)
         spec = M.best_spec(g)
         reg[spec.label] = spec
         grids.append(g.assign(task="regression"))
     for family, feature_set in CLASSIFICATION_CANDIDATES:
-        g = M.tune(family, feature_set, train, val, with_cv=with_cv, target="big_move")
+        g = M.tune(family, feature_set, train, val, target="big_move")
         spec = M.best_spec(g)
         clf[spec.label] = spec
         grids.append(g.assign(task="classification"))
@@ -311,10 +255,10 @@ def evaluate_models(specs: dict[str, M.ModelSpec], fit_df: pd.DataFrame, eval_df
                     **overrides) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Fit each regression spec on `fit_df`, score it and B0 on `eval_df`, and test it against B0.
 
-    `overrides` replace fields of every spec (target, winsorize, log_target), which is how the
+    `overrides` replace fields of every spec (target, winsorize), which is how the
     robustness variants reuse the validation-chosen hyperparameters without re-tuning. Returns
-    (results, predictions): one row per model (B0 first) with the regression metrics, the paired
-    t-test and Wilcoxon statistics against B0; and a per-event frame with y, B0 and every model's
+    (results, predictions): one row per model (B0 first) with the regression metrics and the paired
+    t-test against B0; and a per-event frame with y, B0 and every model's
     prediction (event_id, ticker, tech, release_date_et, y, b0, <label>...).
     """
     target = overrides.get("target", "abs_move")
@@ -339,8 +283,7 @@ def evaluate_models(specs: dict[str, M.ModelSpec], fit_df: pd.DataFrame, eval_df
         preds[label] = pred
         tests = paired_error_tests(y, pred, base)
         rows.append({**row, **regression_metrics(y, pred, base),
-                     **{k: tests[k] for k in ("t_stat", "t_p", "t_p_model_better", "cohens_dz",
-                                              "w_stat", "w_p", "rank_biserial")}})
+                     **{k: tests[k] for k in ("t_stat", "t_p")}})
     results = pd.DataFrame(rows)
     results["delta_mae_vs_b0"] = results["mae"] - results["mae_b0"]
     results["pct_mae_vs_b0"] = 100 * results["delta_mae_vs_b0"] / results["mae_b0"]
@@ -381,15 +324,14 @@ def evaluate_classifiers(specs: dict[str, M.ModelSpec], fit_df: pd.DataFrame, ev
 
 def hypothesis_table(results: pd.DataFrame, preds: pd.DataFrame, group_rows: pd.DataFrame,
                      best: str | None = None) -> pd.DataFrame:
-    """All hypothesis tests of one evaluation in one table, with Holm-adjusted p-values.
+    """All hypothesis tests of one evaluation in one table.
 
-    H1 rows: paired t-test and Wilcoxon on |error|, each model against B0 (negative mean_diff =
-    model better). H2 rows: Welch tests of tech vs non-tech for (a) abs_move over `group_rows`
+    H1 rows: paired t-test on |error|, each model against B0 (negative mean_diff = model better).
+    H2 rows: independent two-sample t-tests of tech vs non-tech for (a) abs_move over `group_rows`
     (the labelled events of the run) and (b) |error| of B0 and of `best` on the evaluation rows
     ('less predictable' means a larger |error|). `best` defaults to the lowest-MAE model of `results`,
     which is only legitimate for validation results; the test run passes the model chosen on
-    validation. `p_holm` adjusts across all rows of this table (EDGE_CASES E.29); with this many
-    tests, read raw p-values as exploratory.
+    validation. With this many tests, read the p-values as exploratory (EDGE_CASES E.29).
     """
     rows = []
     for label in [m for m in results["model"] if m != "b0" and m in preds.columns]:
@@ -397,25 +339,17 @@ def hypothesis_table(results: pd.DataFrame, preds: pd.DataFrame, group_rows: pd.
         base = {"comparison": f"{label} vs b0 (|error|)", "n": t["n"], "n2": np.nan,
                 "mean_diff": t["mean_diff"]}
         rows.append({"family": "H1", "test": "paired t-test (scipy.stats.ttest_rel)", **base,
-                     "statistic": t["t_stat"], "df": t["t_df"], "p_value": t["t_p"],
-                     "effect_size_name": "cohens_dz", "effect_size": t["cohens_dz"],
-                     "ci_low": t["ci_low"], "ci_high": t["ci_high"]})
-        rows.append({"family": "H1", "test": "Wilcoxon signed-rank (scipy.stats.wilcoxon)", **base,
-                     "statistic": t["w_stat"], "df": np.nan, "p_value": t["w_p"],
-                     "effect_size_name": "rank_biserial", "effect_size": t["rank_biserial"],
-                     "ci_low": np.nan, "ci_high": np.nan})
+                     "statistic": t["t_stat"], "df": t["t_df"], "p_value": t["t_p"]})
 
-    def welch_row(comparison, a, b):
-        """One H2 row: Welch's t-test of group a against group b, in this table's column layout."""
-        w = welch_test(a, b)
-        return {"family": "H2", "test": "Welch t-test (scipy.stats.ttest_ind, equal_var=False)",
+    def group_row(comparison, a, b):
+        """One H2 row: two-sample t-test of group a against group b, in this table's column layout."""
+        w = two_sample_test(a, b)
+        return {"family": "H2", "test": "two-sample t-test (scipy.stats.ttest_ind)",
                 "comparison": comparison, "n": w["n"], "n2": w["n2"], "mean_diff": w["mean_diff"],
-                "statistic": w["statistic"], "df": w["df"], "p_value": w["p_value"],
-                "effect_size_name": "cohens_d", "effect_size": w["cohens_d"],
-                "ci_low": w["ci_low"], "ci_high": w["ci_high"]}
+                "statistic": w["statistic"], "df": w["df"], "p_value": w["p_value"]}
 
     g = group_rows.dropna(subset=["abs_move"])
-    rows.append(welch_row("abs_move: tech minus non-tech", g.loc[g["tech"] == 1, "abs_move"],
+    rows.append(group_row("abs_move: tech minus non-tech", g.loc[g["tech"] == 1, "abs_move"],
                           g.loc[g["tech"] == 0, "abs_move"]))
     models_only = [m for m in results["model"] if m != "b0" and m in preds.columns]
     if best is None:
@@ -424,10 +358,9 @@ def hypothesis_table(results: pd.DataFrame, preds: pd.DataFrame, group_rows: pd.
         best = [best]
     for label in ["b0"] + best:
         err = (preds["y"] - preds[label]).abs()
-        rows.append(welch_row(f"|error| of {label}: tech minus non-tech",
+        rows.append(group_row(f"|error| of {label}: tech minus non-tech",
                               err[preds["tech"] == 1], err[preds["tech"] == 0]))
     out = pd.DataFrame(rows)
-    out["p_holm"] = holm_adjust(out["p_value"])
     out["note"] = "exploratory: many tests, dependent events (E.29)"
     return out
 
@@ -436,7 +369,7 @@ def robustness_table(reg_specs: dict[str, M.ModelSpec], fit_df: pd.DataFrame, ev
                      ) -> pd.DataFrame:
     """Refit and rescore every model under each robustness variant (EDGE_CASES B.13-E.26, PLAN 6).
 
-    Variants: raw target, winsorized training target (training 1/99 limits), log1p target, the
+    Variants: raw target, winsorized training target (training 1/99 limits), the
     abs_abnormal_move target (market-adjusted, baseline hist_mean_abn8), excluding intraday
     releases, excluding 2020, excluding timing_conflict == 1 events, and tech-only / non-tech-only
     (fit and evaluate inside the group). Hyperparameters stay the validation-chosen ones (no
@@ -452,7 +385,7 @@ def robustness_table(reg_specs: dict[str, M.ModelSpec], fit_df: pd.DataFrame, ev
         parts.append(res.assign(variant=name))
     out = pd.concat(parts, ignore_index=True)
     first = ["variant", "model", "n_fit", "n", "mae", "mae_b0", "delta_mae_vs_b0", "pct_mae_vs_b0",
-             "rmse", "r2", "share_beats_b0", "t_p", "w_p"]
+             "r2", "share_beats_b0", "t_p"]
     return out[first + [c for c in ("note",) if c in out]]
 
 
@@ -573,16 +506,13 @@ def plot_roc(scores: pd.DataFrame, models: list[str], path: Path, title: str) ->
 
 
 def plot_elbow(curve: pd.DataFrame, k: int, path: Path) -> Path:
-    """Inertia (elbow) and silhouette against k for the company-profile k-means; chosen k marked."""
-    fig, (ax1, ax2) = _subplots(1, 2, figsize=(9, 3.8))
+    """Inertia (elbow plot) against k for the company-profile k-means; chosen k marked."""
+    fig, ax1 = _subplots(figsize=(5, 3.8))
     ax1.plot(curve["k"], curve["inertia"], marker="o", color=BLUE)
     ax1.axvline(k, color=VERMILION, ls="--", label=f"elbow k = {k}")
     ax1.set(xlabel="k (clusters)", ylabel="inertia (within-cluster sum of squares)",
             title="Elbow plot")
     ax1.legend()
-    ax2.plot(curve["k"], curve["silhouette"], marker="o", color=GREEN)
-    ax2.axvline(k, color=VERMILION, ls="--")
-    ax2.set(xlabel="k (clusters)", ylabel="mean silhouette", title="Silhouette")
     return _save(fig, path)
 
 
@@ -665,7 +595,7 @@ def _evaluate_split(tag: str, reg: dict, clf: dict, fit_df: pd.DataFrame, eval_d
             "best_regression": best, "best_classification": best_clf}
 
 
-def run_validation(table: pd.DataFrame, tables_dir=None, figures_dir=None, with_cv: bool = True,
+def run_validation(table: pd.DataFrame, tables_dir=None, figures_dir=None,
                    make_figures: bool = True) -> dict:
     """Default run: tune on validation (fit on train), score on validation, write tables and figures.
 
@@ -680,7 +610,7 @@ def run_validation(table: pd.DataFrame, tables_dir=None, figures_dir=None, with_
     seen = M.split_rows(table, "train", "val")                  # test rows are never used here
     train = M.known_by(M.split_rows(seen, "train"), TRAIN_END)  # outcomes known at the end of train
     val = M.split_rows(seen, "val")
-    reg, clf, grid = select_specs(train, val, with_cv=with_cv)
+    reg, clf, grid = select_specs(train, val)
     best, best_clf = best_by_validation(grid)
 
     out = _evaluate_split("validation", reg, clf, train, val, seen, tables_dir, figures_dir,
@@ -719,7 +649,7 @@ def run_validation(table: pd.DataFrame, tables_dir=None, figures_dir=None, with_
 
 
 def evaluate_test(table: pd.DataFrame, final: bool = False, tables_dir=None, figures_dir=None,
-                  with_cv: bool = True, make_figures: bool = True) -> dict:
+                  make_figures: bool = True) -> dict:
     """Score the 2024-2026 TEST rows once (EDGE_CASES D.25). Refuses to run unless final=True.
 
     1. Hyperparameters AND the "best" model are chosen exactly as in the validation run: fit on
@@ -728,8 +658,7 @@ def evaluate_test(table: pd.DataFrame, final: bool = False, tables_dir=None, fig
        winsor limits, imputer medians and scalers are learned from those rows only) and predicts the
        test rows.
     3. The test_* tables and figures are written and the run is appended to test_run_log.csv.
-    `with_cv` is accepted for symmetry with `run_validation` and ignored (the CV column is not
-    recomputed). The live model is a different fit (more data, up to the freeze date); see the
+    The live model is a different fit (more data, up to the freeze date); see the
     `src.models` docstring.
     """
     if not final:
@@ -740,7 +669,7 @@ def evaluate_test(table: pd.DataFrame, final: bool = False, tables_dir=None, fig
     train, val, test = (M.split_rows(table, s) for s in ("train", "val", "test"))
     if test.empty:
         raise ValueError("the table has no test rows; load it with include_test=True")
-    reg, clf, grid = select_specs(M.known_by(train, TRAIN_END), val, with_cv=False)
+    reg, clf, grid = select_specs(M.known_by(train, TRAIN_END), val)
     best, best_clf = best_by_validation(grid)
     # Train + validation purged at VAL_END: a report released on or just before it can react after
     # it (an after-close report on the last session of 2023 reacts in 2024), and that outcome
@@ -769,13 +698,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--table", default=None, help="model_table.csv path (default data/processed)")
     parser.add_argument("--tables-dir", default=None, help="output folder for CSV tables")
     parser.add_argument("--figures-dir", default=None, help="output folder for PNG figures")
-    parser.add_argument("--no-cv", action="store_true", help="skip the year-blocked CV column")
     parser.add_argument("--no-figures", action="store_true")
     args = parser.parse_args(argv)
 
     table = M.load_table(args.table, include_test=args.final)     # test rows only for --final
     common = dict(tables_dir=args.tables_dir, figures_dir=args.figures_dir,
-                  with_cv=not args.no_cv, make_figures=not args.no_figures)
+                  make_figures=not args.no_figures)
     out = run_validation(table, **common)
     _print_summary("validation", out)
     if args.final:
@@ -790,10 +718,10 @@ def _print_summary(tag: str, out: dict) -> None:
     `tag` labels the run ('validation' or 'TEST'); `out` is the dict from `run_validation` or
     `evaluate_test`. The MAE columns are fractions, so 0.04 means 4 percentage points.
     """
-    cols = ["model", "n", "mae", "rmse", "r2", "share_beats_b0", "pct_mae_vs_b0", "t_p"]
+    cols = ["model", "n", "mae", "r2", "share_beats_b0", "pct_mae_vs_b0", "t_p"]
     print(f"\n== {tag}: regression (abs_move), MAE in fractions (0.04 = 4 percentage points) ==")
     print(out["results"][cols].to_string(index=False, float_format=lambda v: f"{v:.4f}"))
-    cols = ["model", "n", "accuracy", "precision", "recall", "f1", "roc_auc"]
+    cols = ["model", "n", "accuracy", "precision", "recall", "roc_auc"]
     print(f"\n== {tag}: big_move classification ==")
     print(out["classification"][cols].to_string(index=False, float_format=lambda v: f"{v:.3f}"))
 

@@ -112,7 +112,7 @@ const SHAPES: { [K in keyof ResourceMap]?: (body: Rec) => boolean } = {
   validation: (b) =>
     isArrayOf(b["regression"], (r) => isRec(r) && isStr(r["model"]) && isStr(r["family"]) && isStr(r["feature_set"]) && isNum(r["n"]) && isNumOrNull(r["mae"]) && isNumOrNull(r["pct_mae_vs_b0"]) && isNumOrNull(r["t_p"]) && typeof r["frozen_for_live_test"] === "boolean") &&
     (b["live_model_rows"] === null || isMapOf(b["live_model_rows"], isStr)) &&
-    isArrayOf(b["tests"], (t) => isRec(t) && isStr(t["test"]) && isStr(t["comparison"]) && isNumOrNull(t["mean_diff"]) && isNumOrNull(t["p_value"]) && isNumOrNull(t["p_holm"]) && isNum(t["n"]) && isNumOrNull(t["ci95_low"]) && isNumOrNull(t["ci95_high"])),
+    isArrayOf(b["tests"], (t) => isRec(t) && isStr(t["test"]) && isStr(t["comparison"]) && isNumOrNull(t["mean_diff"]) && isNumOrNull(t["p_value"]) && isNum(t["n"]) && isNumOrNull(t["ci95_low"]) && isNumOrNull(t["ci95_high"])),
   events: eventsShape,
   surface: surfaceShape,
 };

@@ -38,7 +38,7 @@ SVG at the container's real width (text in CSS pixels), wrapped in the `Figure` 
    point of the table live as a 12px sub-line in the row's first cell ("Nov 12, before open";
    "not confirmed"; "filed a day later"; "frozen for the live test"; "8 reports"), never in a column
    of their own. An interval is one column ("-0.115 to +0.049"), never two. A value that is the same
-   on every row (735 reports; Holm-adjusted p of 1.000) goes in the note under the table, not in a
+   on every row (735 reports) goes in the note under the table, not in a
    column. Rows share one vertical padding and a minimum height of about 3rem and grow only when
    their own content needs a second line; a sub-line sits directly under its label, on one line.
    Numeric columns have one fixed width and at least 16px between them; the label column takes its
@@ -237,13 +237,13 @@ at 360, 768 and 1440 px in both themes on real data from the API fixture
   picked row's band is drawn under the gridlines and the zero line, which run through it.
 - Marks are `--ink`; the frozen model's row is labelled "frozen for the live test" on one line.
 - A model counts as beating the baseline only if its interval lies wholly left of zero and its
-  Holm-adjusted p-value (`p_holm`) is below 0.05, because seven models are compared at once.
+  paired t-test p-value (`p_value`) is below 0.05. The course trim removed the Holm adjustment, so
+  the source note says the p-values are unadjusted and the comparison is exploratory.
 - Finding, in the axis's unit: if no model meets that test, "No model beats the baseline on
   validation. The closest, {model}, is {d} points better (p = {p})."; otherwise name the models
   that do. A relative figure ("1.0% lower average miss") may appear in the
   subtitle, never in the title. Name the model in words ("the linear model on v0 features"), not as
-  a comma-separated label. The p-value column is headed "p (unadjusted)"; the readout gives the
-  Holm-adjusted value too. The zero line is drawn in `--hair-strong`, heavier than the gridlines.
+  a comma-separated label. The p-value column is headed "p (unadjusted)". The zero line is drawn in `--hair-strong`, heavier than the gridlines.
 
 ### 8. Implied-move heatmap — "where was the market expecting a move?" (flat twin of the 3D surface)
 - Data: `surface`.

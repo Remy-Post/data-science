@@ -50,16 +50,16 @@ Group flags: tech (NDXT), SIC 2-digit.
 1. **Baseline B0:** mean |move| of the last 8 events (fallback: last 4).
 2. **Linear regression** (sklearn `LinearRegression`), plus a by-hand least-squares version (normal equation `β = (XᵀX)⁻¹Xᵀy` via NumPy) that must match to 1e-8.
 3. **kNN regression and classification**, k ∈ {3, 5, 7, 9, 15, 25}, distance-weighted vs uniform; also a by-hand Euclidean kNN that matches sklearn on a sample.
-4. **Logistic regression** for `big_move` (C grid; `class_weight='balanced'` if needed).
+4. **Logistic regression** for `big_move`, scikit-learn defaults (no tuning).
 5. **k-means** on standardized per-company reaction profiles (mean |move|, σ, tech flag); choose k by elbow/inertia; describe the clusters.
-6. If covered in class later: MLP (week 10), naive Bayes (week 11), PCA (week 12).
+6. If covered in class later: MLP (week 10; only `hidden_layer_sizes` is tuned), naive Bayes (week 11), PCA (week 12).
 All preprocessing (imputer, scaler) goes inside sklearn `Pipeline`s.
 
 ## 6. Validation protocol
 - Chronological split by `release_ts_et`: train ≤ 2021-12-31, validation 2022–2023, test 2024-01-01 → 2026-11-04. Never shuffle across time.
-- Tune hyperparameters with blocked k-fold by year inside train (or `TimeSeriesSplit`), confirm on validation, then refit train+val and score the test set **once**.
-- Regression metrics: MAE, RMSE, R², plus the share of events where the model beats B0. Classification: confusion matrix, accuracy, precision, recall, ROC-AUC.
-- Hypothesis tests (course week 8): paired t-test (and Wilcoxon as a robustness check) on |error| model vs B0; tech vs non-tech difference in abs_move (Welch t-test).
+- Tune hyperparameters on the validation split (the course's validation-set method): kNN `k` and uniform vs distance weights, MLP `hidden_layer_sizes`; logistic regression uses sklearn defaults and k-means `k` comes from the inertia elbow plot. Then refit train+val and score the test set **once**.
+- Regression metrics: MAE, R², plus the share of events where the model beats B0. Classification: confusion matrix, accuracy, precision, recall, ROC-AUC.
+- Hypothesis tests (course week 8): paired t-test (two-sided) on |error| model vs B0; tech vs non-tech difference in abs_move (independent two-sample t-test, equal variances, `scipy.stats.ttest_ind` default).
 - Robustness: winsorized vs raw target; abnormal vs raw move; excluding intraday releases; excluding 2020.
 
 ## 7. Live test (self-collected data)
@@ -99,7 +99,7 @@ Figures use Okabe-Ito colours: #E69F00, #56B4E9, #009E73, #F0E442, #0072B2, #D55
 |---|---|---|
 | Nov 4–6 | repo, `.env`, snapshot workflow live, SEC events, Tiingo pull started, AV pull started (5 days) | first Actions commit exists; `item202_filings.csv` built; B0 predictions committing |
 | Nov 7–13 | events table, labels, data-quality notebook, frozen v0 for live predictions | `events.csv` + quality report with counts and cross-checks; v0 predictions committing |
-| Nov 14–22 | features, baselines, models, CV (Assignment 2 ~week 11) | validation results table; final model frozen for live predictions |
+| Nov 14–22 | features, baselines, models, validation tuning (Assignment 2 ~week 11) | validation results table; final model frozen for live predictions |
 | Nov 23–Dec 1 | test-set evaluation, hypothesis tests, by-hand checks | frozen test results |
 | Dec 3 | Test 2, no project work | |
 | Dec 4–10 | live results (last events Dec 9–10), figures | live table + plots |

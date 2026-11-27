@@ -266,8 +266,8 @@ export function heldUpLede(validation: ValidationPayload | null, years: { first:
         : winners.length === 1
           ? `${winners[0]?.words ?? "one model"} beat a stock’s own history`
           : `${winners.length} models beat a stock’s own history`;
-  const h2 = validation.tests.find((t) => t.family === "H2" && t.comparison.startsWith("abs_move") && t.mean_diff !== null && t.p_holm !== null);
-  const verdict = !h2 ? null : (h2.p_holm ?? 1) >= 0.05 ? "did not clearly move more or less than the rest" : (h2.mean_diff ?? 0) > 0 ? "moved more than the rest" : "moved less than the rest";
+  const h2 = validation.tests.find((t) => t.family === "H2" && t.comparison.startsWith("abs_move") && t.mean_diff !== null && t.p_value !== null);
+  const verdict = !h2 ? null : (h2.p_value ?? 1) >= 0.05 ? "did not clearly move more or less than the rest" : (h2.mean_diff ?? 0) > 0 ? "moved more than the rest" : "moved less than the rest";
   // The technology test covers the years the models are fitted and compared on, not only the validation years.
   const second = verdict === null ? null : `${years ? `Across ${years.first}${NBSP}to${NBSP}${years.last}` : "Across the years the models are fitted and compared on"}, technology stocks ${verdict}.`;
   if (first && second) return `On the validation years, ${first}. ${second}`;

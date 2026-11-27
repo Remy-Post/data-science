@@ -54,7 +54,7 @@ def synthetic_table(n_companies: int = 8, seed: int = 0) -> pd.DataFrame:
             "session": session, "intraday": (session == "intraday").astype(int),
             "timing_conflict": (np.arange(n) % 29 == 0).astype(int),
             "short_history": (np.arange(n) < 4).astype(int), "tech": tech,
-            "abs_move": abs_move, "log1p_abs_move": np.log1p(abs_move),
+            "abs_move": abs_move,
             "big_move": (abs_move > 2 * sigma20).astype(int), "abs_abnormal_move": abs_abn,
             "sigma20": sigma20, "sigma60": sigma20 * rng.lognormal(0, 0.1, n),
             "hist_mean4": prior.rolling(4, min_periods=4).mean(),
@@ -320,8 +320,7 @@ def test_modelspec_validates_family_target_and_options():
 
 
 def test_modelspec_roundtrips_through_json_and_has_unique_labels():
-    spec = M.ModelSpec("mlp", "full", {"hidden_layer_sizes": (32, 16), "alpha": 0.1},
-                       winsorize=True, pca=5)
+    spec = M.ModelSpec("mlp", "full", {"hidden_layer_sizes": (32, 16)}, winsorize=True, pca=5)
     back = M.ModelSpec.from_dict(json.loads(json.dumps(spec.to_dict())))
     assert back == spec and back.params["hidden_layer_sizes"] == (32, 16)
     labels = {M.ModelSpec("linear", "v0").label, M.ModelSpec("linear", "full").label,
@@ -329,19 +328,28 @@ def test_modelspec_roundtrips_through_json_and_has_unique_labels():
     assert len(labels) == 4
 
 
+def test_modelspec_from_dict_drops_a_legacy_log_target_false_key():
+    """Specs saved before the method trim carry log_target=false; they must still load."""
+    spec = M.ModelSpec("knn", "v0", {"n_neighbors": 5, "weights": "uniform"})
+    legacy = {**spec.to_dict(), "log_target": False}
+    assert M.ModelSpec.from_dict(legacy) == spec
+    with pytest.raises(ValueError, match="log-target"):
+        M.ModelSpec.from_dict({**spec.to_dict(), "log_target": True})
+
+
 def test_grids_match_the_plan():
     assert [(g["n_neighbors"], g["weights"]) for g in M.GRIDS["knn"]] == [
         (k, w) for k in (3, 5, 7, 9, 15, 25) for w in ("uniform", "distance")]
-    assert {(g["C"], g["class_weight"]) for g in M.GRIDS["logistic"]} == {
-        (c, w) for c in (0.01, 0.1, 1, 10) for w in (None, "balanced")}
-    assert len(M.GRIDS["knn_clf"]) == 12 and M.GRIDS["linear"] == [{}]
+    assert M.GRIDS["logistic"] == [{}]                                     # scikit-learn defaults
+    assert M.GRIDS["mlp"] == [{"hidden_layer_sizes": h} for h in ((8,), (16,), (32, 16))]
+    assert len(M.GRIDS["knn_clf"]) == 12 and M.GRIDS["linear"] == [{}] and M.GRIDS["gnb"] == [{}]
 
 
 # --------------------------------------------------------------------- fitting and prediction
 ALL_SPECS = [M.ModelSpec("linear", "v0"), M.ModelSpec("knn", "full", {"n_neighbors": 7, "weights": "distance"}),
-             M.ModelSpec("mlp", "v0", {"hidden_layer_sizes": (8,), "alpha": 0.001}),
+             M.ModelSpec("mlp", "v0", {"hidden_layer_sizes": (8,)}),
              M.ModelSpec("linear", "full", pca=0.9),
-             M.ModelSpec("logistic", "v0", {"C": 1, "class_weight": "balanced"}, target="big_move"),
+             M.ModelSpec("logistic", "v0", target="big_move"),
              M.ModelSpec("knn_clf", "v0", {"n_neighbors": 9, "weights": "uniform"}, target="big_move"),
              M.ModelSpec("gnb", "full", target="big_move")]
 
@@ -374,14 +382,6 @@ def test_winsorize_option_uses_training_limits_and_changes_the_fit(train):
     assert plain.named_steps["model"].intercept_ > wins.named_steps["model"].regressor_.intercept_
 
 
-def test_log_target_equals_manual_log1p_fit_then_expm1(train, val):
-    rows = M.fit_rows(train, "abs_move")
-    spec = M.ModelSpec("linear", "v0", log_target=True)
-    got = M.predict_spec(spec, M.fit_spec(spec, rows), val)
-    manual = M.fit_spec(M.ModelSpec("linear", "v0"), rows.assign(abs_move=np.log1p(rows["abs_move"])))
-    assert got == pytest.approx(np.expm1(M.predict_spec(M.ModelSpec("linear", "v0"), manual, val)))
-
-
 def test_pca_step_reduces_the_columns(train):
     spec = M.ModelSpec("linear", "full", pca=3)
     pipe = M.fit_spec(spec, M.fit_rows(train, "abs_move"))
@@ -396,21 +396,12 @@ def test_classifier_with_one_training_class_predicts_zero_probability_of_a_big_m
     assert (M.predict_spec(spec, pipe, val) == 0).all()
 
 
-# ------------------------------------------------------------------------ tuning and CV
-def test_year_blocked_folds_never_train_on_the_future():
-    years = np.repeat(np.arange(2006, 2016), 4)
-    folds = list(M.year_blocked_folds(years, min_train_years=3))
-    assert [int(years[te][0]) for _, te in folds] == list(range(2009, 2016))
-    for tr, te in folds:
-        assert years[tr].max() < years[te].min() and len(np.intersect1d(tr, te)) == 0
-        assert (years[te] == years[te][0]).all()
-
-
+# ----------------------------------------------------------------------------------- tuning
 def test_tune_scores_on_validation_and_selects_the_best_row(train, val):
     g = M.tune("knn", "v0", train, val)
     assert len(g) == 12 and g["selected"].sum() == 1
     assert g.loc[g["selected"], "val_score"].iat[0] == g["val_score"].min()
-    assert g["cv_score"].isna().all() and (g["n_val"] == len(M.score_rows(val, "abs_move"))).all()
+    assert (g["n_val"] == len(M.score_rows(val, "abs_move"))).all()
     spec = M.best_spec(g)
     assert spec.family == "knn" and spec.params == json.loads(g.loc[g["selected"], "params"].iat[0])
     # the validation MAE is recomputed independently
@@ -419,22 +410,11 @@ def test_tune_scores_on_validation_and_selects_the_best_row(train, val):
     assert np.abs(rows["abs_move"] - pred).mean() == pytest.approx(g["val_score"].min())
 
 
-def test_blocked_year_cv_equals_a_manual_expanding_window_loop(train):
-    spec = M.ModelSpec("linear", "v0")
-    rows = M.fit_rows(train, "abs_move").reset_index(drop=True)
-    errors = []
-    for year in sorted(rows["year"].unique())[5:]:                       # first test year = 6th year
-        past, now = rows[rows["year"] < year], rows[rows["year"] == year]
-        pipe = M.fit_spec(spec, past)
-        errors.append(np.abs(now["abs_move"].to_numpy() - M.predict_spec(spec, pipe, now)))
-    assert M.blocked_year_cv(spec, train) == pytest.approx(np.concatenate(errors).mean())
-
-
-def test_tune_classifier_maximises_auc_and_cv_column_is_optional(train, val):
-    g = M.tune("logistic", "v0", train, val, with_cv=True, target="big_move")
-    assert len(g) == 8 and (g["metric"] == "roc_auc").all()
+def test_tune_classifier_maximises_auc(train, val):
+    g = M.tune("knn_clf", "v0", train, val, target="big_move")
+    assert len(g) == 12 and (g["metric"] == "roc_auc").all()
     assert g.loc[g["selected"], "val_score"].iat[0] == g["val_score"].max()
-    assert g["cv_score"].notna().all()
+    assert len(M.tune("logistic", "v0", train, val, target="big_move")) == 1      # defaults only
 
 
 def test_tuning_never_fits_on_validation_or_test_rows(table, train, val, monkeypatch):
@@ -445,7 +425,7 @@ def test_tuning_never_fits_on_validation_or_test_rows(table, train, val, monkeyp
         return real(spec, rows)
 
     monkeypatch.setattr(M, "fit_spec", spy)
-    M.tune("knn", "v0", train, val, with_cv=True)
+    M.tune("knn", "v0", train, val)
     train_ids = set(train["event_id"])
     assert fit_ids and all(ids <= train_ids for ids in fit_ids)
     assert not set().union(*fit_ids) & set(val["event_id"])
@@ -461,7 +441,7 @@ def test_estimators_only_ever_see_training_targets(table, train, val, monkeypatc
             return super().fit(X, y)
 
     monkeypatch.setattr(M, "_estimator", lambda spec: Spy())
-    M.tune("linear", "v0", train, val, with_cv=True)
+    M.tune("linear", "v0", train, val)
     train_y = set(M.fit_rows(train, "abs_move")["abs_move"])
     assert seen and all(set(y) <= train_y for y in seen)
     assert not set().union(*map(set, seen)) & set(val["abs_move"])
@@ -502,7 +482,7 @@ def test_elbow_k_finds_the_bend_in_the_curve():
 def test_kmeans_curve_inertia_decreases_and_clusters_are_described(train):
     prof = M.company_profiles(train)
     curve = M.kmeans_curve(prof, range(2, 6))
-    assert curve["inertia"].is_monotonic_decreasing and curve["silhouette"].between(-1, 1).all()
+    assert curve["inertia"].is_monotonic_decreasing
     k = M.elbow_k(curve)
     pipe = M.kmeans_pipeline(k).fit(prof[M.PROFILE_COLUMNS].to_numpy(float))
     labels = pipe.named_steps["kmeans"].labels_

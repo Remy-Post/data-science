@@ -39,7 +39,7 @@ Course schedule (from unit01a slides): week 8 linear functions + hypothesis test
 - Index methodology: https://indexes.nasdaq.com/docs/Methodology_NDX.pdf
 
 ## E. Tooling docs
-- scikit-learn: [TimeSeriesSplit](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html) · [Pipeline](https://scikit-learn.org/stable/modules/generated/sklearn.pipeline.Pipeline.html) · [KNeighborsRegressor](https://scikit-learn.org/stable/modules/generated/sklearn.neighbors.KNeighborsRegressor.html) · [LogisticRegression](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.LogisticRegression.html)
+- scikit-learn: [Pipeline](https://scikit-learn.org/stable/modules/generated/sklearn.pipeline.Pipeline.html) · [KNeighborsRegressor](https://scikit-learn.org/stable/modules/generated/sklearn.neighbors.KNeighborsRegressor.html) · [LogisticRegression](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.LogisticRegression.html)
 - Python [zoneinfo](https://docs.python.org/3/library/zoneinfo.html) · [pandas-market-calendars](https://pypi.org/project/pandas-market-calendars/) · [NYSE hours and holidays](https://www.nyse.com/markets/hours-calendars)
 - [GitHub Actions `schedule` trigger](https://docs.github.com/en/actions/writing-workflows/choosing-when-your-workflow-runs/events-that-trigger-workflows#schedule) (UTC cron, may be delayed)
 

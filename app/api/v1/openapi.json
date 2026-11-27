@@ -390,17 +390,6 @@
             ],
             "title": "Recall"
           },
-          "f1": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "F1"
-          },
           "roc_auc": {
             "anyOf": [
               {
@@ -423,7 +412,6 @@
           "accuracy",
           "precision",
           "recall",
-          "f1",
           "roc_auc"
         ],
         "title": "ClassificationRow"
@@ -1200,39 +1188,6 @@
             ],
             "title": "P Value"
           },
-          "p_holm": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "P Holm"
-          },
-          "effect_size_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Effect Size Name"
-          },
-          "effect_size": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Effect Size"
-          },
           "note": {
             "anyOf": [
               {
@@ -1278,9 +1233,6 @@
           "n",
           "mean_diff",
           "p_value",
-          "p_holm",
-          "effect_size_name",
-          "effect_size",
           "note",
           "ci95_low",
           "ci95_high"
@@ -2522,18 +2474,6 @@
             "title": "Mae",
             "description": "Mean absolute error on the validation split (2022-2023); fraction of price."
           },
-          "rmse": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rmse",
-            "description": "Fraction of price."
-          },
           "r2": {
             "anyOf": [
               {
@@ -2595,7 +2535,6 @@
           "feature_set",
           "n",
           "mae",
-          "rmse",
           "r2",
           "pct_mae_vs_b0",
           "share_beats_b0",
@@ -2688,10 +2627,6 @@
             "type": "boolean",
             "title": "Winsorize"
           },
-          "log_target": {
-            "type": "boolean",
-            "title": "Log Target"
-          },
           "pca": {
             "anyOf": [
               {
@@ -2712,7 +2647,6 @@
           "params",
           "target",
           "winsorize",
-          "log_target",
           "pca"
         ],
         "title": "SelectedSpec"

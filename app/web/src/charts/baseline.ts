@@ -18,10 +18,8 @@ export type BaselineRow = {
   /** The 95% interval of that difference in percentage points, or null when the API did not supply one. */
   low: number | null;
   high: number | null;
-  /** The paired t-test p-value. */
+  /** The paired t-test p-value (unadjusted; the tests are exploratory). */
   p: number | null;
-  /** The same p-value adjusted for the seven models compared at once (Holm). */
-  pHolm: number | null;
   n: number;
   /** Mean absolute error, percentage points. */
   mae: number | null;
@@ -67,7 +65,6 @@ export function baselineRows(validation: ValidationPayload): BaselineRow[] {
       low: test?.ci95_low != null ? toPoints(test.ci95_low) : null,
       high: test?.ci95_high != null ? toPoints(test.ci95_high) : null,
       p: test?.p_value ?? r.t_p,
-      pHolm: test?.p_holm ?? null,
       n: test?.n ?? r.n,
       mae: r.mae !== null ? toPoints(r.mae) : null,
       pctVsB0: r.pct_mae_vs_b0,
@@ -77,14 +74,15 @@ export function baselineRows(validation: ValidationPayload): BaselineRow[] {
   return rows.sort((a, b) => a.diff - b.diff);
 }
 
-/** The adjusted p-value a model's test has to stay under, because seven models are compared at once. */
-export const HOLM_LEVEL = 0.05;
+/** The p-value a model's paired t-test has to stay under (the course's 5% level; no multiple-comparison correction). */
+export const P_LEVEL = 0.05;
 
 /**
- * Does this model beat the baseline? Only if its whole 95% interval lies left of zero and its Holm-adjusted p-value is
- * under {@link HOLM_LEVEL} (docs/v1/CHARTS.md, chart 7). No interval or no adjusted p-value means it cannot be shown.
+ * Does this model beat the baseline? Only if its whole 95% interval lies left of zero and its p-value is under
+ * {@link P_LEVEL} (docs/v1/CHARTS.md, chart 7). No interval or no p-value means it cannot be shown. Several models are
+ * compared at once and the p-values are not adjusted, so a win is exploratory evidence, not proof.
  */
 export function beatsBaseline(row: BaselineRow): boolean {
-  if (row.diff >= 0 || row.high === null || row.pHolm === null) return false;
-  return row.high < 0 && row.pHolm < HOLM_LEVEL;
+  if (row.diff >= 0 || row.high === null || row.p === null) return false;
+  return row.high < 0 && row.p < P_LEVEL;
 }
