@@ -1,0 +1,147 @@
+/*
+ * The room a figure takes once it is drawn, held while its code loads (and, for three blocks of text, while their payload does). The
+ * chapters' words are not here: they are in the page from its first render. A figure keeps its room while it loads, so what follows it
+ * does not move when it arrives (a chart is drawn at its container's measured width, and is briefly another height before that is known);
+ * a figure that fails keeps the room too (its error state sits inside the reserved block, so a slow or dead API cannot drop the page), and only one that shows its table is as tall as it is. Measured on the real payloads with every figure loaded
+ * and the reservations off, at 320, 390, 480, 640 and 768 px (the layout changes at 390, 480, 640 and 768 px, and from 768 px up the heights
+ * do not change). The tiers are written in rem (390, 480, 640 and 768 px over 16), as the charts' own breakpoints are (useMinWidth): with
+ * a reader's larger default font a chart changes form where its reservation does. They are reservations in px, not design values, written as multiples of `--px`: one base px at the page scale (base.css), so they grow as the figures do on a large screen. `npm run smoke` measures every drawn figure against them at 390 and
+ * 1440 px and fails when one is more than a line of text off: re-measure when a figure's layout changes.
+ */
+@layer components {
+  .story {
+    /* One base px at the page scale: 1rem / 16. */
+    --px: calc(var(--spacing-4) / 16);
+    --pending-sources: calc(881 * var(--px));
+    --pending-limits: calc(883 * var(--px));
+    --pending-fit: calc(245 * var(--px));
+    --fig-break: calc(1031 * var(--px));
+    --fig-gap: calc(724 * var(--px));
+    --fig-events: calc(978 * var(--px));
+    --fig-heat: calc(1541 * var(--px));
+    --fig-split: calc(673 * var(--px));
+    --fig-baseline: calc(1055 * var(--px));
+    --fig-tech: calc(979 * var(--px));
+    --fig-score: calc(690 * var(--px));
+    --fig-running: calc(706 * var(--px));
+  }
+
+  @media (min-width: 24.375rem) {
+    .story {
+      --pending-sources: calc(770 * var(--px));
+      --pending-limits: calc(720 * var(--px));
+      --pending-fit: calc(190 * var(--px));
+      --fig-break: calc(906 * var(--px));
+      --fig-gap: calc(681 * var(--px));
+      --fig-events: calc(893 * var(--px));
+      --fig-heat: calc(1436 * var(--px));
+      --fig-split: calc(607 * var(--px));
+      --fig-baseline: calc(970 * var(--px));
+      --fig-tech: calc(867 * var(--px));
+      --fig-score: calc(651 * var(--px));
+      --fig-running: calc(684 * var(--px));
+    }
+  }
+
+  @media (min-width: 30rem) {
+    .story {
+      --pending-sources: calc(715 * var(--px));
+      --pending-limits: calc(557 * var(--px));
+      --pending-fit: calc(163 * var(--px));
+      --fig-break: calc(823 * var(--px));
+      --fig-gap: calc(700 * var(--px));
+      --fig-events: calc(851 * var(--px));
+      --fig-heat: calc(1366 * var(--px));
+      --fig-split: calc(544 * var(--px));
+      --fig-baseline: calc(930 * var(--px));
+      --fig-tech: calc(825 * var(--px));
+      --fig-score: calc(586 * var(--px));
+      --fig-running: calc(642 * var(--px));
+    }
+  }
+
+  @media (min-width: 40rem) {
+    .story {
+      --pending-sources: calc(661 * var(--px));
+      --pending-limits: calc(502 * var(--px));
+      --pending-fit: calc(136 * var(--px));
+      --fig-break: calc(793 * var(--px));
+      --fig-gap: calc(676 * var(--px));
+      --fig-events: calc(908 * var(--px));
+      --fig-heat: calc(1366 * var(--px));
+      --fig-split: calc(544 * var(--px));
+      --fig-baseline: calc(906 * var(--px));
+      --fig-tech: calc(802 * var(--px));
+      --fig-score: calc(586 * var(--px));
+      --fig-running: calc(642 * var(--px));
+    }
+  }
+
+  @media (min-width: 48rem) {
+    .story {
+      --pending-sources: calc(661 * var(--px));
+      --pending-limits: calc(502 * var(--px));
+      --pending-fit: calc(136 * var(--px));
+      --fig-break: calc(826 * var(--px));
+      --fig-gap: calc(676 * var(--px));
+      --fig-events: calc(908 * var(--px));
+      --fig-heat: calc(1366 * var(--px));
+      --fig-split: calc(544 * var(--px));
+      --fig-baseline: calc(788 * var(--px));
+      --fig-tech: calc(802 * var(--px));
+      --fig-score: calc(586 * var(--px));
+      --fig-running: calc(642 * var(--px));
+    }
+  }
+
+  .story-fig-break:not(:has(table)) {
+    min-height: var(--fig-break);
+  }
+
+  .story-fig-gap:not(:has(table)) {
+    min-height: var(--fig-gap);
+  }
+
+  .story-fig-events:not(:has(table)) {
+    min-height: var(--fig-events);
+  }
+
+  .story-fig-heat:not(:has(table)) {
+    min-height: var(--fig-heat);
+  }
+
+  .story-fig-split:not(:has(table)) {
+    min-height: var(--fig-split);
+  }
+
+  .story-fig-baseline:not(:has(table)) {
+    min-height: var(--fig-baseline);
+  }
+
+  .story-fig-tech:not(:has(table)) {
+    min-height: var(--fig-tech);
+  }
+
+  .story-fig-score:not(:has(table)) {
+    min-height: var(--fig-score);
+  }
+
+  .story-fig-running:not(:has(table)) {
+    min-height: var(--fig-running);
+  }
+
+  /* What waits for a payload inside a chapter that has already loaded: the sources (prose and table) of the data chapter, the paragraph
+     on what each model learns from, and the limits list. The sources block is measured from the figure above it to the link below,
+     margins included. */
+  .story-pending-sources {
+    min-height: calc(var(--pending-sources) - var(--spacing-8) - var(--spacing-6));
+  }
+
+  .story-pending-fit {
+    min-height: var(--pending-fit);
+  }
+
+  .story-pending-limits {
+    min-height: var(--pending-limits);
+  }
+}

@@ -1,32 +1,25 @@
-// Entry point: loads the fonts and the five viewport stylesheets, then mounts <App />.
-
-// The fonts are fontsource packages that Vite bundles with the site (latin subset only), so the page asks no
-// third-party host for them.
-import "@fontsource/newsreader/latin-400.css";
-import "@fontsource/newsreader/latin-600.css";
-import "@fontsource/ibm-plex-sans/latin-400.css";
-import "@fontsource/ibm-plex-sans/latin-500.css";
-import "@fontsource/ibm-plex-sans/latin-600.css";
-import "@fontsource/ibm-plex-mono/latin-400.css";
-import "@fontsource/ibm-plex-mono/latin-500.css";
-// Mobile first: phone.css is the base and has no width query; tablet (600px), laptop (1024px), desktop
-// (1440px) and tv (2200px) each add a min-width layer. Import order is cascade order, so a wider file
-// overrides a narrower one at equal specificity: keep it phone to tv.
-import "./styles/phone.css";
-import "./styles/tablet.css";
-import "./styles/laptop.css";
-import "./styles/desktop.css";
-import "./styles/tv.css";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./App";
+import { RouterProvider } from "react-router/dom";
+import { createQueryClient } from "./api";
+import { applyPreference, readPreference } from "./lib/theme";
+import { createRouter } from "./router";
+import "./styles/index.css";
+
+// Agree with the toggle even when the pre-paint script did not run (blocked or failed to load).
+applyPreference(readPreference());
+
+const queryClient = createQueryClient();
+const router = createRouter();
 
 const root = document.getElementById("root");
-if (root) {
-  // StrictMode runs effects twice in development, so the data hooks (useSnapshot) must cope with a repeated mount.
-  createRoot(root).render(
-    <StrictMode>
-      <App />
-    </StrictMode>,
-  );
-}
+if (!root) throw new Error("index.html has no #root element");
+
+createRoot(root).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
+  </StrictMode>,
+);

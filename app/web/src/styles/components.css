@@ -1,0 +1,507 @@
+/* Layout and content rules that need child selectors. Everything reads tokens from tokens.css and the
+   scales from theme.css. */
+@layer components {
+  /* Side gutter: at least 20px, and clear of the safe-area insets. */
+  .gutters {
+    padding-inline: max(var(--spacing-gutter), env(safe-area-inset-left, 0px)) max(var(--spacing-gutter), env(safe-area-inset-right, 0px));
+  }
+
+  /* The one page column: a centred plate 45rem wide. The nav, the page and the footer all use it, so the wordmark, the
+     title, the text, the graphics and the footer share its two edges. */
+  .frame {
+    width: 100%;
+    max-width: var(--container-plate);
+    margin-inline: auto;
+  }
+
+  .page-body {
+    padding-block: var(--spacing-12) var(--spacing-28);
+  }
+
+  @media (min-width: 48rem) {
+    .page-body {
+      padding-block-start: var(--spacing-18);
+    }
+  }
+
+  /* The lede under every page title (every route and the not-found pages go through Page): the serif in full ink, 1.25rem (1.5rem from 768px), at the
+     34rem measure. `pretty` mends only a paragraph's last lines, so on a phone (where the lines are short and a bound number fits) it is the whole rule; from
+     768px a bound number such as "3.58 percentage points" cannot fit after "the least:", leaves that line short in the middle of the paragraph, and `pretty` does
+     not move it, so there the lede balances (the lede is never longer than the six lines `balance` handles; a browser without either breaks at the measure). */
+  .lede {
+    max-width: var(--container-measure);
+    margin-top: var(--spacing-4);
+    font-family: var(--font-serif);
+    font-size: var(--text-20);
+    line-height: var(--text-20--line-height);
+    color: var(--ink);
+    text-wrap: pretty;
+  }
+
+  @media (min-width: 48rem) {
+    .lede {
+      font-size: var(--text-24);
+      line-height: var(--text-24--line-height);
+      letter-spacing: var(--text-24--letter-spacing);
+      text-wrap: balance;
+    }
+  }
+
+  /* A note whose words depend on an answer that is still out holds two lines of room, so the longer of its two sentences does not push the page when it arrives. */
+  .note-2-lines {
+    min-height: 2lh;
+  }
+
+  /* A figure's title set as a caption (the story's chapters): the sans at 1.0625rem on a tighter line, so three lines of it stay short. The text-17 utility reads --tw-leading. */
+  .figure-caption {
+    --tw-leading: 1.4;
+  }
+
+  /* Prose: running text held to its measure, from the plate's left edge. More space above a heading than below it. */
+  .prose {
+    max-width: var(--container-measure);
+  }
+
+  .prose > * + * {
+    margin-top: var(--spacing-4);
+  }
+
+  .prose h2 {
+    margin-top: var(--spacing-12);
+    font-family: var(--font-serif);
+    font-size: var(--text-32);
+    line-height: var(--text-32--line-height);
+    letter-spacing: var(--text-32--letter-spacing);
+    font-weight: 400;
+  }
+
+  .prose h3 {
+    margin-top: var(--spacing-8);
+    font-size: var(--text-17);
+    line-height: 1.35;
+    font-weight: 600;
+  }
+
+  .prose h2 + *,
+  .prose h3 + * {
+    margin-top: var(--spacing-2);
+  }
+
+  .prose ul {
+    display: grid;
+    gap: var(--spacing-2);
+  }
+
+  .prose ul > li {
+    position: relative;
+    padding-left: var(--spacing-4);
+  }
+
+  .prose ul > li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.8em;
+    width: var(--spacing-2);
+    height: 1px;
+    background: var(--ink-3);
+  }
+
+  .prose ol {
+    display: grid;
+    gap: var(--spacing-2);
+    list-style: decimal;
+    padding-left: var(--spacing-6);
+  }
+
+  .prose ol > li::marker {
+    color: var(--ink-3);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
+  .prose strong {
+    font-weight: 600;
+  }
+
+  .prose code {
+    font-family: var(--font-mono);
+    font-size: var(--text-15);
+    color: var(--ink-2);
+  }
+
+  /* Table. The frame holds the scroller and the two fades; on a phone it runs on to the screen edge, so a column cut
+     off there reads as "more this way". The left edge stays on the text edge, where the frozen columns stick. */
+  .table-frame {
+    position: relative;
+  }
+
+  @media (width < 48rem) {
+    .table-frame {
+      margin-right: calc(-1 * max(var(--spacing-gutter), env(safe-area-inset-right, 0px)));
+    }
+
+    .table-scroll {
+      padding-right: max(var(--spacing-gutter), env(safe-area-inset-right, 0px));
+      /* The end padding is part of the scroll extent, so the snapport keeps it too: the table's end is a rest position. */
+      scroll-padding-right: max(var(--spacing-gutter), env(safe-area-inset-right, 0px));
+    }
+  }
+
+  /* The scroller scrolls in whole columns: every column snaps to the frozen edge (--frozen-w is measured in the
+     component), and the table ends in a filler column that lets the last column reach that edge too. */
+  .table-scroll {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-padding-left: var(--frozen-w, var(--spacing-18));
+  }
+
+  /* Snapping starts once the frozen width is measured: with a guessed width the browser would snap the table away from its start at first layout. */
+  .table-scroll[data-measured] {
+    scroll-snap-type: x mandatory;
+  }
+
+  /* A loading placeholder does not scroll (so it is not a scroll area that would need keyboard access). */
+  .table-scroll[data-loading] {
+    overflow-x: hidden;
+  }
+
+  /* Fades are overlays, not masks on the scroller, so the scroller's focus ring (drawn outside its box) is never clipped.
+     Right: more content this way. Frozen edge: a column in motion fades instead of being cut cleanly. */
+  .table-fade,
+  .table-edge {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 150ms var(--ease-out);
+  }
+
+  .table-fade {
+    right: 0;
+    width: var(--spacing-12);
+    background: linear-gradient(to right, transparent, var(--bg));
+  }
+
+  .table-edge {
+    left: var(--frozen-w, var(--spacing-18));
+    width: var(--spacing-3);
+    background: linear-gradient(to right, var(--bg), transparent);
+  }
+
+  .table-frame[data-more-right] .table-fade,
+  .table-frame[data-scrolled] .table-edge {
+    opacity: 1;
+  }
+
+  /* separate, not collapse: collapsed borders are dropped from sticky cells. */
+  .data-table {
+    width: max-content;
+    min-width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: var(--text-15);
+    line-height: var(--text-15--line-height);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
+  .data-table th,
+  .data-table td {
+    padding: var(--spacing-3) 0 var(--spacing-3) var(--spacing-4);
+    border-top: 1px solid var(--hair);
+    text-align: left;
+    white-space: nowrap;
+    font-weight: 400;
+    scroll-snap-align: start;
+  }
+
+  .data-table thead th {
+    padding-block: var(--spacing-3) var(--spacing-2);
+    background: var(--bg);
+    border-top: 1px solid var(--ink);
+    border-bottom: 1px solid var(--hair-strong);
+    font-size: var(--text-12);
+    line-height: var(--text-12--line-height);
+    font-weight: 600;
+    color: var(--ink-3);
+  }
+
+  .data-table tbody tr:first-child > * {
+    border-top: 0;
+  }
+
+  /* Numeric columns share one width and right-align; their heads may wrap. The text column takes what is left. */
+  .data-table [data-kind="num"] {
+    width: var(--spacing-18);
+    min-width: var(--spacing-18);
+    text-align: right;
+  }
+
+  /* A text column wraps and is never wider than the room beside the frozen columns (--room, measured). While the table
+     fits, it also takes whatever room is spare; once the table scrolls, it is only as wide as its capped content. */
+  .table-scroll:not([data-overflow]) .data-table [data-kind="text"] {
+    width: 100%;
+  }
+
+  .data-table td[data-kind="text"] {
+    white-space: normal;
+  }
+
+  .data-table td[data-nowrap] {
+    white-space: nowrap;
+  }
+
+  .cell-text {
+    display: block;
+    max-width: calc(var(--room, 100vw) - var(--spacing-4));
+  }
+
+  /* A dense table (a ledger): the numbers and the ticker take only their own width, so the numbers a reader came for sit
+     beside the frozen columns at rest even at 320px. */
+  .table-scroll[data-dense] .data-table [data-kind="num"] {
+    width: auto;
+    min-width: 0;
+  }
+
+  .table-scroll[data-dense] .data-table th:first-child,
+  .table-scroll[data-dense] .data-table td:first-child {
+    width: auto;
+    min-width: 0;
+  }
+
+  /* A table that fits (a chart's table view): never wider than its container, never scrolling. The label column takes
+     its content's width (and wraps only when the container is narrower) and the numeric block follows it directly; the
+     numeric columns share one fixed width (3rem; --num-col widens it for longer heads), right-aligned, so the numbers are
+     at least 16px apart. There is no frozen column, fade or snapping. Rows are as tall as their own content, never under 3rem. */
+  .table-fit {
+    max-width: 100%;
+  }
+
+  .data-table.data-table-fit {
+    --num-col: var(--spacing-12);
+    width: max-content;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .data-table.data-table-fit[data-num="m"] {
+    --num-col: calc(var(--spacing-12) + var(--spacing-2));
+  }
+
+  .data-table.data-table-fit[data-num="l"] {
+    --num-col: var(--spacing-18);
+  }
+
+  .data-table.data-table-fit th,
+  .data-table.data-table-fit td {
+    padding: var(--spacing-3) 0;
+    position: static;
+    background: transparent;
+    scroll-snap-align: none;
+    vertical-align: middle;
+    height: var(--spacing-12);
+  }
+
+  .data-table.data-table-fit th:first-child,
+  .data-table.data-table-fit td:first-child {
+    width: auto;
+    min-width: 0;
+    padding-right: 0;
+    white-space: normal;
+  }
+
+  /* One numeric column may be wider than the table's common width, for a longer head (set on its head and its cells). */
+  .data-table.data-table-fit [data-num-col="s"] {
+    --num-col: var(--spacing-12);
+  }
+
+  .data-table.data-table-fit [data-num-col="m"] {
+    --num-col: calc(var(--spacing-12) + var(--spacing-2));
+  }
+
+  .data-table.data-table-fit [data-num-col="l"] {
+    --num-col: var(--spacing-18);
+  }
+
+  .data-table.data-table-fit [data-kind="num"] {
+    width: var(--num-col);
+    min-width: var(--num-col);
+    text-align: right;
+  }
+
+  /* A numeric or text column that is wider than the common width (an interval, a lock time) takes its content's width,
+     with 16px before it. */
+  .data-table.data-table-fit [data-wide],
+  .data-table.data-table-fit td[data-nowrap] {
+    width: auto;
+    min-width: 0;
+    padding-left: var(--spacing-4);
+  }
+
+  /* Numbers, dates and markers never wrap (the column heads may, to two lines at most). */
+  .data-table.data-table-fit td[data-kind="num"],
+  .data-table.data-table-fit td[data-nowrap] {
+    white-space: nowrap;
+  }
+
+  .data-table.data-table-fit thead th {
+    height: auto;
+    vertical-align: bottom;
+    padding-block: var(--spacing-3) var(--spacing-2);
+    white-space: normal;
+    text-wrap: balance;
+    hyphens: none;
+  }
+
+  .data-table.data-table-fit thead th[data-wide] {
+    white-space: nowrap;
+  }
+
+  /* A table of a label and a few numbers (the past reports): the numeric columns are as narrow as their content and a head may wrap to two
+     lines over its numbers ("Typical / day"), each 1.5rem from the column before it, so no two heads touch; on a phone the table fills the
+     plate, from 48rem it is as wide as its content. */
+  .data-table.data-table-fit[data-gutter] {
+    width: 100%;
+  }
+
+  @media (width >= 48rem) {
+    .data-table.data-table-fit[data-gutter] {
+      width: max-content;
+    }
+  }
+
+  .data-table.data-table-fit[data-gutter] [data-kind="num"] {
+    width: 1%;
+    min-width: 0;
+    padding-left: var(--spacing-6);
+  }
+
+  .data-table.data-table-fit[data-gutter] thead th[data-kind="num"] {
+    text-wrap: wrap;
+  }
+
+  /* A group label row (a year): small, bold, a strong hairline above it, and the group's first row sits directly under it. */
+  .data-table.data-table-fit tr[data-group] > th {
+    height: auto;
+    padding: var(--spacing-6) 0 var(--spacing-1);
+    border-top: 1px solid var(--hair-strong);
+    font-size: var(--text-13);
+    line-height: var(--text-13--line-height);
+    font-weight: 600;
+    color: var(--ink-2);
+  }
+
+  .data-table.data-table-fit tbody tr[data-group]:first-child > th {
+    border-top: 0;
+    padding-top: var(--spacing-3);
+  }
+
+  .data-table.data-table-fit tr[data-group] + tr > * {
+    border-top: 0;
+  }
+
+  /* A table that is a part of a page (the data page), not a chart's table view: it fills the figure measure, so every table
+     on the page has the same edges, and its label column takes the room the numbers do not need. */
+  .table-fill > .table-fit > .data-table-fit {
+    width: 100%;
+  }
+
+  /* The job output on the runs page: as tall as the text needs, up to most of a screen, then it scrolls inside itself. */
+  .output-pane {
+    max-height: 70dvh;
+    /* Brought into view with room below it for its focus ring. */
+    scroll-margin-bottom: 1.5rem;
+  }
+
+  /* A sub-line sits directly under its label, 12px, on one line unless the container is too narrow for it. */
+  .sub-line {
+    margin-top: 0;
+  }
+
+  /* The filler column after the last one: it carries the row and header hairlines across the room at the end of the scroll. */
+  .data-table [data-filler] {
+    width: var(--end-space, 0px);
+    min-width: 0;
+    padding: 0;
+    scroll-snap-align: end;
+  }
+
+  .data-table thead th[data-kind="num"] {
+    white-space: normal;
+    text-wrap: balance;
+  }
+
+  .data-table td[data-kind="id"],
+  .data-table th[data-kind="id"][scope="row"] {
+    font-family: var(--font-mono);
+    font-size: var(--text-13);
+    font-weight: 500;
+  }
+
+  .data-table td[data-kind="text"] {
+    color: var(--ink-2);
+  }
+
+  .data-table [data-strong] {
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  /* Frozen columns: the first, or the first two. They are opaque, sit above the scrolling cells and do not snap. */
+  .data-table th:first-child,
+  .data-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    width: var(--spacing-18);
+    min-width: var(--spacing-18);
+    padding-left: 0;
+    padding-right: var(--spacing-4);
+    background: var(--bg);
+    scroll-snap-align: none;
+  }
+
+  /* The second frozen column starts exactly where the first one ends (measured), and keeps room on its right
+     so the divider never touches its digits. */
+  .table-scroll[data-frozen="2"] .data-table th:nth-child(2),
+  .table-scroll[data-frozen="2"] .data-table td:nth-child(2) {
+    position: sticky;
+    left: var(--frozen-1, var(--spacing-18));
+    z-index: 1;
+    padding-right: var(--spacing-3);
+    background: var(--bg);
+    scroll-snap-align: none;
+  }
+
+  /* The edge of the frozen block shows once the table has scrolled. */
+  .table-scroll[data-scrolled][data-frozen="1"] .data-table :is(th, td):nth-child(1),
+  .table-scroll[data-scrolled][data-frozen="2"] .data-table :is(th, td):nth-child(2) {
+    border-right: 1px solid var(--hair-strong);
+  }
+
+  /* Skeleton: a flat bar that keeps the line height of the text it stands in for. No animation. */
+  .skeleton-bar {
+    display: inline-block;
+    background: var(--hair);
+    border-radius: var(--radius-control);
+    color: transparent;
+    line-height: 0.8;
+    vertical-align: middle;
+    user-select: none;
+  }
+}
+
+/* The focus ring drawn on purpose (the styleguide shows it; real focus uses :focus-visible in base.css). */
+@layer base {
+  [data-demo-focus] {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+}
+
+/* The readout band under a chart: tight lines, so a readout of four short lines stays about 120px tall. Unlayered, so it
+   wins over the size utilities' own line heights inside the band. */
+.readout-band,
+.readout-band :is(p, dt, dd, span, div, li) {
+  line-height: 1.3;
+}

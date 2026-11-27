@@ -1,0 +1,130 @@
+{
+ "generated_at_utc": "2026-11-14T22:00:00Z",
+ "source": "static",
+ "data_as_of": "2026-11-13",
+ "provisional": true,
+ "warnings": [],
+ "reports": [
+  {
+   "ticker": "AAA",
+   "company": "Alpha Test Co",
+   "report_date": "2026-11-16",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.05,
+    "v0": 0.06
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.07,
+   "notes": "",
+   "reaction_day_expected": "2026-11-17",
+   "reaction_day_filed": "2026-11-17",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-17",
+   "realized": null,
+   "realized_basis": "filing",
+   "confirmed": false,
+   "basis_note": null,
+   "status": "pending"
+  },
+  {
+   "ticker": "BBB",
+   "company": "Beta Test Co",
+   "report_date": "2026-11-17",
+   "session": "pre_market",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.04,
+    "v0": 0.045
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.05,
+   "notes": "",
+   "reaction_day_expected": "2026-11-17",
+   "reaction_day_filed": "2026-11-17",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-17",
+   "realized": null,
+   "realized_basis": "filing",
+   "confirmed": false,
+   "basis_note": null,
+   "status": "pending"
+  },
+  {
+   "ticker": "CCC",
+   "company": "Gamma Test Co",
+   "report_date": "2026-11-17",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.08,
+    "v0": 0.09
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.1,
+   "notes": "",
+   "reaction_day_expected": "2026-11-18",
+   "reaction_day_filed": "2026-11-18",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-18",
+   "realized": null,
+   "realized_basis": "filing",
+   "confirmed": false,
+   "basis_note": null,
+   "status": "pending"
+  }
+ ],
+ "scoreboard": {
+  "keys": [
+   "B0",
+   "v0",
+   "implied"
+  ],
+  "common": {
+   "n": 0,
+   "n_unconfirmed": 0,
+   "n_scored": 0,
+   "excluded": [],
+   "mae": {
+    "B0": null,
+    "v0": null,
+    "implied": null
+   }
+  },
+  "own": {
+   "B0": {
+    "n": 0,
+    "n_unconfirmed": 0,
+    "mae": null
+   },
+   "v0": {
+    "n": 0,
+    "n_unconfirmed": 0,
+    "mae": null
+   },
+   "implied": {
+    "n": 0,
+    "n_unconfirmed": 0,
+    "mae": null
+   }
+  }
+ },
+ "running_error": [],
+ "upcoming": []
+}

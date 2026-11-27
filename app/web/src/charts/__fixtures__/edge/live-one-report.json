@@ -1,0 +1,84 @@
+{
+ "generated_at_utc": "2026-11-14T22:00:00Z",
+ "source": "static",
+ "data_as_of": "2026-11-13",
+ "provisional": true,
+ "warnings": [],
+ "reports": [
+  {
+   "ticker": "AAA",
+   "company": "Alpha Test Co",
+   "report_date": "2026-11-05",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.05,
+    "v0": 0.06
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.07,
+   "notes": "",
+   "reaction_day_expected": "2026-11-06",
+   "reaction_day_filed": "2026-11-06",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-06",
+   "realized": 0.065,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  }
+ ],
+ "scoreboard": {
+  "keys": [
+   "B0",
+   "v0",
+   "implied"
+  ],
+  "common": {
+   "n": 1,
+   "n_unconfirmed": 0,
+   "n_scored": 1,
+   "excluded": [],
+   "mae": {
+    "B0": 0.015,
+    "v0": 0.0050000000000000044,
+    "implied": 0.0050000000000000044
+   }
+  },
+  "own": {
+   "B0": {
+    "n": 1,
+    "n_unconfirmed": 0,
+    "mae": 0.015
+   },
+   "v0": {
+    "n": 1,
+    "n_unconfirmed": 0,
+    "mae": 0.0050000000000000044
+   },
+   "implied": {
+    "n": 1,
+    "n_unconfirmed": 0,
+    "mae": 0.0050000000000000044
+   }
+  }
+ },
+ "running_error": [
+  {
+   "reaction_day": "2026-11-06",
+   "n": 1,
+   "mae": {
+    "B0": 0.015,
+    "v0": 0.0050000000000000044,
+    "implied": 0.0050000000000000044
+   }
+  }
+ ],
+ "upcoming": []
+}

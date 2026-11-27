@@ -237,7 +237,8 @@ def live_section(cal: TradingCalendar, today: date) -> dict:
 def results_section() -> dict:
     """The `results` section: the validation tables `python -m src.evaluate` wrote, and the figure list.
 
-    Validation only, never the test set. A table whose file is missing or unreadable comes back as an empty
+    Validation only, never the test set: the `test_*` figures written by `src.evaluate --final` are left
+    out of the list. A table whose file is missing or unreadable comes back as an empty
     list (`selected` as None), so the page can say "no table" instead of failing."""
     reg = read_csv(TABLES / "validation_results.csv")
     clf = read_csv(TABLES / "validation_classification.csv")
@@ -249,7 +250,7 @@ def results_section() -> dict:
     except (OSError, ValueError):               # missing, or caught while being rewritten
         specs = None
     figures = [{"name": p.stem, "title": FIGURE_TITLES.get(p.stem, p.stem.replace("_", " ")), "file": p.name}
-               for p in sorted(FIGURES.glob("*.png"), key=lambda p: list(FIGURE_TITLES).index(p.stem)
+               for p in sorted((p for p in FIGURES.glob("*.png") if not p.stem.startswith("test_")), key=lambda p: list(FIGURE_TITLES).index(p.stem)
                                if p.stem in FIGURE_TITLES else 99)]
     return {
         "split": "validation (2022-2023); the test set is never read here",

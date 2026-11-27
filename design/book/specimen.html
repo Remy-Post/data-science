@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Type specimen (working file)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..600&family=Source+Serif+4:opsz,wght@8..60,300..600&family=Spectral:wght@200;300;400;500&family=Brygada+1918:wght@400;500&family=Libre+Caslon+Display&family=Public+Sans:wght@300..700&family=Hanken+Grotesk:wght@300..700&family=Instrument+Sans:wght@400..700&family=Mona+Sans:wdth,wght@75..125,300..800&family=Schibsted+Grotesk:wght@400..700&family=Archivo:wdth,wght@75..125,300..700&family=Source+Code+Pro:wght@400;500&family=JetBrains+Mono:wght@400;500&family=Spline+Sans+Mono:wght@400;500&family=Geist+Mono:wght@400;500&family=Red+Hat+Mono:wght@400;500&display=swap">
+<style>
+  body { margin: 0; background: #0b1220; color: #eef1f6; font-family: system-ui; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; }
+  .cell { padding: 28px 32px 30px; border-bottom: 1px solid #243049; border-right: 1px solid #243049; min-width: 0; }
+  .cell.light { background: #f6f7f9; color: #0e1524; border-color: #d9dee7; }
+  .tag { font: 500 11px/1 system-ui; letter-spacing: .04em; color: #c9a24a; margin-bottom: 18px; }
+  .light .tag { color: #8a6a1e; }
+  h2 { margin: 0 0 12px; font-weight: 400; font-size: 40px; line-height: 1.06; letter-spacing: -0.012em; text-wrap: balance; }
+  p.sub { margin: 0 0 22px; font-size: 16px; line-height: 1.5; color: #b3bccb; max-width: 44ch; }
+  .light p.sub { color: #4a556b; }
+  .board { display: flex; gap: 36px; align-items: baseline; margin-bottom: 20px; }
+  .board div { display: grid; gap: 4px; }
+  .board b { font-weight: 400; font-size: 46px; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: lining-nums tabular-nums; }
+  .board span { font-size: 12.5px; color: #8e9ab0; }
+  .light .board span { color: #5d6980; }
+  .row { display: grid; grid-template-columns: 64px 1fr repeat(4, 52px); gap: 8px; align-items: baseline; padding: 9px 0; border-top: 1px solid #243049; font-size: 14.5px; font-variant-numeric: lining-nums tabular-nums; }
+  .light .row { border-color: #d9dee7; }
+  .row .n { text-align: right; }
+  .row .t { font-weight: 500; }
+  .row .m { color: #8e9ab0; }
+  .light .row .m { color: #5d6980; }
+  .row .r { font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="grid" id="g"></div>
+<script>
+const combos = [
+  ["A  Newsreader / Public Sans / Source Code Pro", "'Newsreader'", "'Public Sans'", "'Source Code Pro'", 400, "-0.015em"],
+  ["B  Source Serif 4 / Hanken Grotesk / JetBrains Mono", "'Source Serif 4'", "'Hanken Grotesk'", "'JetBrains Mono'", 400, "-0.02em"],
+  ["C  Spectral Light / Instrument Sans / Spline Sans Mono", "'Spectral'", "'Instrument Sans'", "'Spline Sans Mono'", 300, "-0.015em"],
+  ["D  Mona Sans only (wide display, normal text) / Geist Mono", "'Mona Sans'", "'Mona Sans'", "'Geist Mono'", 500, "-0.025em", "font-stretch:112%"],
+  ["E  Brygada 1918 / Schibsted Grotesk / Red Hat Mono", "'Brygada 1918'", "'Schibsted Grotesk'", "'Red Hat Mono'", 400, "-0.01em"],
+  ["F  Libre Caslon Display / Archivo / Source Code Pro", "'Libre Caslon Display'", "'Archivo'", "'Source Code Pro'", 400, "-0.01em"],
+];
+const g = document.getElementById("g");
+for (const [name, serif, sans, mono, w, ls, extra] of combos) {
+  for (const theme of ["", "light"]) {
+    const d = document.createElement("div");
+    d.className = "cell " + theme;
+    d.style.fontFamily = sans + ", system-ui";
+    d.innerHTML = `
+      <div class="tag">${name}</div>
+      <h2 style="font-family:${serif}, serif; font-weight:${w}; letter-spacing:${ls}; ${extra || ""}">The model is ahead of the options market, for now.</h2>
+      <p class="sub">After 19 scored reports, v0 misses the earnings-day move by 4.12 points on average. Options miss by 4.64.</p>
+      <div class="board">
+        <div><b style="font-family:${serif}, serif; font-weight:${w}; ${extra || ""}">4.12</b><span>v0, the model</span></div>
+        <div><b style="font-family:${serif}, serif; font-weight:${w}; ${extra || ""}">4.45</b><span>B0, own history</span></div>
+        <div><b style="font-family:${serif}, serif; font-weight:${w}; ${extra || ""}">4.64</b><span>Implied by options</span></div>
+      </div>
+      ${[["NVDA","After close, Tue Nov 17","10.4","12.2","13.2","16.8"],["CSCO","After close, Wed Nov 11","6.2","7.2","8.9","1.2"],["CRWV","After close, Tue Nov 10","14.8","14.4","18.1","24.7"]].map(r=>`
+      <div class="row"><span class="t" style="font-family:${mono}, monospace">${r[0]}</span><span class="m">${r[1]}</span><span class="n">${r[2]}</span><span class="n">${r[3]}</span><span class="n">${r[4]}</span><span class="n r">${r[5]}</span></div>`).join("")}
+    `;
+    g.appendChild(d);
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,121 @@
+{
+ "generated_at_utc": "2026-11-14T22:00:00Z",
+ "source": "static",
+ "data_as_of": "2026-11-13",
+ "provisional": true,
+ "warnings": [],
+ "reports": [
+  {
+   "ticker": "AAA",
+   "company": "Alpha Test Co",
+   "report_date": "2026-11-05",
+   "session": "after_close",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.05,
+    "v0": 0.06
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.07,
+   "notes": "",
+   "reaction_day_expected": "2026-11-06",
+   "reaction_day_filed": "2026-11-06",
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-06",
+   "realized": 0.045,
+   "realized_basis": "filing",
+   "confirmed": true,
+   "basis_note": null,
+   "status": "scored"
+  },
+  {
+   "ticker": "BBB",
+   "company": "Beta Test Co",
+   "report_date": "2026-11-05",
+   "session": "pre_market",
+   "session_source": "av_calendar",
+   "locked_at_utc": "2026-11-04T18:04:34Z",
+   "asof_close_date": null,
+   "predictions": {
+    "B0": 0.04,
+    "v0": 0.045
+   },
+   "big_move": {
+    "B0": 0,
+    "v0": 0
+   },
+   "implied": 0.05,
+   "notes": "",
+   "reaction_day_expected": "2026-11-05",
+   "reaction_day_filed": null,
+   "filing_accepted_utc": null,
+   "reaction_day": "2026-11-05",
+   "realized": 0.08,
+   "realized_basis": "calendar",
+   "confirmed": false,
+   "basis_note": "The project's data holds no 8-K for this company, so its report day cannot be checked against a filing; the reaction day is the earnings calendar's.",
+   "status": "scored"
+  }
+ ],
+ "scoreboard": {
+  "keys": [
+   "B0",
+   "v0",
+   "implied"
+  ],
+  "common": {
+   "n": 2,
+   "n_unconfirmed": 1,
+   "n_scored": 2,
+   "excluded": [],
+   "mae": {
+    "B0": 0.022500000000000003,
+    "v0": 0.025,
+    "implied": 0.027500000000000004
+   }
+  },
+  "own": {
+   "B0": {
+    "n": 2,
+    "n_unconfirmed": 1,
+    "mae": 0.022500000000000003
+   },
+   "v0": {
+    "n": 2,
+    "n_unconfirmed": 1,
+    "mae": 0.025
+   },
+   "implied": {
+    "n": 2,
+    "n_unconfirmed": 1,
+    "mae": 0.027500000000000004
+   }
+  }
+ },
+ "running_error": [
+  {
+   "reaction_day": "2026-11-05",
+   "n": 1,
+   "mae": {
+    "B0": 0.04,
+    "v0": 0.035,
+    "implied": 0.03
+   }
+  },
+  {
+   "reaction_day": "2026-11-06",
+   "n": 2,
+   "mae": {
+    "B0": 0.022500000000000003,
+    "v0": 0.025,
+    "implied": 0.027500000000000004
+   }
+  }
+ ],
+ "upcoming": []
+}

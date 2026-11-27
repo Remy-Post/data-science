@@ -1,0 +1,154 @@
+@layer base {
+  /* The page scale. Every size on the site is in rem, so the root font size scales the whole page: type, spacing, the plate and,
+     through their viewBox, the charts (useChartWidth). Up to a 1440 x 900 window it is the reader's own default (16px unless
+     they chose larger). Past that it grows with the screen, by width and by height, whichever is less, so a wide but short
+     window does not blow the type up past its height. Each of the two runs in two stretches: gently to a 2560 x 1440 window
+     (1px for every 300px of width and 150px of height: 19.6px there, a 27-inch 1440p screen), then faster to 2x at
+     3840 x 2160 (32px). A window that wide at 1x is a 4K panel run at 100% (its system would scale it 150 to 200%) or a
+     40-inch screen read from further away; at 2x the page takes the angle a laptop page does. It starts from 100%, so a
+     reader's larger default and browser zoom still apply on top. */
+  html {
+    font-size: clamp(
+      100%,
+      min(
+        max(100% + (100vw - 1440px) / 300, 100% + 3.7333px + (100vw - 2560px) / 104.35),
+        max(100% + (100vh - 900px) / 150, 100% + 3.6px + (100vh - 1440px) / 58.065)
+      ),
+      200%
+    );
+    -webkit-text-size-adjust: 100%;
+    background: var(--bg);
+    color: var(--ink);
+    scroll-padding-top: var(--spacing-18);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-17);
+    line-height: var(--text-17--line-height);
+    font-optical-sizing: auto;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #root {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--ink) 18%, transparent);
+    color: inherit;
+  }
+
+  /* One focus ring everywhere: 2px ink with a 2px offset (gilt is reserved for locked marks). */
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+    border-radius: var(--radius-control);
+  }
+
+  /* A chart is a rectangle that fills its column: its focus frame is square (radius 0) and hugs it, drawn in the page's
+     20px gutter, so at 390px it is neither cut off nor over the chart's own text. */
+  svg:focus-visible {
+    outline-offset: 0;
+    border-radius: 0;
+  }
+
+  /* Headings, state titles and figure titles balance their lines. */
+  h1, h2, h3, h4 {
+    text-wrap: balance;
+  }
+
+  /* No caption, subtitle, note or paragraph ends on a single stranded word. */
+  p, li, figcaption {
+    text-wrap: pretty;
+  }
+
+  a {
+    color: inherit;
+    text-decoration-color: var(--hair-strong);
+    text-underline-offset: 0.2em;
+  }
+
+  a:hover {
+    text-decoration-color: currentColor;
+  }
+
+  /* A link with no class of its own is a text link: underlined, wherever it sits (leads, states, prose). */
+  a:where(:not([class])) {
+    text-decoration-line: underline;
+  }
+
+  /* The line shown when JavaScript is off. This stylesheet loads without scripts, so the line gets the page gutter. */
+  noscript {
+    display: block;
+    max-width: calc(var(--container-plate) + 2 * var(--spacing-gutter));
+    margin-inline: auto;
+    padding-block: var(--spacing-4);
+    padding-left: max(var(--spacing-gutter), env(safe-area-inset-left, 0px));
+    padding-right: max(var(--spacing-gutter), env(safe-area-inset-right, 0px));
+    font-size: var(--text-15);
+    color: var(--ink-2);
+  }
+
+  /* The text starts on the plate's left edge and keeps the measure of 15px text. */
+  noscript p {
+    max-width: var(--container-measure-15);
+  }
+
+  h1, h2, h3, h4, p, ul, ol, dl, dd, figure, blockquote {
+    margin: 0;
+  }
+
+  ul, ol {
+    padding: 0;
+    list-style: none;
+  }
+
+  table {
+    border-collapse: collapse;
+  }
+
+  button {
+    font: inherit;
+    color: inherit;
+  }
+}
+
+/* The 20px icons (the theme toggle, the break mark's height), in rem so they grow with the page scale beside their text:
+   1.25rem, built from two steps of the spacing scale. */
+@utility size-icon {
+  width: calc(var(--spacing-4) + var(--spacing-1));
+  height: calc(var(--spacing-4) + var(--spacing-1));
+}
+
+@utility h-icon {
+  height: calc(var(--spacing-4) + var(--spacing-1));
+}
+
+/* Figures that line up in a column are tabular (DESIGN.md section 4); a figure that stands alone is
+   proportional. Both are lining. */
+@utility tnum {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+@utility pnum {
+  font-variant-numeric: lining-nums proportional-nums;
+}
+
+/* Reduced motion: no movement and no animation. (A cross-fade of at most 150 ms may be added per
+   component where a state change needs one.) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

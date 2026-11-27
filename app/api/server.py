@@ -14,6 +14,9 @@ Endpoints
   GET  /api/snapshot                every section the site shows (app.api.data.snapshot), cached 30 s
   GET  /api/figures/{name}.png      a validation figure from reports/figures
   GET  /api/jobs                    the allowlisted jobs and the recent runs (no output)
+  GET  /api/v1/{meta,live,companies,companies/{ticker},events,validation,surface,health}
+                                    the read-only v1 payloads (app.api.v1): kept in memory, built at start and
+                                    refreshed in the background, so a request does not wait for a rebuild
   POST /api/auth                    204 if the bearer token is right (the site uses it to unlock runs)
   POST /api/jobs/{job}/runs         start a job                                    (token)
   GET  /api/runs/{id}/stream        its output as server-sent events, from line ?start=N (token)
@@ -31,6 +34,7 @@ A failed rebuild of the snapshot serves the last good one; /api/health caches th
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hmac
 import json
 import logging
@@ -51,7 +55,7 @@ from .jobs import JOBS, Runner, public_jobs
 # A shorter APP_RUN_TOKEN counts as unset (runs stay disabled) instead of guarding the jobs with a weak secret.
 MIN_TOKEN = 32
 # Seconds a built snapshot (and the commit hash on /api/health) is reused. A rebuild reads the price, option and
-# prediction files and runs git, so this keeps many viewers (the site polls every 60 s) to one rebuild per TTL.
+# prediction files and runs git, so this keeps any number of polling viewers to one rebuild per TTL.
 SNAPSHOT_TTL = COMMIT_TTL = 30.0
 # Wrong-token throttle: an address with FAIL_LIMIT wrong tokens in the last FAIL_WINDOW seconds is refused.
 FAIL_WINDOW, FAIL_LIMIT = 600.0, 10
@@ -203,20 +207,51 @@ class TtlValue:
             return self.value
 
 
-def create_app(token: str | None = None, runner: Runner | None = None) -> FastAPI:
-    """Build the FastAPI app: public reads plus the token-protected job routes.
+def mount_v1(app: FastAPI):
+    """Mount the v1 router at /api/v1 and return its cache holder, or log and return None. The holder's warm-up
+    and refresh thread is started by the app's lifespan (`create_app`), never here.
 
-    `token` overrides APP_RUN_TOKEN from .env and `runner` replaces the real job runner; the tests use both.
-    The app reads the committed files and runs only the jobs of app.api.jobs, so it never pre-registers a
-    prediction. Interactive docs and the OpenAPI schema are switched off: the route docstrings below are
-    source documentation and are not served."""
+    The import is here, not at module level, and guarded: a broken or missing v1 package (an import error,
+    a pydantic problem) leaves /api/snapshot, /api/jobs and the runs endpoints running as before; only
+    /api/v1/* is then absent (404)."""
+    try:
+        from .v1.router import V1, create_router
+        v1 = V1()
+        app.include_router(create_router(v1), prefix="/api/v1")
+        return v1
+    except Exception:       # noqa: BLE001 - whatever is wrong with v1 must not take V0 down
+        log.exception("API v1 is unavailable; V0 keeps running")
+        return None
+
+
+def create_app(token: str | None = None, runner: Runner | None = None, warm: bool = True) -> FastAPI:
+    """The app. `warm` starts the v1 warm-up and refresh thread when the server starts (the ASGI lifespan, so
+    an app that is only imported, or a TestClient used without `with`, starts no thread); `warm=False` leaves
+    every v1 payload to be built on first use."""
     auth = Auth(token if token is not None else load_env().get("APP_RUN_TOKEN"))
     runner = runner or Runner()
     cache = SnapshotCache()
     runner.listeners.append(lambda run: cache.invalidate())     # a finished job may have changed the files
     commit = TtlValue(lambda: data.git("log", "-1", "--format=%h"), COMMIT_TTL)
-    app = FastAPI(title="earnings", docs_url=None, redoc_url=None, openapi_url=None)
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        if warm and v1 is not None:
+            try:
+                v1.start()                  # returns at once: the payloads are built in a daemon thread
+            except Exception:       # noqa: BLE001 - V0 must not depend on it
+                log.exception("API v1 warm-up could not start; its payloads are built on demand")
+        try:
+            yield
+        finally:
+            if v1 is not None:
+                v1.stop()
+
+    app = FastAPI(title="earnings", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     need_token = Depends(auth.check)
+    v1 = mount_v1(app)                                              # read-only API v1 (app/api/v1); V0 never depends on it
+    if v1 is not None:
+        runner.listeners.append(lambda run: v1.invalidate())
 
     @app.middleware("http")
     async def no_store(request: Request, call_next):
@@ -280,6 +315,8 @@ def create_app(token: str | None = None, runner: Runner | None = None) -> FastAP
         except RuntimeError as e:
             raise HTTPException(409, str(e)) from None
         cache.invalidate()      # the job may change what the snapshot shows
+        if v1 is not None:
+            v1.invalidate()
         return run.public()
 
     @app.post("/api/runs/{run_id}/cancel", dependencies=[need_token])
