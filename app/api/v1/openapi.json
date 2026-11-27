@@ -205,6 +205,34 @@
         }
       }
     },
+    "/api/v1/report": {
+      "get": {
+        "summary": "The final report: validation and the one final test run, grid, k-means, feature sets",
+        "operationId": "getReport",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportPayload"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The data could not be read and no earlier payload is cached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/surface": {
       "get": {
         "summary": "Implied-move grid, tickers x sessions",
@@ -1025,6 +1053,45 @@
         ],
         "title": "ExcludedReport"
       },
+      "FeatureRow": {
+        "properties": {
+          "feature": {
+            "type": "string",
+            "title": "Feature"
+          },
+          "group": {
+            "type": "string",
+            "title": "Group"
+          },
+          "in_v0": {
+            "type": "boolean",
+            "title": "In V0"
+          },
+          "in_full": {
+            "type": "boolean",
+            "title": "In Full"
+          },
+          "categorical": {
+            "type": "boolean",
+            "title": "Categorical"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "feature",
+          "group",
+          "in_v0",
+          "in_full",
+          "categorical",
+          "reason"
+        ],
+        "title": "FeatureRow"
+      },
       "Figure": {
         "properties": {
           "name": {
@@ -1049,6 +1116,65 @@
           "file"
         ],
         "title": "Figure"
+      },
+      "GridRow": {
+        "properties": {
+          "task": {
+            "type": "string",
+            "enum": [
+              "regression",
+              "classification"
+            ],
+            "title": "Task"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "feature_set": {
+            "type": "string",
+            "title": "Feature Set"
+          },
+          "params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Params"
+          },
+          "metric": {
+            "type": "string",
+            "title": "Metric"
+          },
+          "val_score": {
+            "type": "number",
+            "title": "Val Score"
+          },
+          "n_fit": {
+            "type": "integer",
+            "title": "N Fit"
+          },
+          "n_val": {
+            "type": "integer",
+            "title": "N Val"
+          },
+          "selected": {
+            "type": "boolean",
+            "title": "Selected"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task",
+          "model",
+          "feature_set",
+          "params",
+          "metric",
+          "val_score",
+          "n_fit",
+          "n_val",
+          "selected"
+        ],
+        "title": "GridRow"
       },
       "HTTPValidationError": {
         "properties": {
@@ -1463,6 +1589,154 @@
           "trigger"
         ],
         "title": "JobCommit"
+      },
+      "KMeans": {
+        "properties": {
+          "clusters": {
+            "items": {
+              "$ref": "#/components/schemas/KMeansCluster"
+            },
+            "type": "array",
+            "title": "Clusters"
+          },
+          "elbow": {
+            "items": {
+              "$ref": "#/components/schemas/KMeansElbow"
+            },
+            "type": "array",
+            "title": "Elbow"
+          },
+          "companies": {
+            "items": {
+              "$ref": "#/components/schemas/KMeansCompany"
+            },
+            "type": "array",
+            "title": "Companies"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "clusters",
+          "elbow",
+          "companies"
+        ],
+        "title": "KMeans"
+      },
+      "KMeansCluster": {
+        "properties": {
+          "cluster": {
+            "type": "integer",
+            "title": "Cluster"
+          },
+          "n_companies": {
+            "type": "integer",
+            "title": "N Companies"
+          },
+          "tech_share": {
+            "type": "number",
+            "title": "Tech Share"
+          },
+          "mean_abs_move": {
+            "type": "number",
+            "title": "Mean Abs Move"
+          },
+          "sd_abs_move": {
+            "type": "number",
+            "title": "Sd Abs Move"
+          },
+          "mean_sigma20": {
+            "type": "number",
+            "title": "Mean Sigma20"
+          },
+          "tickers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tickers"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cluster",
+          "n_companies",
+          "tech_share",
+          "mean_abs_move",
+          "sd_abs_move",
+          "mean_sigma20",
+          "tickers"
+        ],
+        "title": "KMeansCluster"
+      },
+      "KMeansCompany": {
+        "properties": {
+          "ticker": {
+            "type": "string",
+            "title": "Ticker"
+          },
+          "cluster": {
+            "type": "integer",
+            "title": "Cluster"
+          },
+          "tech": {
+            "type": "integer",
+            "title": "Tech"
+          },
+          "n_events": {
+            "type": "integer",
+            "title": "N Events"
+          },
+          "mean_abs_move": {
+            "type": "number",
+            "title": "Mean Abs Move"
+          },
+          "sd_abs_move": {
+            "type": "number",
+            "title": "Sd Abs Move"
+          },
+          "mean_sigma20": {
+            "type": "number",
+            "title": "Mean Sigma20"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ticker",
+          "cluster",
+          "tech",
+          "n_events",
+          "mean_abs_move",
+          "sd_abs_move",
+          "mean_sigma20"
+        ],
+        "title": "KMeansCompany"
+      },
+      "KMeansElbow": {
+        "properties": {
+          "k": {
+            "type": "integer",
+            "title": "K"
+          },
+          "inertia": {
+            "type": "number",
+            "title": "Inertia"
+          },
+          "chosen": {
+            "type": "boolean",
+            "title": "Chosen"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "k",
+          "inertia",
+          "chosen"
+        ],
+        "title": "KMeansElbow"
       },
       "LivePayload": {
         "properties": {
@@ -2543,6 +2817,596 @@
         ],
         "title": "RegressionRow"
       },
+      "ReportClassificationRow": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "family": {
+            "type": "string",
+            "title": "Family"
+          },
+          "feature_set": {
+            "type": "string",
+            "title": "Feature Set"
+          },
+          "n": {
+            "type": "integer",
+            "title": "N"
+          },
+          "accuracy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy"
+          },
+          "precision": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precision"
+          },
+          "recall": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recall"
+          },
+          "roc_auc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roc Auc"
+          },
+          "n_fit": {
+            "type": "integer",
+            "title": "N Fit"
+          },
+          "threshold": {
+            "type": "number",
+            "title": "Threshold",
+            "description": "Decision threshold (probability, or the B0 rule's multiple)."
+          },
+          "n_positive": {
+            "type": "integer",
+            "title": "N Positive"
+          },
+          "tn": {
+            "type": "integer",
+            "title": "Tn"
+          },
+          "fp": {
+            "type": "integer",
+            "title": "Fp"
+          },
+          "fn": {
+            "type": "integer",
+            "title": "Fn"
+          },
+          "tp": {
+            "type": "integer",
+            "title": "Tp"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "model",
+          "family",
+          "feature_set",
+          "n",
+          "accuracy",
+          "precision",
+          "recall",
+          "roc_auc",
+          "n_fit",
+          "threshold",
+          "n_positive",
+          "tn",
+          "fp",
+          "fn",
+          "tp"
+        ],
+        "title": "ReportClassificationRow"
+      },
+      "ReportHypothesisTest": {
+        "properties": {
+          "family": {
+            "type": "string",
+            "title": "Family"
+          },
+          "test": {
+            "type": "string",
+            "title": "Test"
+          },
+          "comparison": {
+            "type": "string",
+            "title": "Comparison"
+          },
+          "n": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N"
+          },
+          "mean_diff": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Diff"
+          },
+          "p_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P Value"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "ci95_low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ci95 Low",
+            "description": "Lower end of the 95 % confidence interval of `mean_diff` (paired t-tests only; fraction of price). Derived from mean_diff, p_value and n with Student t on n-1 degrees of freedom; null where it cannot be derived."
+          },
+          "ci95_high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ci95 High",
+            "description": "Upper end of that interval; null with ci95_low."
+          },
+          "n2": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N2",
+            "description": "Second group's size (two-sample tests only)."
+          },
+          "statistic": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statistic"
+          },
+          "df": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Df"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "family",
+          "test",
+          "comparison",
+          "n",
+          "mean_diff",
+          "p_value",
+          "note",
+          "ci95_low",
+          "ci95_high",
+          "n2",
+          "statistic",
+          "df"
+        ],
+        "title": "ReportHypothesisTest"
+      },
+      "ReportPayload": {
+        "properties": {
+          "generated_at_utc": {
+            "type": "string",
+            "title": "Generated At Utc"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "live",
+              "static"
+            ],
+            "title": "Source"
+          },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data As Of",
+            "description": "Last trading session (New York date) the scored events cover: the newest reaction day of the test split when the test tables exist, else of the validation split."
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TestRun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest row of test_run_log.csv; null before the final test run."
+          },
+          "splits": {
+            "$ref": "#/components/schemas/ReportSplits"
+          },
+          "grid": {
+            "items": {
+              "$ref": "#/components/schemas/GridRow"
+            },
+            "type": "array",
+            "title": "Grid"
+          },
+          "kmeans": {
+            "$ref": "#/components/schemas/KMeans"
+          },
+          "feature_sets": {
+            "items": {
+              "$ref": "#/components/schemas/FeatureRow"
+            },
+            "type": "array",
+            "title": "Feature Sets"
+          },
+          "selected": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SelectedSpecs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "generated_at_utc",
+          "source",
+          "data_as_of",
+          "run",
+          "splits",
+          "grid",
+          "kmeans",
+          "feature_sets",
+          "selected"
+        ],
+        "title": "ReportPayload",
+        "description": "Everything the report site shows: validation AND the one final test run, the tuning grid, k-means\nand the feature sets, read from `reports/tables`. Unlike /validation, this payload includes the test\nset once `src.evaluate --final` has been run; the test scores never select a model."
+      },
+      "ReportRegressionRow": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "family": {
+            "type": "string",
+            "title": "Family"
+          },
+          "feature_set": {
+            "type": "string",
+            "title": "Feature Set"
+          },
+          "n": {
+            "type": "integer",
+            "title": "N"
+          },
+          "mae": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mae",
+            "description": "Mean absolute error on the validation split (2022-2023); fraction of price."
+          },
+          "r2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R2"
+          },
+          "pct_mae_vs_b0": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pct Mae Vs B0",
+            "description": "Percentage change of MAE against the baseline B0 (negative = better)."
+          },
+          "share_beats_b0": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Beats B0",
+            "description": "Share of events where this model's error is below B0's, 0 to 1."
+          },
+          "t_p": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "T P",
+            "description": "p-value of the paired t-test against B0."
+          },
+          "frozen_for_live_test": {
+            "type": "boolean",
+            "title": "Frozen For Live Test",
+            "description": "True for the row of the model that was frozen for the live test (derived from `models/<version>.json` and `selected_specs.json`; see `ValidationPayload.live_model_rows`). False for every other row, and for all rows when the frozen model's row cannot be derived."
+          },
+          "n_fit": {
+            "type": "integer",
+            "title": "N Fit",
+            "description": "Rows the model was fitted on (0 for the baseline, which is computed from each stock's own history)."
+          },
+          "t_stat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "T Stat",
+            "description": "Paired t statistic of |error| against B0."
+          },
+          "delta_mae_vs_b0": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delta Mae Vs B0",
+            "description": "MAE minus B0's MAE; fraction of price (negative = better)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "model",
+          "family",
+          "feature_set",
+          "n",
+          "mae",
+          "r2",
+          "pct_mae_vs_b0",
+          "share_beats_b0",
+          "t_p",
+          "frozen_for_live_test",
+          "n_fit",
+          "t_stat",
+          "delta_mae_vs_b0"
+        ],
+        "title": "ReportRegressionRow"
+      },
+      "ReportSplits": {
+        "properties": {
+          "validation": {
+            "$ref": "#/components/schemas/SplitResults"
+          },
+          "test": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SplitResults"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until the one final test run (`python -m src.evaluate --final`) has written its tables."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "validation",
+          "test"
+        ],
+        "title": "ReportSplits"
+      },
+      "RobustnessRow": {
+        "properties": {
+          "variant": {
+            "type": "string",
+            "title": "Variant"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "n_fit": {
+            "type": "integer",
+            "title": "N Fit"
+          },
+          "n": {
+            "type": "integer",
+            "title": "N"
+          },
+          "mae": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mae"
+          },
+          "mae_b0": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mae B0"
+          },
+          "pct_mae_vs_b0": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pct Mae Vs B0"
+          },
+          "r2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R2"
+          },
+          "share_beats_b0": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Beats B0"
+          },
+          "t_p": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "T P"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "variant",
+          "model",
+          "n_fit",
+          "n",
+          "mae",
+          "mae_b0",
+          "pct_mae_vs_b0",
+          "r2",
+          "share_beats_b0",
+          "t_p"
+        ],
+        "title": "RobustnessRow"
+      },
       "RunningPoint": {
         "properties": {
           "reaction_day": {
@@ -2762,6 +3626,59 @@
           "folder"
         ],
         "title": "SnapshotRun"
+      },
+      "SplitResults": {
+        "properties": {
+          "years": {
+            "type": "string",
+            "title": "Years",
+            "description": "'2022-2023' (validation) or '2024-2026' (test)."
+          },
+          "n": {
+            "type": "integer",
+            "title": "N",
+            "description": "Events every model is scored on (the baseline's row)."
+          },
+          "regression": {
+            "items": {
+              "$ref": "#/components/schemas/ReportRegressionRow"
+            },
+            "type": "array",
+            "title": "Regression"
+          },
+          "classification": {
+            "items": {
+              "$ref": "#/components/schemas/ReportClassificationRow"
+            },
+            "type": "array",
+            "title": "Classification"
+          },
+          "tests": {
+            "items": {
+              "$ref": "#/components/schemas/ReportHypothesisTest"
+            },
+            "type": "array",
+            "title": "Tests"
+          },
+          "robustness": {
+            "items": {
+              "$ref": "#/components/schemas/RobustnessRow"
+            },
+            "type": "array",
+            "title": "Robustness"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "years",
+          "n",
+          "regression",
+          "classification",
+          "tests",
+          "robustness"
+        ],
+        "title": "SplitResults"
       },
       "SurfaceMeta": {
         "properties": {
@@ -3218,6 +4135,43 @@
           "null_reason"
         ],
         "title": "SurfaceTicker"
+      },
+      "TestRun": {
+        "properties": {
+          "run_at_utc": {
+            "type": "string",
+            "title": "Run At Utc",
+            "description": "When the one final test run was made (UTC ISO)."
+          },
+          "n_fit_rows": {
+            "type": "integer",
+            "title": "N Fit Rows",
+            "description": "Train + validation rows the models were refit on before scoring the test set."
+          },
+          "n_test_rows": {
+            "type": "integer",
+            "title": "N Test Rows"
+          },
+          "best_regression": {
+            "type": "string",
+            "title": "Best Regression",
+            "description": "The regression model with the best VALIDATION score; the test score never selects."
+          },
+          "scikit_learn": {
+            "type": "string",
+            "title": "Scikit Learn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_at_utc",
+          "n_fit_rows",
+          "n_test_rows",
+          "best_regression",
+          "scikit_learn"
+        ],
+        "title": "TestRun"
       },
       "UpcomingReport": {
         "properties": {

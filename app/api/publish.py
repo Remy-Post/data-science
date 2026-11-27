@@ -4,7 +4,7 @@
 
 deploy/sync.sh runs this and copies DIR to the Oracle box, where Caddy serves it under /data/. The
 site reads /api/snapshot first and falls back to /data/snapshot.json (V0); V1 reads /api/v1/* and falls
-back to /data/v1/*.json: meta, live, companies, events, validation, surface, health and
+back to /data/v1/*.json: meta, live, companies, events, validation, report, surface, health and
 companies/<TICKER>.json, the same bytes the API serves with `"source": "static"`.
 
 The V0 files are written first and exactly as before. The v1 step is guarded end to end (its imports
@@ -170,6 +170,7 @@ def build_v1(now_utc: datetime | None = None) -> V1Files:
         "companies.json": companies.build_companies(lv, events=events, shared=shared, **kw),
         "events.json": tables.build_events(events, unmeasured, **kw),
         "validation.json": tables.build_validation(events=events, **kw),
+        "report.json": tables.build_report(events=events, **kw),
         "surface.json": sf,
         "health.json": tables.build_health(**kw),
     }

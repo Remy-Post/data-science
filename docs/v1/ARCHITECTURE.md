@@ -88,6 +88,7 @@ the current inputs. A rebuild that fails keeps the last good payload.
 | `GET /api/v1/companies/{ticker}` | past earnings events (date, session, signed move, abs move, sigma20), price path around the most recent eight events (closes for days -20..+5, indexed to the pre-report close), live predictions, implied-move history from the surface grid |
 | `GET /api/v1/events` | the full event field in columnar form (date, ticker index, abs move, tech, split) for the "data" chapter; validation/train only carry labels, test rows carry no outcome-derived fields beyond what `events.csv` + `labels.csv` already publish |
 | `GET /api/v1/validation` | regression and classification tables, hypothesis tests, class balance, selected specs, and whatever per-report validation predictions `src.evaluate` already writes (do not recompute models) |
+| `GET /api/v1/report` | for the report site (report.remypost.me): validation and the one final test run side by side (regression, classification with confusion counts, hypothesis tests with 95% intervals, robustness), the test-run log row, the tuning grid, k-means (clusters, elbow, companies), feature sets and selected specs; `splits.test` and `run` are null before `src.evaluate --final`. Offline copy: `/data/v1/report.json` |
 | `GET /api/v1/surface` | the implied-move grid: tickers x sessions with `h_raw`, `h_norm`, quality tier and null reason (port `design/3d/surface/build_grid.py` into `app/api/v1/surface.py`, keep its rules and tests) |
 | `GET /api/v1/health` | the V0 health section, unchanged in meaning |
 

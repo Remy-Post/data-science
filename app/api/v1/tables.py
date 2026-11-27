@@ -183,6 +183,104 @@ def build_validation(now_utc: datetime | None = None, source: str = "live", even
         "live_model_rows": rows or None, "per_report_predictions_available": False})
 
 
+# ------------------------------------------------------------------------------------ report
+REPORT_TABLES = data.TABLES
+SPLIT_YEARS = {"validation": "2022-2023", "test": "2024-2026"}
+
+
+def _table(name: str, tables_dir: Path) -> list[dict]:
+    df = data.read_csv(tables_dir / name)
+    return [] if df is None else data.records(df)
+
+
+def _params(value) -> dict:
+    """A `params` cell (JSON text written by src.evaluate) as a dict; {} when it is empty or unreadable."""
+    if isinstance(value, dict):
+        return value
+    try:
+        out = json.loads(value) if isinstance(value, str) and value.strip() else {}
+    except ValueError:
+        return {}
+    return out if isinstance(out, dict) else {}
+
+
+def _int_or_none(v):
+    return None if v is None else int(v)
+
+
+def _split_results(split: str, tables_dir: Path, selected: dict | None) -> dict | None:
+    """One split's four tables (`{split}_results.csv` ...), or None when its regression table is missing."""
+    reg = _table(f"{split}_results.csv", tables_dir)
+    if not reg:
+        return None
+    _, frozen = live_model_rows(reg, selected)
+    regression = [{k: x.get(k) for k in ("model", "family", "feature_set", "n", "mae", "r2", "pct_mae_vs_b0",
+                                         "share_beats_b0", "t_p", "t_stat", "delta_mae_vs_b0")}
+                  | {"n_fit": int(x.get("n_fit") or 0), "frozen_for_live_test": x["model"] in frozen} for x in reg]
+    clf_keys = ("model", "family", "feature_set", "n", "accuracy", "precision", "recall", "roc_auc", "n_fit",
+                "threshold", "n_positive", "tn", "fp", "fn", "tp")
+    classification = [{k: x.get(k) for k in clf_keys} for x in _table(f"{split}_classification.csv", tables_dir)]
+    tests = []
+    for t in _table(f"{split}_hypothesis_tests.csv", tables_dir):
+        low = high = None
+        if "paired t-test" in str(t.get("test")):
+            low, high = paired_ci95(t.get("mean_diff"), t.get("p_value"), t.get("n"))
+        tests.append({k: t.get(k) for k in ("family", "test", "comparison", "n", "mean_diff", "p_value", "note",
+                                             "statistic")}
+                     | {"n2": _int_or_none(t.get("n2")), "df": _int_or_none(t.get("df")),
+                        "ci95_low": low, "ci95_high": high})
+    rob_keys = ("variant", "model", "n_fit", "n", "mae", "mae_b0", "pct_mae_vs_b0", "r2", "share_beats_b0", "t_p")
+    robustness = [{k: x.get(k) for k in rob_keys} for x in _table(f"{split}_robustness.csv", tables_dir)]
+    base = next((x for x in reg if x["model"] == "b0"), reg[0])
+    return {"years": SPLIT_YEARS[split], "n": int(base["n"]), "regression": regression,
+            "classification": classification, "tests": tests, "robustness": robustness}
+
+
+def build_report(now_utc: datetime | None = None, source: str = "live", events: pd.DataFrame | None = None,
+                 tables_dir: Path | None = None):
+    """GET /api/v1/report: validation and the final test run side by side, plus the grid, k-means and
+    the feature sets, all read from `reports/tables` (the test tables only exist after the one
+    `src.evaluate --final` run; `splits.test` and `run` are null before it)."""
+    from .models import ReportPayload
+    tables_dir = REPORT_TABLES if tables_dir is None else tables_dir
+    try:
+        selected = json.loads((tables_dir / "selected_specs.json").read_text())
+    except (OSError, ValueError):
+        selected = None
+    val = _split_results("validation", tables_dir, selected)
+    test = _split_results("test", tables_dir, selected)
+    if val is None:
+        raise ValueError("validation_results.csv is missing: run python -m src.evaluate")
+    log = _table("test_run_log.csv", tables_dir)
+    run = None
+    if log and test is not None:
+        last = log[-1]
+        run = {k: last.get(k) for k in ("run_at_utc", "n_fit_rows", "n_test_rows", "best_regression")}
+        run["scikit_learn"] = str(last.get("scikit_learn"))
+    if events is None:
+        events = sources.event_table()[0]
+    scored = events[events["split"] == ("test" if test is not None else "val")]
+    as_of = scored["reaction_day"].max() if len(scored) else None
+    grid = [{**{k: g.get(k) for k in ("task", "model", "feature_set", "metric", "val_score", "n_fit", "n_val")},
+             "params": _params(g.get("params")), "selected": bool(g.get("selected"))}
+            for g in _table("validation_grid.csv", tables_dir)]
+    clusters = [{**{k: c.get(k) for k in ("cluster", "n_companies", "tech_share", "mean_abs_move", "sd_abs_move",
+                                          "mean_sigma20")},
+                 "tickers": str(c.get("tickers") or "").split()} for c in _table("kmeans_clusters.csv", tables_dir)]
+    elbow = [{"k": e["k"], "inertia": e["inertia"], "chosen": bool(e["chosen"])}
+             for e in _table("kmeans_elbow.csv", tables_dir)]
+    companies = [{k: c.get(k) for k in ("ticker", "cluster", "tech", "n_events", "mean_abs_move", "sd_abs_move",
+                                        "mean_sigma20")} for c in _table("kmeans_companies.csv", tables_dir)]
+    features = [{"feature": f["feature"], "group": f["group"], "in_v0": bool(f["in_v0"]),
+                 "in_full": bool(f["in_full"]), "categorical": bool(f["categorical"]), "reason": f.get("reason") or ""}
+                for f in _table("feature_sets.csv", tables_dir)]
+    return ReportPayload.model_validate({
+        "generated_at_utc": sources.now_utc_str(now_utc), "source": source, "data_as_of": as_of, "run": run,
+        "splits": {"validation": val, "test": test}, "grid": grid,
+        "kmeans": {"clusters": clusters, "elbow": elbow, "companies": companies},
+        "feature_sets": features, "selected": selected})
+
+
 # ------------------------------------------------------------------------------------ health
 def build_health(now_utc: datetime | None = None, source: str = "live"):
     from .models import HealthPayload
