@@ -132,6 +132,7 @@ def extract_rows(cik: int, companyfacts: dict) -> list[dict]:
         for tag in tags:
             for unit, facts in block.get(tag, {}).get("units", {}).items():
                 for f in facts:
+                    # `val is None`, not `not val`: a reported 0 is a real value.
                     if (f.get("form") not in FORMS or not f.get("end") or not f.get("filed")
                             or f.get("val") is None):
                         continue
@@ -181,6 +182,7 @@ def coverage_gaps(rows: list[dict], years: int = 2) -> dict[int, list[str]]:
     for r in rows:
         if r["filed"] >= cutoff:
             seen.setdefault(int(r["cik"]), set()).add(r["tag"])
+    # `tags & present` is empty when the company filed none of the tags wanted for that item.
     return {cik: [item for item, tags in wanted.items() if not tags & present]
             for cik, present in sorted(seen.items())
             if any(not tags & present for tags in wanted.values())}

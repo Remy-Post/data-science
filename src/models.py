@@ -147,6 +147,7 @@ FEATURE_GROUPS: dict[str, tuple[list[str], str]] = {
 # Left out on purpose: n_prior_events (a company's event count grows with calendar time, so it
 # mostly encodes the era and extrapolates badly), sic2 (about 40 levels, many with a single
 # company, so it re-encodes the company identity), member_2026_11_04 (decided after the event).
+# v0 is the early model of the staged live plan (PLAN_DETAILS 7): only these three groups.
 V0_GROUPS = ("history", "volatility", "session")
 FEATURE_SETS: dict[str, list[str]] = {
     "v0": [f for g in V0_GROUPS for f in FEATURE_GROUPS[g][0]],
@@ -155,6 +156,7 @@ FEATURE_SETS: dict[str, list[str]] = {
 CATEGORICAL_FEATURES = ["weekday", "fiscal_q", "month"]    # codes, not quantities: one-hot them
 TARGETS = ("abs_move", "abs_abnormal_move", "big_move")
 
+# Hyperparameter grids searched by `tune`; the kNN k values are PLAN_DETAILS 5's list.
 KNN_K = (3, 5, 7, 9, 15, 25)
 KNN_WEIGHTS = ("uniform", "distance")
 LOGIT_C = (0.01, 0.1, 1, 10)
@@ -256,6 +258,8 @@ def score_rows(df: pd.DataFrame, target: str) -> pd.DataFrame:
     Every model and B0 are scored on exactly these rows, so the paired comparisons are like for like.
     """
     rows = fit_rows(df, target)
+    # Only the abnormal-move target has its own baseline; big_move uses abs_move's, so the
+    # classifiers are scored on the same rows as the abs_move regressors.
     return rows[b0_predict(rows, "abs_abnormal_move" if target == "abs_abnormal_move"
                            else "abs_move").notna()]
 
@@ -297,6 +301,11 @@ class FeatureClipper(OneToOneFeatureMixin, TransformerMixin, BaseEstimator):
     """
 
     def __init__(self, lower: float = 1, upper: float = 99):
+        """Store the clipping percentiles (0-100) of the training values; nothing is learned yet.
+
+        Following scikit-learn's convention `__init__` only stores its arguments unchanged, so
+        `clone` and `get_params` work and the limits are learned in `fit`.
+        """
         self.lower = lower
         self.upper = upper
 
@@ -308,6 +317,8 @@ class FeatureClipper(OneToOneFeatureMixin, TransformerMixin, BaseEstimator):
         silently turn that feature into a constant.
         """
         a, names = _clean(X)
+        # Set by hand because no sklearn validation helper is called here; the one-to-one mixin's
+        # get_feature_names_out reads both attributes.
         self.n_features_in_ = a.shape[1]
         if names is not None:
             self.feature_names_in_ = names
@@ -331,6 +342,11 @@ class FeatureClipper(OneToOneFeatureMixin, TransformerMixin, BaseEstimator):
         return np.clip(a, self.lower_, self.upper_)
 
     def __sklearn_tags__(self):
+        """scikit-learn estimator tags (1.6+), with `allow_nan` switched on.
+
+        Missing values are legitimate input here: this step sits in front of the imputer, which is
+        what removes them. The tag tells scikit-learn's tooling that NaN is not an error for it.
+        """
         tags = super().__sklearn_tags__()
         tags.input_tags.allow_nan = True
         return tags
@@ -347,6 +363,7 @@ class WinsorizedTargetRegressor(RegressorMixin, BaseEstimator):
     """
 
     def __init__(self, regressor, lower: float = 1, upper: float = 99):
+        """Store the unfitted `regressor` (cloned inside `fit`) and the clipping percentiles (0-100)."""
         self.regressor = regressor
         self.lower = lower
         self.upper = upper
@@ -427,6 +444,12 @@ class ModelSpec:
     pca: float | int | None = None
 
     def __post_init__(self):
+        """Reject an impossible spec at construction, so a bad one can never reach `fit_spec`.
+
+        Checks the family and feature set names, that the target suits the family (big_move exactly
+        for the classifiers, and every target one of TARGETS) and that winsorize / log_target are
+        only used for regression targets. The dataclass is frozen, so a valid spec stays valid.
+        """
         if self.family not in REGRESSOR_FAMILIES + CLASSIFIER_FAMILIES:
             raise ValueError(f"unknown model family {self.family!r}")
         if self.feature_set not in FEATURE_SETS:
@@ -514,6 +537,7 @@ def _estimator(spec: ModelSpec):
         return MLPRegressor(early_stopping=True, validation_fraction=0.15, n_iter_no_change=10,
                             max_iter=1000, random_state=SEED, **p)
     if spec.family == "logistic":
+        # max_iter is raised above scikit-learn's default of 100 to give lbfgs room to converge.
         return LogisticRegression(max_iter=1000, random_state=SEED, **p)
     if spec.family == "knn_clf":
         return KNeighborsClassifier(**p)
@@ -536,6 +560,8 @@ def make_pipeline(spec: ModelSpec) -> Pipeline:
     keeps the fewest components whose explained-variance ratios s_i^2 / sum s_j^2 add up to that
     share. The model then sees the component scores X V_m, which are uncorrelated and fewer.
     """
+    # validate=False keeps the input a DataFrame: fill_history_fallback works by column name, and
+    # a validated copy would turn it into a bare array.
     steps = [("history_fallback", FunctionTransformer(fill_history_fallback, validate=False)),
              ("prep", build_preprocessor(spec.features))]
     if spec.pca is not None:
@@ -547,6 +573,8 @@ def make_pipeline(spec: ModelSpec) -> Pipeline:
         if spec.winsorize:
             model = WinsorizedTargetRegressor(model)
         if spec.log_target:
+            # log1p / expm1 are exact inverses for the non-negative targets, so scikit-learn's
+            # round-trip check (check_inverse) is not needed.
             model = TransformedTargetRegressor(regressor=model, func=np.log1p,
                                                inverse_func=np.expm1, check_inverse=False)
     steps.append(("model", model))
@@ -642,6 +670,8 @@ def tune(family: str, feature_set: str, train: pd.DataFrame, val: pd.DataFrame,
     out = pd.DataFrame(rows)
     scores = out["val_score"].to_numpy(float)
     ok = ~np.isnan(scores)
+    # If every score is NaN (e.g. a validation set with one class) fall back to the first
+    # combination instead of letting nanargmax raise.
     best = (np.nanargmax(scores) if out["metric"].iat[0] == "roc_auc"
             else np.nanargmin(scores)) if ok.any() else 0
     out["selected"] = np.arange(len(out)) == best
@@ -664,9 +694,10 @@ def company_profiles(df: pd.DataFrame, min_events: int = 4) -> pd.DataFrame:
 
     These four numbers describe how big, how erratic and how volatile a company's earnings reactions
     are. Companies with fewer than `min_events` labelled events have no meaningful SD and are
-    left out, as is a company with a missing profile value (k-means cannot take NaN). The caller passes the rows to profile (the default evaluation passes TRAINING rows
-    only, so the profile is as pre-registered as the supervised models). `ticker` is the most frequent
-    ticker of the CIK, for display.
+    left out, as is a company with a missing profile value (k-means cannot take NaN). The caller
+    passes the rows to profile (the default evaluation passes TRAINING rows only, so the profile is
+    as pre-registered as the supervised models). `ticker` is the most frequent ticker of the CIK,
+    for display.
     """
     rows = []
     for cik, g in df[df["abs_move"].notna()].groupby("cik"):
@@ -726,6 +757,8 @@ def elbow_k(curve: pd.DataFrame) -> int:
         return int(curve["k"].iat[0])
     x = (curve["k"] - curve["k"].min()) / (curve["k"].max() - curve["k"].min())
     span = curve["inertia"].max() - curve["inertia"].min()
+    # A flat inertia curve would divide by zero; all zeros puts every point on the chord, so the
+    # distances tie and argmax picks the smallest k.
     y = (curve["inertia"] - curve["inertia"].min()) / span if span > 0 else curve["inertia"] * 0
     x, y = x.to_numpy(float), y.to_numpy(float)
     dx, dy = x[-1] - x[0], y[-1] - y[0]
@@ -750,6 +783,10 @@ def describe_clusters(profiles: pd.DataFrame, labels) -> pd.DataFrame:
 # Freezing a model for the live test
 # ---------------------------------------------------------------------------------------
 def _sha256_file(path: Path) -> str:
+    """Hex SHA-256 of a file's bytes: how `freeze` fingerprints the joblib and the source table.
+
+    `load` recomputes it for the joblib to detect a model file that changed after freezing.
+    """
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
@@ -784,6 +821,7 @@ def freeze(version: str, spec: ModelSpec, train_end_date, table=None, models_dir
     if (joblib_path.exists() or json_path.exists()) and not overwrite:
         raise FileExistsError(f"{version} is already frozen in {out_dir}; pick a new version name")
 
+    # Only a table read from a file has a file to hash; a DataFrame passed in memory leaves it None.
     source_sha = None
     if table is None or isinstance(table, (str, Path)):
         path = Path(table) if table else TABLE_PATH

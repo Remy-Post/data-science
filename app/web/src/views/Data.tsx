@@ -1,14 +1,22 @@
+// Data view: how healthy every input to the live test is (scheduled jobs, option snapshots, price files,
+// Alpha Vantage histories, processed data, provenance).
 import { DASH, dateTimeUtc, int, pct, relative, timeUtc, truncate } from "../format";
 import type { HealthSection } from "../types";
 
+// The scheduled jobs shown, in display order. These are the keys of BOT_SUBJECTS in app/api/data.py: a job missing
+// there is never in `health.jobs`.
 const JOB_NAMES = ["options-snapshot", "daily-data", "sec-collect"] as const;
 
+// Rebuild order for data/processed (README, "Rebuilding the processed data"). Shown to be run in a terminal: the
+// Runs page cannot start these, they are not in app/api/jobs.py.
 const REBUILD = [
   ".venv/bin/python -m src.events",
   ".venv/bin/python -m src.labels",
   ".venv/bin/python -m src.fundamentals",
   ".venv/bin/python -m src.features",
 ];
+// The Results tables stay stale after a rebuild until this rewrites them; it is also the "Validation tables" job
+// on the Runs page.
 const REFRESH_TABLES = ".venv/bin/python -m src.evaluate";
 
 /** "2026-11-05T01:32:17Z" -> "2026-11-05 01:32" (the column header says UTC). */
@@ -16,6 +24,10 @@ function minutes(iso: string): string {
   return dateTimeUtc(iso).replace(" UTC", "");
 }
 
+/**
+ * Newest commit of each scheduled job. The jobs commit their output, so a commit is the proof that one ran;
+ * "none in 10 days" matches the server's look-back (bot_runs(days=10) in app/api/data.py).
+ */
 function Jobs({ health, now }: { health: HealthSection; now: number }) {
   return (
     <section className="panel panel-jobs" aria-labelledby="h-jobs">
@@ -48,6 +60,10 @@ function Jobs({ health, now }: { health: HealthSection; now: number }) {
   );
 }
 
+/**
+ * The most recent option-snapshot runs: start time, trigger and how many tickers' chains came back ok.
+ * "workflow_dispatch" is GitHub's name for a manual run.
+ */
 function Snapshots({ health, now }: { health: HealthSection; now: number }) {
   return (
     <section className="panel panel-snapshots" aria-labelledby="h-snap">
@@ -85,6 +101,10 @@ function Snapshots({ health, now }: { health: HealthSection; now: number }) {
   );
 }
 
+/**
+ * How many of the universe's Alpha Vantage histories are on disk, and which are missing. `share` is 0 for an
+ * empty universe, not NaN. The newest calendar's file name (`calendar_2026-11-04.csv`) is shown as its date.
+ */
 function AlphaVantage({ health }: { health: HealthSection }) {
   const av = health.alpha_vantage;
   const share = av.universe > 0 ? av.have / av.universe : 0;
@@ -109,6 +129,10 @@ function AlphaVantage({ health }: { health: HealthSection }) {
   );
 }
 
+/**
+ * How many price files end on each date, and which are more than 5 sessions behind the newest market bar (the
+ * server counts weekdays). Only reporters are refreshed daily, so a file one day behind is normal and not flagged.
+ */
 function Prices({ health }: { health: HealthSection }) {
   const p = health.prices;
   const dates = Object.entries(p.by_last_date);
@@ -145,6 +169,11 @@ function Prices({ health }: { health: HealthSection }) {
   );
 }
 
+/**
+ * Whether data/processed is out of date: some tickers have an Alpha Vantage history that arrived after the files
+ * were built. If so, lists the commands that rebuild it, in order (REBUILD). The events line appears only when
+ * events_summary.json had data.
+ */
 function Processed({ health }: { health: HealthSection }) {
   const pr = health.processed;
   const ev = health.events;
@@ -176,6 +205,10 @@ function Processed({ health }: { health: HealthSection }) {
   );
 }
 
+/**
+ * Latest retrieval of each dataset (data/_provenance.csv). The tooltip has the full date and time; the clock time
+ * beside the age shows only on wide layouts (`when-wide`).
+ */
 function Provenance({ health, now }: { health: HealthSection; now: number }) {
   return (
     <section className="panel panel-provenance" aria-labelledby="h-prov">
@@ -209,6 +242,10 @@ function Provenance({ health, now }: { health: HealthSection; now: number }) {
   );
 }
 
+/**
+ * The Data view in three columns (`col-a`, `col-b`, `col-c`). On a phone the columns dissolve (`display:
+ * contents`) and the panels flow as one list; wider layouts place them as columns.
+ */
 export function Data({ health, now }: { health: HealthSection; now: number }) {
   return (
     <>

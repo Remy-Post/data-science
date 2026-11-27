@@ -32,7 +32,8 @@ UTC = timezone.utc
 ET = ZoneInfo("America/New_York")  # US market time zone (handles EST/EDT)
 
 
-# --------------------------------------------------------------------------- env
+# ---------------------------------------------------------------------------
+# env Loading
 def load_dotenv(path: Path = ROOT / ".env") -> None:
     """Read KEY=VALUE lines from .env into os.environ (real env vars win).
 
@@ -50,6 +51,8 @@ def load_dotenv(path: Path = ROOT / ".env") -> None:
         os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
 
 
+# Runs at import, and every collector imports this module: .env is loaded before any key is
+# read, and before the two User-Agent constants below look at the environment.
 load_dotenv()
 
 # SEC asks automated clients to identify themselves in the User-Agent header.
@@ -68,7 +71,11 @@ def now_utc() -> datetime:
 
 
 def utc_stamp(dt: datetime | None = None) -> str:
-    """ISO-8601 UTC timestamp with a trailing Z, e.g. 2026-11-04T16:52:10Z."""
+    """ISO-8601 UTC timestamp with a trailing Z, e.g. 2026-11-04T16:52:10Z.
+
+    `dt` must be timezone-aware: astimezone() takes a naive datetime for the machine's local
+    time and would shift the stamp without any error.
+    """
     return (dt or now_utc()).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
@@ -77,6 +84,10 @@ class RateLimiter:
     """Guarantees at least `min_interval` seconds between successive calls."""
 
     def __init__(self, min_interval: float) -> None:
+        """`min_interval` is in seconds. Timing uses time.monotonic(), so a change of the system
+        clock cannot shorten or stretch the gap. Not thread-safe: the collectors send their
+        requests one after another.
+        """
         self.min_interval = min_interval
         self._last = 0.0
 
@@ -92,6 +103,8 @@ class RateLimiter:
 _SECRET_PARAMS = re.compile(r"(?i)\b([\w-]*(?:api[_-]?key|token|secret|passw(?:or)?d)[\w-]*)=[^&\s]+")
 # 'Authorization: Token KEY', also inside a dict repr: {'Authorization': 'Bearer KEY'}.
 _AUTH_HEADER = re.compile(r"(?i)(authorization['\"]?\s*[:=]?\s*['\"]?\w+\s+)[^\s,;'\"}]+")
+# Names of environment variables that hold a secret (ALPHAVANTAGE_API_KEY, TIINGO_API_KEY,
+# APP_RUN_TOKEN, ...). redact() masks their literal values wherever they turn up.
 _SECRET_ENV_NAME = re.compile(r"(?i)(api_?key|token|secret|password)$")
 
 
@@ -107,6 +120,8 @@ def redact(text: str) -> str:
     text = _SECRET_PARAMS.sub(r"\1=REDACTED", text)
     text = _AUTH_HEADER.sub(r"\1REDACTED", text)
     for name, value in os.environ.items():
+        # Short values (empty or a few characters) are skipped: replacing them would mangle
+        # ordinary text, and a real key is much longer.
         if len(value) >= 8 and _SECRET_ENV_NAME.search(name):
             text = text.replace(value, "REDACTED")
     return text
@@ -119,6 +134,9 @@ class HttpError(RuntimeError):
     """
 
     def __init__(self, status: int, url: str, body: str = "") -> None:
+        """`body` is the response text; only its first 200 characters go into the message, so
+        a whole HTML error page cannot flood a log line.
+        """
         super().__init__(redact(f"HTTP {status} for {url} {body[:200]}"))
         self.status = status
 
@@ -141,10 +159,14 @@ class _KeepKeysAtHome(urllib.request.HTTPRedirectHandler):
 
 def _origin(url: str) -> tuple[str, str]:
     """(scheme, host[:port]) of a URL, lower-cased: what must match for a key to be re-sent."""
+    # _origin("https://API.Tiingo.com/tiingo/daily/aapl/prices") -> ("https", "api.tiingo.com")
+    # _origin("http://localhost:8080/path")                      -> ("http", "localhost:8080")
     parts = urllib.parse.urlsplit(url)
     return parts.scheme.lower(), parts.netloc.lower()
 
 
+# Every request goes through this opener, not urllib.request.urlopen: that is what puts the
+# redirect guard above in force.
 _opener = urllib.request.build_opener(_KeepKeysAtHome)
 
 
@@ -152,6 +174,8 @@ def _error_text(err: urllib.error.HTTPError) -> str:
     """Readable one-line text of an error response (bodies can be gzip-compressed)."""
     try:
         body = err.read()
+        # b"\x1f\x8b" is the gzip magic number: a compressed body is recognised even when the
+        # Content-Encoding header does not say so.
         if err.headers.get("Content-Encoding") == "gzip" or body[:2] == b"\x1f\x8b":
             body = gzip.decompress(body)
         text = body.decode("utf-8", "replace")
@@ -173,9 +197,11 @@ def http_get(
 
     Retries with exponential back-off on 429, 5xx and network errors; raises
     HttpError straight away on other 4xx codes (e.g. 404 = no such ticker).
+    `retries` counts attempts after the first one (retries=4 allows five requests).
     `extra_headers` carries API keys (e.g. Tiingo's Authorization header) so they
     never appear in URLs, logs or exception messages.
     """
+    # urllib never decompresses for us: ask for gzip (smaller transfers) and unpack it below.
     headers = {"User-Agent": user_agent, "Accept-Encoding": "gzip", **(extra_headers or {})}
     for attempt in range(retries + 1):
         if limiter:
@@ -198,6 +224,8 @@ def http_get(
             # response cut off mid-body (IncompleteRead) or a garbled status line.
             if attempt == retries:
                 raise
+        # Back-off of 1, 2, 4, 8 ... s plus up to 1 s of jitter, so jobs that fail together do not
+        # retry in step; capped at 60 s.
         time.sleep(min(60, 2 ** attempt + random.random()))
     raise RuntimeError("unreachable")
 
@@ -214,6 +242,7 @@ def write_csv(path: Path, rows: Iterable[Mapping], fieldnames: Sequence[str]) ->
     The file is written under a temporary name and moved into place at the end, so a
     crash or a full disk never leaves a truncated file where a resumable job (which
     skips tickers that already have a file) would mistake it for a finished one.
+    Keys in a row that are not in `fieldnames` are ignored: `fieldnames` alone sets the columns.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
@@ -227,6 +256,7 @@ def write_csv(path: Path, rows: Iterable[Mapping], fieldnames: Sequence[str]) ->
                 writer.writerow(row)
                 n += 1
         os.replace(tmp, path)
+    # BaseException, so Ctrl-C and SystemExit also remove the half-written temporary file.
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
@@ -234,7 +264,11 @@ def write_csv(path: Path, rows: Iterable[Mapping], fieldnames: Sequence[str]) ->
 
 
 def append_csv(path: Path, rows: Iterable[Mapping], fieldnames: Sequence[str]) -> int:
-    """Append rows to a plain CSV, writing the header first if the file is new."""
+    """Append rows to a plain CSV, writing the header first if the file is new.
+
+    Appends in place, so unlike write_csv it is not atomic; its only caller is the provenance
+    log, which appends one short row at a time.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     new_file = not path.exists()
     n = 0
@@ -269,6 +303,8 @@ def log_provenance(dataset: str, source: str, rows: int, path: Path, notes: str 
         shown = str(path.relative_to(ROOT))
     except ValueError:      # output written outside the project (e.g. --out /tmp/x)
         shown = str(path)
+    # dataset, source and notes can carry exception text (and with it a URL holding a key), so
+    # all three are redacted.
     append_csv(
         PROVENANCE,
         [{

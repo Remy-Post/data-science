@@ -1,3 +1,4 @@
+// Page header: the title, the data-freshness status line and the tab navigation.
 import { relative, truncate } from "../format";
 import { VIEWS } from "../hooks";
 import type { Snapshot, View } from "../types";
@@ -7,11 +8,20 @@ const LABELS: Record<View, string> = { live: "Live", results: "Results", data: "
 interface Props {
   view: View;
   snapshot: Snapshot | null;
+  /** Where the snapshot came from; null until the first load. */
   source: "live" | "static" | null;
+  /** The newest refresh failed, but an older snapshot is still on screen. */
   refreshFailed: boolean;
+  /** The shared clock (useNow), for the age in "data as of". */
   now: number;
 }
 
+/**
+ * Title, status line and tab bar. The status line is `aria-live="polite"`, so a switch from live data to the
+ * offline copy, or a failed refresh, is announced to screen readers without interrupting them. "Data as of" is
+ * the snapshot's own build time, so an offline copy shows how old it is. The commit subject is cut to 72
+ * characters (the full text is in the tooltip) to keep the status on one line.
+ */
 export function Header({ view, snapshot, source, refreshFailed, now }: Props) {
   const commit = snapshot?.meta.commit ?? null;
   return (

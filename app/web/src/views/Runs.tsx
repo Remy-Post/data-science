@@ -1,3 +1,4 @@
+// Runs view: unlock with the run token, start one of the allowlisted jobs on the project Mac, and follow its output.
 import { Play, Square } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { cancelRun, checkToken, getStoredToken, loadJobs, startRun, storeToken, streamRun } from "../api";
@@ -5,13 +6,20 @@ import { DASH, dateTimeUtc, elapsed, relative } from "../format";
 import { useNow } from "../hooks";
 import type { JobsResponse, RunInfo, RunStatus } from "../types";
 
+// ANSI CSI escape sequences (colours, cursor moves). The output pane is plain text, where they would show as
+// stray "[0m" fragments, so they are stripped from every line. Other control characters pass through.
 const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
 
-/** The output pane keeps the newest lines only; a long run would otherwise make every flush slower. */
+/**
+ * The output pane keeps the newest lines only; a long run would otherwise make every flush slower. (The server
+ * keeps up to 20,000 lines per run, MAX_LINES in app/api/jobs.py.)
+ */
 const MAX_LINES = 5000;
 
 interface Props {
+  /** The snapshot came from the live API, not the offline copy. */
   online: boolean;
+  /** The server has a usable run token configured (always false on the offline copy). */
   runsEnabled: boolean;
   /** Changes whenever a fresh snapshot arrives; refreshes the recent-runs list with it. */
   version: number;
@@ -21,6 +29,15 @@ function statusClass(s: RunStatus): string {
   return s === "ok" ? "st-scored" : s === "running" ? "st-running" : "st-warn";
 }
 
+/**
+ * Token unlock, job list, live output and recent runs.
+ *
+ * Output path: streamRun delivers lines into `pending` (a ref), which is flushed into the `lines` state in
+ * batches, and `lines` keeps only the newest MAX_LINES. `received` counts the lines taken from the stream and is
+ * where a restarted stream resumes. The token lives in sessionStorage (api.ts) and in `token`; runs are
+ * `unlocked` only when the server allows them as well. Every view stays mounted (see App), so a followed run
+ * keeps streaming while another tab is showing.
+ */
 export function Runs({ online, runsEnabled, version }: Props) {
   const [jobs, setJobs] = useState<JobsResponse | null>(null);
   const [jobsFromCopy, setJobsFromCopy] = useState(false);
@@ -35,6 +52,11 @@ export function Runs({ online, runsEnabled, version }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
   const [follow, setFollow] = useState(true);
 
+  // Refs hold what the stream callbacks and effects read without causing a render: the stream's AbortController,
+  // the lines waiting to be flushed (`pending`) and the timer that flushes them, the output pane element,
+  // whether the pane follows the end (`stick`; the `follow` state mirrors it for the "Jump to the end" button),
+  // how many lines of the active run have arrived (`received`, where a restarted stream resumes) and how many
+  // were trimmed off the front (`droppedRef`; the `dropped` state mirrors it for display).
   const abort = useRef<AbortController | null>(null);
   const pending = useRef<string[]>([]);
   const flushTimer = useRef<number | null>(null);
@@ -44,10 +66,14 @@ export function Runs({ online, runsEnabled, version }: Props) {
   const droppedRef = useRef(0);
 
   const running = active?.status === "running";
+  // Ticks every second only while a run is going (its elapsed clock); the slow clock is enough for "x min ago".
   const now = useNow(running ? 1000 : 30_000);
+  // Runs need the live API with a token configured; the offline copy and its job list can only be read.
+  // `unlocked` also needs the token the user entered.
   const enabled = online && runsEnabled && !jobsFromCopy;
   const unlocked = enabled && token !== null;
 
+  // With `online` false the static copy's job list is the only one that can answer, so the API is not tried.
   const refreshJobs = useCallback(() => {
     loadJobs(online)
       .then((j) => {
@@ -66,6 +92,7 @@ export function Runs({ online, runsEnabled, version }: Props) {
       });
   }, [online]);
 
+  // Re-read the job list whenever a fresh snapshot arrives (about once a minute); that also refreshes "Recent runs".
   useEffect(() => {
     refreshJobs();
   }, [version, refreshJobs]);
@@ -75,6 +102,8 @@ export function Runs({ online, runsEnabled, version }: Props) {
     setToken(null);
   }, []);
 
+  // Moves the lines collected in `pending` into state in one update. They are batched (see onLine) because a
+  // state update per line of a verbose job would re-render the pane for every line.
   const flush = useCallback(() => {
     flushTimer.current = null;
     const batch = pending.current;
@@ -82,6 +111,7 @@ export function Runs({ online, runsEnabled, version }: Props) {
     pending.current = [];
     setLines((prev) => {
       const all = prev.concat(batch);
+      // Keep the newest MAX_LINES and count what fell off, so the pane can say so.
       if (all.length <= MAX_LINES) return all;
       droppedRef.current += all.length - MAX_LINES;
       setDropped(droppedRef.current);
@@ -89,6 +119,8 @@ export function Runs({ online, runsEnabled, version }: Props) {
     });
   }, []);
 
+  // Follows `run`'s output from the number of lines already received. `retried` limits the automatic restart
+  // after a stream error to one.
   const streamFrom = useCallback(
     (run: RunInfo, tok: string, ctl: AbortController, retried: boolean) => {
       void streamRun(
@@ -99,15 +131,19 @@ export function Runs({ online, runsEnabled, version }: Props) {
           onLine: (l) => {
             received.current += 1;
             pending.current.push(l.replace(ANSI, ""));
+            // The first line arms an 80 ms timer; the flush then takes everything that arrived by then.
             if (flushTimer.current === null) flushTimer.current = window.setTimeout(flush, 80);
           },
           onEnd: (final) => {
+            // Show the last lines before the status flips. An end event from a stream that is no longer the
+            // active run (a newer one was attached meanwhile) must not overwrite it.
             flush();
             setActive((cur) => (cur && cur.id === final.id ? final : cur));
             refreshJobs();
           },
           onError: (m) => {
             flush();
+            // "wrong token" is the message streamRun gives for HTTP 401.
             if (m === "wrong token") {
               setNotice("The token was refused; locked.");
               lock();
@@ -124,6 +160,7 @@ export function Runs({ online, runsEnabled, version }: Props) {
     [flush, lock, refreshJobs],
   );
 
+  // Follow `run` from its first line: stop the previous stream, clear the pane and the counters, follow the end again.
   const attach = useCallback(
     (run: RunInfo, tok: string) => {
       abort.current?.abort();
@@ -143,7 +180,8 @@ export function Runs({ online, runsEnabled, version }: Props) {
     [streamFrom],
   );
 
-  // Pick up a run that is already going (page reload, another tab) once unlocked.
+  // Pick up a run that is already going (page reload, another tab) once unlocked. Only once, so a later job-list
+  // refresh does not pull the pane away from a run the user chose to view; unlock() re-arms it.
   const attachedOnce = useRef(false);
   useEffect(() => {
     if (!unlocked || !jobs || attachedOnce.current || token === null) return;
@@ -163,6 +201,7 @@ export function Runs({ online, runsEnabled, version }: Props) {
   const onScroll = () => {
     const el = pane.current;
     if (!el) return;
+    // Within 24 px of the bottom counts as the end: scroll positions can be fractional and never land exactly on it.
     const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
     stick.current = atEnd;
     setFollow(atEnd);
@@ -175,6 +214,8 @@ export function Runs({ online, runsEnabled, version }: Props) {
     setFollow(true);
   };
 
+  // Checks the token with the server before keeping it, so a typo is refused here (and counted once by the
+  // server's throttle).
   const unlock = async (e: FormEvent) => {
     e.preventDefault();
     const t = input.trim();
@@ -187,6 +228,7 @@ export function Runs({ online, runsEnabled, version }: Props) {
       storeToken(t);
       setToken(t);
       setInput("");
+      // Let the effect above adopt a run that is already going.
       attachedOnce.current = false;
     } else {
       setAuthMsg(
@@ -209,6 +251,7 @@ export function Runs({ online, runsEnabled, version }: Props) {
       setNotice(`busy: ${r.message}`);
       refreshJobs();
     } else if (r.kind === "unauthorized") {
+      // Refused, throttled or runs disabled: forget the token.
       lock();
       setAuthMsg("The token was refused. Enter it again.");
     } else {
@@ -222,6 +265,8 @@ export function Runs({ online, runsEnabled, version }: Props) {
     if (!ok) setNotice("Could not stop the run (it may have just ended).");
   };
 
+  // Why the Run buttons are disabled, the most basic cause first; null when they can be used. Shown as text and
+  // as the buttons' tooltip.
   const reason: string | null = !online || jobsFromCopy
     ? "Run buttons are disabled: this is the offline copy and the project Mac is not reachable."
     : !runsEnabled
@@ -232,11 +277,15 @@ export function Runs({ online, runsEnabled, version }: Props) {
           ? "Run buttons are disabled while a run is in progress."
           : null;
 
+  // Frozen at the end time once the run has ended, otherwise ticking against `now`. `now` is the browser's clock
+  // and the start time the server's, so skew can put it a few seconds off; elapsed() clamps a negative value to 0.
   const clock = active
     ? elapsed(((active.ended_utc ? Date.parse(active.ended_utc) : now) - Date.parse(active.started_utc)) / 1000)
     : null;
   const recent = jobs?.runs ?? [];
 
+  // The output pane shows a hint before any run is attached; once attached, the kept lines (preceded by a notice
+  // when the oldest were trimmed), or "Waiting for output" / "No output." while there are none.
   return (
     <>
       <p className="view-lede panel-lede">

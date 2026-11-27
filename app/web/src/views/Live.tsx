@@ -1,9 +1,14 @@
+// Live view: where the live window stands, the running score, every registered report and the reports still to come.
 import { useMemo, type CSSProperties } from "react";
 import { DotStrip, Legend } from "../components/Marks";
 import { DASH, dateTimeUtc, pct, sessionWord, weekday } from "../format";
 import type { LiveEvent, LiveSection, UpcomingReport } from "../types";
 
-/** Shared scale for the dot strips: 0 to the largest value shown, rounded up to a whole percent. */
+/**
+ * Shared scale for the dot strips: 0 to the largest value shown, rounded up to a whole percent. One scale for
+ * every row so the strips compare across rows; whole percents so the axis label is a round number; at least 1%
+ * so an empty table or all-zero values never make DotStrip divide by zero.
+ */
 function stripMax(events: LiveEvent[]): number {
   let m = 0;
   for (const e of events) {
@@ -14,9 +19,15 @@ function stripMax(events: LiveEvent[]): number {
   return Math.max(0.01, Math.ceil(m * 100) / 100);
 }
 
+/**
+ * The "Live window" panel: how far through the window's trading sessions the live test is. `sessions_done`
+ * counts sessions strictly before today (New York), so "Session N of M" names the one under way or, on a
+ * weekend or holiday, the next. An empty window shows an empty meter instead of dividing by zero.
+ */
 function Window({ live }: { live: LiveSection }) {
   const w = live.window;
   const done = Math.min(w.sessions_done, w.sessions);
+  // ISO dates compare correctly as strings.
   const before = w.today < w.start;
   const closed = done >= w.sessions;
   const headline = before ? "Window opens soon" : closed ? "Window closed" : `Session ${done + 1} of ${w.sessions}`;
@@ -35,6 +46,11 @@ function Window({ live }: { live: LiveSection }) {
   );
 }
 
+/**
+ * Mean absolute error of B0, v0 and the options-implied move on the reports scored so far. Display only: the
+ * official scoring is the scorer's job (see app/api/data.py). Two decimals, because the three differ little
+ * (format.ts).
+ */
 function Score({ live }: { live: LiveSection }) {
   const s = live.score;
   const rows: { key: string; label: string; cls: string }[] = [
@@ -82,10 +98,17 @@ function Score({ live }: { live: LiveSection }) {
   );
 }
 
+/** "bar missing" is styled as a warning: it means data is late, not just that the report is still to come. */
 function statusClass(s: LiveEvent["status"]): string {
   return s === "scored" ? "st-scored" : s === "bar missing" ? "st-warn" : "st-pending";
 }
 
+/**
+ * The "Reports" table, newest report first (the API's order), with one dot strip per row on a shared scale.
+ * Below the laptop width the `stack until-laptop` table turns into cards, each cell labelled by its data-label
+ * attribute. laptop.css reads `--rows` to stretch the rows so a short table fills its panel (the CSSProperties
+ * cast is needed because custom properties are not in its type).
+ */
 function Events({ live }: { live: LiveSection }) {
   const events = live.events;
   const max = useMemo(() => stripMax(events), [events]);
@@ -155,7 +178,12 @@ function Events({ live }: { live: LiveSection }) {
   );
 }
 
+/**
+ * Upcoming reports grouped by report date, oldest day first; within a day pre-market before after-close (the
+ * order of the releases), then by ticker.
+ */
 function groupByDate(rows: UpcomingReport[]): [string, UpcomingReport[]][] {
+  // Anything else (intraday, an unknown value) goes last.
   const order = (s: string) => (s === "pre_market" ? 0 : s === "after_close" ? 1 : 2);
   const map = new Map<string, UpcomingReport[]>();
   for (const r of rows) {
@@ -168,6 +196,10 @@ function groupByDate(rows: UpcomingReport[]): [string, UpcomingReport[]][] {
     .map(([d, list]) => [d, [...list].sort((a, b) => order(a.expected_session) - order(b.expected_session) || a.ticker.localeCompare(b.ticker))]);
 }
 
+/**
+ * The next reports from `live.upcoming` (the server returns at most 40), each marked once its predictions are
+ * registered. "Today" is the window's New York date, not the browser's.
+ */
 function Upcoming({ live }: { live: LiveSection }) {
   const groups = useMemo(() => groupByDate(live.upcoming), [live.upcoming]);
   return (
@@ -202,6 +234,7 @@ function Upcoming({ live }: { live: LiveSection }) {
   );
 }
 
+/** The Live view. Display only: the page never registers or edits a prediction. */
 export function Live({ live }: { live: LiveSection }) {
   return (
     <>

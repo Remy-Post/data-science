@@ -41,8 +41,8 @@ FIELDS = ["date", "open", "high", "low", "close", "volume", "adjOpen", "adjHigh"
           "adjClose", "adjVolume", "divCash", "splitFactor"]
 DEFAULT_START = "2003-01-01"   # >= 250 sessions before the first Item 2.02 events (Aug 2004)
 EXTRA_TICKERS = ["QQQ", "SPY"]
-QUOTA_WAIT_S = 15 * 60
-QUOTA_RETRIES = 4
+QUOTA_WAIT_S = 15 * 60   # wait after an HTTP 429 (the hourly allocation is used up)
+QUOTA_RETRIES = 4        # four waits of 15 minutes span one full hour of the quota window
 
 # Live-window reporters first (RESOURCES.md F), so baseline predictions can start early.
 PRIORITY = """QCOM APP MELI ARM QQQ SPY ABNB AXON MCHP MNST TEAM VRSK CHTR MRNA CEG RKLB TTWO
@@ -117,11 +117,19 @@ def _ohlcv(bar: dict) -> tuple[float, ...]:
 
 
 def fetch(ticker: str, start: str, end: str, limiter: RateLimiter) -> list[dict]:
-    """One Tiingo request for [start, end]; waits out an hourly-quota 429."""
+    """One Tiingo request for [start, end]; waits out an hourly-quota 429.
+
+    Every bad answer leaves as an HttpError, so run() handles them in one place: the API's own
+    error status, or a synthetic 404 (an error object instead of a list of bars) or 502 (the body
+    is not JSON, or its rows are not in the expected shape).
+    """
     headers_key = api_key()
+    # A dot in a ticker (a share class such as BRK.B) is written as a dash in Tiingo's URLs.
     url = URL.format(ticker=ticker.replace(".", "-"), start=start, end=end)
     for attempt in range(QUOTA_RETRIES + 1):
         try:
+            # http_get's two quick retries come first; a 429 that survives them means the hourly
+            # allocation is used up, so it is waited out below.
             body = http_get(url, limiter=limiter, retries=2, timeout=120,
                             extra_headers={"Authorization": f"Token {headers_key}",
                                            "Content-Type": "application/json"})
@@ -138,6 +146,7 @@ def fetch(ticker: str, start: str, end: str, limiter: RateLimiter) -> list[dict]
     if isinstance(data, dict):  # Tiingo reports some errors as JSON objects
         raise HttpError(404, url.split("?")[0], json.dumps(data)[:200])
     try:
+        # Dates arrive as timestamps (2026-11-03T00:00:00.000Z); only YYYY-MM-DD is kept.
         return [{**{k: row.get(k) for k in FIELDS}, "date": row["date"][:10]} for row in data]
     except (KeyError, TypeError, AttributeError):
         raise HttpError(502, url.split("?")[0], "unexpected row format") from None
@@ -159,6 +168,7 @@ def run(tickers: list[str], start: str, end: str, update: bool, force: bool,
             continue
         incremental = bool(stored and update and not force)
         fetch_start = update_start(stored) if incremental else start
+        # ISO dates compare correctly as text: a start after `end` means the file reaches `end`.
         if incremental and fetch_start > end:
             skipped += 1
             continue
@@ -167,6 +177,9 @@ def run(tickers: list[str], start: str, end: str, update: bool, force: bool,
             if incremental:
                 old = {r["date"]: r for r in stored}
                 fresh = [r for r in rows if r["date"] >= fetch_start]
+                # A bar is changed if it is new or its open/high/low/close/volume differ. A flat
+                # placeholder that Tiingo has since corrected differs; one still unchanged does not
+                # and is left alone.
                 changed = [r for r in fresh if r["date"] not in old
                            or _ohlcv(r) != _ohlcv(old[r["date"]])]
                 if not changed:             # weekend or holiday: nothing to add, keep the file
@@ -199,10 +212,12 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--tickers", nargs="*")
     parser.add_argument("--start", default=DEFAULT_START)
+    # date.today() is the machine's local date, not New York's.
     parser.add_argument("--end", default=date.today().isoformat())
     parser.add_argument("--update", action="store_true",
                         help="append the days after each file's last date")
     parser.add_argument("--force", action="store_true", help="refetch every ticker in full")
+    # 75 s apart is 48 requests an hour, just under the free tier's 50.
     parser.add_argument("--spacing", type=float, default=75.0, help="seconds between requests")
     args = parser.parse_args(argv)
     run(args.tickers or ordered_tickers(), args.start, args.end, args.update, args.force,

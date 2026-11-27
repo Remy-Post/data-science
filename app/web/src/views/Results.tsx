@@ -1,9 +1,16 @@
+// Results view: the validation tables (regression, classification, hypothesis tests) and the figures. All of it
+// comes from the 2022-2023 validation split; the test set is never read.
 import { ExternalLink } from "lucide-react";
 import { useMemo } from "react";
 import { figureUrl } from "../api";
 import { DASH, frac, modelName, pct, pvalue, signed, signedPercent } from "../format";
 import type { ResultsSection } from "../types";
 
+/**
+ * Validation regression table: MAE of the predicted |move| per model, and how each compares with the baseline
+ * B0. `lowest` tags the model with the smallest MAE. Model ids here are lowercase ("b0") as in the validation
+ * tables, and B0's own "vs B0" cell is a dash because a comparison with itself says nothing.
+ */
 function Regression({ results }: { results: ResultsSection }) {
   const rows = results.regression;
   const lowest = useMemo(() => {
@@ -58,6 +65,7 @@ function Regression({ results }: { results: ResultsSection }) {
   );
 }
 
+/** Validation classification table: does the model flag a big move? Scores are fractions with three decimals, not percents. */
 function Classification({ results }: { results: ResultsSection }) {
   const rows = results.classification;
   return (
@@ -98,6 +106,11 @@ function Classification({ results }: { results: ResultsSection }) {
   );
 }
 
+/**
+ * Hypothesis tests on the validation split, collapsed by default. The summary names the smallest Holm-adjusted
+ * p-value (Holm corrects for the number of tests run). The distinct `note`s the tests carry are shown once
+ * under the table instead of on every row.
+ */
 function Tests({ results }: { results: ResultsSection }) {
   const rows = results.tests;
   const notes = [...new Set(rows.map((t) => t.note).filter((n): n is string => !!n))];
@@ -163,6 +176,11 @@ function Tests({ results }: { results: ResultsSection }) {
   );
 }
 
+/**
+ * Gallery of the validation figures; each opens the full PNG in a new tab. The images are lazy: every view stays
+ * mounted while hidden, and browsers hold back a lazy image inside a hidden view, so the PNGs are fetched only
+ * once this tab is opened.
+ */
 function Figures({ results, source }: { results: ResultsSection; source: "live" | "static" }) {
   return (
     <section className="panel panel-figures" aria-labelledby="h-fig">
@@ -193,6 +211,10 @@ function Figures({ results, source }: { results: ResultsSection; source: "live" 
   );
 }
 
+/**
+ * The Results view. The lede repeats the split ("Validation, 2022-2023"; the API's `results.split` says the same
+ * but is not used) and shows `n` from the first table that has one.
+ */
 export function Results({ results, source }: { results: ResultsSection; source: "live" | "static" }) {
   const n = results.regression[0]?.n ?? results.classification[0]?.n ?? null;
   return (

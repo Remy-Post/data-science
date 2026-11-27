@@ -37,6 +37,8 @@ NYSE_HOLIDAYS = {
     date(2027, 1, 1), date(2027, 1, 18), date(2027, 2, 15), date(2027, 3, 26), date(2027, 5, 31),
     date(2027, 6, 18), date(2027, 7, 5), date(2027, 9, 6), date(2027, 11, 25), date(2027, 12, 24),
 }
+# A little past the end of the live window (2027-03-14, EDGE_CASES G.41), so every live
+# release still has a next session to take as its reaction day.
 FUTURE_UNTIL = date(2027, 3, 31)
 
 
@@ -50,6 +52,8 @@ def early_close(d: date) -> bool:
     if d.weekday() >= 5:
         return False
     if d.month == 11:
+        # Thanksgiving is the 4th Thursday of November (weekday() == 3); the early close is
+        # the Friday after it.
         thursdays = [x for x in range(1, 31) if date(d.year, 11, x).weekday() == 3]
         return d.day == thursdays[3] + 1
     if d.month == 12 and d.day == 24:
@@ -63,6 +67,11 @@ class TradingCalendar:
     """Sorted list of NYSE sessions with the lookups the event logic needs."""
 
     def __init__(self, sessions: Iterable[date]) -> None:
+        """Build the calendar from any iterable of session dates.
+
+        Duplicates are removed and the dates sorted, because every lookup below relies on a
+        sorted list (bisect) and the set only serves the O(1) is_session membership test.
+        """
         self.sessions: list[date] = sorted(set(sessions))
         self._set = set(self.sessions)
 
@@ -78,6 +87,9 @@ class TradingCalendar:
                 days |= set(pd.to_datetime(pd.read_csv(path, usecols=["date"])["date"]).dt.date)
         if not days:
             raise FileNotFoundError("no QQQ/SPY price files: run collectors.prices_tiingo first")
+        # Rule-based days start only after the last price date. Earlier closures (holidays and
+        # one-offs) are simply absent from the price files, so NYSE_HOLIDAYS only has to cover
+        # the future.
         last = max(days)
         d = last + timedelta(days=1)
         while d <= future_until:
@@ -97,6 +109,8 @@ class TradingCalendar:
 
     def next_session(self, d: date) -> date:
         """First session strictly after d."""
+        # bisect_right lands after d when d itself is a session, and at the next session when
+        # it is not, so one call covers both cases.
         i = bisect_right(self.sessions, d)
         if i >= len(self.sessions):
             raise ValueError(f"no session after {d}")
@@ -104,6 +118,8 @@ class TradingCalendar:
 
     def prev_session(self, d: date) -> date:
         """Last session strictly before d."""
+        # bisect_left is the position of d (or of the next session when d is not one), so the
+        # entry before it is strictly earlier than d.
         i = bisect_left(self.sessions, d)
         if i == 0:
             raise ValueError(f"no session before {d}")
@@ -145,6 +161,8 @@ class TradingCalendar:
         """
         ts_et = _in_et(ts_et)
         d, t = ts_et.date(), ts_et.time()
+        # Weekend or holiday release: treated as pre_market of the next session (A.4), but
+        # flagged so the event can be audited or excluded.
         if not self.is_session(d):
             return "pre_market", 1
         if t < OPEN:

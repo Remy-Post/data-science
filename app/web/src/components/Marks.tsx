@@ -1,9 +1,17 @@
+// Chart marks for the Live table: the dot strip drawn in each row, and the legend above the table.
 import type { LiveEvent } from "../types";
 import { pct } from "../format";
 
-/** The per-row dot strip on one shared 0..max scale; marks are positioned in percent of the strip width. */
+/**
+ * The per-row dot strip on one shared 0..max scale; marks are positioned in percent of the strip width.
+ * `max` is the same for every row (see stripMax in Live.tsx), so strips compare across rows; a larger value is
+ * clamped to the strip's end rather than drawn outside it. Only the models B0 and v0 are drawn. SVG paints in
+ * source order, so the realized mark sits on top where marks coincide. The marks alone say nothing to a screen
+ * reader, so the numbers are repeated as text in `aria-label` and <title>.
+ */
 export function DotStrip({ event, max }: { event: LiveEvent; max: number }) {
   const x = (v: number) => `${Math.min(100, Math.max(0, (v / max) * 100))}%`;
+  // `!= null` also catches undefined: a model that made no prediction for this report has no key.
   const b0 = event.predictions["B0"];
   const v0 = event.predictions["v0"];
   const parts = [
@@ -27,7 +35,10 @@ export function DotStrip({ event, max }: { event: LiveEvent; max: number }) {
   );
 }
 
-/** Legend, once above the table. Shapes as well as colours tell the series apart. */
+/**
+ * Legend, once above the table. Shapes as well as colours tell the series apart. `scaleMax` is the shared strip
+ * scale as a fraction; stripMax rounds it up to a whole percent, which is why it prints without decimals.
+ */
 export function Legend({ scaleMax }: { scaleMax: number }) {
   const items: { cls: string; label: string; shape: "circle" | "rect" }[] = [
     { cls: "mk-b0", label: "B0 (own past moves)", shape: "circle" },
