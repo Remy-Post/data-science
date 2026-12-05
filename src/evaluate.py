@@ -36,6 +36,7 @@ import argparse
 import json
 import sys
 from dataclasses import replace
+from functools import wraps
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -43,6 +44,7 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 import sklearn
+from matplotlib import rc_context
 from matplotlib.colors import to_rgb
 from matplotlib.figure import Figure
 from scipy import stats
@@ -75,6 +77,8 @@ ROBUSTNESS_VARIANTS = (
 )
 BIG_MOVE_MULTIPLE = 2.0          # big_move = abs_move > 2 * sigma20 (PLAN_DETAILS 2)
 FLOAT_FORMAT = "%.6g"
+# Hand-given names of the four k-means clusters in the report (seed 42 numbering).
+CLUSTER_NAMES = {1: "steady non-tech", 2: "established tech", 3: "volatile non-tech", 0: "high-growth"}
 
 
 # ---------------------------------------------------------------------------------------
@@ -193,6 +197,39 @@ def two_sample_test(a, b) -> dict:
         res = stats.ttest_ind(a, b, equal_var=False)
         out.update(statistic=float(res.statistic), df=float(res.df), p_value=float(res.pvalue))
     return out
+
+
+def within_company_test(table: pd.DataFrame) -> pd.DataFrame:
+    """Welch test of tech vs non-tech on each company's mean abs_move, one row per company.
+
+    The event-level test in `hypothesis_table` treats the events of one company as independent. This
+    averages them first, so the unit is the company and the p-value is the more honest one.
+    """
+    means = table.dropna(subset=["abs_move"]).groupby("ticker").agg(
+        abs_move=("abs_move", "mean"), tech=("tech", "first"))
+    w = two_sample_test(means.loc[means["tech"] == 1, "abs_move"], means.loc[means["tech"] == 0, "abs_move"])
+    return pd.DataFrame([{"comparison": "company mean abs_move: tech minus non-tech", "n": w["n"],
+                          "n2": w["n2"], "mean_diff": w["mean_diff"], "statistic": w["statistic"],
+                          "df": w["df"], "p_value": w["p_value"]}])
+
+
+def mlp_train_vs_validation(train: pd.DataFrame, val: pd.DataFrame) -> pd.DataFrame:
+    """Training and validation MAE of every MLP in the tuning grid (fit on `train`).
+
+    Shows the overfitting of the larger networks: the training error falls as the network grows
+    while the validation error rises.
+    """
+    rows = []
+    for feature_set in ("v0", "full"):
+        for params in M.GRIDS["mlp"]:
+            spec = M.ModelSpec("mlp", feature_set, dict(params))
+            fit, ev = M.fit_rows(train, spec.target), M.score_rows(val, spec.target)
+            pipe = M.fit_spec(spec, fit)
+            rows.append({"model": spec.label, "params": json.dumps(spec.to_dict()["params"], sort_keys=True),
+                         "n_fit": len(fit), "n_val": len(ev),
+                         "train_mae": mean_absolute_error(fit[spec.target], M.predict_spec(spec, pipe, fit)),
+                         "val_mae": mean_absolute_error(ev[spec.target], M.predict_spec(spec, pipe, ev))})
+    return pd.DataFrame(rows)
 
 
 def class_balance(table: pd.DataFrame) -> pd.DataFrame:
@@ -426,6 +463,15 @@ def _subplots(nrows: int = 1, ncols: int = 1, figsize=(6, 4), **kwargs):
     return fig, fig.subplots(nrows, ncols, **kwargs)
 
 
+def _small_text(plot):
+    """Draw a figure with 8 pt text: the report prints two-panel figures about 6.3 inches wide."""
+    @wraps(plot)
+    def wrapper(*args, **kwargs):
+        with rc_context({"font.size": 8}):
+            return plot(*args, **kwargs)
+    return wrapper
+
+
 def _save(fig, path: Path, dpi: int = 150) -> Path:
     """Write a figure as a PNG (150 dpi by default; the report passes more for figures it prints small).
 
@@ -436,12 +482,13 @@ def _save(fig, path: Path, dpi: int = 150) -> Path:
     return path
 
 
+@_small_text
 def plot_error_distributions(preds: pd.DataFrame, models: list[str], path: Path, title: str) -> Path:
     """|error| of B0 and the models: overlaid histograms (B0 vs the first model) and box plots."""
     labels = ["b0"] + [m for m in models if m in preds.columns]
     err = {m: (preds["y"] - preds[m]).abs() * 100 for m in labels}
     colours = _palette(labels)
-    fig, (ax1, ax2) = _subplots(1, 2, figsize=(11, 4.2), gridspec_kw={"width_ratios": [1, 1.3]})
+    fig, (ax1, ax2) = _subplots(1, 2, figsize=(6.4, 3.3), gridspec_kw={"width_ratios": [1, 1.3]})
     # Axis ends at the largest 99th percentile and errors beyond it are piled into the last bin
     # (clip below), so a few huge misses do not stretch the histogram flat.
     top = max(e.quantile(0.99) for e in err.values())
@@ -457,7 +504,7 @@ def plot_error_distributions(preds: pd.DataFrame, models: list[str], path: Path,
     for tick in ax2.get_xticklabels():
         tick.set_ha("right")
     fig.suptitle(title)
-    return _save(fig, path)
+    return _save(fig, path, dpi=300)
 
 
 def plot_pred_vs_actual(preds: pd.DataFrame, model: str, path: Path, title: str) -> Path:
@@ -520,27 +567,36 @@ def plot_elbow(curve: pd.DataFrame, k: int, path: Path) -> Path:
     return _save(fig, path)
 
 
+@_small_text
 def plot_cluster_profiles(profiles: pd.DataFrame, labels, path: Path) -> Path:
-    """Company clusters: scatter of mean vs SD of |move| and a heatmap of standardised cluster means."""
+    """Company clusters: scatter of mean vs SD of |move| and a heatmap of standardised cluster means.
+
+    Clusters are ordered and named as in the report's cluster table (smallest mean move first).
+    """
     p = profiles.assign(cluster=np.asarray(labels))
     z = p[M.PROFILE_COLUMNS].copy()
     z = (z - z.mean()) / z.std(ddof=0)                    # same scaling the k-means used
-    heat = z.groupby(p["cluster"]).mean()
-    heat.index = [f"cluster {c} (n={n})" for c, n in p["cluster"].value_counts().sort_index().items()]
-    fig, (ax1, ax2) = _subplots(1, 2, figsize=(11, 4.2),
-                                gridspec_kw={"width_ratios": [1.2, 1], "wspace": 0.6})
+    order = p.groupby("cluster")["mean_abs_move"].mean().sort_values().index
+    heat = z.groupby(p["cluster"]).mean().loc[order]
+    sizes = p["cluster"].value_counts()
+    heat.index = [f"{c}, {CLUSTER_NAMES[c]} (n={sizes[c]})" if c in CLUSTER_NAMES else f"cluster {c} (n={sizes[c]})"
+                  for c in order]
+    fig, (ax1, ax2) = _subplots(1, 2, figsize=(6.4, 3.1),
+                                gridspec_kw={"width_ratios": [1, 1.1], "wspace": 1.1})
     colours = [ORANGE, SKY, GREEN, VERMILION, BLUE, PURPLE, YELLOW, BLACK]
-    for c in sorted(p["cluster"].unique()):
+    for c in order:
         g = p[p["cluster"] == c]
-        ax1.scatter(100 * g["mean_abs_move"], 100 * g["sd_abs_move"], s=30 + 25 * g["tech"],
+        ax1.scatter(100 * g["mean_abs_move"], 100 * g["sd_abs_move"], s=22 + 18 * g["tech"],
                     color=colours[c % len(colours)], label=f"cluster {c}", edgecolor=BLACK, lw=0.4)
     ax1.set(xlabel="mean |move| (%)", ylabel="SD of |move| (%)",
             title="Company profiles (large dot = tech)")
-    ax1.legend(fontsize=10)
+    ax1.legend()
     sns.heatmap(heat, ax=ax2, center=0, **HEATMAP_KWARGS)       # z-scores: 0 = the average company
     ax2.set(title="Standardised cluster means (z-scores)")
-    ax2.tick_params(axis="x", rotation=30)
-    return _save(fig, path)
+    ax2.tick_params(axis="x", rotation=45)
+    for tick in ax2.get_xticklabels():
+        tick.set_ha("right")
+    return _save(fig, path, dpi=300)
 
 
 def plot_tech_vs_nontech(rows: pd.DataFrame, path: Path) -> Path:
@@ -633,6 +689,7 @@ def run_validation(table: pd.DataFrame, tables_dir=None, figures_dir=None,
     _write(M.feature_table(), "feature_sets.csv", tables_dir)
     _write(class_balance(seen), "class_balance.csv", tables_dir)
     _write(grid, "validation_grid.csv", tables_dir)
+    _write(mlp_train_vs_validation(train, val), "validation_mlp_overfit.csv", tables_dir)
     _write(curve.assign(chosen=curve["k"] == k), "kmeans_elbow.csv", tables_dir)
     _write(clusters, "kmeans_clusters.csv", tables_dir)
     _write(out["profiles"], "kmeans_companies.csv", tables_dir)
@@ -682,6 +739,7 @@ def evaluate_test(table: pd.DataFrame, final: bool = False, tables_dir=None, fig
     fit_df = M.known_by(M.split_rows(table, "train", "val"), VAL_END)
     out = _evaluate_split("test", reg, clf, fit_df, test, table, tables_dir, figures_dir,
                           best, best_clf)
+    _write(within_company_test(table), "test_within_company_test.csv", tables_dir)
     res = out["results"].set_index("model")
     log = pd.DataFrame([{
         "run_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
