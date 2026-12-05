@@ -59,7 +59,7 @@ All preprocessing (imputer, scaler) goes inside sklearn `Pipeline`s.
 - Chronological split by `release_ts_et`: train ≤ 2021-12-31, validation 2022–2023, test 2024-01-01 → 2026-11-04. Never shuffle across time.
 - Tune hyperparameters on the validation split (the course's validation-set method): kNN `k` and uniform vs distance weights, MLP `hidden_layer_sizes`; logistic regression uses sklearn defaults and k-means `k` comes from the inertia elbow plot. Then refit train+val and score the test set **once**.
 - Regression metrics: MAE, R², plus the share of events where the model beats B0. Classification: confusion matrix, accuracy, precision, recall, ROC-AUC.
-- Hypothesis tests (course week 8): paired t-test (two-sided) on |error| model vs B0; tech vs non-tech difference in abs_move (independent two-sample t-test, equal variances, `scipy.stats.ttest_ind` default).
+- Hypothesis tests (course week 8): paired t-test (two-sided) on |error| model vs B0; tech vs non-tech difference in abs_move (Welch two-sample t-test, `scipy.stats.ttest_ind(equal_var=False)`).
 - Robustness: winsorized vs raw target; abnormal vs raw move; excluding intraday releases; excluding 2020.
 
 ## 7. Live test (self-collected data)
