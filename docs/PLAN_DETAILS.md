@@ -20,7 +20,7 @@ Companion to [PLAN.md](../PLAN.md). Edge cases are in [EDGE_CASES.md](EDGE_CASES
 - **abnormal_move:** `move − β·r_QQQ(reaction_day)`, where β is the OLS slope on daily returns over the 250 sessions ending two days before the release (need ≥120 observations).
 - **σ20:** sample SD (`ddof=1`) of daily returns over the 20 sessions ending at pre_close.
 - **big_move:** `abs_move > 2·σ20`.
-- **implied_move (live):** `(call_mid + put_mid) / spot` at the ATM strike of the first expiry on or after reaction_day, from the last snapshot before the release.
+- **implied_move (live):** `(call_mid + put_mid) / forward`, where `forward = K + call_mid − put_mid` is the undiscounted put-call-parity forward at the same strike K, from the last snapshot before the release. Expiry = first expiration on or after reaction_day (a same-day weekly counts, F.30), standard option root only. K = the strike closest to the underlying (spot; the regular-session close for a chain taken after the close, F.34) whose call and put both have bid > 0, ask ≥ bid and spread ≤ 50% of mid, else the next-closest strike (F.31). Forward, not spot: it comes from the same simultaneous quotes as the straddle and ignores after-hours trades that can already reflect the release (F.34; MELI 2026-11-04: 7.79% on the after-hours spot vs 7.06%).
 
 ## 3. Data sources and tables
 | Table | Source | Key columns |

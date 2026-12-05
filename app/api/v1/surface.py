@@ -48,6 +48,7 @@ import os
 import zlib
 from datetime import date, datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 
@@ -325,6 +326,9 @@ def surface_payload(grid: dict, now_utc: datetime | None, source: str):
     meta = {k: v for k, v in grid["meta"].items() if k != "generated_at_utc"}
     sessions = meta["sessions"]
     index = {d: i for i, d in enumerate(sessions)}
+    newest = meta["newest_snapshot_utc"]
+    covered = None if newest is None else datetime.fromisoformat(newest.replace("Z", "+00:00")).astimezone(ZoneInfo("America/New_York")).date()
+    data_as_of = max((d for d in sessions if covered is not None and date.fromisoformat(d) <= covered), default=None)
     rows = []
     for t in grid["tickers"]:
         row = {**{k: None for k in TICKER_KEYS}, **t}
@@ -335,7 +339,7 @@ def surface_payload(grid: dict, now_utc: datetime | None, source: str):
         rows.append(row)
     return SurfacePayload.model_validate({
         "generated_at_utc": sources.now_utc_str(now_utc), "source": source,
-        "data_as_of": sessions[-1] if sessions else None, "meta": meta, "tickers": rows})
+        "data_as_of": data_as_of, "meta": meta, "tickers": rows})
 
 
 # ------------------------------------------------------------------------------------ caching

@@ -513,7 +513,7 @@ class SurfaceTicker(Base):
 class SurfacePayload(Base):
     generated_at_utc: str
     source: Source
-    data_as_of: date | None = Field(description="Last trading session (New York date) the data in this payload covers: the last session column of the grid.")
+    data_as_of: date | None = Field(description="Last trading session (New York date) the data in this payload covers: the newest session column that the newest usable option snapshot reaches (later columns carry no option data); null when there is no snapshot.")
     meta: SurfaceMeta
     tickers: list[SurfaceTicker]
 
