@@ -67,7 +67,7 @@ to `reports/tables`, figures to `reports/figures`.
 
 The data is frozen: `data/processed` is the final Nov 4 build and is used as is. `--rebuild` regenerates it from the
 committed raw data (`src.events`, `src.labels`, `src.fundamentals`, `src.features`, see below) but is not needed to
-reproduce the results.
+reproduce the results. Rebuilding after fresh vendor downloads would give a different table from the frozen build.
 
 ## Rebuilding the processed data
 Every file in `data/processed` is derived offline, deterministically, from the committed raw data
