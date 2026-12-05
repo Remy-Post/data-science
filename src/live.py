@@ -1003,8 +1003,9 @@ def score_table(events: pd.DataFrame) -> pd.DataFrame:
 
     group "all": MAE of B0, v0 and implied, share implied > realized, paired t-tests
     (`scipy.stats.ttest_rel`) of |error| for v0 vs B0, v0 vs implied and B0 vs implied (value = mean
-    first minus second, so negative favours the first), and the long-straddle P&L (realized - implied)
-    mean and SD (ddof=1). Groups "ai_heavy" and "rest" (H3) repeat the MAE, share and mean P&L; a
+    first minus second, so negative favours the first), the long-straddle P&L (realized - implied)
+    mean and SD (ddof=1), its one-sample t-test against zero, and the 95% interval of the mean
+    |error| difference of implied against B0. Groups "ai_heavy" and "rest" (H3) repeat the MAE, share and mean P&L; a
     group with fewer than DESCRIPTIVE_BELOW events is marked descriptive.
     """
     c = common_events(events)
@@ -1015,6 +1016,18 @@ def score_table(events: pd.DataFrame) -> pd.DataFrame:
         rows.append({"metric": "ttest_abs_error", "group": "all", "model": f"{a} vs {b}", "n": len(c),
                      "value": float((err[a] - err[b]).mean()), "t": float(res.statistic), "p": float(res.pvalue),
                      "descriptive": len(c) < DESCRIPTIVE_BELOW})
+    if len(c) > 1:
+        descriptive = len(c) < DESCRIPTIVE_BELOW
+        pnl = c["realized"] - c["implied"]
+        res = stats.ttest_1samp(pnl, 0.0)
+        rows.append({"metric": "ttest_straddle_pnl", "group": "all", "model": "implied", "n": len(c),
+                     "value": float(pnl.mean()), "t": float(res.statistic), "p": float(res.pvalue),
+                     "descriptive": descriptive})
+        diff = err["implied"] - err["B0"]
+        half = stats.t.ppf(0.975, len(c) - 1) * stats.sem(diff)
+        for metric, value in (("ci95_low_abs_error", diff.mean() - half), ("ci95_high_abs_error", diff.mean() + half)):
+            rows.append({"metric": metric, "group": "all", "model": "implied vs B0", "n": len(c),
+                         "value": float(value), "descriptive": descriptive})
     for group, flag in (("ai_heavy", True), ("rest", False)):
         part = c[c["ai_heavy"] == flag]
         if len(part):

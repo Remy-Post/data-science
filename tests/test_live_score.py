@@ -120,6 +120,12 @@ def test_scores_match_hand_numbers(events):
     assert t["t"] == pytest.approx(-0.0175 / (np.sqrt(0.000275 / 3) / 2))
     assert 0.02 < t["p"] < 0.05
     assert allg.loc[("ttest_abs_error", "B0 vs implied"), "t"] == pytest.approx(0.0, abs=1e-9)
+    assert allg.loc[("ttest_straddle_pnl", "implied"), "t"] == pytest.approx(-0.005 / (0.03 / 2))
+    c = live.common_events(events)
+    d = (c["implied"] - c["realized"]).abs() - (c["B0"] - c["realized"]).abs()
+    half = 3.182446305 * d.std(ddof=1) / np.sqrt(len(d))          # t quantile, 3 degrees of freedom
+    assert allg.loc[("ci95_low_abs_error", "implied vs B0"), "value"] == pytest.approx(d.mean() - half)
+    assert allg.loc[("ci95_high_abs_error", "implied vs B0"), "value"] == pytest.approx(d.mean() + half)
 
 
 def test_small_groups_are_descriptive(events):
