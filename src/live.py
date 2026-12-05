@@ -36,8 +36,11 @@ from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
+from matplotlib.figure import Figure
+from scipy import stats
 
-from .config import AV_DIR, CONFIG, ET, LIVE, MARKET_TICKER, PROCESSED, SEC_FILINGS
+from .config import (AV_DIR, CONFIG, ET, FIGURES, LIVE, MARKET_TICKER, OKABE_ITO, PRICES_DIR, PROCESSED,
+                     ROOT, SEC_FILINGS)
 from .events import build_av_events
 from .labels import build_labels, load_prices
 from .tradingcal import OPEN, TradingCalendar, to_et
@@ -824,16 +827,273 @@ def predict_all(dry_run: bool = False, horizon_days: int = 1,
     return pd.concat(outs, ignore_index=True) if outs else pd.DataFrame(columns=PRED_FIELDS)
 
 
+# ------------------------------------------------------------------------ offline scorer
+TABLES = ROOT / "reports" / "tables"
+FILING_WINDOW_DAYS = 4            # |filing date (ET) - expected report date| must not exceed this
+DESCRIPTIVE_BELOW = 10            # a group with fewer events than this is descriptive only
+PRESS_FEATURES = PROCESSED / "press_text_features.csv"
+# Events whose prediction cannot be scored fairly (docs/STATUS.md, 2026-12-05).
+EXCLUDED = {"ZS": "prediction committed after its Nov 23 07:33 ET release",
+            "CPRT": "phantom Nov 19 calendar date; the real 8-K was filed Dec 1"}
+# Reporters of the live window with no locked prediction (reasons from docs/STATUS.md); they enter the
+# events table as "missed".
+MISSED = {"CRWD": "8-K filed Nov 23, a week before the Dec 1 calendar date, so no prediction was locked "
+                  "before release",
+          "MRVL": "never predicted: blocked by the 45-day already-released guard (RELEASED_WINDOW_DAYS)"}
+MISSED_REPORT_DATE = date(2026, 12, 1)
+EVENT_COLUMNS = ["ticker", "report_date", "session", "locked_at_utc", "reaction_day", "basis", "B0", "v0",
+                 "implied", "realized", "tech", "ai_heavy", "ai_rate_per_1k", "valid", "status", "reason",
+                 "implied_snapshot", "implied_flags", "implied_note", "implied_move_at_prediction",
+                 "filing_accepted_utc"]
+
+
+def load_item202(path: Path | None = None) -> pd.DataFrame:
+    """Item 2.02 8-Ks as one row per (ticker, filing): columns ticker, accepted (UTC timestamp), sorted by time."""
+    f = pd.read_csv(path or SEC_FILINGS, usecols=["tickers", "form", "acceptance_utc", "items"], dtype=str)
+    f = f[f["form"].eq("8-K") & f["items"].fillna("").str.split(",").apply(lambda xs: "2.02" in [x.strip() for x in xs])]
+    f = f.assign(ticker=f["tickers"].str.split(r"[\s,;]+")).explode("ticker")
+    f["accepted"] = pd.to_datetime(f["acceptance_utc"], utc=True, format="ISO8601")
+    return f[["ticker", "accepted"]].sort_values("accepted").reset_index(drop=True)
+
+
+def dedupe_predictions(pred: pd.DataFrame) -> pd.DataFrame:
+    """One row per prediction_id, keeping the earliest `created_at_utc`."""
+    return (pred.sort_values("created_at_utc", kind="stable")
+            .drop_duplicates("prediction_id", keep="first").reset_index(drop=True))
+
+
+def locked_events(pred: pd.DataFrame) -> pd.DataFrame:
+    """One row per (ticker, report_date) of a deduped prediction table.
+
+    Columns: ticker, report_date (date), session (expected), expected_reaction_day, locked_at (UTC
+    timestamp, the earliest created_at_utc of the event), one column per model with its
+    predicted_abs_move, and implied_move_at_prediction (earliest row).
+    """
+    pred = pred.assign(created=pd.to_datetime(pred["created_at_utc"], utc=True),
+                       report_date=pd.to_datetime(pred["report_date"]).dt.date)
+    rows = []
+    for (ticker, report_date), g in pred.groupby(["ticker", "report_date"], sort=True):
+        g = g.sort_values("created", kind="stable")
+        row = {"ticker": ticker, "report_date": report_date, "session": g["expected_session"].iloc[0],
+               "expected_reaction_day": pd.Timestamp(g["expected_reaction_day"].iloc[0]).date(),
+               "locked_at": g["created"].iloc[0],
+               "implied_move_at_prediction": g["implied_move_at_prediction"].iloc[0]}
+        row.update(g.drop_duplicates("model").set_index("model")["predicted_abs_move"].to_dict())
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def reaction_filing(filings: pd.DataFrame, ticker: str, report_date: date, locked_at: pd.Timestamp):
+    """(accepted UTC, acceptance in New York) of the ticker's first Item 2.02 8-K accepted strictly after
+    `locked_at` and within FILING_WINDOW_DAYS of `report_date` (New York date), or None."""
+    for accepted in filings.loc[filings["ticker"] == ticker, "accepted"]:
+        et = to_et(accepted)
+        if accepted > locked_at and abs((et.date() - report_date).days) <= FILING_WINDOW_DAYS:
+            return accepted, et
+    return None
+
+
+def realized_move(closes: pd.Series | None, cal: TradingCalendar, reaction_day: date) -> float:
+    """|adj close(reaction day) / adj close(pre-close day) - 1|; NaN when a bar is missing."""
+    if closes is None:
+        return np.nan
+    a, b = closes.get(pd.Timestamp(reaction_day)), closes.get(pd.Timestamp(cal.pre_close_day(reaction_day)))
+    return abs(float(a) / float(b) - 1) if a is not None and b else np.nan
+
+
+def load_closes(ticker: str, prices_dir: Path | None = None) -> pd.Series | None:
+    """The ticker's adjusted closes indexed by date, or None without a price file."""
+    path = (prices_dir or PRICES_DIR) / f"{ticker}.csv.gz"
+    if not path.exists():
+        return None
+    p = pd.read_csv(path, usecols=["date", "adjClose"], parse_dates=["date"])
+    return p.drop_duplicates("date", keep="last").set_index("date")["adjClose"]
+
+
+def latest_ai_rates(events: pd.DataFrame, universe: pd.DataFrame, press: pd.DataFrame) -> pd.Series:
+    """ai_rate_per_1k of each event's company's latest press release before its report date.
+
+    Indexed like `events`. A release counts when its acceptance date (New York) is before the report
+    date and its fetch status is ok; NaN when the company has none.
+    """
+    cik = universe.set_index("ticker")["cik"]
+    press = press[press["status"].isna() | press["status"].astype(str).str.lower().str.startswith("ok")].copy()
+    press["day"] = pd.to_datetime(press["acceptance_utc"], utc=True, format="ISO8601").map(lambda t: to_et(t).date())
+    press = press.sort_values("day")
+    out = []
+    for ticker, report_date in zip(events["ticker"], events["report_date"]):
+        mine = press[(press["cik"] == cik.get(ticker)) & (press["day"] < report_date)]
+        out.append(float(mine["ai_rate_per_1k"].iloc[-1]) if len(mine) else np.nan)
+    return pd.Series(out, index=events.index)
+
+
+def build_events(pred: pd.DataFrame, filings: pd.DataFrame, cal: TradingCalendar, closes, implied_fn,
+                 universe: pd.DataFrame, press: pd.DataFrame) -> pd.DataFrame:
+    """The events table (EVENT_COLUMNS), one row per locked event plus one per MISSED reporter.
+
+    `pred` is a raw predictions table. `closes(ticker)` returns adjusted closes and
+    `implied_fn(ticker, report_date, session, release_ts_et)` the dict of `evaluation_implied_move`.
+    The reaction day comes from the first qualifying Item 2.02 8-K (`reaction_filing`, basis "filing"),
+    otherwise from the expected report day (basis "calendar").
+
+    ai_heavy: the company's latest ai_rate_per_1k from a release before the report date is above the
+    median of that rate across all live events that have one. tech: `in_ndxt_2026_05_01` in the universe.
+    valid is False for EXCLUDED and MISSED events; status is "excluded", "missed", "scored" (realized and
+    implied known), "no implied" or "pending".
+    """
+    ev = locked_events(dedupe_predictions(pred))
+    rows = []
+    for e in ev.itertuples(index=False):
+        hit = reaction_filing(filings, e.ticker, e.report_date, e.locked_at)
+        if hit:
+            accepted, et = hit
+            session, report_date, release = cal.session_of(et)[0], et.date(), et
+            reaction_day, basis = cal.reaction_day(et), "filing"
+        else:
+            accepted, session, report_date, release = None, e.session, e.report_date, None
+            reaction_day, basis = e.expected_reaction_day, "calendar"
+        imp = implied_fn(e.ticker, report_date, session, release)
+        rows.append({
+            "ticker": e.ticker, "report_date": e.report_date, "session": session,
+            "locked_at_utc": e.locked_at.strftime("%Y-%m-%dT%H:%M:%SZ"), "reaction_day": reaction_day,
+            "basis": basis, "B0": getattr(e, "B0", np.nan), "v0": getattr(e, "v0", np.nan),
+            "implied": imp.get("implied_move") if imp.get("implied_move") is not None else np.nan,
+            "realized": realized_move(closes(e.ticker), cal, reaction_day),
+            "implied_snapshot": imp.get("snapshot", ""), "implied_flags": ",".join(imp.get("flags", [])),
+            "implied_note": imp.get("note", ""), "implied_move_at_prediction": e.implied_move_at_prediction,
+            "filing_accepted_utc": accepted.strftime("%Y-%m-%dT%H:%M:%SZ") if accepted is not None else ""})
+    out = pd.DataFrame(rows)
+    out["tech"] = out["ticker"].map(universe.set_index("ticker")["in_ndxt_2026_05_01"]).astype(int)
+    out["ai_rate_per_1k"] = latest_ai_rates(out, universe, press)
+    out["ai_heavy"] = (out["ai_rate_per_1k"] > out["ai_rate_per_1k"].median()).astype("boolean").mask(
+        out["ai_rate_per_1k"].isna())
+    out["reason"] = out["ticker"].map(EXCLUDED).fillna("")
+    out["valid"] = ~out["ticker"].isin(EXCLUDED)
+    out["status"] = np.select([~out["valid"], out["realized"].isna(), out["implied"].isna()],
+                              ["excluded", "pending", "no implied"], "scored")
+    out["status"] = np.where(out["valid"] & out[["B0", "v0"]].isna().any(axis=1) & (out["status"] == "scored"),
+                             "no v0", out["status"])
+    missed = pd.DataFrame([{"ticker": t, "report_date": MISSED_REPORT_DATE, "valid": False, "status": "missed",
+                            "reason": r} for t, r in MISSED.items()])
+    return pd.concat([out, missed], ignore_index=True)[EVENT_COLUMNS]
+
+
+def common_events(events: pd.DataFrame) -> pd.DataFrame:
+    """Valid events with realized, B0, v0 and implied all present."""
+    return events[events["valid"].astype(bool)].dropna(subset=["realized", "B0", "v0", "implied"])
+
+
+def _group_rows(g: pd.DataFrame, group: str) -> list[dict]:
+    """MAE per model, share implied > realized and long-straddle P&L summary for one group of common events."""
+    n, descriptive = len(g), len(g) < DESCRIPTIVE_BELOW
+    base = {"group": group, "n": n, "descriptive": descriptive}
+    pnl = g["realized"] - g["implied"]
+    rows = [{"metric": "mae", "model": m, "value": float((g[m] - g["realized"]).abs().mean()), **base}
+            for m in ("B0", "v0", "implied")]
+    rows.append({"metric": "share_implied_gt_realized", "model": "implied",
+                 "value": float((g["implied"] > g["realized"]).mean()), **base})
+    rows.append({"metric": "straddle_pnl_mean", "model": "implied", "value": float(pnl.mean()), **base})
+    if n > 1:
+        rows.append({"metric": "straddle_pnl_sd", "model": "implied", "value": float(pnl.std(ddof=1)), **base})
+    return rows
+
+
+def score_table(events: pd.DataFrame) -> pd.DataFrame:
+    """Long table (metric, group, model, n, value, t, p, descriptive) on the common valid events.
+
+    group "all": MAE of B0, v0 and implied, share implied > realized, paired t-tests
+    (`scipy.stats.ttest_rel`) of |error| for v0 vs B0, v0 vs implied and B0 vs implied (value = mean
+    first minus second, so negative favours the first), and the long-straddle P&L (realized - implied)
+    mean and SD (ddof=1). Groups "ai_heavy" and "rest" (H3) repeat the MAE, share and mean P&L; a
+    group with fewer than DESCRIPTIVE_BELOW events is marked descriptive.
+    """
+    c = common_events(events)
+    rows = _group_rows(c, "all")
+    err = {m: (c[m] - c["realized"]).abs() for m in ("B0", "v0", "implied")}
+    for a, b in (("v0", "B0"), ("v0", "implied"), ("B0", "implied")):
+        res = stats.ttest_rel(err[a], err[b])
+        rows.append({"metric": "ttest_abs_error", "group": "all", "model": f"{a} vs {b}", "n": len(c),
+                     "value": float((err[a] - err[b]).mean()), "t": float(res.statistic), "p": float(res.pvalue),
+                     "descriptive": len(c) < DESCRIPTIVE_BELOW})
+    for group, flag in (("ai_heavy", True), ("rest", False)):
+        part = c[c["ai_heavy"] == flag]
+        if len(part):
+            rows += [r for r in _group_rows(part, group) if r["metric"] != "straddle_pnl_sd"]
+    return pd.DataFrame(rows, columns=["metric", "group", "model", "n", "value", "t", "p", "descriptive"])
+
+
+def plot_live(events: pd.DataFrame, path: Path) -> Path:
+    """Per common event, sorted by realized move: realized as a dot, B0, v0 and implied as markers."""
+    c = common_events(events).sort_values("realized").reset_index(drop=True)
+    fig = Figure(figsize=(max(7, 0.45 * len(c) + 2), 4.5))
+    ax = fig.subplots()
+    x = np.arange(len(c))
+    ax.vlines(x, 100 * c[["B0", "v0", "implied", "realized"]].min(axis=1),
+              100 * c[["B0", "v0", "implied", "realized"]].max(axis=1), color="#BBBBBB", lw=1, zorder=1)
+    for col, marker, color, label in (("B0", "s", OKABE_ITO[1], "B0 (last 8 events)"), ("v0", "^", OKABE_ITO[2], "v0 (linear)"),
+                                      ("implied", "D", OKABE_ITO[0], "options-implied")):
+        ax.scatter(x, 100 * c[col], marker=marker, s=34, color=color, label=label, zorder=3)
+    ax.scatter(x, 100 * c["realized"], s=46, color=OKABE_ITO[7], label="realized", zorder=4)
+    ax.set_xticks(x, c["ticker"], rotation=60, ha="right")
+    ax.set(ylabel="earnings-day |move| (%)", title=f"Live test: predictions vs implied vs realized (n = {len(c)})")
+    ax.legend(frameon=False, ncols=4, loc="upper left")
+    ax.grid(axis="y", alpha=0.3)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    return path
+
+
+def score(predictions: Path | None = None, filings_path: Path | None = None, tables_dir: Path | None = None,
+          figures_dir: Path | None = None, universe_path: Path | None = None, press_path: Path | None = None,
+          options_dir: Path | None = None, prices_dir: Path | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Offline score of the live test: write live_events.csv, live_scores.csv and the figure; print the headline.
+
+    No network. Reads predictions.csv, the Item 2.02 filing list, local price files, the options snapshots
+    and the press text features; paths default to the project's own and can be injected. Returns
+    (events, scores).
+    """
+    tables_dir, figures_dir = tables_dir or TABLES, figures_dir or FIGURES
+    cal = TradingCalendar.from_prices()
+    cache: dict = {}
+
+    def closes(ticker: str):
+        if ticker not in cache:
+            cache[ticker] = load_closes(ticker, prices_dir)
+        return cache[ticker]
+
+    def implied_fn(ticker, report_date, session, release):
+        return evaluation_implied_move(ticker, report_date, session, release, options_dir=options_dir, cal=cal)
+
+    events = build_events(pd.read_csv(predictions or PREDICTIONS), load_item202(filings_path), cal, closes,
+                          implied_fn, pd.read_csv(universe_path or CONFIG / "universe.csv"),
+                          pd.read_csv(press_path or PRESS_FEATURES, usecols=["cik", "acceptance_utc", "ai_rate_per_1k", "status"]))
+    scores = score_table(events)
+    tables_dir.mkdir(parents=True, exist_ok=True)
+    events.to_csv(tables_dir / "live_events.csv", index=False)
+    scores.to_csv(tables_dir / "live_scores.csv", index=False)
+    plot_live(events, figures_dir / "live_pred_vs_implied_vs_realized.png")
+    show = scores[scores["group"] == "all"].copy()
+    for col in ("value", "t", "p"):
+        show[col] = show[col].round(4)
+    print(f"events {len(events)}: {events['status'].value_counts().to_dict()}")
+    print(show.drop(columns=["group"]).to_string(index=False))
+    return events, scores
+
+
 def main(argv: list[str] | None = None) -> None:
-    """Command line: `predict` appends pre-registered predictions, `calendar` lists upcoming reports."""
+    """Command line: `predict` appends pre-registered predictions, `calendar` lists upcoming reports,
+    `score` writes the offline evaluation tables and figure."""
     parser = argparse.ArgumentParser(description="live test helpers")
-    parser.add_argument("command", choices=["predict", "calendar"])
+    parser.add_argument("command", choices=["predict", "calendar", "score"])
     parser.add_argument("--model", default="all",
                         help="all (every model in LIVE_MODELS), B0, or a frozen model name")
     parser.add_argument("--version", default=None, help="model version (default: from LIVE_MODELS)")
     parser.add_argument("--horizon", type=int, default=1, help="sessions ahead to predict")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
+    if args.command == "score":
+        score()
+        return
     if args.command == "calendar":
         cal = TradingCalendar.from_prices()
         events = pd.read_csv(PROCESSED / "events.csv")
