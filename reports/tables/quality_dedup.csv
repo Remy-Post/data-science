@@ -1,0 +1,7 @@
+check,ticker,value
+CIK 1652044 events by ticker,GOOGL,45
+CIK 1652044 events,,45
+CIK 1652044 distinct release dates,,45
+"CIK 1652044 duplicate (cik, release_date_et)",,0
+all CIKs: events,,7064
+"all CIKs: duplicate (cik, release_date_et)",,0
