@@ -426,13 +426,13 @@ def _subplots(nrows: int = 1, ncols: int = 1, figsize=(6, 4), **kwargs):
     return fig, fig.subplots(nrows, ncols, **kwargs)
 
 
-def _save(fig, path: Path) -> Path:
-    """Write a figure as a 150-dpi PNG, creating the folder, and return the path.
+def _save(fig, path: Path, dpi: int = 150) -> Path:
+    """Write a figure as a PNG (150 dpi by default; the report passes more for figures it prints small).
 
-    bbox_inches="tight" so rotated tick labels and the suptitle are not cut off.
+    Creates the folder and returns the path. bbox_inches="tight" so rotated tick labels and the suptitle are not cut off.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(path, dpi=150, bbox_inches="tight")
+    fig.savefig(path, dpi=dpi, bbox_inches="tight")
     return path
 
 
@@ -489,24 +489,24 @@ def plot_confusion(counts: dict, path: Path, title: str) -> Path:
     """
     cm = np.array([[counts["tn"], counts["fp"]], [counts["fn"], counts["tp"]]], dtype=float)
     rates = cm / np.maximum(cm.sum(axis=1, keepdims=True), 1)     # max(.., 1): an empty row stays 0
-    fig, ax = _subplots(figsize=(4.8, 4))
+    fig, ax = _subplots(figsize=(3.2, 2.9))
     names = ["no big move", "big move"]
     sns.heatmap(rates, xticklabels=names, yticklabels=names, vmin=0, vmax=1, ax=ax, **HEATMAP_KWARGS)
     ax.set(xlabel="predicted", ylabel="actual", title=title)
-    return _save(fig, path)
+    return _save(fig, path, dpi=300)
 
 
 def plot_roc(scores: pd.DataFrame, models: list[str], path: Path, title: str) -> Path:
     """ROC curves (recall vs false-positive rate) of the baselines and classifiers; diagonal = chance."""
-    fig, ax = _subplots(figsize=(5.2, 4.6))
+    fig, ax = _subplots(figsize=(3.2, 2.95))
     colours = _palette(models)
     for m in models:
         fpr, tpr, _ = roc_curve(scores["y"], scores[m])
         ax.plot(fpr, tpr, color=colours[m], label=f"{m} (AUC {roc_auc_score(scores['y'], scores[m]):.2f})")
     ax.plot([0, 1], [0, 1], color=BLACK, ls=":", lw=1)
     ax.set(xlabel="false-positive rate", ylabel="recall (true-positive rate)", title=title)
-    ax.legend(fontsize=7, loc="lower right")
-    return _save(fig, path)
+    ax.legend(fontsize=8.5, loc="lower right")
+    return _save(fig, path, dpi=300)
 
 
 def plot_elbow(curve: pd.DataFrame, k: int, path: Path) -> Path:
@@ -551,7 +551,7 @@ def plot_tech_vs_nontech(rows: pd.DataFrame, path: Path) -> Path:
     fig, ax = _subplots(figsize=(5, 4.2))
     _boxplot(ax, groups, {"non-tech": SKY, "tech": ORANGE}, showfliers=True)
     ax.set(xlabel="", ylabel="earnings-day |move| (%)", title="H2: tech vs non-tech")
-    return _save(fig, path)
+    return _save(fig, path, dpi=250)
 
 
 # ---------------------------------------------------------------------------------------
