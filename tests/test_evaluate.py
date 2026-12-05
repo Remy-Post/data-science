@@ -128,6 +128,26 @@ def test_two_sample_test_matches_the_welch_formula():
     assert (res["n"], res["n2"]) == (50, 80)
 
 
+def test_within_company_test_averages_events_per_company_first():
+    tbl = pd.DataFrame({"ticker": list("AAABBBCCCDDD"), "tech": [1] * 6 + [0] * 6,
+                        "abs_move": [.10, .08, np.nan, .06, .07, .05, .03, .04, .05, .02, .03, .06]})
+    means = [np.mean([.10, .08]), np.mean([.06, .07, .05]), np.mean([.03, .04, .05]), np.mean([.02, .03, .06])]
+    res = E.within_company_test(tbl).iloc[0]
+    expected = stats.ttest_ind(means[:2], means[2:], equal_var=False)
+    assert (res["n"], res["n2"]) == (2, 2)
+    assert res["statistic"] == pytest.approx(expected.statistic)
+    assert res["p_value"] == pytest.approx(expected.pvalue)
+    assert res["mean_diff"] == pytest.approx(np.mean(means[:2]) - np.mean(means[2:]))
+
+
+def test_mlp_train_vs_validation_has_every_network_and_both_errors(table):
+    train, val = M.split_rows(table, "train"), M.split_rows(table, "val")
+    out = E.mlp_train_vs_validation(train, val)
+    assert len(out) == 2 * len(M.GRIDS["mlp"]) and set(out["model"]) == {"mlp_v0", "mlp_full"}
+    assert (out["n_fit"] == len(M.fit_rows(train, "abs_move"))).all()
+    assert np.isfinite(out[["train_mae", "val_mae"]].to_numpy()).all()
+
+
 def test_two_sample_test_drops_nan_and_handles_tiny_groups():
     res = E.two_sample_test([1.0, 2.0, np.nan, 3.0], [2.0, 4.0, 6.0])
     assert res["n"] == 3 and np.isfinite(res["p_value"]) and 0 < res["df"] <= 3 + 3 - 2
@@ -318,7 +338,7 @@ def test_default_run_fits_on_train_rows_only(table, validation_run):
 def test_default_run_writes_validation_tables_but_no_test_tables(validation_run):
     names = {p.name for p in validation_run["tables"].iterdir()}
     assert {"validation_results.csv", "validation_classification.csv", "validation_hypothesis_tests.csv",
-            "validation_robustness.csv", "validation_grid.csv", "kmeans_elbow.csv", "kmeans_clusters.csv",
+            "validation_robustness.csv", "validation_grid.csv", "validation_mlp_overfit.csv", "kmeans_elbow.csv", "kmeans_clusters.csv",
             "kmeans_companies.csv", "feature_sets.csv", "class_balance.csv", "selected_specs.json"} <= names
     assert not any(n.startswith("test_") for n in names)
     assert "test" not in set(pd.read_csv(validation_run["tables"] / "class_balance.csv")["split"])
@@ -381,7 +401,8 @@ def test_final_run_fits_on_train_plus_val_and_scores_test_once(table, tmp_path, 
     test_rows = M.score_rows(M.split_rows(table, "test"), "abs_move")
     assert (res["n"] == len(test_rows)).all()
     assert res.loc[0, "mae"] == pytest.approx(np.abs(test_rows["abs_move"] - M.b0_predict(test_rows)).mean(), rel=1e-5)
-    for name in ("test_classification.csv", "test_hypothesis_tests.csv", "test_robustness.csv", "test_run_log.csv"):
+    for name in ("test_classification.csv", "test_hypothesis_tests.csv", "test_robustness.csv", "test_run_log.csv",
+                 "test_within_company_test.csv"):
         assert (tmp_path / name).exists()
     assert out["best_regression"] in set(res["model"])
     E.evaluate_test(table, final=True, tables_dir=tmp_path, make_figures=False)
