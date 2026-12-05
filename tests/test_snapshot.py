@@ -230,6 +230,7 @@ def test_fetch_one_waits_45_seconds_after_each_429_and_then_succeeds():
     url, kwargs = fake.calls[0]
     assert url == "https://cdn.cboe.com/api/global/delayed_quotes/options/NVDA.json"
     assert kwargs["limiter"] is limiter                           # the shared 1 s spacing is kept
+    assert kwargs["extra_headers"]["Referer"] == "https://www.cboe.com/"   # 403 without it
 
 
 def test_fetch_one_gives_up_after_the_retry_budget():
@@ -307,6 +308,29 @@ def test_snapshot_does_not_retry_permanent_failures():
     with mock.patch.object(snap, "snapshot_ticker", fake_ticker), mock.patch.object(snap.time, "sleep", sleeps.append):
         totals = snap.snapshot(["EA", "WBD"], dry_run=True)
     assert calls == ["EA", "WBD"] and sleeps == [] and totals["ok"] == 0 and totals["failed"] == 2
+
+
+def test_main_fails_after_writing_the_log_when_no_ticker_succeeds():
+    def blocked(ticker, limiter, base_log):
+        return [], dict(base_log, ticker=ticker, status="http_403")
+
+    with tempfile.TemporaryDirectory() as tmp, mock.patch.object(snap, "snapshot_ticker", blocked), \
+            mock.patch.object(snap, "log_provenance", lambda *a, **k: None):
+        with _t.assertRaises(SystemExit) as ctx:
+            snap.main(["--tickers", "AAA", "BBB", "--out", tmp])
+        assert "no ticker succeeded (2 failed)" in str(ctx.exception.code)
+        assert len(list(Path(tmp).rglob("*_log.csv"))) == 1
+
+
+def test_main_succeeds_when_some_tickers_fail():
+    def mixed(ticker, limiter, base_log):
+        ok = ticker == "AAA"
+        return ([{"ticker": ticker}] if ok else []), dict(base_log, ticker=ticker,
+                                                         status="ok" if ok else "http_404")
+
+    with tempfile.TemporaryDirectory() as tmp, mock.patch.object(snap, "snapshot_ticker", mixed), \
+            mock.patch.object(snap, "log_provenance", lambda *a, **k: None):
+        snap.main(["--tickers", "AAA", "BBB", "--out", tmp])
 
 
 # ------------------------------------------------------------------ one request and one row set per ticker

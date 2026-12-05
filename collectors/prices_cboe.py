@@ -100,7 +100,7 @@ import time
 from datetime import date
 from pathlib import Path
 
-from .common import RAW, HttpError, RateLimiter, http_get, log_provenance, write_csv
+from .common import CBOE_HEADERS, RAW, HttpError, RateLimiter, http_get, log_provenance, write_csv
 from .options_snapshot import universe_tickers   # universe + QQQ, SPY (same list as the chains)
 
 OUT_DIR = RAW / "prices" / "cboe"
@@ -144,7 +144,8 @@ def fetch_one(ticker: str, limiter: RateLimiter) -> dict:
     # clear, so the real wait for a 429 is the sleep below.
     for attempt in range(1, RATE_LIMIT_RETRIES + 2):
         try:
-            body = http_get(URL.format(ticker=ticker), limiter=limiter, retries=1, timeout=120)
+            body = http_get(URL.format(ticker=ticker), limiter=limiter, retries=1, timeout=120,
+                            extra_headers=CBOE_HEADERS)
             return json.loads(body)
         except HttpError as err:
             if err.status != 429 or attempt > RATE_LIMIT_RETRIES:

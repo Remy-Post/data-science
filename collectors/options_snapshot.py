@@ -45,7 +45,7 @@ import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from .common import (CONFIG, ET, LIVE, UTC, HttpError, RateLimiter, http_get,
+from .common import (CBOE_HEADERS, CONFIG, ET, LIVE, UTC, HttpError, RateLimiter, http_get,
                      log_provenance, now_utc, read_csv, utc_stamp, write_csv)
 
 URL = "https://cdn.cboe.com/api/global/delayed_quotes/options/{ticker}.json"
@@ -178,7 +178,7 @@ def fetch_one(ticker: str, limiter: RateLimiter) -> tuple[bytes, int]:
     for attempt in range(1, RATE_LIMIT_RETRIES + 2):
         try:
             return http_get(URL.format(ticker=ticker), limiter=limiter, retries=2,
-                            timeout=60), attempt
+                            timeout=60, extra_headers=CBOE_HEADERS), attempt
         except HttpError as err:
             if err.status != 429 or attempt > RATE_LIMIT_RETRIES:
                 raise
@@ -259,6 +259,10 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     totals = snapshot(args.tickers or universe_tickers(), args.out, args.dry_run)
     print(json.dumps(totals))
+    # Every ticker failing means the source is blocked (Cboe returned 403 for 16 days from
+    # 2026-11-19 while the runs stayed green). The log is written first, then the run fails.
+    if totals["ok"] == 0:
+        raise SystemExit(f"no ticker succeeded ({totals['failed']} failed); see the run's _log.csv")
 
 
 if __name__ == "__main__":

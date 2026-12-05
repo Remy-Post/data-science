@@ -19,6 +19,27 @@
 | Dec 10 | live table + plots | |
 | Dec 13 | report done; zip passes a fresh-clone run | |
 
+## 2026-12-05 (Sat): Cboe outage found and fixed
+- **Outage:** from 2026-11-19 15:55Z every options snapshot got HTTP 403 (a Cloudflare block page) for all
+  112 tickers, from GitHub Actions and from the Mac alike. The runs stayed green and committed 173-byte empty
+  chain files, so nothing flagged it for 16 days. Usable chains exist for Nov 4–19 only.
+- **Impact:** no evaluation implied move for ADI, ADSK, WDAY, ZS (Nov 24) or later reports; live sample is
+  B0/v0 for every event but implied for about 21–25. The live test is reported as a pilot.
+- **Cause and fix:** Cboe's CDN now refuses requests without a cboe.com `Referer`; the User-Agent does not
+  matter. `collectors.common.CBOE_HEADERS` sends it from `options_snapshot` and `prices_cboe`. A dry run on
+  ADBE, SNPS, AVGO and COST collected 2,522 contracts.
+- **Loud failure:** `collectors.options_snapshot` now exits non-zero when no ticker succeeds (after writing its
+  log); the workflow commits the log and then fails the run (tests in `tests/test_snapshot.py`).
+- **Calendar:** Alpha Vantage calendar refreshed (`calendar_2026-12-05.csv`; the Monday refresh in daily-data
+  never fired). Remaining live reporters, all after the close and checked against each company's release:
+  SNPS Tue Dec 8; ADBE and AVGO Wed Dec 9; COST Thu Dec 10. Scheduled runs land 20–29 h late, so their
+  predictions and chains must be run locally before 4 pm ET on each day.
+- **Event hygiene found in the audit:** ZS was predicted after its Nov 23 release (excluded); CPRT's Nov 19
+  calendar date was wrong (8-K on Dec 1, excluded); CRWD (filed Nov 23 vs calendar Dec 1) and MRVL (blocked by
+  the 45-day guard) were never predicted.
+- **Decisions:** no rebuild of data/processed (the Nov 4 build is final; the test set was
+  scored once on Nov 27); v0 is the final model (same spec validation chose); web app frozen.
+
 ## 2026-11-27 (Fri): methods trimmed to course topics
 The project now uses only methods covered in COMP-4112, plus one deliberate exception (ROC-AUC).
 - **Removed:** RMSE and F1; the Wilcoxon signed-rank test and its rank-biserial effect size; the Welch t-test
