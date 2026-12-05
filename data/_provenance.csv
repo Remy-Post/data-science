@@ -566,3 +566,8 @@ retrieved_at_utc,dataset,source,rows,path,notes
 2026-12-04T11:40:56Z,sec_item202_filings,SEC EDGAR submissions API,7630,data/raw/sec/item202_filings.csv,109 CIKs; no Item 2.02 8-Ks (foreign/6-K or none): ARM ASML AZN CCEP FER NBIS PDD TRI
 2026-12-04T11:42:43Z,market_vix,Cboe VIX_History.csv (cdn.cboe.com),9330,data/raw/market/vix.csv,1990-01-02..2026-12-03
 2026-12-04T11:42:45Z,market_nasdaq100,FRED NASDAQ100 (fred.stlouisfed.org),10312,data/raw/market/nasdaq100.csv,1986-01-02..2026-12-03; 362 days without a value skipped
+2026-12-05T04:44:25Z,sec_item202_filings,SEC EDGAR submissions API,7630,data/raw/sec/item202_filings.csv,109 CIKs; no Item 2.02 8-Ks (foreign/6-K or none): ARM ASML AZN CCEP FER NBIS PDD TRI
+2026-12-05T04:44:26Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6020,data/raw/prices/tiingo/QQQ.csv.gz,2003-01-02..2026-12-04; update
+2026-12-05T04:45:41Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6020,data/raw/prices/tiingo/SPY.csv.gz,2003-01-02..2026-12-04; update
+2026-12-05T04:45:41Z,market_vix,Cboe VIX_History.csv (cdn.cboe.com),9331,data/raw/market/vix.csv,1990-01-02..2026-12-04
+2026-12-05T04:45:43Z,market_nasdaq100,FRED NASDAQ100 (fred.stlouisfed.org),10312,data/raw/market/nasdaq100.csv,1986-01-02..2026-12-03; 362 days without a value skipped
