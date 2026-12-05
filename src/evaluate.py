@@ -43,6 +43,7 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 import sklearn
+from matplotlib.colors import to_rgb
 from matplotlib.figure import Figure
 from scipy import stats
 from sklearn.metrics import mean_absolute_error, r2_score, roc_auc_score, roc_curve
@@ -168,14 +169,16 @@ def paired_error_tests(y, pred, base) -> dict:
 
 
 def two_sample_test(a, b) -> dict:
-    """Independent two-sample t-test (week 8) for the difference of two group means.
+    """Welch two-sample t-test (week 8) for the difference of two group means.
 
-    Groups a and b with sizes n1, n2, means m1, m2 and sample variances s1^2, s2^2 (ddof=1), pooled
-    variance s_p^2 = ((n1 - 1) s1^2 + (n2 - 1) s2^2) / (n1 + n2 - 2):
-        t = (m1 - m2) / (s_p * sqrt(1/n1 + 1/n2)),   df = n1 + n2 - 2
-    scipy.stats.ttest_ind (its default equal_var=True) computes this and the two-sided p-value from
-    the t distribution. NaN values are dropped first. Used for H2 (tech vs non-tech abs_move, and tech
-    vs non-tech |error|); events of one company are not independent, so the p-value is optimistic.
+    Groups a and b with sizes n1, n2, means m1, m2 and sample variances s1^2, s2^2 (ddof=1), without
+    assuming equal variances:
+        t = (m1 - m2) / sqrt(s1^2/n1 + s2^2/n2)
+        df = (s1^2/n1 + s2^2/n2)^2 / [ (s1^2/n1)^2/(n1 - 1) + (s2^2/n2)^2/(n2 - 1) ]   (Welch-Satterthwaite)
+    scipy.stats.ttest_ind(equal_var=False) computes this and the two-sided p-value from the t
+    distribution with df degrees of freedom. NaN values are dropped first. Used for H2 (tech vs
+    non-tech abs_move, and tech vs non-tech |error|); events of one company are not independent, so
+    the p-value is optimistic.
     """
     a, b = (np.asarray(x, dtype=float) for x in (a, b))
     a, b = a[~np.isnan(a)], b[~np.isnan(b)]
@@ -187,9 +190,8 @@ def two_sample_test(a, b) -> dict:
         return out
     out["mean_diff"] = out["mean1"] - out["mean2"]
     if a.var(ddof=1) + b.var(ddof=1) > 0:      # both groups constant: t is undefined
-        res = stats.ttest_ind(a, b)
-        out.update(statistic=float(res.statistic), df=float(len(a) + len(b) - 2),
-                   p_value=float(res.pvalue))
+        res = stats.ttest_ind(a, b, equal_var=False)
+        out.update(statistic=float(res.statistic), df=float(res.df), p_value=float(res.pvalue))
     return out
 
 
@@ -344,7 +346,7 @@ def hypothesis_table(results: pd.DataFrame, preds: pd.DataFrame, group_rows: pd.
     def group_row(comparison, a, b):
         """One H2 row: two-sample t-test of group a against group b, in this table's column layout."""
         w = two_sample_test(a, b)
-        return {"family": "H2", "test": "two-sample t-test (scipy.stats.ttest_ind)",
+        return {"family": "H2", "test": "Welch two-sample t-test (scipy.stats.ttest_ind, equal_var=False)",
                 "comparison": comparison, "n": w["n"], "n2": w["n2"], "mean_diff": w["mean_diff"],
                 "statistic": w["statistic"], "df": w["df"], "p_value": w["p_value"]}
 
@@ -411,8 +413,10 @@ def _boxplot(ax, groups: dict, colours: dict, showfliers: bool = False) -> None:
     parts = ax.boxplot(list(groups.values()), tick_labels=list(groups), orientation="vertical",
                        patch_artist=True, showfliers=showfliers, flierprops={"markersize": 3},
                        medianprops={"color": BLACK})
-    for patch, label in zip(parts["boxes"], groups):
+    for patch, median, label in zip(parts["boxes"], parts["medians"], groups):
         patch.set_facecolor(colours[label])
+        if sum(to_rgb(colours[label])) < 1.5:
+            median.set_color("white")
 
 
 def _subplots(nrows: int = 1, ncols: int = 1, figsize=(6, 4), **kwargs):
@@ -523,7 +527,8 @@ def plot_cluster_profiles(profiles: pd.DataFrame, labels, path: Path) -> Path:
     z = (z - z.mean()) / z.std(ddof=0)                    # same scaling the k-means used
     heat = z.groupby(p["cluster"]).mean()
     heat.index = [f"cluster {c} (n={n})" for c, n in p["cluster"].value_counts().sort_index().items()]
-    fig, (ax1, ax2) = _subplots(1, 2, figsize=(11, 4.2), gridspec_kw={"width_ratios": [1.2, 1]})
+    fig, (ax1, ax2) = _subplots(1, 2, figsize=(11, 4.2),
+                                gridspec_kw={"width_ratios": [1.2, 1], "wspace": 0.6})
     colours = [ORANGE, SKY, GREEN, VERMILION, BLUE, PURPLE, YELLOW, BLACK]
     for c in sorted(p["cluster"].unique()):
         g = p[p["cluster"] == c]
@@ -531,7 +536,7 @@ def plot_cluster_profiles(profiles: pd.DataFrame, labels, path: Path) -> Path:
                     color=colours[c % len(colours)], label=f"cluster {c}", edgecolor=BLACK, lw=0.4)
     ax1.set(xlabel="mean |move| (%)", ylabel="SD of |move| (%)",
             title="Company profiles (large dot = tech)")
-    ax1.legend(fontsize=8)
+    ax1.legend(fontsize=10)
     sns.heatmap(heat, ax=ax2, center=0, **HEATMAP_KWARGS)       # z-scores: 0 = the average company
     ax2.set(title="Standardised cluster means (z-scores)")
     ax2.tick_params(axis="x", rotation=30)

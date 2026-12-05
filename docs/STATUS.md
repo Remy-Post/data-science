@@ -40,6 +40,12 @@
 - **Decisions:** no rebuild of data/processed (the Nov 4 build is final; the test set was
   scored once on Nov 27); v0 is the final model (same spec validation chose); web app frozen.
 
+## 2026-12-05 (Sat): H2 back to the Welch test
+H2 uses the Welch two-sample t-test (`scipy.stats.ttest_ind(equal_var=False)`) again, which the Test 2 notes cover.
+The 2026-11-27 entry below records the earlier choice. `test_hypothesis_tests.csv` and
+`validation_hypothesis_tests.csv` were regenerated; the H2 test statistic moved from 8.55 to 8.36. The report
+discloses that this change came after the first test run.
+
 ## 2026-11-27 (Fri): methods trimmed to course topics
 The project now uses only methods covered in COMP-4112, plus one deliberate exception (ROC-AUC).
 - **Removed:** RMSE and F1; the Wilcoxon signed-rank test and its rank-biserial effect size; the Welch t-test

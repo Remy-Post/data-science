@@ -112,23 +112,25 @@ def test_paired_tests_degenerate_inputs_give_nan_not_errors():
     assert E.paired_error_tests([], [], [])["n"] == 0
 
 
-def test_two_sample_test_matches_the_pooled_variance_formula():
-    # Unequal group sizes AND variances, so the pooled test visibly differs from Welch's.
+def test_two_sample_test_matches_the_welch_formula():
+    # Unequal group sizes AND variances, so Welch's test visibly differs from the pooled one.
     rng = np.random.default_rng(4)
     a, b = rng.normal(0.08, 0.05, 50), rng.normal(0.06, 0.02, 80)
     n1, n2, v1, v2 = len(a), len(b), a.var(ddof=1), b.var(ddof=1)
-    sp = np.sqrt(((n1 - 1) * v1 + (n2 - 1) * v2) / (n1 + n2 - 2))
-    t = (a.mean() - b.mean()) / (sp * np.sqrt(1 / n1 + 1 / n2))
+    se2 = v1 / n1 + v2 / n2
+    t = (a.mean() - b.mean()) / np.sqrt(se2)
+    df = se2 ** 2 / ((v1 / n1) ** 2 / (n1 - 1) + (v2 / n2) ** 2 / (n2 - 1))
     res = E.two_sample_test(a, b)
-    assert res["statistic"] == pytest.approx(t) and res["df"] == n1 + n2 - 2
-    assert res["p_value"] == pytest.approx(2 * stats.t.sf(abs(t), n1 + n2 - 2))
+    assert res["statistic"] == pytest.approx(t) and res["df"] == pytest.approx(df)
+    assert res["df"] < n1 + n2 - 2
+    assert res["p_value"] == pytest.approx(2 * stats.t.sf(abs(t), df))
     assert res["mean_diff"] == pytest.approx(a.mean() - b.mean())
     assert (res["n"], res["n2"]) == (50, 80)
 
 
 def test_two_sample_test_drops_nan_and_handles_tiny_groups():
     res = E.two_sample_test([1.0, 2.0, np.nan, 3.0], [2.0, 4.0, 6.0])
-    assert res["n"] == 3 and np.isfinite(res["p_value"]) and res["df"] == 3 + 3 - 2
+    assert res["n"] == 3 and np.isfinite(res["p_value"]) and 0 < res["df"] <= 3 + 3 - 2
     assert np.isnan(E.two_sample_test([1.0], [2.0, 3.0])["p_value"])
 
 
@@ -242,14 +244,14 @@ def test_hypothesis_table_structure(table):
     assert set(hyp["family"]) == {"H1", "H2"}
     h1 = hyp[hyp["family"] == "H1"]
     assert len(h1) == 2 and h1["test"].str.contains("paired t-test").all()   # one per model against b0
-    h2 = hyp[hyp["test"].str.startswith("two-sample")]
+    h2 = hyp[hyp["test"].str.contains("two-sample")]
     assert h2["comparison"].str.contains("abs_move: tech minus non-tech").any()
     assert len(h2) == 3                                                      # abs_move, |error| of b0 and best
     assert (h2["family"] == "H2").all()
     tt = h2[h2["comparison"].str.startswith("abs_move")].iloc[0]
     g = pd.concat([train, val])
     assert tt["n"] == (g["tech"] == 1).sum() and tt["n2"] == (g["tech"] == 0).sum()
-    assert tt["df"] == tt["n"] + tt["n2"] - 2                                # pooled-variance df
+    assert 0 < tt["df"] <= tt["n"] + tt["n2"] - 2                            # Welch-Satterthwaite df
 
 
 def test_hypothesis_table_uses_the_given_best_model_not_the_lowest_mae_one(table):
