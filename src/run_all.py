@@ -4,7 +4,7 @@ Steps, in order, each a subprocess of the current interpreter:
   1-4  src.events, src.labels, src.fundamentals, src.features (only with --rebuild; they
        rewrite data/processed, which is the final Nov 4 build and is skipped by default)
   5    src.evaluate --final   validation tables and figures, then the one test-set run
-  6    src.live score         skipped while src.live has no `score` subcommand
+  6    src.live score         live scoring tables
   7    every notebooks/*.ipynb, executed in place
 The run stops at the first failing step and exits with that step's code.
 """

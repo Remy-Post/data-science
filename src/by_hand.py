@@ -1,6 +1,6 @@
 """Course-required "by hand" methods: least squares, k-nearest neighbours and standardising.
 
-The project spec asks us to code the main models once without a library and to show that the
+The project plan asks us to code the main models once without a library and to show that the
 hand-written version gives the same numbers as scikit-learn (PLAN_DETAILS 5, EDGE_CASES 46-47).
 Everything here uses NumPy only; `tests/test_by_hand.py` is the proof that each function
 matches scikit-learn (the pinned course stack, see requirements.txt).
