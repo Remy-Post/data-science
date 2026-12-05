@@ -1,4 +1,4 @@
-# Earnings-day moves in Nasdaq-100 tech stocks (COMP-4112 project)
+# Earnings-day moves in Nasdaq-100 stocks (COMP-4112 project)
 
 Can free, pre-release data predict how far a Nasdaq-100 stock moves on its earnings day,
 better than (a) its own past earnings moves and (b) the move priced into its options?
@@ -9,7 +9,7 @@ Plan and design: [PLAN.md](PLAN.md), [docs/PLAN_DETAILS.md](docs/PLAN_DETAILS.md
 `.github/workflows/options-snapshot.yml` runs `python -m collectors.options_snapshot` at
 19:37 and 21:23 UTC on weekdays (2:37 and 4:23 pm EST) and commits Cboe's delayed option
 chains to `data/live/options/YYYY-MM-DD/`. The commit history is the timestamp record for
-the pre-registered live test.
+the live test: each prediction is committed before its release.
 
 Each snapshot run then calls `python -m src.live predict --horizon 1`, which appends to
 `data/live/predictions.csv` a prediction of every live model (`LIVE_MODELS` in `src/live.py`:
@@ -29,7 +29,7 @@ last close in the price files (`asof_close_date`) as the end of every window.
 uv venv .venv                     # picks Python 3.15 from .python-version
 uv pip install --only-binary :all: -r requirements.txt
 cp .env.example .env              # then add the Tiingo and Alpha Vantage keys
-.venv/bin/python -m pytest -q     # 1,200+ tests
+.venv/bin/python -m pytest -q     # about 1,700 tests
 ```
 Without uv: create a Python 3.13+ virtual environment and run
 `python -m pip install -r requirements.txt`.
@@ -104,5 +104,3 @@ uv pip install fastapi==0.162.0 uvicorn==0.54.0 httpx==0.28.1   # the `app` depe
 .venv/bin/python -m uvicorn app.api.server:app --port 8765         # API on localhost
 npm --prefix app/web install && npm --prefix app/web run dev       # http://localhost:5173
 ```
-
-More sections (how to reproduce every table, tests) are added as the project is built.
