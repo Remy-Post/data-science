@@ -590,7 +590,7 @@ def plot_cluster_profiles(profiles: pd.DataFrame, labels, path: Path) -> Path:
                     color=colours[c % len(colours)], label=f"cluster {c}", edgecolor=BLACK, lw=0.4)
     ax1.set(xlabel="mean |move| (%)", ylabel="SD of |move| (%)",
             title="Company profiles (large dot = tech)")
-    ax1.legend()
+    ax1.legend(loc="upper left")
     sns.heatmap(heat, ax=ax2, center=0, **HEATMAP_KWARGS)       # z-scores: 0 = the average company
     ax2.set(title="Standardised cluster means (z-scores)")
     ax2.tick_params(axis="x", rotation=45)
