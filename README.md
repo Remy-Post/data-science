@@ -55,6 +55,20 @@ lock of the same resolution (same versions as `requirements.txt`; refresh it wit
 alongside, and check with `uv lock --check`). The data collectors in
 `collectors/` use only the standard library.
 
+## Reproduce
+Set up the venv as in Setup above, then:
+```bash
+.venv/bin/python -m src.run_all          # offline, no API keys needed
+.venv/bin/python -m pytest -q
+```
+`src.run_all` runs `src.evaluate --final` (the validation, then the one test-set run), `src.live score` (the live
+pilot tables and figure), and executes every notebook in `notebooks/`, stopping at the first failing step. Tables go
+to `reports/tables`, figures to `reports/figures`.
+
+The data is frozen: `data/processed` is the final Nov 4 build and is used as is. `--rebuild` regenerates it from the
+committed raw data (`src.events`, `src.labels`, `src.fundamentals`, `src.features`, see below) but is not needed to
+reproduce the results.
+
 ## Rebuilding the processed data
 Every file in `data/processed` is derived offline, deterministically, from the committed raw data
 (`data/raw`, `config/`), in this order:

@@ -2154,9 +2154,11 @@ def test_data_as_of_is_the_last_trading_session_as_a_new_york_date_in_every_payl
     live_ = models.LivePayload.model_validate_json(bodies["live"])
     assert meta.data_as_of == last_bar and health.data_as_of == last_bar
     assert live_.data_as_of >= last_bar
-    assert surf.data_as_of == surf.meta.sessions[-1]                 # the Nov 13 close, not the UTC date of the snapshot
     newest = datetime.fromisoformat(surf.meta.newest_snapshot_utc.replace("Z", "+00:00"))
-    assert surf.data_as_of <= newest.astimezone(ZoneInfo("America/New_York")).date()     # an evening snapshot is that New York day, not the next UTC date; the price files may trail it
+    covered = newest.astimezone(ZoneInfo("America/New_York")).date()     # an evening snapshot is that New York day, not the next UTC date
+    # Cboe answered 403 from Nov 19 to Dec 5: the price bars went on but no option snapshot did, so later columns are empty
+    assert surf.data_as_of == max(d for d in surf.meta.sessions if d <= covered)
+    assert surf.data_as_of <= covered and surf.data_as_of <= surf.meta.sessions[-1]
     events = sources.event_table()[0]
     assert ev["data_as_of"] == events["reaction_day"].max()
     assert val.data_as_of == date.fromisoformat(events[events["split"] == "val"]["reaction_day"].max())
@@ -2208,7 +2210,7 @@ def test_surface_grid_shape_and_null_reasons(bodies, models):
     assert s.meta.cells["total"] == len(s.tickers) * n
     groups = [t.group for t in s.tickers]
     assert groups == sorted(groups, key=["reported", "soon", "rest"].index)           # the grid's ordering
-    assert s.data_as_of == s.meta.sessions[-1] and s.meta.newest_snapshot_utc         # the last session column, a NY date
+    assert s.data_as_of == max(d for d in s.meta.sessions if d <= datetime.fromisoformat(s.meta.newest_snapshot_utc.replace("Z", "+00:00")).astimezone(ZoneInfo("America/New_York")).date())     # the newest session a snapshot reaches, a NY date
     for t in s.tickers:
         if t.group == "rest":
             assert t.report_date is None and t.report_session_index is None and t.last_pre_session_index is None

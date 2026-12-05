@@ -62,6 +62,8 @@ SEC_USER_AGENT = (os.environ.get("SEC_USER_AGENT")
                   or "COMP4112-earnings-moves coursework research@example.com")
 HTTP_USER_AGENT = (os.environ.get("HTTP_USER_AGENT")
                    or "COMP4112-earnings-moves/1.0 (student research project)")
+# Since 2026-11-19 Cboe's CDN answers 403 to any request without a cboe.com Referer.
+CBOE_HEADERS = {"Referer": "https://www.cboe.com/"}
 
 
 # -------------------------------------------------------------------------- time

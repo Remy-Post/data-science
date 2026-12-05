@@ -1,0 +1,20 @@
+metric,group,model,n,value,t,p,descriptive
+mae,all,B0,21,0.03386258384533765,,,False
+mae,all,v0,21,0.03651111130080992,,,False
+mae,all,implied,21,0.038231966896421714,,,False
+share_implied_gt_realized,all,implied,21,0.5714285714285714,,,False
+straddle_pnl_mean,all,implied,21,-0.011606161038998534,,,False
+straddle_pnl_sd,all,implied,21,0.0413718503350621,,,False
+ttest_abs_error,all,v0 vs B0,21,0.0026485274554722605,0.7998159481927537,0.43321507386948066,False
+ttest_abs_error,all,v0 vs implied,21,-0.0017208555956118056,-0.340766993821341,0.7368325731967827,False
+ttest_abs_error,all,B0 vs implied,21,-0.004369383051084066,-0.9130544101716288,0.3720898720852779,False
+mae,ai_heavy,B0,8,0.030756398415231232,,,True
+mae,ai_heavy,v0,8,0.045559519878084764,,,True
+mae,ai_heavy,implied,8,0.04013911914058135,,,True
+share_implied_gt_realized,ai_heavy,implied,8,0.5,,,True
+straddle_pnl_mean,ai_heavy,implied,8,0.00040725485842007907,,,True
+mae,rest,B0,11,0.031284865861407204,,,False
+mae,rest,v0,11,0.028103966303415318,,,False
+mae,rest,implied,11,0.03452074043234027,,,False
+share_implied_gt_realized,rest,implied,11,0.6363636363636364,,,False
+straddle_pnl_mean,rest,implied,11,-0.019874448090169458,,,False

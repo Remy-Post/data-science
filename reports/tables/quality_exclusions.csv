@@ -1,0 +1,10 @@
+stage,reason,count
+events,8-K/A of an event already kept,34
+events,gap rule: within 45 days of an event kept on <date>,459
+events,later Item 2.02 in the same fiscal quarter,4
+events,no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02),64
+labels,dropped: missing pre-close price,20
+labels,dropped: suspect price bar (pre-close Cboe mismatch),10
+labels,dropped: suspect price bar (pre-close flat bar),1
+labels,dropped: suspect price bar (reaction-day Cboe mismatch),5
+labels,dropped: suspect price bar (reaction-day flat bar),4

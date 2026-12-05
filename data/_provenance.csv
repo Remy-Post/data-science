@@ -571,3 +571,4 @@ retrieved_at_utc,dataset,source,rows,path,notes
 2026-12-05T04:45:41Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6020,data/raw/prices/tiingo/SPY.csv.gz,2003-01-02..2026-12-04; update
 2026-12-05T04:45:41Z,market_vix,Cboe VIX_History.csv (cdn.cboe.com),9331,data/raw/market/vix.csv,1990-01-02..2026-12-04
 2026-12-05T04:45:43Z,market_nasdaq100,FRED NASDAQ100 (fred.stlouisfed.org),10312,data/raw/market/nasdaq100.csv,1986-01-02..2026-12-03; 362 days without a value skipped
+2026-12-05T15:17:34Z,av_earnings_calendar,Alpha Vantage EARNINGS_CALENDAR (3month),995,data/raw/earnings_av/calendar_2026-12-05.csv,

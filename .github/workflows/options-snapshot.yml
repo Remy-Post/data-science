@@ -42,7 +42,10 @@ jobs:
           cache-dependency-path: requirements.txt
 
       # The collectors use only the standard library, so nothing needs installing.
+      # continue-on-error so the failure log is still committed; the last step fails the run.
       - name: Snapshot option chains
+        id: snapshot
+        continue-on-error: true
         run: python -m collectors.options_snapshot
 
       # Pre-registration: predictions for reports in the next session are appended to
@@ -86,4 +89,10 @@ jobs:
         if: steps.predict.outcome == 'failure'
         run: |
           echo "::error::src.live predict failed; see the pre-registration step log. Fix and re-run before the next release."
+          exit 1
+
+      - name: Fail the run if no ticker was collected
+        if: steps.snapshot.outcome == 'failure'
+        run: |
+          echo "::error::Every Cboe request failed (see the committed _log.csv). Check the source before the next release."
           exit 1
