@@ -581,7 +581,7 @@ def plot_cluster_profiles(profiles: pd.DataFrame, labels, path: Path) -> Path:
     sizes = p["cluster"].value_counts()
     heat.index = [f"{c}, {CLUSTER_NAMES[c]} (n={sizes[c]})" if c in CLUSTER_NAMES else f"cluster {c} (n={sizes[c]})"
                   for c in order]
-    fig, (ax1, ax2) = _subplots(1, 2, figsize=(6.4, 3.1),
+    fig, (ax1, ax2) = _subplots(1, 2, figsize=(6.4, 3.5),
                                 gridspec_kw={"width_ratios": [1, 1.1], "wspace": 1.1})
     colours = [ORANGE, SKY, GREEN, VERMILION, BLUE, PURPLE, YELLOW, BLACK]
     for c in order:
@@ -590,7 +590,7 @@ def plot_cluster_profiles(profiles: pd.DataFrame, labels, path: Path) -> Path:
                     color=colours[c % len(colours)], label=f"cluster {c}", edgecolor=BLACK, lw=0.4)
     ax1.set(xlabel="mean |move| (%)", ylabel="SD of |move| (%)",
             title="Company profiles (large dot = tech)")
-    ax1.legend(loc="upper left")
+    ax1.legend(loc="upper center", bbox_to_anchor=(0.5, -0.24), ncol=2, frameon=False)
     sns.heatmap(heat, ax=ax2, center=0, **HEATMAP_KWARGS)       # z-scores: 0 = the average company
     ax2.set(title="Standardised cluster means (z-scores)")
     ax2.tick_params(axis="x", rotation=45)
