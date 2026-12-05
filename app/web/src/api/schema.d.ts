@@ -1575,7 +1575,7 @@ export interface components {
             source: "live" | "static";
             /**
              * Data As Of
-             * @description Last trading session (New York date) the data in this payload covers: the last session column of the grid.
+             * @description Last trading session (New York date) the data in this payload covers: the newest session column that the newest usable option snapshot reaches (later columns carry no option data); null when there is no snapshot.
              */
             data_as_of: string | null;
             meta: components["schemas"]["SurfaceMeta"];
