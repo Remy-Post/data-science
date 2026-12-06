@@ -552,7 +552,7 @@ def plot_roc(scores: pd.DataFrame, models: list[str], path: Path, title: str) ->
         ax.plot(fpr, tpr, color=colours[m], label=f"{m} (AUC {roc_auc_score(scores['y'], scores[m]):.2f})")
     ax.plot([0, 1], [0, 1], color=BLACK, ls=":", lw=1)
     ax.set(xlabel="false-positive rate", ylabel="recall (true-positive rate)", title=title)
-    ax.legend(fontsize=8.5, loc="lower right")
+    ax.legend(fontsize=9, loc="lower right")
     return _save(fig, path, dpi=300)
 
 

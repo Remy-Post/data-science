@@ -1,33 +1,33 @@
 {
-  "filings": 7625,
-  "filings_8k": 7583,
+  "filings": 7604,
+  "filings_8k": 7562,
   "filings_8ka": 42,
-  "events": 7064,
+  "events": 6996,
   "companies": 101,
-  "dropped_filings": 561,
+  "dropped_filings": 608,
   "dropped_by_reason": {
-    "gap rule: within 45 days of an event kept on <date>": 459,
-    "no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)": 64,
-    "8-K/A of an event already kept": 34,
-    "later Item 2.02 in the same fiscal quarter": 4
+    "no Alpha Vantage report date within +-1 session and within 80 days of a kept event (non-earnings Item 2.02)": 528,
+    "later Item 2.02 in the same fiscal quarter": 44,
+    "8-K/A of an event already kept": 27,
+    "gap rule: within 45 days of an event kept on <date>": 9
   },
   "dedupe_method": {
-    "gap_rule": 5799,
-    "av_match": 1257,
-    "gap_rescue": 8
+    "av_match": 6723,
+    "gap_rule": 182,
+    "gap_rescue": 91
   },
-  "timing_checked": 1257,
-  "timing_agree_rate": 0.9260143198090692,
-  "timing_conflicts": 93,
+  "timing_checked": 6723,
+  "timing_agree_rate": 0.9518072289156626,
+  "timing_conflicts": 324,
   "session_counts": {
-    "after_close": 4583,
-    "pre_market": 2266,
-    "intraday": 215
+    "after_close": 4624,
+    "pre_market": 2182,
+    "intraday": 190
   },
   "tech_session_share": {
-    "after_close": 0.8742,
-    "pre_market": 0.1172,
-    "intraday": 0.0087
+    "after_close": 0.883,
+    "pre_market": 0.1113,
+    "intraday": 0.0057
   },
   "no_8k_companies": [
     "ARM",

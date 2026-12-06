@@ -1,7 +1,7 @@
 model,params,n_fit,n_val,train_mae,val_mae
-mlp_v0,"{""hidden_layer_sizes"": [8]}",4762,735,0.0292914,0.033358
-mlp_v0,"{""hidden_layer_sizes"": [16]}",4762,735,0.0289214,0.0338838
-mlp_v0,"{""hidden_layer_sizes"": [32, 16]}",4762,735,0.0254191,0.0358323
-mlp_full,"{""hidden_layer_sizes"": [8]}",4762,735,0.0279737,0.0357126
-mlp_full,"{""hidden_layer_sizes"": [16]}",4762,735,0.0262956,0.0364523
-mlp_full,"{""hidden_layer_sizes"": [32, 16]}",4762,735,0.0169873,0.0451574
+mlp_v0,"{""hidden_layer_sizes"": [8]}",4693,732,0.029169,0.0331946
+mlp_v0,"{""hidden_layer_sizes"": [16]}",4693,732,0.0286996,0.0335153
+mlp_v0,"{""hidden_layer_sizes"": [32, 16]}",4693,732,0.0255235,0.0351479
+mlp_full,"{""hidden_layer_sizes"": [8]}",4693,732,0.0279747,0.0353421
+mlp_full,"{""hidden_layer_sizes"": [16]}",4693,732,0.0264477,0.035699
+mlp_full,"{""hidden_layer_sizes"": [32, 16]}",4693,732,0.0177007,0.0447864

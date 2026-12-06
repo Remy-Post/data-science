@@ -1,2 +1,2 @@
 comparison,n,n2,mean_diff,statistic,df,p_value
-company mean abs_move: tech minus non-tech,40,61,0.0130853,2.1211,82.9374,0.0368989
+company mean abs_move: tech minus non-tech,40,61,0.0125132,2.02191,82.041,0.0464451

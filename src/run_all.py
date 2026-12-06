@@ -2,7 +2,7 @@
 
 Steps, in order, each a subprocess of the current interpreter:
   1-4  src.events, src.labels, src.fundamentals, src.features (only with --rebuild; they
-       rewrite data/processed, which is the final Nov 4 build and is skipped by default)
+       rewrite data/processed, which is the committed Dec 6 build and is skipped by default)
   5    src.evaluate --final   validation tables and figures, then the one test-set run
   6    src.live score         live scoring tables
   7    every notebooks/*.ipynb, executed in place
@@ -39,7 +39,7 @@ def build_steps(rebuild: bool) -> list[tuple[str, list[str] | None, str]]:
     """Return (name, command, skip reason) per step; command is None for a skipped step."""
     steps = [(name, cmd, "") for name, cmd in REBUILD_STEPS] if rebuild else []
     if not rebuild:
-        print("data/processed is the final Nov 4 build; skipping events, labels, "
+        print("data/processed is the committed Dec 6 build; skipping events, labels, "
               "fundamentals, features (use --rebuild to regenerate).")
     steps.append(("src.evaluate --final (validation, then test set)",
                   [PY, "-m", "src.evaluate", "--final"], ""))
@@ -63,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
     group.add_argument("--rebuild", dest="rebuild", action="store_true",
                        help="also rebuild data/processed from the committed raw data")
     group.add_argument("--skip-rebuild", dest="rebuild", action="store_false",
-                       help="use the Nov 4 build in data/processed (default)")
+                       help="use the committed build in data/processed (default)")
     parser.set_defaults(rebuild=False)
     args = parser.parse_args(argv)
 

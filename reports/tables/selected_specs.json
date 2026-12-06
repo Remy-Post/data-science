@@ -29,7 +29,7 @@
       "feature_set": "v0",
       "params": {
         "n_neighbors": 25,
-        "weights": "uniform"
+        "weights": "distance"
       },
       "target": "abs_move",
       "winsorize": false,
@@ -103,7 +103,7 @@
       "family": "knn_clf",
       "feature_set": "full",
       "params": {
-        "n_neighbors": 25,
+        "n_neighbors": 15,
         "weights": "distance"
       },
       "target": "big_move",
@@ -129,6 +129,6 @@
   },
   "best_regression": "linear_v0",
   "best_classification": "logistic_v0",
-  "n_train": 5129,
-  "n_val": 752
+  "n_train": 5060,
+  "n_val": 749
 }

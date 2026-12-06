@@ -2497,7 +2497,7 @@ def test_v0_health_provenance_is_unchanged():
 @web
 def test_health_says_how_many_events_the_timing_agreement_is_out_of(bodies):
     summary = json.loads((PROCESSED / "events_summary.json").read_text())
-    assert json.loads(bodies["health"])["events"]["timing_checked"] == summary["timing_checked"] == 1257
+    assert json.loads(bodies["health"])["events"]["timing_checked"] == summary["timing_checked"] == 6723
     assert sources.events_timing_checked(Path("/nonexistent")) is None
 
 

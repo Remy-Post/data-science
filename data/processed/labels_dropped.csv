@@ -24,7 +24,6 @@ CHTR_20100804,dropped: suspect price bar (pre-close flat bar),,,,,,,,,,,,,,,,,CH
 AMD_20111027,dropped: suspect price bar (pre-close Cboe mismatch),,,,,,,,,,,,,,,,,AMD,2011-10-28
 NFLX_20131021,dropped: suspect price bar (reaction-day flat bar),,,,,,,,,,,,,,,,,NFLX,2013-10-22
 TER_20060117,dropped: suspect price bar (reaction-day Cboe mismatch),,,,,,,,,,,,,,,,,TER,2006-01-18
-HON_20260629,dropped: suspect price bar (pre-close Cboe mismatch),,,,,,,,,,,,,,,,,HON,2026-06-29
 PCAR_20060131,dropped: suspect price bar (pre-close Cboe mismatch),,,,,,,,,,,,,,,,,PCAR,2006-01-31
 PCAR_20061024,dropped: suspect price bar (pre-close Cboe mismatch),,,,,,,,,,,,,,,,,PCAR,2006-10-24
 EXC_20081024,dropped: suspect price bar (pre-close Cboe mismatch),,,,,,,,,,,,,,,,,EXC,2008-10-24
