@@ -188,9 +188,10 @@ def tiingo_vs_cboe_history(tickers: list[str] | None = None, start: str | None =
     2017, 99.9 % of days agree within 0.1 % for tickers with plain split/dividend history;
     the large differences are Cboe's artefacts in 2004-2009 (split seams, stale dividend
     adjustment, coarse rounding), tickers where Tiingo books a spin-off or ADR change as a
-    splitFactor (HON, EXC, AZN, COST: the whole history differs) and a few isolated bad
-    bars in either source. A median of 0 with a share_within near 1 means agreement to the
-    cent; cent rounding alone shows up as a percentage for split-adjusted prices below $1.
+    splitFactor (HON, EXC, AZN) or otherwise differ across the whole history (WDC, PCAR) and a
+    few isolated bad bars in either source. A median of 0 with a share_within near 1 means
+    agreement to the cent; cent rounding alone shows up as a percentage for split-adjusted
+    prices below $1.
     """
     names = sorted(_stems(tiingo_dir) & _stems(cboe_dir)) if tickers is None else list(tickers)
     rows, days = [], []

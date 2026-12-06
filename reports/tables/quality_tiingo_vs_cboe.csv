@@ -1,9 +1,9 @@
 scope,ticker,n_days,median_abs_pct_diff,p99_abs_pct_diff,max_abs_pct_diff,share_within_0.1pct,n_gt_5pct,first_date,last_date
 all dates,ALL,501463,0,100,926.042,0.872832,32093,,
 since 2010,ALL,394414,0,100,908.772,0.919848,17782,,
-"since 2010, excluding HON, EXC, AZN, COST",ALL,377474,0,24.4142,908.772,0.947803,6357,,
+"since 2010, excluding HON, AZN, WDC, EXC, PCAR",ALL,373239,0,3.73388,908.772,0.96229,564,,
 since 2017,ALL,249299,0,52.63,100.015,0.957553,8408,,
-"since 2017, excluding HON, EXC, AZN, COST",ALL,239407,0,6.64814,24.4408,0.980945,2531,,
+"since 2017, excluding HON, AZN, WDC, EXC, PCAR",ALL,236934,0,0.0546321,4.58325,0.992175,0,,
 "per ticker, all dates",AAPL,5746,0.00823457,0.708445,1.65515,0.891055,0,2004-01-02,2026-11-03
 "per ticker, all dates",ABNB,1481,0,0,0.00474924,1,0,2020-12-10,2026-11-03
 "per ticker, all dates",ADBE,5746,0,0.023154,0.500179,0.999478,0,2004-01-02,2026-11-03
