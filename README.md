@@ -65,9 +65,11 @@ Set up the venv as in Setup above, then:
 pilot tables and figure), and executes every notebook in `notebooks/`, stopping at the first failing step. Tables go
 to `reports/tables`, figures to `reports/figures`.
 
-The data is frozen: `data/processed` is the final Nov 4 build and is used as is. `--rebuild` regenerates it from the
-committed raw data (`src.events`, `src.labels`, `src.fundamentals`, `src.features`, see below) but is not needed to
-reproduce the results. Rebuilding after fresh vendor downloads would give a different table from the frozen build.
+`data/processed` was rebuilt on December 6 with Alpha Vantage report dates choosing the earnings filing for almost
+every event (the first build, of Nov 4, used a 45-day rule for 82% of them). The live model in `models/` was trained
+on that first build and is unchanged. To reproduce the first build's results, check out the git tag
+`frozen-2026-11-04`; `reports/tables/sensitivity_frozen_build.csv` keeps its H1 test results. `--rebuild` regenerates
+`data/processed` from the committed raw data (`src.events`, `src.labels`, `src.fundamentals`, `src.features`, see below).
 
 ## Rebuilding the processed data
 Every file in `data/processed` is derived offline, deterministically, from the committed raw data

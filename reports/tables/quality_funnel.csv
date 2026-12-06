@@ -1,5 +1,5 @@
 stage,rows,dropped,note
-SEC filings (Item 2.02 8-K and 8-K/A),7625,,events_summary.json
-events,7064,561,"gap rule, 8-K/A of a kept event, no earnings match"
-labels ok,7018,46,"suspect price bar, missing pre-close price, or pending"
-model table rows,7018,0,model_table.csv
+SEC filings (Item 2.02 8-K and 8-K/A),7630,,events_summary.json
+events,7021,609,"gap rule, 8-K/A of a kept event, no earnings match"
+labels ok,6982,39,"suspect price bar, missing pre-close price, or pending"
+model table rows,6982,0,model_table.csv

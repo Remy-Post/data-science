@@ -1,0 +1,5 @@
+build,model,n,mae,mae_b0,pct_mae_vs_b0,t_stat,t_p
+frozen 2026-11-04 (45-day rule for 82% of events),b0,1119,0.0403632,0.0403632,0.0,,
+frozen 2026-11-04 (45-day rule for 82% of events),linear_v0,1119,0.0392431,0.0403632,-2.775,-2.57854,0.010049
+frozen 2026-11-04 (45-day rule for 82% of events),linear_full,1119,0.0393254,0.0403632,-2.57128,-2.33165,0.0198962
+frozen 2026-11-04 (45-day rule for 82% of events),linear_full+pca,1119,0.039234,0.0403632,-2.79759,-2.42141,0.0156188

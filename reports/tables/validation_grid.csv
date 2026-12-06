@@ -1,62 +1,62 @@
 model,feature_set,params,metric,val_score,n_fit,n_val,selected,task
-linear_v0,v0,{},mae,0.0332733,4762,735,True,regression
-linear_full,full,{},mae,0.0335783,4762,735,True,regression
-linear_full+pca,full,{},mae,0.0334937,4762,735,True,regression
-knn_v0,v0,"{""n_neighbors"": 3, ""weights"": ""uniform""}",mae,0.0377912,4762,735,False,regression
-knn_v0,v0,"{""n_neighbors"": 3, ""weights"": ""distance""}",mae,0.0379709,4762,735,False,regression
-knn_v0,v0,"{""n_neighbors"": 5, ""weights"": ""uniform""}",mae,0.0358675,4762,735,False,regression
-knn_v0,v0,"{""n_neighbors"": 5, ""weights"": ""distance""}",mae,0.0359478,4762,735,False,regression
-knn_v0,v0,"{""n_neighbors"": 7, ""weights"": ""uniform""}",mae,0.0351713,4762,735,False,regression
-knn_v0,v0,"{""n_neighbors"": 7, ""weights"": ""distance""}",mae,0.0352944,4762,735,False,regression
-knn_v0,v0,"{""n_neighbors"": 9, ""weights"": ""uniform""}",mae,0.0350365,4762,735,False,regression
-knn_v0,v0,"{""n_neighbors"": 9, ""weights"": ""distance""}",mae,0.0350842,4762,735,False,regression
-knn_v0,v0,"{""n_neighbors"": 15, ""weights"": ""uniform""}",mae,0.0343101,4762,735,False,regression
-knn_v0,v0,"{""n_neighbors"": 15, ""weights"": ""distance""}",mae,0.0343395,4762,735,False,regression
-knn_v0,v0,"{""n_neighbors"": 25, ""weights"": ""uniform""}",mae,0.0339667,4762,735,True,regression
-knn_v0,v0,"{""n_neighbors"": 25, ""weights"": ""distance""}",mae,0.0339967,4762,735,False,regression
-knn_full,full,"{""n_neighbors"": 3, ""weights"": ""uniform""}",mae,0.0367195,4762,735,False,regression
-knn_full,full,"{""n_neighbors"": 3, ""weights"": ""distance""}",mae,0.0366601,4762,735,False,regression
-knn_full,full,"{""n_neighbors"": 5, ""weights"": ""uniform""}",mae,0.0356212,4762,735,False,regression
-knn_full,full,"{""n_neighbors"": 5, ""weights"": ""distance""}",mae,0.0355076,4762,735,False,regression
-knn_full,full,"{""n_neighbors"": 7, ""weights"": ""uniform""}",mae,0.035159,4762,735,False,regression
-knn_full,full,"{""n_neighbors"": 7, ""weights"": ""distance""}",mae,0.0350811,4762,735,False,regression
-knn_full,full,"{""n_neighbors"": 9, ""weights"": ""uniform""}",mae,0.0349209,4762,735,False,regression
-knn_full,full,"{""n_neighbors"": 9, ""weights"": ""distance""}",mae,0.0348437,4762,735,False,regression
-knn_full,full,"{""n_neighbors"": 15, ""weights"": ""uniform""}",mae,0.0346864,4762,735,False,regression
-knn_full,full,"{""n_neighbors"": 15, ""weights"": ""distance""}",mae,0.0346375,4762,735,False,regression
-knn_full,full,"{""n_neighbors"": 25, ""weights"": ""uniform""}",mae,0.0341273,4762,735,False,regression
-knn_full,full,"{""n_neighbors"": 25, ""weights"": ""distance""}",mae,0.0341189,4762,735,True,regression
-mlp_v0,v0,"{""hidden_layer_sizes"": [8]}",mae,0.033358,4762,735,True,regression
-mlp_v0,v0,"{""hidden_layer_sizes"": [16]}",mae,0.0338838,4762,735,False,regression
-mlp_v0,v0,"{""hidden_layer_sizes"": [32, 16]}",mae,0.0358323,4762,735,False,regression
-mlp_full,full,"{""hidden_layer_sizes"": [8]}",mae,0.0357126,4762,735,True,regression
-mlp_full,full,"{""hidden_layer_sizes"": [16]}",mae,0.0364523,4762,735,False,regression
-mlp_full,full,"{""hidden_layer_sizes"": [32, 16]}",mae,0.0451574,4762,735,False,regression
-logistic_v0,v0,{},roc_auc,0.684875,4762,735,True,classification
-logistic_full,full,{},roc_auc,0.67428,4762,735,True,classification
-knn_clf_v0,v0,"{""n_neighbors"": 3, ""weights"": ""uniform""}",roc_auc,0.582827,4762,735,False,classification
-knn_clf_v0,v0,"{""n_neighbors"": 3, ""weights"": ""distance""}",roc_auc,0.588091,4762,735,False,classification
-knn_clf_v0,v0,"{""n_neighbors"": 5, ""weights"": ""uniform""}",roc_auc,0.607772,4762,735,False,classification
-knn_clf_v0,v0,"{""n_neighbors"": 5, ""weights"": ""distance""}",roc_auc,0.610072,4762,735,False,classification
-knn_clf_v0,v0,"{""n_neighbors"": 7, ""weights"": ""uniform""}",roc_auc,0.607598,4762,735,False,classification
-knn_clf_v0,v0,"{""n_neighbors"": 7, ""weights"": ""distance""}",roc_auc,0.609232,4762,735,False,classification
-knn_clf_v0,v0,"{""n_neighbors"": 9, ""weights"": ""uniform""}",roc_auc,0.60233,4762,735,False,classification
-knn_clf_v0,v0,"{""n_neighbors"": 9, ""weights"": ""distance""}",roc_auc,0.60804,4762,735,False,classification
-knn_clf_v0,v0,"{""n_neighbors"": 15, ""weights"": ""uniform""}",roc_auc,0.613051,4762,735,False,classification
-knn_clf_v0,v0,"{""n_neighbors"": 15, ""weights"": ""distance""}",roc_auc,0.616788,4762,735,False,classification
-knn_clf_v0,v0,"{""n_neighbors"": 25, ""weights"": ""uniform""}",roc_auc,0.627398,4762,735,False,classification
-knn_clf_v0,v0,"{""n_neighbors"": 25, ""weights"": ""distance""}",roc_auc,0.629946,4762,735,True,classification
-knn_clf_full,full,"{""n_neighbors"": 3, ""weights"": ""uniform""}",roc_auc,0.550767,4762,735,False,classification
-knn_clf_full,full,"{""n_neighbors"": 3, ""weights"": ""distance""}",roc_auc,0.553843,4762,735,False,classification
-knn_clf_full,full,"{""n_neighbors"": 5, ""weights"": ""uniform""}",roc_auc,0.541562,4762,735,False,classification
-knn_clf_full,full,"{""n_neighbors"": 5, ""weights"": ""distance""}",roc_auc,0.545299,4762,735,False,classification
-knn_clf_full,full,"{""n_neighbors"": 7, ""weights"": ""uniform""}",roc_auc,0.547952,4762,735,False,classification
-knn_clf_full,full,"{""n_neighbors"": 7, ""weights"": ""distance""}",roc_auc,0.547985,4762,735,False,classification
-knn_clf_full,full,"{""n_neighbors"": 9, ""weights"": ""uniform""}",roc_auc,0.547305,4762,735,False,classification
-knn_clf_full,full,"{""n_neighbors"": 9, ""weights"": ""distance""}",roc_auc,0.548799,4762,735,False,classification
-knn_clf_full,full,"{""n_neighbors"": 15, ""weights"": ""uniform""}",roc_auc,0.5492,4762,735,False,classification
-knn_clf_full,full,"{""n_neighbors"": 15, ""weights"": ""distance""}",roc_auc,0.55053,4762,735,False,classification
-knn_clf_full,full,"{""n_neighbors"": 25, ""weights"": ""uniform""}",roc_auc,0.576122,4762,735,False,classification
-knn_clf_full,full,"{""n_neighbors"": 25, ""weights"": ""distance""}",roc_auc,0.576415,4762,735,True,classification
-gnb_v0,v0,{},roc_auc,0.643112,4762,735,True,classification
-gnb_full,full,{},roc_auc,0.610027,4762,735,True,classification
+linear_v0,v0,{},mae,0.0330212,4693,732,True,regression
+linear_full,full,{},mae,0.0333393,4693,732,True,regression
+linear_full+pca,full,{},mae,0.0331992,4693,732,True,regression
+knn_v0,v0,"{""n_neighbors"": 3, ""weights"": ""uniform""}",mae,0.0375496,4693,732,False,regression
+knn_v0,v0,"{""n_neighbors"": 3, ""weights"": ""distance""}",mae,0.0376023,4693,732,False,regression
+knn_v0,v0,"{""n_neighbors"": 5, ""weights"": ""uniform""}",mae,0.0355284,4693,732,False,regression
+knn_v0,v0,"{""n_neighbors"": 5, ""weights"": ""distance""}",mae,0.0355973,4693,732,False,regression
+knn_v0,v0,"{""n_neighbors"": 7, ""weights"": ""uniform""}",mae,0.0347009,4693,732,False,regression
+knn_v0,v0,"{""n_neighbors"": 7, ""weights"": ""distance""}",mae,0.0347505,4693,732,False,regression
+knn_v0,v0,"{""n_neighbors"": 9, ""weights"": ""uniform""}",mae,0.0345392,4693,732,False,regression
+knn_v0,v0,"{""n_neighbors"": 9, ""weights"": ""distance""}",mae,0.0345781,4693,732,False,regression
+knn_v0,v0,"{""n_neighbors"": 15, ""weights"": ""uniform""}",mae,0.0337799,4693,732,False,regression
+knn_v0,v0,"{""n_neighbors"": 15, ""weights"": ""distance""}",mae,0.0337758,4693,732,False,regression
+knn_v0,v0,"{""n_neighbors"": 25, ""weights"": ""uniform""}",mae,0.0335672,4693,732,False,regression
+knn_v0,v0,"{""n_neighbors"": 25, ""weights"": ""distance""}",mae,0.0335564,4693,732,True,regression
+knn_full,full,"{""n_neighbors"": 3, ""weights"": ""uniform""}",mae,0.0367909,4693,732,False,regression
+knn_full,full,"{""n_neighbors"": 3, ""weights"": ""distance""}",mae,0.0366839,4693,732,False,regression
+knn_full,full,"{""n_neighbors"": 5, ""weights"": ""uniform""}",mae,0.0347586,4693,732,False,regression
+knn_full,full,"{""n_neighbors"": 5, ""weights"": ""distance""}",mae,0.0347153,4693,732,False,regression
+knn_full,full,"{""n_neighbors"": 7, ""weights"": ""uniform""}",mae,0.034697,4693,732,False,regression
+knn_full,full,"{""n_neighbors"": 7, ""weights"": ""distance""}",mae,0.0346342,4693,732,False,regression
+knn_full,full,"{""n_neighbors"": 9, ""weights"": ""uniform""}",mae,0.0343848,4693,732,False,regression
+knn_full,full,"{""n_neighbors"": 9, ""weights"": ""distance""}",mae,0.0343351,4693,732,False,regression
+knn_full,full,"{""n_neighbors"": 15, ""weights"": ""uniform""}",mae,0.0341108,4693,732,False,regression
+knn_full,full,"{""n_neighbors"": 15, ""weights"": ""distance""}",mae,0.0340713,4693,732,False,regression
+knn_full,full,"{""n_neighbors"": 25, ""weights"": ""uniform""}",mae,0.0338748,4693,732,False,regression
+knn_full,full,"{""n_neighbors"": 25, ""weights"": ""distance""}",mae,0.0338456,4693,732,True,regression
+mlp_v0,v0,"{""hidden_layer_sizes"": [8]}",mae,0.0331946,4693,732,True,regression
+mlp_v0,v0,"{""hidden_layer_sizes"": [16]}",mae,0.0335153,4693,732,False,regression
+mlp_v0,v0,"{""hidden_layer_sizes"": [32, 16]}",mae,0.0351479,4693,732,False,regression
+mlp_full,full,"{""hidden_layer_sizes"": [8]}",mae,0.0353421,4693,732,True,regression
+mlp_full,full,"{""hidden_layer_sizes"": [16]}",mae,0.035699,4693,732,False,regression
+mlp_full,full,"{""hidden_layer_sizes"": [32, 16]}",mae,0.0447864,4693,732,False,regression
+logistic_v0,v0,{},roc_auc,0.693831,4693,732,True,classification
+logistic_full,full,{},roc_auc,0.681866,4693,732,True,classification
+knn_clf_v0,v0,"{""n_neighbors"": 3, ""weights"": ""uniform""}",roc_auc,0.565606,4693,732,False,classification
+knn_clf_v0,v0,"{""n_neighbors"": 3, ""weights"": ""distance""}",roc_auc,0.567606,4693,732,False,classification
+knn_clf_v0,v0,"{""n_neighbors"": 5, ""weights"": ""uniform""}",roc_auc,0.592626,4693,732,False,classification
+knn_clf_v0,v0,"{""n_neighbors"": 5, ""weights"": ""distance""}",roc_auc,0.590652,4693,732,False,classification
+knn_clf_v0,v0,"{""n_neighbors"": 7, ""weights"": ""uniform""}",roc_auc,0.597151,4693,732,False,classification
+knn_clf_v0,v0,"{""n_neighbors"": 7, ""weights"": ""distance""}",roc_auc,0.595675,4693,732,False,classification
+knn_clf_v0,v0,"{""n_neighbors"": 9, ""weights"": ""uniform""}",roc_auc,0.59971,4693,732,False,classification
+knn_clf_v0,v0,"{""n_neighbors"": 9, ""weights"": ""distance""}",roc_auc,0.602055,4693,732,False,classification
+knn_clf_v0,v0,"{""n_neighbors"": 15, ""weights"": ""uniform""}",roc_auc,0.613222,4693,732,False,classification
+knn_clf_v0,v0,"{""n_neighbors"": 15, ""weights"": ""distance""}",roc_auc,0.616077,4693,732,False,classification
+knn_clf_v0,v0,"{""n_neighbors"": 25, ""weights"": ""uniform""}",roc_auc,0.630818,4693,732,False,classification
+knn_clf_v0,v0,"{""n_neighbors"": 25, ""weights"": ""distance""}",roc_auc,0.631009,4693,732,True,classification
+knn_clf_full,full,"{""n_neighbors"": 3, ""weights"": ""uniform""}",roc_auc,0.546778,4693,732,False,classification
+knn_clf_full,full,"{""n_neighbors"": 3, ""weights"": ""distance""}",roc_auc,0.549722,4693,732,False,classification
+knn_clf_full,full,"{""n_neighbors"": 5, ""weights"": ""uniform""}",roc_auc,0.577042,4693,732,False,classification
+knn_clf_full,full,"{""n_neighbors"": 5, ""weights"": ""distance""}",roc_auc,0.576642,4693,732,False,classification
+knn_clf_full,full,"{""n_neighbors"": 7, ""weights"": ""uniform""}",roc_auc,0.567194,4693,732,False,classification
+knn_clf_full,full,"{""n_neighbors"": 7, ""weights"": ""distance""}",roc_auc,0.569134,4693,732,False,classification
+knn_clf_full,full,"{""n_neighbors"": 9, ""weights"": ""uniform""}",roc_auc,0.567509,4693,732,False,classification
+knn_clf_full,full,"{""n_neighbors"": 9, ""weights"": ""distance""}",roc_auc,0.569168,4693,732,False,classification
+knn_clf_full,full,"{""n_neighbors"": 15, ""weights"": ""uniform""}",roc_auc,0.588165,4693,732,False,classification
+knn_clf_full,full,"{""n_neighbors"": 15, ""weights"": ""distance""}",roc_auc,0.589734,4693,732,True,classification
+knn_clf_full,full,"{""n_neighbors"": 25, ""weights"": ""uniform""}",roc_auc,0.58322,4693,732,False,classification
+knn_clf_full,full,"{""n_neighbors"": 25, ""weights"": ""distance""}",roc_auc,0.586595,4693,732,False,classification
+gnb_v0,v0,{},roc_auc,0.653448,4693,732,True,classification
+gnb_full,full,{},roc_auc,0.625772,4693,732,True,classification
