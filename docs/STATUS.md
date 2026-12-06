@@ -26,6 +26,11 @@
 - The rebuilt table lacks 24 genuine earnings 8-Ks that the first build had (for example NFLX 2023-07-19), all
   before 2024. The raw SEC filing list lost them when the daily data job overwrote it between Nov 6 and Dec 1.
   They are 0.3% of events and the table was not rebuilt again.
+- Two of the 182 gap_rule events are not earnings releases, and both are test rows: WDAY 2026-09-29 (a
+  restructuring 8-K that restates guidance) and MRVL 2026-11-02 (the Lumentum merger announcement with
+  preliminary revenue). Dropping both from the model table and re-running the test evaluation gives
+  linear_v0 -2.38% against B0 (p = 0.025) on 1,128 rows, against -2.36% (p = 0.026) on 1,130, so they were
+  left in.
 - `python -m src.run_all --rebuild` now gives 6,996 events (6,723 av_match, 182 gap_rule, 91 gap_rescue),
   6,957 modelling rows. `src.events` stops at TEST_END (Nov 4), so the historical test years do not
   include the live reports. Tables 2 and 4 to 7 and the Section 6 numbers in the report use this build.
