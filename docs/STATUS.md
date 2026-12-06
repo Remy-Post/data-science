@@ -22,9 +22,10 @@
 ## 2026-12-06 (Sun): data/processed rebuilt on Alpha Vantage report dates
 - The frozen Nov 4 table chose 5,799 of its 7,064 events (82%) by the 45-day gap rule, because Alpha Vantage
   dates had not been downloaded for every company. 372 of those 5,799 are other Item 2.02 filings, not
-  earnings releases (TSLA 48 of 66), and the gap rule also dropped 333 real earnings filings.
-- `python -m src.run_all --rebuild` now gives 7,021 events (6,723 av_match, 207 gap_rule, 91 gap_rescue),
-  6,982 modelling rows. Tables 2 and 4 to 7 and the Section 6 numbers in the report use this build.
+  earnings releases (TSLA 48 of 66), and the gap rule also dropped real earnings filings.
+- `python -m src.run_all --rebuild` now gives 6,996 events (6,723 av_match, 182 gap_rule, 91 gap_rescue),
+  6,957 modelling rows. `src.events` stops at TEST_END (Nov 4), so the historical test years do not
+  include the live reports. Tables 2 and 4 to 7 and the Section 6 numbers in the report use this build.
 - The frozen results stay reproducible: git tag `frozen-2026-11-04` (checkout, then `python -m src.run_all`),
   and `reports/tables/sensitivity_frozen_build.csv` keeps the frozen H1 test results.
 - The live model `models/v0-2026-11-04` was trained on the frozen table and is unchanged; the live pilot

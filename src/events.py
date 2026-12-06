@@ -54,7 +54,7 @@ from datetime import date, datetime, time
 import numpy as np
 import pandas as pd
 
-from .config import AV_DIR, CONFIG, ET, PRICE_TICKER_FOR_CIK, PROCESSED, SEC_FILINGS
+from .config import AV_DIR, CONFIG, ET, PRICE_TICKER_FOR_CIK, PROCESSED, SEC_FILINGS, TEST_END
 from .tradingcal import TradingCalendar, to_et
 
 MATCH_WINDOW = 1      # sessions between the 8-K and Alpha Vantage's reportedDate
@@ -118,7 +118,8 @@ def load_av_quarters(ticker: str) -> pd.DataFrame | None:
 def load_filings(cal: TradingCalendar) -> tuple[pd.DataFrame, pd.DataFrame]:
     """SEC filings as (timed, untimed).
 
-    `timed` has New York release times, sessions and SEC-based reaction days; `untimed`
+    `timed` has New York release times, sessions and SEC-based reaction days, for releases up to
+    TEST_END (later filings belong to the live test and are left out); `untimed`
     holds filings with no acceptance timestamp, which cannot be placed in a session and are
     logged as dropped.
     """
@@ -128,6 +129,8 @@ def load_filings(cal: TradingCalendar) -> tuple[pd.DataFrame, pd.DataFrame]:
     ets = [to_et(x) for x in f["acceptance_utc"]]
     f["release_ts_et"] = ets
     f["release_date_et"] = [x.date() for x in ets]
+    f = f[f["release_date_et"] <= date.fromisoformat(TEST_END)].copy()
+    ets = list(f["release_ts_et"])
     sessions = [cal.session_of(x) for x in ets]
     f["sec_session"] = [s for s, _ in sessions]
     f["non_trading_day"] = [n for _, n in sessions]
