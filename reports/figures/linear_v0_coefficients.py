@@ -24,7 +24,7 @@ fig, ax = plt.subplots(figsize=(7.2, 5.4), facecolor="white")
 ax.barh(coef.index, coef.values, color=[BLUE if v >= 0 else ORANGE for v in coef], height=0.65)
 ax.axvline(0, color="#444", lw=0.8)
 for y, v in enumerate(coef.values):
-    ax.text(v + (0.012 if v >= 0 else -0.012), y, f"{v:+.2f}", va="center",
+    ax.text(v + (0.012 if v >= 0 else -0.012), y, f"{v:+.2f}".replace("-", "\u2212"), va="center",
             ha="left" if v >= 0 else "right", fontsize=10, color="#222")
 ax.set_xlim(coef.min() - 0.2, coef.max() + 0.12)
 ax.set_xlabel("Change in predicted |move| per +1 SD of the feature\n(percentage points)")
