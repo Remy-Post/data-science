@@ -79,6 +79,10 @@ BIG_MOVE_MULTIPLE = 2.0          # big_move = abs_move > 2 * sigma20 (PLAN_DETAI
 FLOAT_FORMAT = "%.6g"
 # Hand-given names of the four k-means clusters in the report (seed 42 numbering).
 CLUSTER_NAMES = {1: "steady non-tech", 2: "established tech", 3: "volatile non-tech", 0: "high-growth"}
+# Names the report prints for the two baselines; the other model labels are printed as they are.
+DISPLAY_NAMES = {"b0": "B0", "b0_rule": "B0 rule"}
+PROFILE_LABELS = {"mean_abs_move": "mean |move|", "sd_abs_move": "SD of |move|", "mean_sigma20": "mean σ20",
+                  "tech": "tech"}
 
 
 # ---------------------------------------------------------------------------------------
@@ -494,11 +498,13 @@ def plot_error_distributions(preds: pd.DataFrame, models: list[str], path: Path,
     top = max(e.quantile(0.99) for e in err.values())
     bins = np.linspace(0, top, 30)
     for m in labels[:2]:
-        ax1.hist(err[m].clip(upper=top), bins=bins, alpha=0.6, color=colours[m], label=m)
+        ax1.hist(err[m].clip(upper=top), bins=bins, alpha=0.6, color=colours[m],
+                 label=DISPLAY_NAMES.get(m, m))
     ax1.set(xlabel="absolute error (percentage points)", ylabel="events",
             title="Error distribution: B0 vs best model")
     ax1.legend()
     _boxplot(ax2, err, colours)
+    ax2.set_xticklabels([DISPLAY_NAMES.get(m, m) for m in err])
     ax2.set(ylabel="absolute error (percentage points)", title="All models (outliers hidden)")
     ax2.tick_params(axis="x", rotation=40)
     for tick in ax2.get_xticklabels():
@@ -549,7 +555,8 @@ def plot_roc(scores: pd.DataFrame, models: list[str], path: Path, title: str) ->
     colours = _palette(models)
     for m in models:
         fpr, tpr, _ = roc_curve(scores["y"], scores[m])
-        ax.plot(fpr, tpr, color=colours[m], label=f"{m} (AUC {roc_auc_score(scores['y'], scores[m]):.2f})")
+        auc = roc_auc_score(scores["y"], scores[m])
+        ax.plot(fpr, tpr, color=colours[m], label=f"{DISPLAY_NAMES.get(m, m)} (AUC {auc:.2f})")
     ax.plot([0, 1], [0, 1], color=BLACK, ls=":", lw=1)
     ax.set(xlabel="false-positive rate", ylabel="recall (true-positive rate)", title=title)
     ax.legend(fontsize=9, loc="lower right")
@@ -591,7 +598,8 @@ def plot_cluster_profiles(profiles: pd.DataFrame, labels, path: Path) -> Path:
     ax1.set(xlabel="mean |move| (%)", ylabel="SD of |move| (%)",
             title="Company profiles (large dot = tech)")
     ax1.legend(loc="upper center", bbox_to_anchor=(0.5, -0.24), ncol=2, frameon=False)
-    sns.heatmap(heat, ax=ax2, center=0, **HEATMAP_KWARGS)       # z-scores: 0 = the average company
+    # z-scores: 0 = the average company
+    sns.heatmap(heat.rename(columns=PROFILE_LABELS), ax=ax2, center=0, **HEATMAP_KWARGS)
     ax2.set(title="Standardised cluster means (z-scores)")
     ax2.tick_params(axis="x", rotation=45)
     for tick in ax2.get_xticklabels():
@@ -648,7 +656,7 @@ def _evaluate_split(tag: str, reg: dict, clf: dict, fit_df: pd.DataFrame, eval_d
         plot_pred_vs_actual(preds, best, figures_dir / f"{tag}_pred_vs_actual.png",
                             f"Predicted vs actual abs_move, {label}")
         plot_confusion(cls_results.set_index("model").loc[best_clf].to_dict(),
-                       figures_dir / f"{tag}_confusion_matrix.png", f"big_move, {best_clf}")
+                       figures_dir / f"{tag}_confusion_matrix.png", f"Big move, {best_clf}")
         plot_roc(cls_scores, ["majority", "b0_rule", best_clf], figures_dir / f"{tag}_roc.png",
                  f"ROC, {label}")
     return {"results": results, "preds": preds, "classification": cls_results,
