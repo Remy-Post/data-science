@@ -95,6 +95,8 @@ The project now uses only methods covered in COMP-4112, plus one deliberate exce
 - The dashboard's "realized" move is display-only. The live scorer is still to write (see below).
 
 ## 2026-11-04 (Wed), night: health check
+> Superseded: the numbers in this section (7,064 events, 7,018 modelled rows, the validation and test figures) come from the first build on Nov 4. The report uses the December 6 rebuild; see the 2026-12-06 entry above and `reports/tables/`.
+
 - **Live predictions were failing silently** from 22:30 UTC (daily-data, then both scheduled
   snapshots, which GitHub started ~5 h late at 00:31 and 01:31 UTC): the new AV histories of
   ASML (from 1996) and AZN (2001) predate the price calendar and crashed `build_av_events`. The
@@ -122,6 +124,8 @@ The project now uses only methods covered in COMP-4112, plus one deliberate exce
   PLAN says implied move = straddle / spot, the code uses / forward (EDGE_CASES F.30-F.34).
 
 ## 2026-11-04 (Wed), evening
+> Superseded: the numbers in this section (7,064 events, 7,018 modelled rows, the validation and test figures) come from the first build on Nov 4. The report uses the December 6 rebuild; see the 2026-12-06 entry above and `reports/tables/`.
+
 - Tiingo initial pull complete: 112 tickers, 0 failures (finished 22:05 UTC); the Nov 5
   reporters updated to the Nov 4 close (match Cboe's post-close closes).
 - Rebuilt on the full data: events 7,064 (101 companies; the fixed gap-rescue rule recovered
@@ -161,6 +165,8 @@ The project now uses only methods covered in COMP-4112, plus one deliberate exce
   real-data parity test against model_table.csv.
 
 ## 2026-11-04 (Wed)
+> Superseded: the numbers in this section (7,064 events, 7,018 modelled rows, the validation and test figures) come from the first build on Nov 4. The report uses the December 6 rebuild; see the 2026-12-06 entry above and `reports/tables/`.
+
 - Project moved to `~/Projects/Data Science` (the PyCharm project; git
   remote `origin` = Remy-Post/data-science). The first copy in the course folder
   (`Assignments/Project`) is no longer used. Course materials stay in the course folder:
