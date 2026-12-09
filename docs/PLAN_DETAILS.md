@@ -43,7 +43,7 @@ Market: VIX close at pre_close, QQQ 20-day return, NASDAQ100 20-day volatility.
 Calendar: session, weekday, fiscal quarter number, days since the previous event.
 Fundamentals (latest 10-Q/10-K **filed before** the release): YoY revenue growth, R&D/revenue, gross margin, loss-maker flag.
 Surprise history (Alpha Vantage, prior quarters only): mean |surprise %| over the last 4 quarters.
-Text (prior-quarter EX-99.1 only): AI-term rate via `re` (terms: "artificial intelligence", "AI", "generative", "GPU", "data center", "machine learning"), document length.
+Text (prior-quarter EX-99.1 only): AI-keyword rate via `re` (terms: "artificial intelligence", "AI", "generative", "GPU", "data center", "machine learning"), document length.
 Group flags: tech (NDXT), SIC 2-digit.
 
 ## 5. Models

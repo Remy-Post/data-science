@@ -1,6 +1,6 @@
 """Text features from each earnings press release (EX-99.1 of the Item 2.02 8-K).
 
-Why: the plan has a "prior-quarter AI-term rate" feature (PLAN_DETAILS section 4).
+Why: the plan has a "prior-quarter AI-keyword rate" feature (PLAN_DETAILS section 4).
 This collector measures, for every Item 2.02 filing in data/raw/sec/item202_filings.csv,
 how often the company's own earnings press release uses AI vocabulary and how long the
 release is. src/features.py then joins the PREVIOUS event's row onto each event.
@@ -155,7 +155,7 @@ def count_words(text: str) -> int:
 
 
 def count_terms(text: str) -> dict:
-    """Word count, AI-term counts and the AI-term rate of one document's text.
+    """Word count, AI-keyword counts and the AI-keyword rate of one document's text.
 
     Pure function: returns a dict with n_words, the six term_* counts, ai_terms_total
     (their sum) and ai_rate_per_1k = ai_terms_total / n_words * 1000, which is None

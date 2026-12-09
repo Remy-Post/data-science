@@ -40,7 +40,7 @@ ax.set_xlabel("Absolute error (percentage points of |move|)", fontsize=10.5)
 ax.set_title("Absolute error per report, n = 21 scored reports", loc="left", fontweight="bold", fontsize=11.5, pad=30)
 ax.text(0, 1.01, "Sorted by realised |move|, smallest at top.\nDates are filing dates; NBIS and PDD have none, so the calendar date.",
         transform=ax.transAxes, fontsize=9.5, color="#444", va="bottom", linespacing=1.3)
-leg = ax.legend(title="Mean absolute error (pp)", loc="center right", bbox_to_anchor=(1.0, 0.5), frameon=False, fontsize=10,
+leg = ax.legend(title="Mean absolute error (pp)", loc="center right", bbox_to_anchor=(1.0, 0.5), frameon=True, facecolor="white", edgecolor="none", framealpha=1, fontsize=10,
                 title_fontsize=10, alignment="left")
 leg.get_title().set_fontweight("bold")
 ax.grid(axis="x", color="#e8e8e8", lw=0.6); ax.set_axisbelow(True)

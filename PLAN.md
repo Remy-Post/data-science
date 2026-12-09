@@ -15,7 +15,7 @@ SEC 8-K Item 2.02 events + XBRL facts (timestamps are UTC) · Tiingo daily price
 collectors (cached, resumable) → events → labels → features → models → evaluate → notebooks: quality, EDA, models, live.
 
 ## Features (end at the last close before the release)
-Mean/max |move| over the last 4/8 events · σ20, σ60 · 20-day run-up · 250-day β to QQQ · log market cap · volume ratio · VIX · session · revenue growth and R&D/revenue filed before the event · past |surprise| · prior-quarter AI-term rate.
+Mean/max |move| over the last 4/8 events · σ20, σ60 · 20-day run-up · 250-day β to QQQ · log market cap · volume ratio · VIX · session · revenue growth and R&D/revenue filed before the event · past |surprise| · prior-quarter AI-keyword rate.
 
 ## Models (class methods)
 Baseline (mean of last 8 |moves|) · linear regression · kNN · logistic regression · k-means profiles · later if taught: MLP, naive Bayes, PCA. Code kNN and least squares by hand once and match sklearn.
