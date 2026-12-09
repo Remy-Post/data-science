@@ -504,7 +504,7 @@ def plot_error_distributions(preds: pd.DataFrame, models: list[str], path: Path,
         ax1.hist(err[m].clip(upper=top), bins=bins, alpha=0.6, color=colours[m],
                  label=DISPLAY_NAMES.get(m, m))
     ax1.set(xlabel="absolute error (percentage points)", ylabel="events",
-            title="Error distribution: B0 vs best model")
+            title="Error distribution")
     ax1.legend()
     _boxplot(ax2, err, colours)
     ax2.set_xticklabels([DISPLAY_NAMES.get(m, m) for m in err])
@@ -554,7 +554,7 @@ def plot_confusion(counts: dict, path: Path, title: str) -> Path:
 
 def plot_roc(scores: pd.DataFrame, models: list[str], path: Path, title: str) -> Path:
     """ROC curves (recall vs false-positive rate) of the baselines and classifiers; diagonal = chance."""
-    fig, ax = _subplots(figsize=(3.2, 2.95))
+    fig, ax = _subplots(figsize=(3.2, 3.16))
     colours = _palette(models)
     for m in models:
         fpr, tpr, _ = roc_curve(scores["y"], scores[m])
@@ -562,7 +562,8 @@ def plot_roc(scores: pd.DataFrame, models: list[str], path: Path, title: str) ->
         ax.plot(fpr, tpr, color=colours[m], label=f"{DISPLAY_NAMES.get(m, m)} (AUC {auc:.2f})")
     ax.plot([0, 1], [0, 1], color=BLACK, ls=":", lw=1)
     ax.set(xlabel="false-positive rate", ylabel="recall (true-positive rate)", title=title)
-    ax.legend(fontsize=9, loc="lower right")
+    fig.subplots_adjust(bottom=0.36)                  # room under the axes, so the legend stays off the chance diagonal
+    fig.legend(*ax.get_legend_handles_labels(), loc="lower center", fontsize=9, frameon=False, labelspacing=0.25)
     return _save(fig, path, dpi=300)
 
 

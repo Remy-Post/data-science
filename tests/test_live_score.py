@@ -126,6 +126,11 @@ def test_scores_match_hand_numbers(events):
     half = 3.182446305 * d.std(ddof=1) / np.sqrt(len(d))          # t quantile, 3 degrees of freedom
     assert allg.loc[("ci95_low_abs_error", "implied vs B0"), "value"] == pytest.approx(d.mean() - half)
     assert allg.loc[("ci95_high_abs_error", "implied vs B0"), "value"] == pytest.approx(d.mean() + half)
+    ratio = (c["realized"] - c["implied"]) / c["implied"]
+    rhalf = 3.182446305 * ratio.std(ddof=1) / np.sqrt(len(ratio))
+    assert allg.loc[("straddle_ratio_mean", "implied"), "value"] == pytest.approx(ratio.mean())
+    assert allg.loc[("ci95_low_straddle_ratio", "implied"), "value"] == pytest.approx(ratio.mean() - rhalf)
+    assert allg.loc[("ci95_high_straddle_ratio", "implied"), "value"] == pytest.approx(ratio.mean() + rhalf)
 
 
 def test_small_groups_are_descriptive(events):
