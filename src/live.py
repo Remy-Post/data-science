@@ -1005,7 +1005,8 @@ def score_table(events: pd.DataFrame) -> pd.DataFrame:
     (`scipy.stats.ttest_rel`) of |error| for v0 vs B0, v0 vs implied and B0 vs implied (value = mean
     first minus second, so negative favours the first), the long-straddle P&L (realized - implied)
     mean and SD (ddof=1), its one-sample t-test against zero, and the 95% interval of the mean
-    |error| difference of implied against B0. Groups "ai_heavy" and "rest" (H3) repeat the MAE, share and mean P&L; a
+    |error| difference of implied against B0, and the mean of each report's straddle P&L divided by its own
+    implied move (the units of Gao et al.) with its 95% interval. Groups "ai_heavy" and "rest" (H3) repeat the MAE, share and mean P&L; a
     group with fewer than DESCRIPTIVE_BELOW events is marked descriptive.
     """
     c = common_events(events)
@@ -1027,6 +1028,12 @@ def score_table(events: pd.DataFrame) -> pd.DataFrame:
         half = stats.t.ppf(0.975, len(c) - 1) * stats.sem(diff)
         for metric, value in (("ci95_low_abs_error", diff.mean() - half), ("ci95_high_abs_error", diff.mean() + half)):
             rows.append({"metric": metric, "group": "all", "model": "implied vs B0", "n": len(c),
+                         "value": float(value), "descriptive": descriptive})
+        ratio = pnl / c["implied"]
+        half = stats.t.ppf(0.975, len(c) - 1) * stats.sem(ratio)
+        for metric, value in (("straddle_ratio_mean", ratio.mean()), ("ci95_low_straddle_ratio", ratio.mean() - half),
+                              ("ci95_high_straddle_ratio", ratio.mean() + half)):
+            rows.append({"metric": metric, "group": "all", "model": "implied", "n": len(c),
                          "value": float(value), "descriptive": descriptive})
     for group, flag in (("ai_heavy", True), ("rest", False)):
         part = c[c["ai_heavy"] == flag]

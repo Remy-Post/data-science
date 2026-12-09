@@ -17,13 +17,13 @@ d["pnl"] = (d["realized"] - d["implied"]) * 100
 d = d.sort_values("realized").reset_index(drop=True)
 filed = pd.to_datetime(d["filing_accepted_utc"], utc=True).dt.tz_convert("America/New_York").dt.tz_localize(None).dt.normalize()
 day = filed.fillna(pd.to_datetime(d["report_date"]))  # NBIS and PDD have no filing, so they keep the calendar date
-d["label"] = d["ticker"] + "  " + day.dt.strftime("%b %-d")
+d["label"] = d["ticker"].replace({"CRWV": "CoreWeave (CRWV)"}) + "  " + day.dt.strftime("%b %-d")
 
 STYLE = {"B0": ("#7F7F7F", "o"), "v0": ("#0072B2", "s"), "implied": ("#D55E00", "D")}
 NAME = {"B0": "B0 (last-8 mean)", "v0": "Frozen model", "implied": "Options-implied"}
 PROFIT, LOSS = "#009E73", "#CC79A7"
 plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10})
-fig = plt.figure(figsize=(7.4, 8.2), facecolor="white")
+fig = plt.figure(figsize=(6.15, 8.2), facecolor="white")
 gs = fig.add_gridspec(2, 2, width_ratios=[1.45, 1], height_ratios=[3.3, 1], wspace=0.22, hspace=0.34)
 ax = fig.add_subplot(gs[0, :]); hx = fig.add_subplot(gs[1, 0]); tx = fig.add_subplot(gs[1, 1])
 mae = {m: d[f"err_{m}"].mean() for m in STYLE}
@@ -44,7 +44,7 @@ leg = ax.legend(title="Mean absolute error (pp)", loc="center right", bbox_to_an
                 title_fontsize=10, alignment="left")
 leg.get_title().set_fontweight("bold")
 ax.grid(axis="x", color="#e8e8e8", lw=0.6); ax.set_axisbelow(True)
-ax.set_xlim(left=0)
+ax.set_xlim(0, 12)
 
 tx.axis("off")
 tx.text(0, 0.97, "Differences in mean\nabsolute error are\nnot significant\n(paired t-tests,\np = 0.37 to 0.74).", fontsize=10, color="#222",
@@ -58,7 +58,7 @@ hx.axvline(0, color="#444", lw=0.8)
 hx.axvline(d["pnl"].mean(), color="#222", lw=1.2, ls="--")
 hx.legend(handles=[Patch(color=LOSS, label="Loss"), Patch(color=PROFIT, label="Profit"),
                    Line2D([], [], color="#222", lw=1.2, ls="--", label=f"Mean {d['pnl'].mean():+.2f} pp".replace("-", "\u2212"))],
-          loc="upper right", frameon=False, fontsize=9.5, handlelength=1.4)
+          loc="upper right", frameon=False, fontsize=9, handlelength=1.0, handletextpad=0.5)
 hx.tick_params(labelsize=10)
 hx.set_xlabel("Straddle P&L: realised minus\nimplied (pp)", fontsize=10)
 hx.set_ylabel("Reports", fontsize=10)
