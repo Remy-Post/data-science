@@ -24,7 +24,7 @@ NAME = {"B0": "B0 (last-8 mean)", "v0": "Frozen model", "implied": "Options-impl
 PROFIT, LOSS = "#009E73", "#CC79A7"
 plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10})
 fig = plt.figure(figsize=(6.15, 8.2), facecolor="white")
-gs = fig.add_gridspec(2, 2, width_ratios=[1.45, 1], height_ratios=[3.3, 1], wspace=0.22, hspace=0.34)
+gs = fig.add_gridspec(2, 2, width_ratios=[1.45, 1], height_ratios=[3.1, 1.2], wspace=0.22, hspace=0.34)
 ax = fig.add_subplot(gs[0, :]); hx = fig.add_subplot(gs[1, 0]); tx = fig.add_subplot(gs[1, 1])
 mae = {m: d[f"err_{m}"].mean() for m in STYLE}
 
@@ -47,7 +47,7 @@ ax.grid(axis="x", color="#e8e8e8", lw=0.6); ax.set_axisbelow(True)
 ax.set_xlim(0, 12)
 
 tx.axis("off")
-tx.text(0, 0.97, "Differences in mean\nabsolute error are\nnot significant\n(paired t-tests,\np = 0.37 to 0.74).", fontsize=10, color="#222",
+tx.text(0, 0.97, "Differences in mean\nabsolute error are not\nsignificant (paired\nt-tests, p = 0.37 to 0.74).", fontsize=10, color="#222",
         va="top", linespacing=1.4, transform=tx.transAxes)
 
 bins = np.arange(-12, 14, 2)
@@ -56,9 +56,9 @@ for p, left in zip(patches, edges[:-1]):
     p.set_facecolor(PROFIT if left >= 0 else LOSS)
 hx.axvline(0, color="#444", lw=0.8)
 hx.axvline(d["pnl"].mean(), color="#222", lw=1.2, ls="--")
-hx.legend(handles=[Patch(color=LOSS, label="Loss"), Patch(color=PROFIT, label="Profit"),
+tx.legend(handles=[Patch(color=LOSS, label="Loss"), Patch(color=PROFIT, label="Profit"),
                    Line2D([], [], color="#222", lw=1.2, ls="--", label=f"Mean {d['pnl'].mean():+.2f} pp".replace("-", "\u2212"))],
-          loc="upper right", frameon=False, fontsize=9, handlelength=1.0, handletextpad=0.5)
+          loc="lower left", bbox_to_anchor=(0, -0.1), frameon=False, fontsize=10, handlelength=1.0, handletextpad=0.5)
 hx.tick_params(labelsize=10)
 hx.set_xlabel("Straddle P&L: realised minus\nimplied (pp)", fontsize=10)
 hx.set_ylabel("Reports", fontsize=10)

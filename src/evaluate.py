@@ -610,7 +610,7 @@ def plot_cluster_profiles(profiles: pd.DataFrame, labels, path: Path) -> Path:
     # z-scores: 0 = the average company
     notes = heat.map(lambda v: f"{v:.2f}".replace("-", "\u2212"))
     sns.heatmap(heat.rename(columns=PROFILE_LABELS), ax=ax2, center=0,
-                annot_kws={"fontsize": 7.5}, **{**HEATMAP_KWARGS, "annot": notes.to_numpy(), "fmt": ""})
+                annot_kws={"fontsize": 8}, **{**HEATMAP_KWARGS, "annot": notes.to_numpy(), "fmt": ""})
     for text, value in zip(ax2.texts, heat.to_numpy().ravel()):
         text.set_color("white" if abs(value) > 1.8 else BLACK)    # dark text on the mid-tone cells
     ax2.set(title="Standardised cluster means (z-scores)")
