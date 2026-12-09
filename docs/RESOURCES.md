@@ -45,7 +45,7 @@ Course schedule (from unit01a slides): week 8 linear functions + hypothesis test
 
 ## F. Verified facts (use them; don't re-derive)
 - Item 2.02 filings kept up to Nov 4, 2026 (December 6 rebuild, checked 2026-12-06): **7,604** filings (7,562 8-Ks, 42 8-K/As) for the 101 analysed companies, giving **6,996** events; **2,641** events for the 40 NDXT tech companies that file 8-Ks. The first build (Nov 4) counted 7,242 and 2,808 on a different filing rule; see `docs/STATUS.md`.
-- Zero 8-K earnings filings (foreign 6-K filers): ARM, ASML, PDD, TRI, CCEP, FER (+AZN).
+- Zero 8-K earnings filings (foreign 6-K filers): ARM, ASML, PDD, TRI, CCEP, FER, NBIS (+AZN).
 - Release timing of the 2,641 tech events (ET, December 6 build): 88.3% after close, 11.1% pre-market, 0.6% intraday (all 6,996 events: 66.1%, 31.2%, 2.7%).
 - Upcoming reports in the 110-ticker universe (Alpha Vantage calendar, Nov 4; only NVDA confirmed by the company; TEAM, VRSK, CHTR and ZS left the index in 2026): Nov 4 APP, ARM, MELI, QCOM (after close) · Nov 5 ABNB, AXON, MCHP, MNST, TEAM, VRSK · Nov 6 CHTR, MRNA · Nov 9 CEG, RKLB, TTWO · Nov 10 CRWV · Nov 11 CSCO · Nov 12 AMAT, NBIS · **Nov 17 NVDA** (after close; results ~1:20 pm PT, call 5 pm ET) · Nov 17 PDD · Nov 18 PANW · Nov 19 CPRT, INTU, ROST, WMT · Nov 24 ADI, ADSK, WDAY, ZS · Dec 1 CRWD, MRVL · Dec 9 ADBE, SNPS · Dec 10 AVGO, COST.
 - NVIDIA date source: https://investor.nvidia.com/news/press-release-details/2026/NVIDIA-Sets-Conference-Call-for-Third-Quarter-Financial-Results/default.aspx

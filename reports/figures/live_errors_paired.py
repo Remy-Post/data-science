@@ -57,7 +57,7 @@ for p, left in zip(patches, edges[:-1]):
 hx.axvline(0, color="#444", lw=0.8)
 hx.axvline(d["pnl"].mean(), color="#222", lw=1.2, ls="--")
 hx.legend(handles=[Patch(color=LOSS, label="Loss"), Patch(color=PROFIT, label="Profit"),
-                   Line2D([], [], color="#222", lw=1.2, ls="--", label=f"Mean {d['pnl'].mean():+.2f} pp")],
+                   Line2D([], [], color="#222", lw=1.2, ls="--", label=f"Mean {d['pnl'].mean():+.2f} pp".replace("-", "\u2212"))],
           loc="upper right", frameon=False, fontsize=9.5, handlelength=1.4)
 hx.tick_params(labelsize=10)
 hx.set_xlabel("Straddle P&L: realised minus\nimplied (pp)", fontsize=10)

@@ -513,8 +513,10 @@ def test_heatmaps_use_the_course_style_and_colours_are_okabe_ito(monkeypatch, tm
                          "mean_sigma20": [.01, .01, .02, .03, .03, .03], "tech": [0, 1, 0, 1, 0, 1]})
     E.plot_cluster_profiles(prof, [0, 0, 0, 1, 1, 1], tmp_path / "cp.png")
     assert len(calls) == 2
-    for k in calls:
-        assert k["annot"] is True and k["fmt"] == ".2f" and k["cmap"] == "coolwarm"
+    confusion, clusters = calls
+    assert confusion["annot"] is True and confusion["fmt"] == ".2f"
+    assert "\u2212" in clusters["annot"].ravel()[0] and clusters["fmt"] == ""
+    assert all(k["cmap"] == "coolwarm" for k in calls)
     assert set(E._palette(["b0", "a", "b", "c"]).values()) <= set(OKABE_ITO)
     assert {E.ORANGE, E.SKY, E.GREEN, E.YELLOW, E.BLUE, E.VERMILION, E.PURPLE, E.BLACK} == set(OKABE_ITO)
 
