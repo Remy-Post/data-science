@@ -592,7 +592,7 @@ def plot_cluster_profiles(profiles: pd.DataFrame, labels, path: Path) -> Path:
     heat.index = [f"{c}, {CLUSTER_NAMES[c]} (n={sizes[c]})" if c in CLUSTER_NAMES else f"cluster {c} (n={sizes[c]})"
                   for c in order]
     fig, (ax1, ax2) = _subplots(1, 2, figsize=(6.4, 3.5),
-                                gridspec_kw={"width_ratios": [1, 1.1], "wspace": 1.1})
+                                gridspec_kw={"width_ratios": [0.85, 1.35], "wspace": 1.05})
     colours = [ORANGE, SKY, GREEN, VERMILION, BLUE, PURPLE, YELLOW, BLACK]
     for c in order:
         g = p[p["cluster"] == c]
@@ -609,7 +609,7 @@ def plot_cluster_profiles(profiles: pd.DataFrame, labels, path: Path) -> Path:
     # z-scores: 0 = the average company
     notes = heat.map(lambda v: f"{v:.2f}".replace("-", "\u2212"))
     sns.heatmap(heat.rename(columns=PROFILE_LABELS), ax=ax2, center=0,
-                annot_kws={"fontsize": 6.5}, **{**HEATMAP_KWARGS, "annot": notes.to_numpy(), "fmt": ""})
+                annot_kws={"fontsize": 7.5}, **{**HEATMAP_KWARGS, "annot": notes.to_numpy(), "fmt": ""})
     ax2.set(title="Standardised cluster means (z-scores)")
     ax2.tick_params(axis="x", rotation=45)
     for tick in ax2.get_xticklabels():
