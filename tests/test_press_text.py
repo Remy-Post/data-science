@@ -1,6 +1,6 @@
 """Tests for collectors/press_text.py (press-release text features). No network.
 
-Covered: exhibit selection from an EDGAR filing index page, HTML stripping, AI-term
+Covered: exhibit selection from an EDGAR filing index page, HTML stripping, AI-keyword
 counting edge cases (AI vs "Aid", "AI-driven", "data centers", case), the per-1,000-word
 rate, per-filing status handling (ok / no_exhibit / http_<code> / error), the on-disk
 cache, and the resumable batch logic (ok rows kept, other rows retried, partial saves).

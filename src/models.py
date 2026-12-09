@@ -135,7 +135,7 @@ FEATURE_GROUPS: dict[str, tuple[list[str], str]] = {
         "tend to move more. Only earlier events enter (the own-quarter surprise is ex-post)."),
     "text": (
         ["prev_ai_rate_per_1k", "prev_n_words"],
-        "AI-term rate and length of the PREVIOUS press release (side question: do AI-heavy names "
+        "AI-keyword rate and length of the PREVIOUS press release (side question: do AI-heavy names "
         "move more?). The own release is ex-post and never used (EDGE_CASES D.23)."),
     "group": (
         ["tech"],

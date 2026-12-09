@@ -113,7 +113,7 @@ Feature dictionary (every column of model_table.csv, in file order)
     hist_abs_surprise4  mean |surprise_pct| of the previous 4 events (>= 2 non-null), in percent. Heavy-tailed:
                         surprise_pct blows up when the EPS estimate is near zero (maximum about 2,000).
   Text features (previous event's press release; data/processed/press_text_features.csv)
-    prev_ai_rate_per_1k  AI-term occurrences per 1,000 words in the previous release
+    prev_ai_rate_per_1k  AI-keyword occurrences per 1,000 words in the previous release
     prev_n_words         length of the previous release in words
   Group features
     tech              1 if the company is in the NASDAQ-100 Technology index (2026-05-01 list)

@@ -26,6 +26,6 @@ rnd_to_revenue,fundamentals,0,1,0,"Growth, R&D intensity, margins and profitabil
 gross_margin,fundamentals,0,1,0,"Growth, R&D intensity, margins and profitability from the latest 10-Q/10-K filed before the release describe how uncertain the business is (high growth and unprofitable companies move more)."
 loss_maker,fundamentals,0,1,0,"Growth, R&D intensity, margins and profitability from the latest 10-Q/10-K filed before the release describe how uncertain the business is (high growth and unprofitable companies move more)."
 hist_abs_surprise4,surprise,0,1,0,Mean |EPS surprise| of the last 4 reports: companies that often beat or miss by a lot tend to move more. Only earlier events enter (the own-quarter surprise is ex-post).
-prev_ai_rate_per_1k,text,0,1,0,AI-term rate and length of the PREVIOUS press release (side question: do AI-heavy names move more?). The own release is ex-post and never used (EDGE_CASES D.23).
-prev_n_words,text,0,1,0,AI-term rate and length of the PREVIOUS press release (side question: do AI-heavy names move more?). The own release is ex-post and never used (EDGE_CASES D.23).
+prev_ai_rate_per_1k,text,0,1,0,AI-keyword rate and length of the PREVIOUS press release (side question: do AI-heavy names move more?). The own release is ex-post and never used (EDGE_CASES D.23).
+prev_n_words,text,0,1,0,AI-keyword rate and length of the PREVIOUS press release (side question: do AI-heavy names move more?). The own release is ex-post and never used (EDGE_CASES D.23).
 tech,group,0,1,0,Research question: are NDXT technology names different from the rest? The flag lets the models give them their own level.
