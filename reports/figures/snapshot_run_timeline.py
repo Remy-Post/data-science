@@ -5,9 +5,11 @@ import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 import pandas as pd
 
+CUT = "2026-12-11"  # runs after the report data cut (reports through December 10) are left out
 here = Path(__file__).resolve().parent
 root = here.parents[1]
 logs = pd.concat(pd.read_csv(f, usecols=["run_id", "trigger", "status"]) for f in sorted(root.glob("data/live/options/*/*_log.csv")))
+logs = logs[logs["run_id"] < CUT]
 runs = logs.groupby("run_id").agg(trigger=("trigger", "first"), ok=("status", lambda s: int((s == "ok").sum()))).reset_index()
 runs["t"] = pd.to_datetime(runs["run_id"], format="%Y-%m-%dT%H%M%SZ")
 runs = runs.sort_values("t")

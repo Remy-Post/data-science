@@ -1,24 +1,24 @@
 metric,group,model,n,value,t,p,descriptive
-mae,all,B0,21,0.03386258384533765,,,False
-mae,all,v0,21,0.03651111130080992,,,False
-mae,all,implied,21,0.038231966896421714,,,False
-share_implied_gt_realized,all,implied,21,0.5714285714285714,,,False
-straddle_pnl_mean,all,implied,21,-0.011606161038998534,,,False
-straddle_pnl_sd,all,implied,21,0.0413718503350621,,,False
-ttest_abs_error,all,v0 vs B0,21,0.0026485274554722605,0.7998159481927537,0.43321507386948066,False
-ttest_abs_error,all,v0 vs implied,21,-0.0017208555956118056,-0.340766993821341,0.7368325731967827,False
-ttest_abs_error,all,B0 vs implied,21,-0.004369383051084066,-0.9130544101716288,0.3720898720852779,False
-ttest_straddle_pnl,all,implied,21,-0.011606161038998534,-1.285562793501251,0.213282575622362,False
-ci95_low_abs_error,all,implied vs B0,21,-0.0056129063175759135,,,False
-ci95_high_abs_error,all,implied vs B0,21,0.014351672419744044,,,False
-straddle_ratio_mean,all,implied,21,-0.17476785334007722,,,False
-ci95_low_straddle_ratio,all,implied,21,-0.3787360706746834,,,False
-ci95_high_straddle_ratio,all,implied,21,0.029200363994528994,,,False
-mae,ai_heavy,B0,8,0.030756398415231232,,,True
-mae,ai_heavy,v0,8,0.045559519878084764,,,True
-mae,ai_heavy,implied,8,0.04013911914058135,,,True
-share_implied_gt_realized,ai_heavy,implied,8,0.5,,,True
-straddle_pnl_mean,ai_heavy,implied,8,0.00040725485842007907,,,True
+mae,all,B0,22,0.035910658034772135,,,False
+mae,all,v0,22,0.03788543424226838,,,False
+mae,all,implied,22,0.03963497756224827,,,False
+share_implied_gt_realized,all,implied,22,0.5909090909090909,,,False
+straddle_pnl_mean,all,implied,22,-0.014219435607435233,,,False
+straddle_pnl_sd,all,implied,22,0.04219438703197896,,,False
+ttest_abs_error,all,v0 vs B0,22,0.0019747762074962486,0.6116882474682106,0.5473098232246142,False
+ttest_abs_error,all,v0 vs implied,22,-0.001749543319979889,-0.3633510582312626,0.7199747250664579,False
+ttest_abs_error,all,B0 vs implied,22,-0.0037243195274761385,-0.8082067376945702,0.42803271680354976,False
+ttest_straddle_pnl,all,implied,22,-0.014219435607435233,-1.58066201597764,0.12890071399992817,False
+ci95_low_abs_error,all,implied vs B0,22,-0.005858805792194235,,,False
+ci95_high_abs_error,all,implied vs B0,22,0.01330744484714651,,,False
+straddle_ratio_mean,all,implied,22,-0.20212199277380377,,,False
+ci95_low_straddle_ratio,all,implied,22,-0.40417906680659066,,,False
+ci95_high_straddle_ratio,all,implied,22,-6.491874101691164e-05,,,False
+mae,ai_heavy,B0,9,0.03610793370386069,,,True
+mae,ai_heavy,v0,9,0.04791359722639715,,,True
+mae,ai_heavy,implied,9,0.04335679496325075,,,True
+share_implied_gt_realized,ai_heavy,implied,9,0.5555555555555556,,,True
+straddle_pnl_mean,ai_heavy,implied,9,-0.007315573630805033,,,True
 mae,rest,B0,11,0.031284865861407204,,,False
 mae,rest,v0,11,0.028103966303415318,,,False
 mae,rest,implied,11,0.03452074043234027,,,False
