@@ -210,7 +210,7 @@ def within_company_test(table: pd.DataFrame) -> pd.DataFrame:
     """Welch test of tech vs non-tech on each company's mean abs_move, one row per company.
 
     The event-level test in `hypothesis_table` treats the events of one company as independent. This
-    averages them first, so the unit is the company and the p-value is the more honest one.
+    averages them first, so the unit is the company and the p-value is the more trustworthy one.
     """
     means = table.dropna(subset=["abs_move"]).groupby("ticker").agg(
         abs_move=("abs_move", "mean"), tech=("tech", "first"))

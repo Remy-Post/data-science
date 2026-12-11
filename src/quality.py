@@ -1,6 +1,6 @@
 """Data cross-checks for the report's robustness section (EDGE_CASES A.6, C.19, H.48).
 
-The report has to show that the data can be trusted, not just that it exists. This
+The report has to show that the data can be trusted. This
 module turns the project's raw files into small tidy tables, one per check, which
 the data-quality notebook and the report print as they are:
 

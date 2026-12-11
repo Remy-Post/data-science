@@ -1,7 +1,7 @@
 import { cx } from "../lib/cx";
 
 /**
- * The break: on a price chart, earnings day is where the line stops and resumes at a new level (DESIGN.md 1a). Two short
+ * The break: on a price chart, earnings day is where the line stops and resumes at a new level (DESIGN.md, "The break"). Two short
  * strokes, the second offset up and to the right of the first. It is the wordmark's mark; public/favicon.svg draws the same
  * two strokes. Drawn in `currentColor`, so it follows the ink token in both themes. Decorative: the word beside it names the site.
  */

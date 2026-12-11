@@ -1,5 +1,7 @@
 # Project status (kept current; newest first)
 
+Entries dated 2026-11-04 give first-build numbers (7,064 events, 7,018 modelled rows, the validation and test figures); the report uses the Dec 6 rebuild, see the 2026-12-06 entry and `reports/tables/`.
+
 ## Daily live-test checklist (Nov 5 – Dec 11)
 1. Both snapshot runs committed (`gh run list --workflow options-snapshot.yml`); re-run with
    `gh workflow run options-snapshot.yml` before 4 pm ET if one is missing.
@@ -40,25 +42,25 @@
   numbers are not affected.
 
 ## 2026-12-05 (Sat): Cboe outage found and fixed
-- **Outage:** from 2026-11-19 15:55Z every options snapshot got HTTP 403 (a Cloudflare block page) for all
+- Outage: from 2026-11-19 15:55Z every options snapshot got HTTP 403 (a Cloudflare block page) for all
   112 tickers, from GitHub Actions and from the Mac alike. The runs stayed green and committed 173-byte empty
   chain files, so nothing flagged it for 16 days. Usable chains exist for Nov 4–19 only.
-- **Impact:** no evaluation implied move for ADI, ADSK, WDAY, ZS (Nov 24) or later reports; live sample is
+- Impact: no evaluation implied move for ADI, ADSK, WDAY, ZS (Nov 24) or later reports; live sample is
   B0/v0 for every event but implied for about 21–25. The live test is reported as a pilot.
-- **Cause and fix:** Cboe's CDN now refuses requests without a cboe.com `Referer`; the User-Agent does not
+- Cause and fix: Cboe's CDN now refuses requests without a cboe.com `Referer`; the User-Agent does not
   matter. `collectors.common.CBOE_HEADERS` sends it from `options_snapshot` and `prices_cboe`. A dry run on
   ADBE, SNPS, AVGO and COST collected 2,522 contracts.
-- **Loud failure:** `collectors.options_snapshot` now exits non-zero when no ticker succeeds (after writing its
+- Loud failure: `collectors.options_snapshot` now exits non-zero when no ticker succeeds (after writing its
   log); the workflow commits the log and then fails the run (tests in `tests/test_snapshot.py`).
-- **Calendar:** Alpha Vantage calendar refreshed (`calendar_2026-12-05.csv`; the Monday refresh in daily-data
+- Calendar: Alpha Vantage calendar refreshed (`calendar_2026-12-05.csv`; the Monday refresh in daily-data
   never fired). Remaining live reporters, all after the close and checked against each company's release:
   SNPS Tue Dec 8; ADBE and AVGO Wed Dec 9; COST Thu Dec 10. Scheduled runs land 20–29 h late, so their
   predictions and chains must be run locally before 4 pm ET on each day.
-- **Event hygiene found in the audit:** ZS was predicted after its Nov 23 release (excluded); CPRT's Nov 19
+- Event problems found in a check: ZS was predicted after its Nov 23 release (excluded); CPRT's Nov 19
   calendar date was wrong (8-K on Dec 1, excluded); CRWD (filed Nov 23 vs calendar Dec 1) and MRVL (blocked by
   the 45-day guard) were never predicted.
-- **Decisions:** no rebuild of data/processed (the Nov 4 build is final; the test set was
-  scored once on Nov 27); v0 is the final model (same spec validation chose); web app frozen.
+- Kept: the Nov 4 build of data/processed (the test set was scored once on Nov 27) and v0 as the final
+  model (the one chosen on the validation split). The web app is unchanged after this date.
 
 ## 2026-12-05 (Sat): H2 back to the Welch test
 H2 uses the Welch two-sample t-test (`scipy.stats.ttest_ind(equal_var=False)`) again, which the Test 2 notes cover.
@@ -68,16 +70,16 @@ discloses that this change came after the first test run.
 
 ## 2026-11-27 (Fri): methods trimmed to course topics
 The project now uses only methods covered in COMP-4112, plus one deliberate exception (ROC-AUC).
-- **Removed:** RMSE and F1; the Wilcoxon signed-rank test and its rank-biserial effect size; the Welch t-test
+- Removed: RMSE and F1; the Wilcoxon signed-rank test and its rank-biserial effect size; the Welch t-test
   (H2 uses the ordinary independent two-sample t-test, equal variances, `scipy.stats.ttest_ind` default);
   Holm/Bonferroni adjustment (`p_holm`), Cohen's d / d_z, t-test confidence intervals and one-sided p-values
   (`t_p_model_better`); the silhouette score (k for k-means comes from the inertia elbow plot only);
   year-blocked / expanding-window cross-validation inside train (`cv_score`, `--no-cv`); the log1p target
   variant (`log_target`, `log1p_abs_move`); the regularisation grids (logistic `C` and `class_weight`, MLP
   `alpha`) and MLP early stopping.
-- **Now:** logistic regression uses scikit-learn defaults; the MLP tunes only `hidden_layer_sizes`; kNN tunes `k`
+- Now: logistic regression uses scikit-learn defaults; the MLP tunes only `hidden_layer_sizes`; kNN tunes `k`
   and uniform vs distance weights; hyperparameters are chosen on the validation split.
-- **Kept:** MAE, R², accuracy, precision, recall, confusion matrix and ROC-AUC (kept on purpose as the one method
+- Kept: MAE, R², accuracy, precision, recall, confusion matrix and ROC-AUC (kept on purpose as the one method
   beyond the course); the two-sided paired t-test and the independent t-test; 1/99 percentile feature clipping
   and the winsorized-target robustness variant; median imputation; one-hot encoding; the chronological
   train/validation/test split; PCA; the k-means elbow; the options-implied move baseline; the by-hand OLS and kNN.
@@ -87,7 +89,7 @@ The project now uses only methods covered in COMP-4112, plus one deliberate exce
   `python -m src.evaluate` is re-run.
 
 ## 2026-11-05 (Thu): web app
-- Health-check fixes merged (PR #1, CI green on 3.13/3.14/3.15) before the 19:37 UTC snapshot.
+- Health-check fixes merged, with CI green on 3.13/3.14/3.15, before the 19:37 UTC snapshot.
 - Dashboard live at https://earnings.remypost.me (app/api FastAPI + app/web React/TS; deploy/README.md).
   The site is built on the Oracle box. The API runs on the Mac from a clone that tracks origin/main, reached
   over a reverse SSH tunnel; the offline copy is pushed every 5 min. Runs need APP_RUN_TOKEN, and every job
@@ -95,9 +97,7 @@ The project now uses only methods covered in COMP-4112, plus one deliberate exce
 - The dashboard's "realized" move is display-only. The live scorer is still to write (see below).
 
 ## 2026-11-04 (Wed), night: health check
-> Superseded: the numbers in this section (7,064 events, 7,018 modelled rows, the validation and test figures) come from the first build on Nov 4. The report uses the December 6 rebuild; see the 2026-12-06 entry above and `reports/tables/`.
-
-- **Live predictions were failing silently** from 22:30 UTC (daily-data, then both scheduled
+- Live predictions were failing silently from 22:30 UTC (daily-data, then both scheduled
   snapshots, which GitHub started ~5 h late at 00:31 and 01:31 UTC): the new AV histories of
   ASML (from 1996) and AZN (2001) predate the price calendar and crashed `build_av_events`. The
   Nov 5 reporters were already predicted; nothing lost. Fixed, and the workflows now go red when
@@ -108,9 +108,9 @@ The project now uses only methods covered in COMP-4112, plus one deliberate exce
   is in. Next daily-data run fills them.
 - New live guards: no prediction once an Item 2.02 8-K for the company is on file within 45 days
   before the calendar's date (report came out early); a lagging price file is noted on the row.
-  The live scorer (to write) must keep the earliest `created_at_utc` per `prediction_id`
-  (overlapping runs + union merge can register an event twice) and take the implied move from
-  `evaluation_implied_move`, not `implied_move_at_prediction` (no staleness checks).
+  The live scorer, still to write, keeps the earliest `created_at_utc` per `prediction_id`
+  (overlapping runs + union merge can register an event twice) and reads the implied move from
+  `evaluation_implied_move`, not `implied_move_at_prediction` (which has no staleness checks).
 - daily-data also refreshes VIX/NASDAQ-100 now (they ended Nov 3; matters for a final model with
   market features). Push retries abort a conflicted rebase first.
 - Fresh-clone rebuild (offline, order in README): deterministic, 1,200 tests pass; with the new AV
@@ -118,14 +118,12 @@ The project now uses only methods covered in COMP-4112, plus one deliberate exce
   reports), SEC/AV timing agreement 92.6% -> 95.2%; validation unchanged (B0 0.0335, linear_v0
   0.0332, p = 0.44; AUC 0.685 vs 0.682). Rebuild deferred until every AV ticker is in (~Nov 8);
   until then the real-data parity test is an expected failure (xfail) with a "rebuild" message.
-- Open (models audit, no bugs found): hyperparameters and the best model are picked on validation
-  (validation is then a selection set; PLAN_DETAILS 6 now says so too); `big_move` is the majority
-  class (52%), so lead with AUC/accuracy; no live scorer yet (MAE vs implied, straddle P&L, H3) before Dec 10;
+- Open: hyperparameters and the best model are picked on validation
+  (validation is then a selection set, so its scores are optimistic); `big_move` is the majority
+  class (52%), so the report leads with AUC and accuracy; no live scorer yet (MAE vs implied, straddle P&L, H3) before Dec 10;
   PLAN says implied move = straddle / spot, the code uses / forward (EDGE_CASES F.30-F.34).
 
 ## 2026-11-04 (Wed), evening
-> Superseded: the numbers in this section (7,064 events, 7,018 modelled rows, the validation and test figures) come from the first build on Nov 4. The report uses the December 6 rebuild; see the 2026-12-06 entry above and `reports/tables/`.
-
 - Tiingo initial pull complete: 112 tickers, 0 failures (finished 22:05 UTC); the Nov 5
   reporters updated to the Nov 4 close (match Cboe's post-close closes).
 - Rebuilt on the full data: events 7,064 (101 companies; the fixed gap-rescue rule recovered
@@ -136,10 +134,10 @@ The project now uses only methods covered in COMP-4112, plus one deliberate exce
 - Validation (2022-2023, n = 735; test set untouched): MAE B0 0.0336, linear_v0 0.0333 (-1.0%,
   paired t p = 0.43), every other model equal or worse; big_move ROC-AUC logistic_v0 0.685 vs
   B0 rule 0.682. History dominates; nothing beats it clearly yet.
-- **v0 frozen** (`models/v0-2026-11-04`, linear on history + volatility + session, 6,616 events
+- v0 frozen (`models/v0-2026-11-04`, linear on history + volatility + session, 6,616 events
   to 2026-11-03) and predicting: first v0 rows for the six Nov 5 reporters, as of the Nov 4
   close (below the implied move for all six).
-- Second review round on the real data: XBRL fundamentals, press-release text,
+- Built and checked on the real data: XBRL fundamentals, press-release text,
   market series and quality checks, features, the core pipeline, plus the new models and
   evaluation layer (`src/models.py`, `src/evaluate.py`). Main fixes: unusable XBRL share counts
   (unit errors up to 1e6x, zeros) and years-old quarters dropped; fiscal Q4 derived for
@@ -165,12 +163,6 @@ The project now uses only methods covered in COMP-4112, plus one deliberate exce
   real-data parity test against model_table.csv.
 
 ## 2026-11-04 (Wed)
-> Superseded: the numbers in this section (7,064 events, 7,018 modelled rows, the validation and test figures) come from the first build on Nov 4. The report uses the December 6 rebuild; see the 2026-12-06 entry above and `reports/tables/`.
-
-- Project moved to `~/Projects/Data Science` (the PyCharm project; git
-  remote `origin` = Remy-Post/data-science). The first copy in the course folder
-  (`Assignments/Project`) is no longer used. Course materials stay in the course folder:
-  `~/Academic/Year 3/Fall/Courses/Introduction to Data Science (COMP-4112)/Resources`.
 - Python: default 3.15 (newest stable, 3.15.2), floor 3.13 (course-tested); CI matrix
   3.13/3.14/3.15 + an informational 3.16-alpha job for the collectors. Verified: the pinned
   stack installs wheels-only on 3.13/3.14/3.15 and all 755 tests pass on each.
@@ -190,5 +182,3 @@ The project now uses only methods covered in COMP-4112, plus one deliberate exce
 - events.csv: 7,056 events; SEC vs AV reaction-day agreement 92.6% on the 1,257 AV-matched events
   (AV mislabels many NVDA after-close reports as pre-market → SEC timing is authoritative).
 - B0 predictions committed 18:04 UTC for the Nov 4 (APP, ARM, MELI, QCOM) and Nov 5 reporters.
-- Workflow building XBRL fundamentals, press-release text, market data, by-hand OLS/kNN,
-  features + leakage tests, and reviewing/testing the core modules.

@@ -34,7 +34,7 @@ import { fileURLToPath } from "node:url";
 import { build, preview } from "vite";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-// The preview port, 4174 unless SHOTS_PORT says otherwise (two runs from different worktrees at once need two ports).
+// The preview port, 4174 unless SHOTS_PORT says otherwise (two runs at once need two ports).
 const SHOTS_PORT = Number(process.env.SHOTS_PORT ?? 4174);
 const args = process.argv.slice(2);
 const name = args.includes("--name") ? args[args.indexOf("--name") + 1] : "latest";

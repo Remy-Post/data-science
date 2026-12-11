@@ -78,12 +78,13 @@ p.lead { font: 400 clamp(1.2rem, 2.4vw, 1.4rem)/1.45 var(--serif); font-variatio
 code, .mono { font: 400 0.875em/1.4 var(--mono); }
 
 .byline { font: 400 0.875rem/1.5 var(--sans); color: var(--ink-2); margin-top: 1.75rem; }
+
 /* summary list */
-.signoff { margin-top: 2.5rem; border-top: 1px solid var(--ink); }
-.signoff li { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); gap: 0 0.5rem; padding: 0.95rem 0; border-bottom: 1px solid var(--hair); }
-.signoff .n { font: 500 0.8125rem/1.9 var(--mono); color: var(--gilt-ink); }
-.signoff b { font-weight: 600; }
-.signoff span { color: var(--ink-2); }
+.summary { margin-top: 2.5rem; border-top: 1px solid var(--ink); }
+.summary li { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); gap: 0 0.5rem; padding: 0.95rem 0; border-bottom: 1px solid var(--hair); }
+.summary .n { font: 500 0.8125rem/1.9 var(--mono); color: var(--gilt-ink); }
+.summary b { font-weight: 600; }
+.summary span { color: var(--ink-2); }
 
 /* definition rows */
 .rows { margin-top: 1.5rem; border-top: 1px solid var(--hair-strong); }
@@ -200,54 +201,50 @@ ul.plain li::before { content: ""; position: absolute; left: 0; top: 0.72em; wid
 
 <main class="page">
 
-<h1 class="display">A research publication you can touch.</h1>
-<p class="lead">Earnings V1 turns the project from a status page into the thing a grader, and anyone after them, remembers: the experiment told in chapters, each built around one graphic you can drive, with a working desk behind it. This book fixes the design before any of it is built.</p>
-<p class="byline">Design notes, 14 November 2026. Every figure and render in it comes from the project's own data as of this morning.</p>
+<h1 class="display">Earnings site design book</h1>
+<p class="lead">Earnings V1 replaces the status page with a story in eight chapters, each led by one interactive graphic, plus a dashboard (the Desk) for daily use.</p>
+<p class="byline">Design notes for the earnings site, 14 November 2026. Every figure and render comes from the project's own data as of that morning.</p>
 
-<ol class="signoff" aria-label="What this book settles">
-  <li><span class="n">1</span><div><b>The shape.</b> <span>A story in eight chapters plus a desk, one signature graphic per chapter (section 2).</span></div></li>
-  <li><span class="n">2</span><div><b>The colour system.</b> <span>Ink-navy neutrals, a gilt seal, three claim colours, and the outcome in ink (section 3).</span></div></li>
-  <li><span class="n">3</span><div><b>The type roles.</b> <span>Source Serif 4 with Hanken Grotesk and JetBrains Mono, put to work (section 4).</span></div></li>
-  <li><span class="n">4</span><div><b>The two 3D pieces.</b> <span>The Gap, which is also the emblem, and the implied-move surface (section 6).</span></div></li>
-  <li><span class="n">5</span><div><b>The motion rule.</b> <span>Plenty of movement, all of it led by the reader's hand (section 7).</span></div></li>
-  <li><span class="n">6</span><div><b>The build.</b> <span>Stack and the dates to 10 December (sections 8 and 9).</span></div></li>
+<ol class="summary" aria-label="Summary">
+  <li><span class="n">1</span><div><span>The shape: a story in eight chapters plus a desk, one signature graphic per chapter (section 2).</span></div></li>
+  <li><span class="n">2</span><div><span>The colour system: ink-navy neutrals, a gilt seal, three claim colours, and the outcome in ink (section 3).</span></div></li>
+  <li><span class="n">3</span><div><span>The type roles: Source Serif 4 with Hanken Grotesk and JetBrains Mono (section 4).</span></div></li>
+  <li><span class="n">4</span><div><span>The two 3D pieces: the Gap, which is also the logo, and the implied-move surface (section 6).</span></div></li>
+  <li><span class="n">5</span><div><span>The motion rule: movement follows the reader's hand (section 7).</span></div></li>
+  <li><span class="n">6</span><div><span>The build: the stack (section 8).</span></div></li>
 </ol>
 
 <h2><span class="sec">1</span>Who it is for, and what it has to do</h2>
-<p>The first reader is the COMP-4112 grader, with the rubric beside them: problem 20, data 30, methods 20, results 20, report 10. They arrive cold, they are short of time, and they have seen many dashboards. The site has three jobs, in this order.</p>
-<dl class="rows">
-  <div><dt>In ten seconds</dt><dd>State the question and the current answer in one sentence, with the number that backs it. No reading required to know what this is.</dd></div>
-  <div><dt>In one minute</dt><dd>Show that the test is real: predictions locked before each report, a timestamp on each, the outcome beside it. This is the project's contribution and it gets the most memorable visual.</dd></div>
-  <div><dt>In five minutes</dt><dd>Let them check each rubric line by scrolling: where the data came from and how clean it is, how the models work, what validation showed, what the limits are. Every claim sits next to the graphic that supports it.</dd></div>
-</dl>
-<p>Three ideas from how people read decide the rest. People remember the peak and the end of an experience, so the opening object and the live-test chapter get the most craft. People trust what they can test, so every chapter has one thing to drag, scrub or pick. And people stop when a page asks for effort before giving a reason, so every chapter opens with its conclusion and puts the detail one level down.</p>
+<p>The site is for course markers and anyone checking the project (rubric: problem 20, data 30, methods 20, results 20, report 10).</p>
+<p>The site states the question and the current answer in its first sentence. The live test, with predictions locked before each report, a timestamp on each and the outcome beside it, is the project's contribution and gets the largest visual. The remaining rubric lines can be checked by scrolling: where the data came from and how clean it is, how the models work, what validation showed and what the limits are. Every claim sits next to the graphic that supports it.</p>
+<p>Every chapter has one thing to drag, scrub or pick, and opens with its conclusion, with the detail one level down.</p>
 
 <h2><span class="sec">2</span>The shape: a story and a desk</h2>
-<p>Two surfaces over the same data. The <b>Story</b> is the front door: eight chapters that follow the rubric, each a different object handled in a different way, so no two sections feel alike. The <b>Desk</b> is the working dashboard for daily use: today's reports, the scoreboard, the full ledger, every company, the pipeline's health. Any figure in the Story opens its row in the Desk.</p>
+<p>Two surfaces over the same data. The <b>Story</b> is the front door: eight chapters that follow the rubric, each with its own graphic. The <b>Desk</b> is the working dashboard for daily use: today's reports, the scoreboard, the full ledger, every company, the pipeline's health. Any figure in the Story opens its row in the Desk.</p>
 
 <ol class="board wide">
   <li class="head" aria-hidden="true"><span></span><span>Chapter</span><span>Signature graphic</span><span>What the reader drives</span><span class="k">Rubric</span></li>
-  <li><span class="n">0</span><div class="t">Opening<small>The verdict so far</small></div><div class="c"><b>Signature graphic</b>The Gap: a navy ingot that shears at the cut by the latest realized move, with the three predictions marked on the fresh face. 3D.</div><div class="c"><b>What the reader drives</b>Scroll shears the bar and can be reversed. Drag turns it. Pick any scored report and the bar re-cuts to it.</div><span class="k">all</span></li>
+  <li><span class="n">0</span><div class="t">Opening<small>The verdict so far</small></div><div class="c"><b>Signature graphic</b>The Gap: a navy bar sheared at the cut by the latest realized move, with the three predictions marked on the fresh face. 3D.</div><div class="c"><b>What the reader drives</b>Scroll shears the bar and can be reversed. Drag turns it. Pick any scored report and the bar re-cuts to it.</div><span class="k">all</span></li>
   <li><span class="n">1</span><div class="t">The question<small>Why earnings day is different</small></div><div class="c"><b>Signature graphic</b>One company's price line across a report: flat, then broken, then resumed at a new level. The break is drawn to scale beside its twenty ordinary days.</div><div class="c"><b>What the reader drives</b>Swipe through that company's past reports and watch the gap change size. Switch company.</div><span class="k">20</span></li>
   <li><span class="n">2</span><div class="t">The data<small>7,064 reports, 101 companies, 2004 to 2026</small></div><div class="c"><b>Signature graphic</b>Every report as one mark, settling into a field by year and size of move. Beside it, the sources ledger with its cross-checks (SEC and Alpha Vantage agree on timing 92.6% of the time).</div><div class="c"><b>What the reader drives</b>Brush a span of years. Split tech from non-tech. Tap a mark to see the filing it came from.</div><span class="k">30</span></li>
   <li><span class="n">3</span><div class="t">The market's guess<small>What options had priced in</small></div><div class="c"><b>Signature graphic</b>The implied-move surface: companies by trading days by the move priced into their options, built from the project's own twice-daily snapshots. 3D, with a flat heatmap twin.</div><div class="c"><b>What the reader drives</b>Orbit. Scrub through the days and watch a ridge rise into a report and fall after it. Tap a ridge to name it.</div><span class="k">30</span></li>
   <li><span class="n">4</span><div class="t">The models<small>How a prediction is made</small></div><div class="c"><b>Signature graphic</b>The time wall: train to 2021, validate 2022 to 2023, test sealed. Then predicted against actual, one dot per report, on a square plot with its diagonal.</div><div class="c"><b>What the reader drives</b>Switch model and the dots travel to their new positions. Turn features on and off to see which ones carry the prediction.</div><span class="k">20</span></li>
   <li><span class="n">5</span><div class="t">The validation<small>What held up</small></div><div class="c"><b>Signature graphic</b>Each model's error against the baseline as a point with its uncertainty, around a zero line. The sentence above it says what the picture shows, including when the answer is that nothing beats the baseline.</div><div class="c"><b>What the reader drives</b>Pick a model to see its errors report by report. Move the big-move threshold along the ROC curve.</div><span class="k">20</span></li>
   <li><span class="n">6</span><div class="t">The live test<small>Locked before, scored after</small></div><div class="c"><b>Signature graphic</b>The ledger: each prediction sealed in gilt at its commit time, then met by the outcome in ink. Above it, the running error of model, baseline and options as three lines.</div><div class="c"><b>What the reader drives</b>Scrub the days of the test and the ledger fills in order. Open any row for the company, the snapshot and the commit.</div><span class="k">20</span></li>
-  <li><span class="n">7</span><div class="t">Limits<small>What would change the answer</small></div><div class="c"><b>Signature graphic</b>A short, plain list with the size of each limit where it can be measured, and links to the report and the repository.</div><div class="c"><b>What the reader drives</b>Nothing. The ending is still on purpose.</div><span class="k">10</span></li>
+  <li><span class="n">7</span><div class="t">Limits<small>What would change the answer</small></div><div class="c"><b>Signature graphic</b>A short, plain list with the size of each limit where it can be measured, and links to the report and the repository.</div><div class="c"><b>What the reader drives</b>No interaction; this chapter is a plain list.</div><span class="k">10</span></li>
 </ol>
 <p class="small">The Desk carries what V0 does today (live ledger, validation tables, data health, the token-protected runs) and adds a page for each company.</p>
 
 <h2><span class="sec">3</span>Colour</h2>
-<p>The palette is built in OKLCH, a colour space where equal steps look equal, so lightness and intensity can be set by rule and checked by arithmetic. Four rules decide every colour on the site.</p>
+<p>The palette is built in OKLCH, a colour space where equal steps look equal, so lightness and intensity can be set by rule and checked by arithmetic.</p>
 <h3>Neutrals carry nine tenths of every screen, and they lean to ink blue</h3>
-<p>All greys are tinted toward one hue (262°). A neutral with a slight bias reads as chosen and keeps the page in one temperature. The dark theme is a deep ink navy, never black, so luminous marks sit in it without the harsh halo that pure black gives.</p>
+<p>All greys are tinted toward one hue (262°). The neutrals therefore match each other and the navy dark theme. The dark theme is a deep ink navy, never black, so luminous marks sit in it without the harsh halo that pure black gives.</p>
 <h3>One accent, the complement of the ground, used as a seal</h3>
-<p>Gilt sits almost opposite ink blue on the wheel (84° against 262°). Complements intensify each other, so a very small amount is enough. It is reserved for one meaning: locked. A sealed prediction, the cut face of the Gap, the focus ring. It never colours data.</p>
+<p>Gilt sits almost opposite ink blue on the wheel (84° against 262°). Complements intensify each other, so a very small amount is enough. It is reserved for one meaning: locked. It marks sealed predictions and the cut face of the Gap, and is never used for data or for the focus ring.</p>
 <h3>Three claim colours at equal weight</h3>
 <p>Baseline, model and options keep the Okabe-Ito hues the report's figures use (blue, vermillion, bluish green), which stay distinct for colour-blind readers. Here they are set to the same lightness and similar intensity within each theme, so no claim looks more important than another. Each also keeps its own mark shape.</p>
-<h3>Claims are coloured. The outcome is ink.</h3>
-<p>The realized move takes no hue. It is drawn in the strongest contrast the theme has. In every chart the eye lands on what happened first, then reads the coloured guesses against it.</p>
+<h3>The outcome is ink; the three predictions are coloured</h3>
+<p>The realized move takes no hue. It is drawn in the strongest contrast the theme has, so it is read first and the coloured predictions are read against it.</p>
 
 <div class="themes wide">
   <section class="theme porcelain" aria-label="Light theme palette">
@@ -302,7 +299,7 @@ ul.plain li::before { content: ""; position: absolute; left: 0; top: 0.72em; wid
 <p class="small">Ratios are WCAG contrast against each theme's ground. Body text needs 4.5:1; every text colour here clears it. Light-theme gilt is for fills and lines only, which is why it has a darker partner for text.</p>
 
 <h2><span class="sec">4</span>Typography</h2>
-<p>Three families, each with one job. The serif speaks: it sets the sentences that state a result and the large figures that back them. The grotesk works: interface, labels, tables. The mono identifies: tickers, commit hashes, timestamps. Nothing else is set in mono, so it never becomes a costume.</p>
+<p>Source Serif 4 sets the result sentences and large figures, Hanken Grotesk the interface, labels and tables, and JetBrains Mono tickers, commit hashes and literal code.</p>
 
 <div class="spec wide">
   <div><p class="role"><b>Verdict</b>Source Serif 4, display cut, regular. Sentence case, tight tracking, balanced lines.</p><p class="s-display">On the 15 reports all three called, each stock's own history is ahead.</p></div>
@@ -326,7 +323,7 @@ ul.plain li::before { content: ""; position: absolute; left: 0; top: 0.72em; wid
   <div><p class="role"><b>Identifiers</b>JetBrains Mono, small, secondary ink.</p><p class="s-mono">locked 2026-11-12 01:42:43 UTC · commit 967fc73 · snapshot 2026-11-11/014015Z</p></div>
 </div>
 
-<h3>Rules the build holds to</h3>
+<h3>Rules</h3>
 <ul class="plain">
   <li>One scale in rem: 12, 13, 15, 17, 20, 24, 32, 44, 64, 76. Nothing in between.</li>
   <li>Source Serif 4 runs on its optical-size axis, so the same family is sturdy at 20px and sharp at 76px.</li>
@@ -350,9 +347,9 @@ ul.plain li::before { content: ""; position: absolute; left: 0; top: 0.72em; wid
     <div class="chart"></div>
   </section>
 </div>
-<p class="small">Size of the earnings-day move, close to close, in percent. Data: the project's locked predictions and prices as of 14 November 2026. Outcomes are display values; the official scorer is still to be written. Cisco is drawn as the dashboard has it today (1.2%), which is one day early: see section 10.</p>
+<p class="small">Size of the earnings-day move, close to close, in percent. Data: the project's locked predictions and prices as of 14 November 2026. Outcomes are display values; the official scorer is still to be written. The dashboard scored Cisco on 12 November (1.2%); the reaction day was 13 November (6.2%). The prediction was locked two days before the release and stands.</p>
 
-<h3>Rules the build holds to</h3>
+<h3>Rules</h3>
 <ul class="plain">
   <li>The title is the finding, computed from the data, and it changes when the data does.</li>
   <li>Colour follows the entity everywhere: blue is always the baseline, vermillion the model, green the options, ink the outcome. Shape repeats the colour.</li>
@@ -364,10 +361,10 @@ ul.plain li::before { content: ""; position: absolute; left: 0; top: 0.72em; wid
 </ul>
 
 <h2><span class="sec">6</span>The 3D pieces</h2>
-<p>Both are modelled and lit in Blender, exported to the web, and rendered live so the reader can handle them. Both obey one test: the third dimension has to carry data or carry the identity. The renders below are stills from the actual Blender scenes.</p>
+<p>Both are modelled and lit in Blender, exported to the web, and rendered live so the reader can handle them. Each is used only where the third dimension carries data or the identity.</p>
 
 <h3>The Gap</h3>
-<p>On any price chart, earnings day is the place where the line breaks and picks up at a new level. The Gap is that break made solid: an ingot of ink-navy metal, sheared at one plane, the cut faces in gilt. It is the opening of the Story, the emblem of the product, and the loading and empty state. In the opening chapter the size of the shear is the latest realized move, and the three predictions are marked on the cut face, so the object is a chart.</p>
+<p>On any price chart, earnings day is the place where the line breaks and picks up at a new level. The Gap is that break as an object: an ink-navy bar sheared at one plane, with gilt cut faces. It opens the Story and doubles as the logo and the loading state. Its shear is the latest realized move, with the three predictions marked on the cut face.</p>
 <figure class="plate wide"><img src="img/gap-dark.jpg" alt="Render of a long dark navy metal bar, cut through and offset vertically at the cut, with gold cut faces, on a dark navy stage" width="2000" height="1250"><figcaption>The Gap on the Vault stage, cut to the 16.8% realized move of the most recent scored report. One fixed scale turns a move into lift, so a larger move always shows as a larger step.</figcaption></figure>
 <div class="pair wide">
   <img src="img/gap-whole.jpg" alt="The same bar before the cut, whole" width="1600" height="1000">
@@ -376,7 +373,7 @@ ul.plain li::before { content: ""; position: absolute; left: 0; top: 0.72em; wid
 <p class="small">Left: the whole bar, the state at the top of the page before the reader scrolls, with a gilt line scored where it will break. Right: the same object on the Porcelain stage.</p>
 
 <h3>The implied-move surface</h3>
-<p id="surface-text">A terrain built from the option snapshots this project has collected twice a day since 4 November. Each fin is one company, running left to right through the trading days. Its height is the move per trading day that the company's nearest options were pricing. It shows what a table cannot: risk gathering before a report and draining away after it. In the data so far, all 19 companies that reported stood highest at their last close before the report, at a median of twice their level afterwards.</p>
+<p id="surface-text">A terrain built from the option snapshots this project has collected twice a day since 4 November. Each fin is one company, running left to right through the trading days. Its height is the move per trading day that the company's nearest options were pricing. Implied moves rise before a report and fall after it. For each of the 19 companies that had reported, the move priced at the last close before the report was larger than on the first session after, a median of twice as large.</p>
 <figure class="plate wide"><img src="img/surface-dark.jpg" alt="Render of a ridged green terrain on a dark navy stage, with peaks where companies were about to report earnings" width="2000" height="1250"><figcaption id="surface-cap">110 companies across the 8 sessions from 4 to 13 November. Companies that have reported stand in front. The tall hump at the front left is Atlassian and Axon on 5 November (15.1% and 13.9% a day, about 3% afterwards); the swell in the middle is CoreWeave and Nebius; the small rise at the right is Cisco and Applied Materials. The surface widens as the test runs to 27 sessions.</figcaption></figure>
 <div class="pair wide">
   <img src="img/surface-top.jpg" alt="The same data seen from directly above, reading as a heatmap" width="1600" height="1000">
@@ -393,20 +390,20 @@ ul.plain li::before { content: ""; position: absolute; left: 0; top: 0.72em; wid
 </dl>
 
 <h2><span class="sec">7</span>Motion</h2>
-<p>The site has a lot of motion, neither too much nor too quiet. The rule that gets there: <b>the reader's hand leads.</b> Things move because someone scrolled, dragged, picked or because the data changed, and the movement is tied to that input closely enough to be reversed by it.</p>
+<p>Things move because someone scrolled, dragged, picked or because the data changed, and the movement is tied to that input closely enough to be reversed by it.</p>
 <div class="grid-t">
-  <div><span>Scroll</span><span>Progress maps directly to state</span><span>The bar shears, marks settle, the camera travels as far as you have scrolled, and back when you scroll back. Scroll speed is never taken over, and no section holds the page for more than a screen and a half.</span></div>
-  <div><span>Touch and pointer</span><span class="mono">120 to 180 ms</span><span>Press, select, reveal. Fast enough to feel like the object answering.</span></div>
+  <div><span>Scroll</span><span>Progress maps directly to state</span><span>The bar shears, marks settle, the camera travels as far as the reader has scrolled, and back when you scroll back. Scroll speed is never taken over, and no section holds the page for more than a screen and a half.</span></div>
+  <div><span>Touch and pointer</span><span class="mono">120 to 180 ms</span><span>Press, select, reveal. Fast enough to read as a direct response.</span></div>
   <div><span>Chart changes</span><span class="mono">450 to 600 ms</span><span>Marks travel to their new positions when a model or a filter changes, so the eye can follow each one. The whole change is done within 600 ms.</span></div>
   <div><span>Camera</span><span class="mono">700 to 900 ms</span><span>Between views of a 3D scene. Eased at both ends, and any touch interrupts it.</span></div>
   <div><span>Figures</span><span class="mono">once, 400 ms</span><span>A hero figure counts to its value the first time it is seen. Refreshes change it in place.</span></div>
   <div><span>Ambient</span><span>One exception</span><span>The Gap turns very slowly until it is touched. Nothing else moves on its own.</span></div>
   <div><span>Reduced motion</span><span>Respected fully</span><span>Every movement becomes a short cross-fade and the 3D scenes become stills.</span></div>
 </div>
-<p>The target is 60 frames a second on a mid-range phone. Anything that cannot hold it is simplified until it does.</p>
+<p>The target is 60 frames a second on a mid-range phone.</p>
 
 <h2><span class="sec">8</span>How it is built</h2>
-<p>V0 becomes V1 by keeping what is sound (the Python pipeline, the read-only API, the build-on-the-box deployment) and replacing the whole front end. The live test's rules and the scheduled data jobs are not touched.</p>
+<p>V0 becomes V1 by keeping what is sound (the Python pipeline, the read-only API, the build-on-the-box deployment) and replacing the whole front end.</p>
 
 <div class="flow wide" role="list" aria-label="System overview">
   <div role="listitem"><span class="step">1</span><h4>Committed files</h4><p>Predictions, prices, option snapshots, validation tables. The repository stays the single record.</p></div>
@@ -417,42 +414,21 @@ ul.plain li::before { content: ""; position: absolute; left: 0; top: 0.72em; wid
 
 <div class="grid-t">
   <div><span>Application</span><span>React 19, TypeScript, Vite, React Router</span><span>Kept from V0. A static build suits the deployment and keeps first load small.</span></div>
-  <div><span>Styling</span><span>Tailwind 4 on OKLCH tokens, Base UI</span><span>The palette and type scale above become the only values the code can reach for. Base UI supplies accessible dialogs, tabs and popovers without imposing a look.</span></div>
+  <div><span>Styling</span><span>Tailwind 4 on OKLCH tokens, Base UI</span><span>The palette and type scale above become the only values the code can reach for. Base UI supplies accessible dialogs, tabs and popovers.</span></div>
   <div><span>Charts</span><span>visx and D3, Observable Plot</span><span>visx and D3 for the signature graphics that move. Plot for dense static small multiples.</span></div>
   <div><span>3D</span><span>three.js, React Three Fiber, glTF</span><span>Loaded per chapter. Blender 5.2 is the authoring tool.</span></div>
   <div><span>Motion</span><span>Motion, CSS scroll timelines, view transitions</span><span>Native browser features first, the library for gestures and chart travel.</span></div>
   <div><span>Data</span><span>FastAPI, TanStack Query, generated types</span><span>The front end's types are generated from the API's schema, so the two cannot drift apart.</span></div>
   <div><span>Proof</span><span>Vitest, Playwright, axe, Lighthouse</span><span>Screenshots of every screen at five widths in both themes are compared on every change. Accessibility and speed budgets fail the build when broken.</span></div>
-  <div><span>Design rules</span><span>House DESIGN.md</span><span>Where outside defaults argue against 3D or motion, this book wins.</span></div>
+  <div><span>Design rules</span><span>DESIGN.md</span><span>The site's spacing, type and colour rules, in <code>app/web/DESIGN.md</code>.</span></div>
 </div>
 <p class="small">Budgets: first load under 180 kB of script before any 3D, largest paint under two seconds on a mid-range phone, no layout shift.</p>
-
-<h2><span class="sec">9</span>Build plan and dates</h2>
-<ol class="ladder">
-  <li><span class="p">P0</span><span class="d">Nov 17</span><div><b>Foundations.</b> Tooling in place, tokens and type in code, the app shell, the API contract, the checks running on every change.</div></li>
-  <li><span class="p">P0.25</span><span class="d">Nov 21</span><div><b>The Desk.</b> Everything V0 does, in the new identity, with company pages. <span class="ship">First deploy: replaces V0.</span></div></li>
-  <li><span class="p">P0.5</span><span class="d">Nov 26</span><div><b>Opening and live test.</b> The Gap running in 3D with its still fallback, chapters 0 and 6. <span class="ship">Deploys.</span></div></li>
-  <li><span class="p">P0.75</span><span class="d">Dec 1</span><div><b>The full story.</b> Chapters 1 to 5 and 7, the implied-move surface. <span class="ship">Deploys.</span></div></li>
-  <li><span class="p">P0.9</span><span class="d">Dec 4</span><div><b>Hardening.</b> Device checks, speed, accessibility, a copy pass by a fresh reader.</div></li>
-  <li><span class="p">P1</span><span class="d">Dec 5 to 10</span><div><b>Release, then iterate.</b> Five days to refine while the last live results arrive.</div></li>
-</ol>
-<p class="small">Each deploy is a complete product, never a half-built one. The Desk ships first because it is what V0 already offers; the Story is added chapter by chapter after that.</p>
-
-<h2><span class="sec">10</span>Risks and open points</h2>
-<ul class="plain">
-  <li><b>3D on older phones.</b> The stills and flat twins mean no reader is left with a blank section, but the live scenes will be tuned on real devices and cut back if they cannot hold 60 frames.</li>
-  <li><b>Cisco is scored on the wrong day.</b> Found while building the surface. The calendar had Cisco reporting on 11 November after the close; its filing reached the SEC on 12 November at 21:06 UTC. The dashboard measures the move on the 12th (1.2%). The move on the 13th, the day the market reacted, was 6.2% (102.01 to 95.64). The prediction itself was locked two days before the release and stands. Nothing in the pipeline has been changed; the scorer needs to take the reaction day from the filing.</li>
-  <li><b>The live figures are provisional.</b> The dashboard computes outcomes for display. The official scorer is still to be written, and the site will say so until it is.</li>
-  <li><b>The validation result is a null.</b> No model beats the baseline (p = 0.43). The design states that as plainly as it would state a win. A site that looked triumphant would cost marks.</li>
-  <li><b>Time.</b> Test 2 is on 3 December and the report is due on the 14th.</li>
-  <li><b>The name.</b> V0 is called Earnings. A candidate name is <b>Priced In</b>, which is the question it asks, with the Gap as its mark.</li>
-</ul>
 
 </main>
 
 <script>
 (function () {
-  // ticker, report date, session, B0, v0, implied, realized — as served by /api/snapshot on 2026-11-14
+  // ticker, report date, session, B0, v0, implied, realized, as served by /api/snapshot on 2026-11-14
   var E = [["NBIS","2026-11-12","p",0.104401,0.121539,0.13157,0.1684],["AMAT","2026-11-12","a",0.065049,0.080415,0.074205,0.0274],["CSCO","2026-11-11","a",0.061738,0.07174,0.089254,0.0124],["CRWV","2026-11-10","a",0.148051,0.143983,0.181448,0.2471],["TTWO","2026-11-09","a",0.064899,0.063341,0.09112,0.0831],["RKLB","2026-11-09","a",0.105608,0.111015,0.145951,0.0654],["CEG","2026-11-09","p",0.046517,0.05696,0.075475,0.1046],["MRNA","2026-11-06","p",0.041695,0.053322,0.080348,0.0527],["CHTR","2026-11-06","p",0.101656,0.083238,0.138103,0.0619],["VRSK","2026-11-05","p",0.050689,0.046051,0.087815,0.0688],["TEAM","2026-11-05","a",0.148385,0.123592,0.136972,0.1615],["MNST","2026-11-05","a",0.048139,0.047619,0.078101,0.0441],["MCHP","2026-11-05","a",0.059206,0.065922,0.086258,0.1002],["AXON","2026-11-05","a",0.157954,0.114791,0.126145,0.1818],["ABNB","2026-11-05","a",0.069051,0.061912,0.074948,0.1167],["QCOM","2026-11-04","a",0.062804,null,0.081982,0.0949],["MELI","2026-11-04","a",0.073422,null,0.075203,0.1205],["ARM","2026-11-04","a",0.064386,null,0.098715,0.1308],["APP","2026-11-04","a",0.175728,null,0.155661,0.3104]];
   var more = E.filter(function (e) { return e[6] > e[5]; }).length;
   var title = "In " + more + " of " + E.length + " reports the stock moved more than options had priced.";

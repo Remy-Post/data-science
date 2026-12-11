@@ -22,7 +22,7 @@ export const SITE_NAME = "Earnings";
 
 /**
  * The page frame: `<main>` on the one page grid (a plate 45rem wide, centred, sharing its two edges with the nav and
- * footer), the h1 and one plain lead sentence. No rule under the title (DESIGN.md 1a): space separates the title block
+ * footer), the h1 and one plain lead sentence. No rule under the title (DESIGN.md): space separates the title block
  * from the content (1rem here, then the 2rem top margin of the first plate: 3rem in all).
  */
 export function Page({ title, documentTitle, lead, size = "page", children }: PageProps) {
