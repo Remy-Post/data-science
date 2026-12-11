@@ -1,47 +1,41 @@
 # V1 design rules
 
-The house rules for the site. They come from the approved design book (`design/book/index.html`) and
-the decisions made on it: master the fundamentals first, make it feel like a website, charts must be right
-before they are pretty, and nothing is added that does not carry meaning. Where a habit or a library
-default disagrees with this file, this file wins.
+Design rules for the site, taken from the design book (`design/book/index.html`).
 
 ## 1. What the site is
 A research publication you scroll through: the experiment (can free data predict a Nasdaq-100 stock's
 earnings-day move better than its own history and the options market?) told in chapters, each led by
-one graphic, plus working pages (Live, Company, Data, Runs). First reader: the COMP-4112 grader.
+one graphic, plus working pages (Live, Company, Data, Runs). Audience: course markers and anyone checking the project.
 Every screen answers "what is this and what does it show" in its first sentence.
 
-## 1a. The one bold thing
-The foundation is deliberately quiet, so the boldness is spent in exactly one place, taken from the subject itself.
-
-**The break.** On a price chart, earnings day is where the line breaks and resumes at a new level, and
-traders draw the move they expect as a bracket either side of the last price. That picture is the
-whole experiment: three brackets (the stock's own history, the model, the options market) and where
-the price actually landed. It is the opening of the story page, drawn large from real data, and the
+## The break
+On a price chart, earnings day shows as a break: the line resumes at a new level, and traders draw
+the expected move as a bracket either side of the last price. The story opens with that picture,
+drawn large from real data: three brackets (the stock's own history, the model, the options market)
+and where the price landed. The
 reader steps through the scored reports to watch each one land inside or outside its brackets
 (CHARTS.md, chart 10). The same break is the wordmark's mark and the favicon: two short strokes, the
 second offset from the first.
 
-Everything else stays quiet so that this carries. Consequences:
-- No big-number hero, no stat row at the top of the story: the break is the hero, the verdict is a
-  sentence.
-- One orchestrated motion on the whole site: when a report is shown in the hero, its line draws to the
+The rest of the site is plain:
+- The story opens with the break chart and a one-sentence verdict, with no big-number hero and no stat row.
+- One animation on the whole site: when a report is shown in the hero, its line draws to the
   release and breaks to the outcome once (about 600 ms; not under reduced motion). Nothing else moves
   unless the reader moves it.
-- Rules are structure, never decoration: hairlines live inside tables and figures. There is no rule
+- Hairlines appear only inside tables and figures. There is no rule
   under a page title; space separates the title block from the content.
 - The mono face stays for tickers, commit hashes, and literal code (a job's command and its output on
-  the operator page); it is never used for labels, dates or
+  the operator page). It is never used for labels, dates or
   numbers.
-- 3D is not the hero. A 3D version of anything ships only if it shows what the flat chart cannot.
+- A 3D version of a graphic is used only if it shows what the flat chart cannot.
 
-## 2. Order of work
+## 2. Priorities
+In this order:
 1. Type, colour, spacing and layout correct at 320, 360, 390, 768, 1024, 1440 and 1920 px, light and
    dark (320 is the floor: nothing may be cut or overflow there).
 2. Charts that are accurate, legible and good-looking with real data.
 3. Interaction and scroll behaviour.
 4. 3D, only for graphics whose third dimension is data.
-Never start a later step on a screen whose earlier steps are not done.
 
 ## 3. Colour (tokens only; no literal colours in components)
 Tokens live in `src/styles/tokens.css`, generated from `design/book/palette.json` (OKLCH source,
@@ -84,8 +78,8 @@ Rules
 - Theme: follow `prefers-color-scheme`, with a manual toggle stored locally. Both themes are first class.
 
 ## 4. Type
-Families (self-hosted, variable): **Source Serif 4** (verdict sentences, large figures, chapter titles),
-**Hanken Grotesk** (interface, body, tables, chart text), **JetBrains Mono** (tickers, commit hashes and
+Families (self-hosted, variable): Source Serif 4 (verdict sentences, large figures, chapter titles),
+Hanken Grotesk (interface, body, tables, chart text), JetBrains Mono (tickers, commit hashes and
 file identifiers only; dates and times are set in the grotesk with tabular figures).
 
 - Scale, in rem only: 0.75, 0.8125, 0.9375, 1.0625, 1.25, 1.5, 2, 2.75, 4, 4.75. Nothing in between.
@@ -125,10 +119,10 @@ file identifiers only; dates and times are set in the grotesk with tabular figur
   left edge; nothing is wider than the plate (the break is plate width too). The side padding is the
   same on both sides at every width. A page's own side list (the story's chapter list) leaves the
   plate: from 75rem, where it fits beside the plate with a 2rem gap, it stands in the right margin of
-  the viewport, and below that it is hidden. There is no rule under a title (1a): the title block and
+  the viewport, and below that it is hidden. There is no rule under a title: the title block and
   the content are separated by space (3rem; 2rem on the story).
 - Nav: when a scheduled job is late (its latest start has no run; the Data page's own judgement, `jobsAlert` in `lib/pipeline.ts`), "Data" carries a small filled `--alert` triangle in the headroom of its last letter, absolutely placed inside the link so nothing moves, and the link's name gains the words ("Data, option snapshots late"); never for a skipped run that has since recovered (the Data page reports it), a job run by hand, one not known, a processed-data rebuild, or while the payload loads or has failed.
-- Every page ends with the same quiet footer, identical on every route: what the project is in one
+- Every page ends with the same plain footer, identical on every route: what the project is in one
   line, the data's source and age (the `SourceBadge`), the build commit. It is pushed to the bottom
   of the viewport on short pages.
 - Subtitles and ledes use the same 34rem measure as body text.
@@ -200,12 +194,12 @@ Form (pick by the question, after the FT Visual Vocabulary)
 ## 7. 3D
 A 3D graphic exists only if its third dimension is data and a flat chart shows it worse. Each one has a
 flat twin (the same data as a 2D chart) that is the default on small screens, under reduced motion,
-with Save-Data, and when WebGL is missing. Approved so far: the implied-move surface (companies x
+with Save-Data, and when WebGL is missing. Planned: the implied-move surface (companies x
 sessions x implied move per day) and the opening cut (the step is the realized move, with the three
 predictions marked on the cut face). No decorative models.
 
 ## 8. Motion
-- The reader's hand leads: things move because of scroll, drag, tap or a data change.
+- Things move only because of scroll, drag, tap or a data change.
 - Scroll maps directly to state and is reversible. Never take over scroll speed. No pinned section
   longer than 1.5 viewports.
 - Durations: 120-180 ms for press/select, 450-600 ms for chart changes, 700-900 ms for camera moves.
@@ -214,7 +208,7 @@ predictions marked on the cut face). No decorative models.
 - `prefers-reduced-motion`: movement becomes a cross-fade of at most 150 ms.
 
 ## 9. Words
-- Plain sentences from the reader's side. Lead with the conclusion, then the evidence.
+- Plain sentences written for the reader. Each section states the conclusion first, then the evidence.
 - Say what is uncertain plainly (sample size, provisional scoring, a null result).
 - One date format everywhere: a day is "Thu, Nov 12"; a moment is "Nov 12, 01:42 UTC"; an age is
   "4 minutes old" / "2 days old"; sessions are "before open" / "after close". No ISO dates on screen.
@@ -226,19 +220,16 @@ predictions marked on the cut face). No decorative models.
 - Things that belong together never break apart: a number and its unit or noun ("20 px", "4.2 times",
   "19 reports", "92.6%" with no space), a time and its zone, compound words ("quota\u2011free", "Nasdaq\u2011100"). Use non-breaking
   spaces and hyphens. No caption or subtitle ends on a single stranded word.
-- Say a thing once. An empty or error state has one sentence and, where there is somewhere to go, real
+- An empty or error state has one sentence and, where there is somewhere to go, real
   links.
-- No marketing words, no exclamation marks, no emoji, no arrows on links.
+- Copy is plain: no exclamation marks, emoji or arrows on links.
 
-## 10. Banned (common template-UI patterns)
-Eyebrow labels and tracked caps; KPI-tile walls; identical rounded cards in a grid; icon tiles above
-headings; coloured left borders on cards; gradient text; purple/blue gradients; glass; glow; pulsing
-"live" dots; mono type as decoration; middle-dot meta strings longer than two items; `transition: all`;
-bounce easing; centred everything; placeholder or invented numbers.
+## 10. Not used
+Mono type as decoration; middle-dot meta strings longer than two items; `transition: all`; bounce
+easing; centred everything; placeholder or invented numbers.
 
-## 11. Definition of done for a screen
+## 11. Checks for each screen
 Screenshots at 320, 360, 390, 768, 1024, 1440 and 1920 px in both themes show no overflow, no clipped text
 and no orphaned headings; axe reports no violations; `npm run a11y` passes (one h1, heading order, skip link, a visible focus ring and a 44px
 target on every control, reduced motion respected); `npm run cls` reports no run over a layout shift of 0.02; first-load JavaScript is under
-180 kB gzip on every route (`npm run test:dist`); keyboard order is sensible; every figure matches the API value it came from; the code and the design have each
-been reviewed.
+180 kB gzip on every route (`npm run test:dist`); keyboard order is sensible; every figure matches the API value it came from.

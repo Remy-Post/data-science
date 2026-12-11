@@ -3,39 +3,16 @@
 Real payloads, and hand-made edge cases, that the chart tests and the `/styleguide/charts` gallery draw.
 
 ## Real (never hand-edited)
-Produced on branch `v1` with
+Produced with
 
 ```bash
 EARNINGS_CACHE_DIR=<temp dir> .venv/bin/python -m app.api.publish --out <temp dir>
 ```
 
-run from the worktree root, then `v1/*.json` copied here byte for byte (they are the static copy the site serves, `"source": "static"`).
-They were last refreshed on the merge with the real API contract: see the table below ("Refreshed on the merge...").
+run from the repo root, then `v1/*.json` copied here byte for byte (they are the static copy the site serves, `"source": "static"`).
+Last refreshed 2026-11-18 from the real API (table below).
 
-The live window in `meta.json` runs 2026-11-04 to 2026-12-11 (27 sessions, 10 done). On this payload 19 reports are
-scored, 15 are in the common set (4 have no v0 prediction), 2 are not confirmed by a filing (NBIS, ARM).
-
-## Hand-made edge cases (`edge/`)
-Small payloads shaped like the real ones (they pass the same payload guard), with invented tickers and numbers. In
-every live fixture the scoreboard and the running error are computed from that fixture's own reports by the API's
-rules (common set = scored reports where every predictor is present; mean absolute error), so tests can recompute
-them. `generated_at_utc` is 2026-11-14T22:00:00Z.
-
-| File | What it covers |
-|---|---|
-| `live-nothing-scored.json` | three locked predictions, none scored: pending rows (`confirmed: false`, as the API sends for every report without a filing), an empty common set |
-| `live-one-report.json` | a single scored report |
-| `live-ties.json` | claims equal to each other and to the outcome; two predictors level for the best score |
-| `live-unconfirmed.json` | a report whose day is not confirmed by a filing, with its basis note |
-| `live-missing-prediction.json` | a report where v0 made no prediction (left out of the common set) |
-| `live-ranked.json` | 22 common reports: the scoreboard ranks from 20 on |
-| `validation-one-beats.json` | one model whose whole 95% interval lies left of zero and whose Holm-adjusted p-value is 0.007 |
-| `validation-no-interval.json` | paired t-test rows without `ci95_low` and `ci95_high` |
-| `validation-empty.json` | only the baseline was run |
-
-## Refreshed on the merge with the real API contract (PRs #10 and #12)
-Every real file here (`live.json`, `meta.json`, `validation.json`, `events.json`, `surface.json`, `companies/*.json`) was produced again on
-branch `v1` at `eed2561` (merged into `v1-charts-b`), with the same command and copied byte for byte. `live.json` now carries, on every
+Every real file here (`live.json`, `meta.json`, `validation.json`, `events.json`, `surface.json`, `companies/*.json`) comes from that command. `live.json` carries, on every
 report, `price_path` (a list of `{day, date, close}` for trading days -20 to +3 around the reaction day, indexed to the last close before
 the report = 100; it stops at the newest bar on file, a day without a bar has `close: null`, and the whole field is null when the last
 close before the report is missing), `sigma20`, `sigma20_preclose`, `results_day` and `results_session`.
@@ -52,7 +29,7 @@ close before the report is missing), `sigma20`, `sigma20_preclose`, `results_day
 | `companies/PANW.json` | 2026-11-18T13:53:45Z | 2026-11-13 | acbd8cf28b6d |
 | `companies/ARM.json` | 2026-11-18T13:53:45Z | 2026-11-13 | 7a9b455d8db3 |
 
-The live window in `meta.json` runs 2026-11-04 to 2026-12-11. The live data is as of Nov 13: 19 reports scored (the two not confirmed by a
+The live window in `meta.json` runs 2026-11-04 to 2026-12-11 (27 sessions, 10 done). The live data is as of Nov 13: 19 reports scored, 15 of them in the common set (the two not confirmed by a
 filing are NBIS and ARM; QCOM, MELI, ARM and APP have no v0 prediction). `events.json` holds 7,018 reports by 101 companies (46 more had no
 clean move), 2004-08-23 to 2026-11-03. `surface.json` holds 110 companies and 8 sessions (2026-11-04 to 2026-11-13): 19 reported, 17 report
 soon, 74 have no report in the window; 61 of its 880 cells have no value and 266 are from Cboe's theoretical values. The company files were
@@ -60,12 +37,23 @@ chosen for what they show: `AAPL` has no report in the window (its newest past r
 missing), `CSCO` reported (after close on Nov 11, results Nov 12, reaction day Nov 13), `PANW` reports on Nov 18 after close (after the last
 session of the grid), `ARM` listed in 2023 and has no earlier reports with prices.
 
-## Hand-made edge cases (`edge/`), chart kit part B
-Invented tickers and numbers where a payload is built by hand, shaped like the real ones (they pass the same guards); the `live-break-*` ones
-and the `company-*` ones are cut or edited from the real files above. `generated_at_utc` of the invented ones is 2026-11-14T22:00:00Z.
+## Hand-made edge cases (`edge/`)
+Small payloads shaped like the real ones (they pass the same payload guard), with invented tickers and numbers; the `live-break-*` and `company-*` files are cut or edited from the real files above. In
+every live fixture the scoreboard and the running error are computed from that fixture's own reports by the API's
+rules (common set = scored reports where every predictor is present; mean absolute error), so tests can recompute
+them. `generated_at_utc` of the invented ones is 2026-11-14T22:00:00Z.
 
 | File | What it covers |
 |---|---|
+| `live-nothing-scored.json` | three locked predictions, none scored: pending rows (`confirmed: false`, as the API sends for every report without a filing), an empty common set |
+| `live-one-report.json` | a single scored report |
+| `live-ties.json` | claims equal to each other and to the outcome; two predictors level for the best score |
+| `live-unconfirmed.json` | a report whose day is not confirmed by a filing, with its basis note |
+| `live-missing-prediction.json` | a report where v0 made no prediction (left out of the common set) |
+| `live-ranked.json` | 22 common reports: the scoreboard ranks from 20 on |
+| `validation-one-beats.json` | one model whose whole 95% interval lies left of zero and whose Holm-adjusted p-value is 0.007 |
+| `validation-no-interval.json` | paired t-test rows without `ci95_low` and `ci95_high` |
+| `validation-empty.json` | only the baseline was run |
 | `events-small.json` | 84 reports over 2019-2025 by six companies, three of them technology: a small history |
 | `events-few.json` | 12 reports: too few to say what a typical move is |
 | `events-rail.json` | 200 reports, three of them (90, 95 and 120 points) far above the rest: one sits on the top rail |

@@ -125,7 +125,7 @@ def ols_fit(X, y, intercept: bool = True) -> OLSFit:
     5e-12 when centred). With `intercept=False` no centring is done and the line passes through
     the origin.
 
-    Accuracy limit, stated honestly. Forming XᵀX squares the condition number of X, so this
+    Accuracy limit: forming XᵀX squares the condition number of X, so this
     method loses about twice as many digits as the SVD-based `lstsq` that scikit-learn uses.
     On well-scaled data they agree to about 1e-14 (the tests check 1e-8). If cond(XᵀX) exceeds
     1e10 we raise a RuntimeWarning: standardise the features first (`standardize_fit`).
