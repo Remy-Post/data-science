@@ -14,6 +14,7 @@ ci95_high_abs_error,all,implied vs B0,22,0.01330744484714651,,,False
 straddle_ratio_mean,all,implied,22,-0.20212199277380377,,,False
 ci95_low_straddle_ratio,all,implied,22,-0.40417906680659066,,,False
 ci95_high_straddle_ratio,all,implied,22,-6.491874101691164e-05,,,False
+ttest_straddle_ratio,all,implied,22,-0.20212199277380377,-2.080282002045345,0.049932888705639895,False
 mae,ai_heavy,B0,9,0.03610793370386069,,,True
 mae,ai_heavy,v0,9,0.04791359722639715,,,True
 mae,ai_heavy,implied,9,0.04335679496325075,,,True

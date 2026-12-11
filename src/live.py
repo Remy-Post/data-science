@@ -677,7 +677,7 @@ def already_released(cik: int | None, report_date: date, releases: pd.DataFrame)
 
 
 def predict(model: str = "B0", version: str = "b0-2026-11-04", dry_run: bool = False,
-            horizon_days: int = 1, now_utc: datetime | None = None) -> pd.DataFrame:
+            horizon_days: int = 1, now_utc: datetime | None = None, skip_done: bool = True) -> pd.DataFrame:
     """Append predictions of one model for live events reporting within `horizon_days` sessions.
 
     model "B0" is the baseline (mean |move| of the last 8 events); any other model is the frozen
@@ -688,6 +688,7 @@ def predict(model: str = "B0", version: str = "b0-2026-11-04", dry_run: bool = F
     listed on stderr, so a late run can never write a "prediction" after the news.
     A frozen model predicts nothing for short-history events (fewer than 4 earlier events: the
     model never trained on such rows) or tickers without prices; the row says why.
+    `skip_done=False` also rebuilds events that already have a prediction (for dry runs only).
     """
     now_utc = now_utc or datetime.now(timezone.utc)
     cal = TradingCalendar.from_prices()
@@ -700,7 +701,7 @@ def predict(model: str = "B0", version: str = "b0-2026-11-04", dry_run: bool = F
     window_end = cal.offset(cal.session_on_or_after(today), horizon_days)
     upcoming = upcoming[(upcoming["report_date"] >= today) & (upcoming["report_date"] <= window_end)]
     done = set()
-    if PREDICTIONS.exists():
+    if skip_done and PREDICTIONS.exists():
         old = pd.read_csv(PREDICTIONS)
         done = set(zip(old["ticker"], old["report_date"], old["model"], old["model_version"]))
     snap = latest_snapshot(now_utc)
@@ -1006,7 +1007,7 @@ def score_table(events: pd.DataFrame) -> pd.DataFrame:
     first minus second, so negative favours the first), the long-straddle P&L (realized - implied)
     mean and SD (ddof=1), its one-sample t-test against zero, and the 95% interval of the mean
     |error| difference of implied against B0, and the mean of each report's straddle P&L divided by its own
-    implied move (the units of Gao et al.) with its 95% interval. Groups "ai_heavy" and "rest" (H3) repeat the MAE, share and mean P&L; a
+    implied move (the units of Gao et al.) with its 95% interval and one-sample t-test. Groups "ai_heavy" and "rest" (H3) repeat the MAE, share and mean P&L; a
     group with fewer than DESCRIPTIVE_BELOW events is marked descriptive.
     """
     c = common_events(events)
@@ -1035,6 +1036,10 @@ def score_table(events: pd.DataFrame) -> pd.DataFrame:
                               ("ci95_high_straddle_ratio", ratio.mean() + half)):
             rows.append({"metric": metric, "group": "all", "model": "implied", "n": len(c),
                          "value": float(value), "descriptive": descriptive})
+        res = stats.ttest_1samp(ratio, 0.0)
+        rows.append({"metric": "ttest_straddle_ratio", "group": "all", "model": "implied", "n": len(c),
+                     "value": float(ratio.mean()), "t": float(res.statistic), "p": float(res.pvalue),
+                     "descriptive": descriptive})
     for group, flag in (("ai_heavy", True), ("rest", False)):
         part = c[c["ai_heavy"] == flag]
         if len(part):
