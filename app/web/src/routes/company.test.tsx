@@ -444,7 +444,7 @@ describe("a day outside the current year carries its year (DESIGN.md section 9)"
   });
 });
 
-describe("/company: what the audit asked for", () => {
+describe("/company: missing values and long text", () => {
   it("never prints the pipeline's raw reason for a missing value, in the readout, the table or anywhere on the page, and keeps its long text from widening the figure", async () => {
     const LONG = "014000Z quotes: only an off-the-money strike had usable quotes (67.5); 003223Z quotes: only an off-the-money strike had usable quotes (67.5); 233000Z: cboe_timestamp_before_session_open,stale_chain_older_than_30min,underlying_last_trade_predates_trading";
     const history = CSCO.implied_history!;

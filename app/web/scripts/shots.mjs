@@ -596,7 +596,7 @@ async function chartStates(browser, origin, scheme, width) {
 }
 
 // The break on four real reports (the keys step the stepper from its first report, APP, or from its last, AMAT, the newest), at the
-// widths the review asked for: the outcome must be the first thing the eye lands on. One is a rise (APP), one has no v0 (MELI).
+// widths checked for the break: the outcome must be the first thing the eye lands on. One is a rise (APP), one has no v0 (MELI).
 const BREAK_REPORTS = [
   ["AMAT", []],
   ["CSCO", ["End", "ArrowLeft"]],

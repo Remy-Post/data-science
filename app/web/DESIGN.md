@@ -230,7 +230,7 @@ predictions marked on the cut face). No decorative models.
   links.
 - No marketing words, no exclamation marks, no emoji, no arrows on links.
 
-## 10. Banned (the usual tells of a generated interface)
+## 10. Banned (common template-UI patterns)
 Eyebrow labels and tracked caps; KPI-tile walls; identical rounded cards in a grid; icon tiles above
 headings; coloured left borders on cards; gradient text; purple/blue gradients; glass; glow; pulsing
 "live" dots; mono type as decoration; middle-dot meta strings longer than two items; `transition: all`;

@@ -204,10 +204,10 @@ ul.plain li::before { content: ""; position: absolute; left: 0; top: 0.72em; wid
 <p class="lead">Earnings V1 turns the project from a status page into the thing a grader, and anyone after them, remembers: the experiment told in chapters, each built around one graphic you can drive, with a working desk behind it. This book fixes the design before any of it is built.</p>
 <p class="byline">Design notes, 14 November 2026. Every figure and render in it comes from the project's own data as of this morning.</p>
 
-<ol class="signoff" aria-label="What this book asks you to approve">
+<ol class="signoff" aria-label="What this book settles">
   <li><span class="n">1</span><div><b>The shape.</b> <span>A story in eight chapters plus a desk, one signature graphic per chapter (section 2).</span></div></li>
   <li><span class="n">2</span><div><b>The colour system.</b> <span>Ink-navy neutrals, a gilt seal, three claim colours, and the outcome in ink (section 3).</span></div></li>
-  <li><span class="n">3</span><div><b>The type roles.</b> <span>Your pick, Source Serif 4 with Hanken Grotesk and JetBrains Mono, put to work (section 4).</span></div></li>
+  <li><span class="n">3</span><div><b>The type roles.</b> <span>Source Serif 4 with Hanken Grotesk and JetBrains Mono, put to work (section 4).</span></div></li>
   <li><span class="n">4</span><div><b>The two 3D pieces.</b> <span>The Gap, which is also the emblem, and the implied-move surface (section 6).</span></div></li>
   <li><span class="n">5</span><div><b>The motion rule.</b> <span>Plenty of movement, all of it led by the reader's hand (section 7).</span></div></li>
   <li><span class="n">6</span><div><b>The build.</b> <span>Stack and the dates to 10 December (sections 8 and 9).</span></div></li>
@@ -393,7 +393,7 @@ ul.plain li::before { content: ""; position: absolute; left: 0; top: 0.72em; wid
 </dl>
 
 <h2><span class="sec">7</span>Motion</h2>
-<p>You asked for a lot of motion that is neither too much nor too quiet. The rule that gets there: <b>the reader's hand leads.</b> Things move because someone scrolled, dragged, picked or because the data changed, and the movement is tied to that input closely enough to be reversed by it.</p>
+<p>The site has a lot of motion, neither too much nor too quiet. The rule that gets there: <b>the reader's hand leads.</b> Things move because someone scrolled, dragged, picked or because the data changed, and the movement is tied to that input closely enough to be reversed by it.</p>
 <div class="grid-t">
   <div><span>Scroll</span><span>Progress maps directly to state</span><span>The bar shears, marks settle, the camera travels as far as you have scrolled, and back when you scroll back. Scroll speed is never taken over, and no section holds the page for more than a screen and a half.</span></div>
   <div><span>Touch and pointer</span><span class="mono">120 to 180 ms</span><span>Press, select, reveal. Fast enough to feel like the object answering.</span></div>
@@ -428,17 +428,13 @@ ul.plain li::before { content: ""; position: absolute; left: 0; top: 0.72em; wid
 <p class="small">Budgets: first load under 180 kB of script before any 3D, largest paint under two seconds on a mid-range phone, no layout shift.</p>
 
 <h2><span class="sec">9</span>Build plan and dates</h2>
-<dl class="rows">
-  <div><dt>Build</dt><dd>Builds. Seven workstreams, each on its own branch with its own pull requests: platform, data contract, chart kit, Story, Desk, 3D runtime, test engineering. They write all the code and make all the commits.</dd></div>
-</dl>
-
 <ol class="ladder">
   <li><span class="p">P0</span><span class="d">Nov 17</span><div><b>Foundations.</b> Tooling in place, tokens and type in code, the app shell, the API contract, the checks running on every change.</div></li>
   <li><span class="p">P0.25</span><span class="d">Nov 21</span><div><b>The Desk.</b> Everything V0 does, in the new identity, with company pages. <span class="ship">First deploy: replaces V0.</span></div></li>
   <li><span class="p">P0.5</span><span class="d">Nov 26</span><div><b>Opening and live test.</b> The Gap running in 3D with its still fallback, chapters 0 and 6. <span class="ship">Deploys.</span></div></li>
   <li><span class="p">P0.75</span><span class="d">Dec 1</span><div><b>The full story.</b> Chapters 1 to 5 and 7, the implied-move surface. <span class="ship">Deploys.</span></div></li>
   <li><span class="p">P0.9</span><span class="d">Dec 4</span><div><b>Hardening.</b> Device checks, speed, accessibility, a copy pass by a fresh reader.</div></li>
-  <li><span class="p">P1</span><span class="d">Dec 5 to 10</span><div><b>Release, then iterate with you.</b> Five days to refine together while the last live results arrive.</div></li>
+  <li><span class="p">P1</span><span class="d">Dec 5 to 10</span><div><b>Release, then iterate.</b> Five days to refine while the last live results arrive.</div></li>
 </ol>
 <p class="small">Each deploy is a complete product, never a half-built one. The Desk ships first because it is what V0 already offers; the Story is added chapter by chapter after that.</p>
 
@@ -448,6 +444,7 @@ ul.plain li::before { content: ""; position: absolute; left: 0; top: 0.72em; wid
   <li><b>Cisco is scored on the wrong day.</b> Found while building the surface. The calendar had Cisco reporting on 11 November after the close; its filing reached the SEC on 12 November at 21:06 UTC. The dashboard measures the move on the 12th (1.2%). The move on the 13th, the day the market reacted, was 6.2% (102.01 to 95.64). The prediction itself was locked two days before the release and stands. Nothing in the pipeline has been changed; the scorer needs to take the reaction day from the filing.</li>
   <li><b>The live figures are provisional.</b> The dashboard computes outcomes for display. The official scorer is still to be written, and the site will say so until it is.</li>
   <li><b>The validation result is a null.</b> No model beats the baseline (p = 0.43). The design states that as plainly as it would state a win. A site that looked triumphant would cost marks.</li>
+  <li><b>Time.</b> Test 2 is on 3 December and the report is due on the 14th.</li>
   <li><b>The name.</b> V0 is called Earnings. A candidate name is <b>Priced In</b>, which is the question it asks, with the Gap as its mark.</li>
 </ul>
 
