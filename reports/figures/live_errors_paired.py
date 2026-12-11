@@ -1,4 +1,4 @@
-"""Live pilot: |error| of B0, the frozen model and the options-implied move for the 21 scored reports, plus straddle P&L.
+"""Live pilot: |error| of B0, the frozen model and the options-implied move for the scored reports, plus straddle P&L.
 Reads reports/tables/live_events.csv (status == 'scored'); run: python3 live_errors_paired.py"""
 from pathlib import Path
 import matplotlib.pyplot as plt
@@ -10,7 +10,8 @@ from matplotlib.patches import Patch
 here = Path(__file__).resolve().parent
 d = pd.read_csv(here.parent / "tables" / "live_events.csv")
 d = d[d["status"] == "scored"].copy()
-assert len(d) == 21
+scores = pd.read_csv(here.parent / "tables" / "live_scores.csv")
+pvals = scores[(scores["metric"] == "ttest_abs_error") & (scores["group"] == "all")]["p"]
 for m in ("B0", "v0", "implied"):
     d[f"err_{m}"] = (d[m] - d["realized"]).abs() * 100
 d["pnl"] = (d["realized"] - d["implied"]) * 100
@@ -37,7 +38,7 @@ for m, (c, mk) in STYLE.items():
 ax.set_yticks(y, d["label"]); ax.invert_yaxis()
 ax.tick_params(labelsize=10)
 ax.set_xlabel("Absolute error (percentage points of |move|)", fontsize=10.5)
-ax.set_title("Absolute error per report, n = 21 scored reports", loc="left", fontweight="bold", fontsize=11.5, pad=30)
+ax.set_title(f"Absolute error per report, n = {len(d)} scored reports", loc="left", fontweight="bold", fontsize=11.5, pad=30)
 ax.text(0, 1.01, "Sorted by realised |move|, smallest at top.\nDates are filing dates; NBIS and PDD have none, so the calendar date.",
         transform=ax.transAxes, fontsize=9.5, color="#444", va="bottom", linespacing=1.3)
 leg = ax.legend(title="Mean absolute error (pp)", loc="center right", bbox_to_anchor=(1.0, 0.5), frameon=True, facecolor="white", edgecolor="none", framealpha=1, fontsize=10,
@@ -47,7 +48,7 @@ ax.grid(axis="x", color="#e8e8e8", lw=0.6); ax.set_axisbelow(True)
 ax.set_xlim(0, 12)
 
 tx.axis("off")
-tx.text(0, 0.97, "Differences in mean\nabsolute error are not\nsignificant (paired\nt-tests, p = 0.37 to 0.74).", fontsize=10, color="#222",
+tx.text(0, 0.97, f"Differences in mean\nabsolute error are not\nsignificant (paired\nt-tests, p = {pvals.min():.2f} to {pvals.max():.2f}).", fontsize=10, color="#222",
         va="top", linespacing=1.4, transform=tx.transAxes)
 
 bins = np.arange(-12, 14, 2)
