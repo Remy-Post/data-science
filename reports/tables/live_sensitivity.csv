@@ -1,0 +1,16 @@
+check,scope,n,metric,value,t,p
+one_sample_t,all,22,straddle_ratio,-0.2021219927738038,-2.0802820020453443,0.04993288870563997
+one_sample_t,all,22,straddle_pnl,-0.014219435607435226,-1.5806620159776392,0.12890071399992825
+one_sample_t,report_date < 2026-12-09,21,straddle_ratio,-0.17476785334007722,-1.7873341179742204,0.08904899237870939
+one_sample_t,report_date < 2026-12-09,21,straddle_pnl,-0.011606161038998522,-1.2855627935012497,0.21328257562236244
+leave_one_out,all,21,straddle_ratio_p_min,0.02048738436730166,,
+leave_one_out,all,21,straddle_ratio_p_max,0.09235816447428563,,
+adbe_implied,2026-12-10/083413Z_chains.csv.gz,1,implied_move,0.09511814801487345,,
+adbe_implied,realized,1,realized_move,0.0196299855838539,,
+adbe_sensitivity,23 reports,23,mae_B0,0.03626954309483187,,
+adbe_sensitivity,23 reports,23,mae_v0,0.037919372510697866,,
+adbe_sensitivity,23 reports,23,mae_implied,0.041193811686977465,,
+avgo_counterfactual,locked,22,AVGO_v0_prediction,0.086628,,
+avgo_counterfactual,current price file,22,AVGO_v0_prediction,0.090214,,
+avgo_counterfactual,locked,22,mae_v0,0.037885434242268395,,
+avgo_counterfactual,current price file,22,mae_v0,0.0380484342422684,,

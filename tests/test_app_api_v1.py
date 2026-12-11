@@ -2235,7 +2235,9 @@ def test_surface_groups_mean_what_they_say_about_the_reaction_session_and_the_gr
             assert t.reaction_day is not None and t.reaction_day > sessions[-1] and t.reaction_session_index is None
         else:
             assert t.report_date is None and t.report_session_index is None and t.reaction_session_index is None
-    assert any(t.group == "reported" for t in s.tickers) and any(t.group == "soon" for t in s.tickers)
+    assert any(t.group == "reported" for t in s.tickers)
+    if not any(t.group == "soon" for t in s.tickers):               # every report in the data has already happened
+        assert all(t.reaction_day is None or t.reaction_day <= sessions[-1] for t in s.tickers)
 
 
 @web

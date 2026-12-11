@@ -131,6 +131,9 @@ def test_scores_match_hand_numbers(events):
     assert allg.loc[("straddle_ratio_mean", "implied"), "value"] == pytest.approx(ratio.mean())
     assert allg.loc[("ci95_low_straddle_ratio", "implied"), "value"] == pytest.approx(ratio.mean() - rhalf)
     assert allg.loc[("ci95_high_straddle_ratio", "implied"), "value"] == pytest.approx(ratio.mean() + rhalf)
+    rt = allg.loc[("ttest_straddle_ratio", "implied")]
+    assert rt["t"] == pytest.approx(ratio.mean() / (ratio.std(ddof=1) / 2))
+    assert rt["value"] == pytest.approx(ratio.mean()) and 0 < rt["p"] < 1
 
 
 def test_small_groups_are_descriptive(events):
