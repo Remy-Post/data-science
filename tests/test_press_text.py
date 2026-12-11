@@ -5,10 +5,10 @@ counting edge cases (AI vs "Aid", "AI-driven", "data centers", case), the per-1,
 rate, per-filing status handling (ok / no_exhibit / http_<code> / error), the on-disk
 cache, and the resumable batch logic (ok rows kept, other rows retried, partial saves).
 The SEC is replaced by `FakeSEC`, an in-memory URL -> bytes map built from fixtures.
-The review pass added: typographic hyphens, SEC block pages served with HTTP 200, real
+Also covered: typographic hyphens, SEC block pages served with HTTP 200, real
 EDGAR header markup, EX-99.10 vs EX-99.1, plain-text exhibits end to end, the wall-clock
-time budget (with a hand-driven fake clock) and the docstring convention. The second
-review added the too_short status (cover pages must not become a silent AI rate of 0),
+time budget (with a hand-driven fake clock), the docstring convention,
+the too_short status (cover pages must not become a silent AI rate of 0),
 the stamp of cached pages, off-site `?doc=` links, and checks of the committed output CSV.
 Only the standard library, pytest and `collectors` are imported: the CI job for the next
 CPython runs this file with --noconftest, without pandas.

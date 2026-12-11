@@ -819,7 +819,7 @@ describe("the part B charts wired to the API", () => {
   });
 });
 
-describe("the review's findings", () => {
+describe("edge cases", () => {
   it("the heatmap's readout band is sized from the real worst case: a missing cell never changes its height, and says why in plain words", async () => {
     const user = userEvent.setup();
     const { container } = render(<ImpliedHeatmap surface={surface} />);

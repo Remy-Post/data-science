@@ -371,7 +371,7 @@ def test_summarize_reports_split_counts_and_non_null_share():
     assert set(share.index) == set(F.FEATURE_COLUMNS + F.FLAG_COLUMNS)
 
 
-# ============================================================ review additions (2026-11-04)
+# ============================================================ additional tests (2026-11-04)
 def random_prices(seed: int = 42) -> dict:
     """Random-walk prices, so event moves differ and a wrong window length changes the answer."""
     rng = np.random.default_rng(seed)
