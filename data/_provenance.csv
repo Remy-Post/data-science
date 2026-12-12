@@ -608,3 +608,5 @@ retrieved_at_utc,dataset,source,rows,path,notes
 2026-12-11T12:27:19Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6024,data/raw/prices/tiingo/SPY.csv.gz,2003-01-02..2026-12-10; update
 2026-12-11T12:27:20Z,market_vix,Cboe VIX_History.csv (cdn.cboe.com),9335,data/raw/market/vix.csv,1990-01-02..2026-12-10
 2026-12-11T12:27:21Z,market_nasdaq100,FRED NASDAQ100 (fred.stlouisfed.org),10317,data/raw/market/nasdaq100.csv,1986-01-02..2026-12-10; 362 days without a value skipped
+2026-12-12T12:30:50Z,sec_item202_filings,SEC EDGAR submissions API,7658,data/raw/sec/item202_filings.csv,109 CIKs; no Item 2.02 8-Ks (foreign/6-K or none): ARM ASML AZN CCEP FER NBIS PDD TRI
+2026-12-12T12:30:50Z,market_vix,Cboe VIX_History.csv (cdn.cboe.com),9336,data/raw/market/vix.csv,1990-01-02..2026-12-11
