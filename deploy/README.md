@@ -44,7 +44,7 @@ deploy/vm-setup.sh       # once, or after changing deploy/vm/*
 deploy/publish-web.sh    # after every change to app/web
 deploy/mac-setup.sh      # once, or after changing deploy/*.sh or the agents
 ```
-DNS: `earnings` A record → 40.233.100.237 at Namecheap (remypost.me). Caddy gets the certificate itself.
+DNS: `earnings.academic` A record → 40.233.100.237 at Namecheap (remypost.me). Caddy gets the certificate itself.
 
 ## Operating it
 ```bash
