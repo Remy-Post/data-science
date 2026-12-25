@@ -88,9 +88,9 @@ the SEC/AV matching of events, `fiscal_q` and `hist_abs_surprise4`); the real-da
 `tests/test_live_models.py` reports an expected failure (xfail) with a "rebuild" message while
 `data/processed` is behind.
 
-## Web app (earnings.remypost.me)
+## Web app (earnings.academic.remypost.me)
 A read-only dashboard of the live test, the validation results and the data's health, at
-<https://earnings.remypost.me>.
+<https://earnings.academic.remypost.me>.
 - `app/api`: FastAPI. Public reads (`/api/snapshot`, assembled from the committed files by
   `app/api/data.py`). It can also run a fixed set of quota-free jobs (tests, dry runs) behind a bearer
   token (`APP_RUN_TOKEN` in `.env`). It never pre-registers a prediction.
