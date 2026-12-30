@@ -674,3 +674,7 @@ retrieved_at_utc,dataset,source,rows,path,notes
 2026-12-29T04:59:04Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6036,data/raw/prices/tiingo/QQQ.csv.gz,2003-01-02..2026-12-28; update
 2026-12-29T05:00:19Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6036,data/raw/prices/tiingo/SPY.csv.gz,2003-01-02..2026-12-28; update
 2026-12-29T05:00:19Z,market_vix,Cboe VIX_History.csv (cdn.cboe.com),9346,data/raw/market/vix.csv,1990-01-02..2026-12-28
+2026-12-30T03:45:11Z,sec_item202_filings,SEC EDGAR submissions API,7648,data/raw/sec/item202_filings.csv,109 CIKs; no Item 2.02 8-Ks (foreign/6-K or none): ARM ASML AZN CCEP FER NBIS PDD TRI
+2026-12-30T03:45:41Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6037,data/raw/prices/tiingo/QQQ.csv.gz,2003-01-02..2026-12-29; update
+2026-12-30T03:46:56Z,prices_tiingo,"Tiingo EOD API (daily, raw + adjusted)",6037,data/raw/prices/tiingo/SPY.csv.gz,2003-01-02..2026-12-29; update
+2026-12-30T03:46:56Z,market_vix,Cboe VIX_History.csv (cdn.cboe.com),9347,data/raw/market/vix.csv,1990-01-02..2026-12-29
